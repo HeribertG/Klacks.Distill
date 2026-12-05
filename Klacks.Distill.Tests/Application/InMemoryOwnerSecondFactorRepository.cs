@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Tests.Application;
@@ -45,6 +46,11 @@ internal sealed class InMemoryOwnerSecondFactorRepository(InMemoryOwnerAccountRe
         owners.RecoveryCodes.Clear();
         owners.RecoveryCodes.AddRange(recoveryCodes);
         RevokeOthers(enrolledUtc, keptSessionId);
+        foreach (var kept in sessions.Rows.Where(row => row.Id == keptSessionId))
+        {
+            kept.AuthMethod = OwnerAuthMethod.PasswordTotp;
+        }
+
         return Task.FromResult(true);
     }
 

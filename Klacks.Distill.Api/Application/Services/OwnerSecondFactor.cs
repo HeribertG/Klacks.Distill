@@ -87,7 +87,8 @@ public sealed class OwnerSecondFactor(
     /// <returns>The secret encrypted with the key ring, for the owner row</returns>
     public string Protect(string base32Secret) => secrets.Protect(base32Secret);
 
-    /// <summary>A new set of recovery codes: the codes in clear for the one answer that shows them, and their rows with hashes only.</summary>
+    /// <summary>A new set of recovery codes: the codes in clear for the one answer that shows them, and their rows with hashes
+    /// only.</summary>
     /// <param name="nowUtc">The creation time of the rows</param>
     public NewRecoveryCodes NewRecoveryCodes(DateTime nowUtc)
     {

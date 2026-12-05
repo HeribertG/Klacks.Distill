@@ -6,9 +6,10 @@ using Klacks.Distill.Api.Domain.Constants;
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
-/// The optional body of the start of an authenticator set-up: a current code of the authenticator in use, needed to replace it.
+/// The optional body of replacing the authenticator and of new recovery codes: a current code of the authenticator in use, needed by
+/// <see cref="Services.CurrentCodeRule"/>.
 /// </summary>
-public sealed class TotpReplaceInput
+public sealed class CurrentTotpCodeInput
 {
     [MaxLength(TotpDefaults.InputLength)]
     public string? CurrentCode { get; set; }

@@ -57,6 +57,7 @@ export class ProfileSecondFactorComponent implements OnInit {
         titleId: ENROLMENT_TITLE_ID,
         staticBackdrop: true,
         canLeave: canLeaveTotpEnrolment,
+        configure: (dialog) => dialog.currentCodeNeeded.set(this.currentCodeNeeded()),
       }).result,
     );
   }
@@ -68,12 +69,18 @@ export class ProfileSecondFactorComponent implements OnInit {
         titleId: RECOVERY_CODES_TITLE_ID,
         staticBackdrop: true,
         canLeave: canLeaveRecoveryCodes,
+        configure: (dialog) => dialog.currentCodeNeeded.set(this.currentCodeNeeded()),
       }).result,
     );
   }
 
   protected openDisable(): void {
     this.reloadAfter(openGuardedDialog(this.modal, DisableTotpDialogComponent, { injector: this.injector, titleId: DISABLE_TITLE_ID }).result);
+  }
+
+  private currentCodeNeeded(): boolean {
+    const status = this.status();
+    return status !== null && status.totpEnabled && status.replaceNeedsCurrentCode;
   }
 
   private reloadAfter(result: Promise<unknown>): void {

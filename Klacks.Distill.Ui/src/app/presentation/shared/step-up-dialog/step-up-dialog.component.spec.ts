@@ -32,7 +32,7 @@ describe('StepUpDialogComponent', () => {
     fixture.detectChanges();
     http
       .expectOne({ method: 'GET', url: '/api/session/second-factor' })
-      .flush({ totpEnabled, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: true });
+      .flush({ totpEnabled, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: true, replaceNeedsCurrentCode: true });
     fixture.detectChanges();
     await fixture.whenStable();
     host = fixture.nativeElement as HTMLElement;

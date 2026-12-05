@@ -22,8 +22,10 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <summary>
 /// The owner session: state (anonymous), first-start setup (anonymous, only while no owner exists), sign-in (anonymous, throttled),
 /// sign-out of this device (anonymous, always 204; with a valid session it also revokes that session on the server) and password change
-/// (signed in; ends every other session, this one stays; its own brake per session). Setup and sign-in open a new server-side session for the device and put only its
-/// random id into the cookie. No answer carries a password, a session id or a reason text; 401 on sign-in means "wrong password", 429 means "locked, try later" with
+/// (signed in; ends every other session, this one stays; its own brake per session). Setup and sign-in open a new server-side session
+/// for the device and put only its
+/// random id into the cookie. No answer carries a password, a session id or a reason text; 401 on sign-in means "wrong password", 429
+/// means "locked, try later" with
 /// <c>Retry-After</c> in seconds. A body over <see cref="SessionRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The setup answers 409 when an owner exists in the local mode and 404 in the internet mode (the route then does not exist for a
 /// caller); in the internet mode a wrong or missing setup code is 403, and 429 with <c>Retry-After</c> while the code is blocked. The
@@ -39,6 +41,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 [Route("api/session")]
 public sealed class SessionController(IMediator mediator, IOptions<DeploymentOptions> deployment) : ControllerBase
 {
+    private const string CurrentCodeField = nameof(CurrentTotpCodeInput.CurrentCode);
+
     public const string SecondFactorMissingText = "The authenticator code or a recovery code is required.";
 
     [AllowAnonymous]
@@ -79,7 +83,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [HttpPost("setup/authenticator")]
     public async Task<IActionResult> StartSetupAuthenticator([FromBody] SetupTotpEnrolmentInput input, CancellationToken cancellationToken)
     {
-        var outcome = await mediator.Send(new StartSetupTotpEnrolmentCommand(input.SetupCode, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+        var outcome = await mediator.Send(
+            new StartSetupTotpEnrolmentCommand(input.SetupCode, SignInDeviceReader.Read(HttpContext)), cancellationToken);
         return outcome.Result switch
         {
             SecondFactorResult.Done => Ok(ToResponse(outcome.Enrolment!)),
@@ -161,7 +166,9 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     public Task<IActionResult> StepUp([FromBody] StepUpInput input, CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new StepUpOwnerCommand(input.Password, input.TotpCode, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+            var outcome = await mediator.Send(
+                new StepUpOwnerCommand(input.Password, input.TotpCode, session.Id, SignInDeviceReader.Read(HttpContext)),
+                cancellationToken);
             return outcome.Result == SecondFactorResult.Done ? NoContent() : SecondFactorRefusal(outcome);
         });
 
@@ -173,11 +180,15 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("totp/enrolment")]
     public Task<IActionResult> StartTotpEnrolment(
-        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] TotpReplaceInput? input, CancellationToken cancellationToken) =>
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CurrentTotpCodeInput? input, CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new StartTotpEnrolmentCommand(session.Id, session.AuthMethod, input?.CurrentCode, SignInDeviceReader.Read(HttpContext)), cancellationToken);
-            return outcome.Result == SecondFactorResult.Done ? Ok(ToResponse(outcome.Enrolment!)) : SecondFactorRefusal(outcome);
+            var outcome = await mediator.Send(
+                new StartTotpEnrolmentCommand(session.Id, session.AuthMethod, input?.CurrentCode, SignInDeviceReader.Read(HttpContext)),
+                cancellationToken);
+            return outcome.Result == SecondFactorResult.Done
+                ? Ok(ToResponse(outcome.Enrolment!))
+                : SecondFactorRefusal(outcome, CurrentCodeField);
         });
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
@@ -185,8 +196,11 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     public Task<IActionResult> ConfirmTotpEnrolment([FromBody] TotpCodeInput input, CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new ConfirmTotpEnrolmentCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
-            return outcome.Result == SecondFactorResult.Done ? Ok(new RecoveryCodesResponse(outcome.RecoveryCodes!)) : SecondFactorRefusal(outcome);
+            var outcome = await mediator.Send(
+                new ConfirmTotpEnrolmentCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+            return outcome.Result == SecondFactorResult.Done
+                ? Ok(new RecoveryCodesResponse(outcome.RecoveryCodes!))
+                : SecondFactorRefusal(outcome);
         });
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
@@ -194,36 +208,43 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     public Task<IActionResult> DisableTotp([FromBody] TotpCodeInput input, CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new DisableTotpCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+            var outcome = await mediator.Send(
+                new DisableTotpCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
             return outcome.Result == SecondFactorResult.Done ? NoContent() : SecondFactorRefusal(outcome);
         });
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("recovery-codes")]
-    public Task<IActionResult> RenewRecoveryCodes(CancellationToken cancellationToken) =>
+    public Task<IActionResult> RenewRecoveryCodes(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CurrentTotpCodeInput? input, CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new RenewRecoveryCodesCommand(session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
-            return outcome.Result == SecondFactorResult.Done ? Ok(new RecoveryCodesResponse(outcome.RecoveryCodes!)) : SecondFactorRefusal(outcome);
+            var outcome = await mediator.Send(
+                new RenewRecoveryCodesCommand(session.Id, session.AuthMethod, input?.CurrentCode, SignInDeviceReader.Read(HttpContext)),
+                cancellationToken);
+            return outcome.Result == SecondFactorResult.Done
+                ? Ok(new RecoveryCodesResponse(outcome.RecoveryCodes!))
+                : SecondFactorRefusal(outcome, CurrentCodeField);
         });
 
     private Task<IActionResult> WithSessionAsync(Func<ValidatedOwnerSession, Task<IActionResult>> action) =>
         OwnerSessionFeature.Of(HttpContext) is { } session ? action(session) : Task.FromResult<IActionResult>(Unauthorized());
 
-    private IActionResult SecondFactorRefusal(SecondFactorOutcome outcome) => outcome.Result switch
-    {
-        SecondFactorResult.Refused => UnprocessableEntity(),
-        SecondFactorResult.Locked => TooManyAttempts(outcome.RetryAfter!.Value),
-        SecondFactorResult.CodeMissing => SecondFactorMissing(),
-        SecondFactorResult.NotPossible => Conflict(),
-        SecondFactorResult.NoPendingEnrolment => NotFound(),
-        SecondFactorResult.SetupRequired => Unauthorized(),
-        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
-    };
+    private IActionResult SecondFactorRefusal(SecondFactorOutcome outcome, string codeField = nameof(OwnerLoginInput.TotpCode)) =>
+        outcome.Result switch
+        {
+            SecondFactorResult.Refused => UnprocessableEntity(),
+            SecondFactorResult.Locked => TooManyAttempts(outcome.RetryAfter!.Value),
+            SecondFactorResult.CodeMissing => SecondFactorMissing(codeField),
+            SecondFactorResult.NotPossible => Conflict(),
+            SecondFactorResult.NoPendingEnrolment => NotFound(),
+            SecondFactorResult.SetupRequired => Unauthorized(),
+            _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
+        };
 
-    private ActionResult SecondFactorMissing()
+    private ActionResult SecondFactorMissing(string codeField = nameof(OwnerLoginInput.TotpCode))
     {
-        ModelState.AddModelError(nameof(OwnerLoginInput.TotpCode), SecondFactorMissingText);
+        ModelState.AddModelError(codeField, SecondFactorMissingText);
         return ValidationProblem(ModelState);
     }
 

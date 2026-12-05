@@ -11,7 +11,8 @@
  * @param passwordMaxLength - Password rule of the API (characters)
  * @param hasProfilePicture - True when the API holds a profile picture of the owner
  * @param profilePictureVersion - Time of the last picture change as the API reports it; the cache key of the picture URL
- * @param profilePictureInfoKnown - False from a sign-in until the next answer of GET /api/session, so the page asks for the picture state once
+ * @param profilePictureInfoKnown - False from a sign-in until the next answer of GET /api/session, so the page asks for the picture
+ * state once
  * @param setupCodeRequired - True when the API asks for the one-time setup code of the internet mode at the first setup
  * @param secondFactorRequired - True when the sign-in needs an authenticator code or a recovery code with the password
  */

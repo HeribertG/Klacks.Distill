@@ -36,7 +36,7 @@ export class SecondFactorService {
     return this.api.disableTotp({ code });
   }
 
-  renewRecoveryCodes(): Observable<readonly string[]> {
-    return this.api.renewRecoveryCodes().pipe(map((answer) => answer.recoveryCodes));
+  renewRecoveryCodes(currentCode?: string): Observable<readonly string[]> {
+    return this.api.renewRecoveryCodes(currentCode).pipe(map((answer) => answer.recoveryCodes));
   }
 }

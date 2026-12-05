@@ -2,21 +2,24 @@
 
 /**
  * Dialog for new recovery codes: says that every earlier code stops working, makes the new ones after a click (a stale sign-in is
- * confirmed first by the step-up dialog) and shows them once; it closes with true after the owner confirmed keeping them. The codes
- * live only in this dialog. Open it with openGuardedDialog and canLeaveRecoveryCodes.
+ * confirmed first by the step-up dialog) and shows them once; it closes with true after the owner confirmed keeping them. When the
+ * opener says so (currentCodeNeeded, from replaceNeedsCurrentCode of the status) it asks for a current code of the authenticator app
+ * and sends it along. The codes live only in this dialog. Open it with openGuardedDialog and canLeaveRecoveryCodes.
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { SecondFactorService } from '../../../../application/session/second-factor.service';
-import { SECOND_FACTOR_LOAD_ERROR_KEY } from '../../../../application/session/session-error-keys.constants';
+import { CODE_MISSING_KEY } from '../../../../application/session/session-error-keys.constants';
+import { CodeInputComponent } from '../../../shared/code-input/code-input.component';
 import { RecoveryCodesListComponent } from '../../../shared/recovery-codes-list/recovery-codes-list.component';
+import { totpCodeErrorKey } from '../../../shared/step-up-dialog/totp-code-error.helper';
 
 @Component({
   selector: 'app-recovery-codes-dialog',
-  imports: [TranslateModule, RecoveryCodesListComponent],
+  imports: [TranslateModule, CodeInputComponent, RecoveryCodesListComponent],
   templateUrl: './recovery-codes-dialog.component.html',
   styleUrl: './recovery-codes-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,30 +27,47 @@ import { RecoveryCodesListComponent } from '../../../shared/recovery-codes-list/
 export class RecoveryCodesDialogComponent {
   private readonly secondFactor = inject(SecondFactorService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly codeField = viewChild(CodeInputComponent);
 
   readonly activeModal = inject(NgbActiveModal);
+  readonly currentCodeNeeded = signal(false);
+  readonly code = signal('');
   readonly codes = signal<readonly string[]>([]);
   readonly codesSaved = signal(false);
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
+  readonly errorParams = signal<Readonly<Record<string, number>>>({});
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.codes.set([]));
+    this.destroyRef.onDestroy(() => {
+      this.codes.set([]);
+      this.code.set('');
+    });
   }
 
-  renew(): void {
-    if (this.busy()) return;
+  renew(event: Event): void {
+    event.preventDefault();
+    if (this.busy() || this.codes().length > 0) return;
+    const code = this.code().trim();
+    this.code.set('');
+    if (this.currentCodeNeeded() && code === '') {
+      this.showKey(CODE_MISSING_KEY);
+      return;
+    }
     this.busy.set(true);
     this.errorKey.set(null);
     this.secondFactor
-      .renewRecoveryCodes()
+      .renewRecoveryCodes(this.currentCodeNeeded() ? code : undefined)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.busy.set(false)),
       )
       .subscribe({
         next: (codes) => this.codes.set(codes),
-        error: () => this.errorKey.set(SECOND_FACTOR_LOAD_ERROR_KEY),
+        error: (error: unknown) => {
+          const message = totpCodeErrorKey(error);
+          this.showKey(message.key, message.params);
+        },
       });
   }
 
@@ -58,6 +78,12 @@ export class RecoveryCodesDialogComponent {
 
   cancel(): void {
     this.activeModal.dismiss();
+  }
+
+  private showKey(key: string, params: Readonly<Record<string, number>> = {}): void {
+    this.errorParams.set(params);
+    this.errorKey.set(key);
+    queueMicrotask(() => this.codeField()?.focus());
   }
 }
 

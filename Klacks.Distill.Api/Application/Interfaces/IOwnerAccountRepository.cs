@@ -39,6 +39,7 @@ public interface IOwnerAccountRepository
     /// </summary>
     /// <param name="verifiedPasswordHash">The stored hash the password was checked against</param>
     /// <param name="passwordHash">The new hash of the same password</param>
-    /// <returns>False when no owner exists or the hash changed meanwhile (a password change or reset won); nothing is written then</returns>
+    /// <returns>False when no owner exists or the hash changed meanwhile (a password change or reset won); nothing is written
+    /// then</returns>
     Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash, CancellationToken cancellationToken);
 }

@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// counts every attempt on its own address counter <c>rc:ip:&lt;prefix&gt;</c> (never on <c>pw:ip:</c>, so wrong passwords from one
 /// address do not close the way back) and only an attempt with a right password and a wrong code on <c>rc:global</c>
 /// (<see cref="RecoveryPath"/>). The step-up of a signed-in session counts on <c>stepup:session:&lt;id&gt;</c>. Passkeys and external
-/// accounts cannot be guessed and count on nothing. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its /64 network (one
+/// accounts cannot be guessed and count on nothing. The address is the one the server knows (after the trusted proxy): IPv4 as it is,
+/// IPv6 cut to its /64 network (one
 /// subscriber); an unknown or unreadable address counts in one shared bucket, never in none.
 /// </summary>
 public static class AuthThrottleCounters

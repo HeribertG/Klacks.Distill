@@ -7,7 +7,8 @@ using Klacks.Distill.Api.Domain.Constants;
 namespace Klacks.Distill.Api.Infrastructure.Identity;
 
 /// <summary>
-/// Keeps the waiting authenticator set-ups in memory under one lock, with their count of confirming attempts (counted before the code is checked, under the same lock, so parallel attempts never pass the limit). Expired set-ups are dropped on
+/// Keeps the waiting authenticator set-ups in memory under one lock, with their count of confirming attempts (counted before the code
+/// is checked, under the same lock, so parallel attempts never pass the limit). Expired set-ups are dropped on
 /// every write, so the store never holds more than one set-up per active session and the one of the setup.
 /// </summary>
 /// <param name="time">The moment expired set-ups are dropped at</param>

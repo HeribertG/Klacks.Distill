@@ -6,7 +6,8 @@
  * modules; the component draws one SVG square per dark module through attribute bindings, on a white square, so it stays dark on
  * light in every colour theme. The text is a secret while it is valid (a WhatsApp or Signal link code): it is never logged, never
  * put into an attribute, a title or an address, and the matrix lives only as long as this component, which the dialog shows only
- * while the link is in its step. The accessible name is only a fixed i18n text, by default linked-device.link.qr-label ("QR-Code zum Koppeln", "QR code for pairing"). When the text cannot be encoded
+ * while the link is in its step. The accessible name is only a fixed i18n text, by default linked-device.link.qr-label ("QR-Code zum
+ * Koppeln", "QR code for pairing"). When the text cannot be encoded
  * (too long, or not encodable), a short notice takes the place of the code.
  * @param data - The text to encode
  * @param labelKey - i18n key of the accessible name (default: the pairing label of the linked devices)

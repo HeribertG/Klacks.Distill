@@ -244,9 +244,8 @@ public class SecondFactorHandlerTests
     {
         var old = await EnrolAsync();
 
-        var renewed = await new RenewRecoveryCodesCommandHandler(
-                NewSecondFactor(), _factors, _time, NewRecorder(), new CapturingLogger<RenewRecoveryCodesCommandHandler>(_logs))
-            .Handle(new RenewRecoveryCodesCommand(Guid.NewGuid(), Device), CancellationToken.None);
+        var renewed = await RenewAsync(Guid.NewGuid(), CurrentCode());
+
 
         renewed.Result.ShouldBe(SecondFactorResult.Done);
         var fresh = renewed.RecoveryCodes.ShouldNotBeNull();
@@ -254,6 +253,35 @@ public class SecondFactorHandlerTests
         (await LoginAsync(Password, null, old[0])).Result.ShouldBe(OwnerLoginResult.WrongPassword);
         (await LoginAsync(Password, null, fresh[0])).Result.ShouldBe(OwnerLoginResult.SignedIn);
         _events.Rows.ShouldContain(row => row.Kind == SignInEventKind.RecoveryCodesRenewed);
+    }
+
+    [Test]
+    public async Task New_recovery_codes_need_a_current_code_except_in_a_session_opened_with_a_recovery_code()
+    {
+        var session = AddSession();
+        var old = await EnrolAsync(session.Id);
+        var current = CurrentCode();
+
+        (await RenewAsync(session.Id, null)).Result.ShouldBe(SecondFactorResult.CodeMissing);
+        (await RenewAsync(session.Id, OtherCode(current))).Result.ShouldBe(SecondFactorResult.Refused);
+        _owners.RecoveryCodes.Count(code => code.UsedUtc is null).ShouldBe(old.Count);
+        (await RenewAsync(session.Id, current)).Result.ShouldBe(SecondFactorResult.Done);
+        (await RenewAsync(session.Id, current)).Result.ShouldBe(SecondFactorResult.Refused);
+
+        (await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Done);
+    }
+
+    [Test]
+    public async Task A_recovery_code_session_loses_its_exemption_once_it_set_up_a_new_authenticator()
+    {
+        var session = AddSession();
+        await EnrolAsync(session.Id);
+        session.AuthMethod = OwnerAuthMethod.PasswordRecoveryCode;
+
+        var secret = (await StartEnrolmentAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Enrolment!.Base32Secret;
+        (await ConfirmAsync(session.Id, CodeAt(secret, _time.GetUtcNow().UtcDateTime))).Result.ShouldBe(SecondFactorResult.Done);
+
+        session.AuthMethod.ShouldBe(OwnerAuthMethod.PasswordTotp);
     }
 
     [Test]
@@ -476,6 +504,20 @@ public class SecondFactorHandlerTests
 
     private OwnerSecondFactor NewSecondFactor() => new(_protector, _hasher, _factors, new CapturingLogger<OwnerSecondFactor>(_logs));
 
+    private StepUpCodeCheck NewCheck() => new(NewSecondFactor(), _factors, _throttle, NewRecorder(), new CapturingLogger<StepUpCodeCheck>(_logs));
+
+    private Task<SecondFactorOutcome> RenewAsync(
+        Guid sessionId, string? currentCode, OwnerAuthMethod sessionAuthMethod = OwnerAuthMethod.Password) =>
+        new RenewRecoveryCodesCommandHandler(
+                _owners,
+                NewCheck(),
+                NewSecondFactor(),
+                _factors,
+                _time,
+                NewRecorder(),
+                new CapturingLogger<RenewRecoveryCodesCommandHandler>(_logs))
+            .Handle(new RenewRecoveryCodesCommand(sessionId, sessionAuthMethod, currentCode, Device), CancellationToken.None);
+
     private SignInEventRecorder NewRecorder() => new(_events, _time, new CapturingLogger<SignInEventRecorder>(_logs));
 
     private IOptions<DeploymentOptions> Deployment() => Options.Create(new DeploymentOptions { Mode = _mode });
@@ -496,15 +538,8 @@ public class SecondFactorHandlerTests
 
     private Task<SecondFactorOutcome> StartEnrolmentAsync(
         Guid sessionId, string? currentCode = null, OwnerAuthMethod sessionAuthMethod = OwnerAuthMethod.Password) =>
-        new StartTotpEnrolmentCommandHandler(
-                _owners,
-                _pending,
-                NewSecondFactor(),
-                _factors,
-                _throttle,
-                _time,
-                NewRecorder(),
-                new CapturingLogger<StartTotpEnrolmentCommandHandler>(_logs))
+        new StartTotpEnrolmentCommandHandler(_owners, _pending, NewCheck(), _time)
+
             .Handle(new StartTotpEnrolmentCommand(sessionId, sessionAuthMethod, currentCode, Device), CancellationToken.None);
 
     private Task<SecondFactorOutcome> ConfirmAsync(Guid sessionId, string code) =>
@@ -516,10 +551,8 @@ public class SecondFactorHandlerTests
         new StepUpOwnerCommandHandler(
                 _owners,
                 _hasher,
-                NewSecondFactor(),
-                _factors,
+                NewCheck(),
                 _sessions,
-                _throttle,
                 _time,
                 Deployment(),
                 NewRecorder(),
@@ -529,9 +562,8 @@ public class SecondFactorHandlerTests
     private Task<SecondFactorOutcome> DisableAsync(Guid sessionId, string code) =>
         new DisableTotpCommandHandler(
                 _owners,
-                NewSecondFactor(),
+                NewCheck(),
                 _factors,
-                _throttle,
                 _time,
                 Deployment(),
                 NewRecorder(),

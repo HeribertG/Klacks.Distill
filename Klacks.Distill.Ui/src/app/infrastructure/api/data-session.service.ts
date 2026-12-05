@@ -3,7 +3,8 @@
 /**
  * HTTP client of the session routes: state, first-start setup (with its authenticator in the internet mode), sign-in, sign-out of this
  * device, password change, the list of signed-in devices, signing out one of them, signing out everywhere, one page of the sign-in log,
- * and the second factor: its state, the step-up, the set-up, confirmation and removal of the authenticator and new recovery codes. The session itself is
+ * and the second factor: its state, the step-up, the set-up, confirmation and removal of the authenticator and new recovery codes. The
+ * session itself is
  * the HttpOnly cookie the API sets; nothing here reads or stores it.
  */
 import { HttpClient, HttpParams } from '@angular/common/http';
@@ -88,7 +89,7 @@ export class DataSessionService {
     return this.http.post<void>(ApiRoutes.SESSION_TOTP_DISABLE, body);
   }
 
-  renewRecoveryCodes(): Observable<RecoveryCodesAnswer> {
-    return this.http.post<RecoveryCodesAnswer>(ApiRoutes.SESSION_RECOVERY_CODES, null);
+  renewRecoveryCodes(currentCode?: string): Observable<RecoveryCodesAnswer> {
+    return this.http.post<RecoveryCodesAnswer>(ApiRoutes.SESSION_RECOVERY_CODES, currentCode === undefined ? null : { currentCode });
   }
 }

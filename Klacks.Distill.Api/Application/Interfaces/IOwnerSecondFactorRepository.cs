@@ -26,7 +26,9 @@ public interface IOwnerSecondFactorRepository
     /// <param name="confirmedStep">The step of the code that confirmed the set-up; it cannot be used again</param>
     /// <param name="enrolledUtc">The moment of the set-up, also the revocation time of the other sessions</param>
     /// <param name="recoveryCodes">The new recovery codes (hashes only)</param>
-    /// <param name="keptSessionId">The session that made the change and stays signed in</param>
+    /// <param name="keptSessionId">The session that made the change and stays signed in; its sign-in method becomes
+    /// <see cref="Domain.Enums.OwnerAuthMethod.PasswordTotp"/>, so the exemption of a recovery-code session ends with the new
+    /// authenticator</param>
     /// <returns>False, and nothing written, when no owner exists</returns>
     Task<bool> EnableTotpAsync(
         string protectedSecret,

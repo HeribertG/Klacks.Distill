@@ -75,7 +75,11 @@ export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [
 ];
 
 /** Routes whose body carries a one-time authenticator code: after a step-up their request is not sent again (the code is used up). */
-export const ONE_TIME_CODE_ROUTES: readonly string[] = [ApiRoutes.SESSION_TOTP_ENROLMENT, ApiRoutes.SESSION_TOTP_DISABLE];
+export const ONE_TIME_CODE_ROUTES: readonly string[] = [
+  ApiRoutes.SESSION_TOTP_ENROLMENT,
+  ApiRoutes.SESSION_TOTP_DISABLE,
+  ApiRoutes.SESSION_RECOVERY_CODES,
+];
 
 const segment = (value: string): string => encodeURIComponent(value);
 

@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +48,9 @@ public sealed class OwnerSecondFactorRepository(DistillDbContext context) : IOwn
 
         await WriteRecoveryCodesAsync(recoveryCodes, cancellationToken);
         await RevokeOthersAsync(enrolledUtc, keptSessionId, cancellationToken);
+        await context.OwnerSessions
+            .Where(session => session.Id == keptSessionId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.AuthMethod, OwnerAuthMethod.PasswordTotp), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

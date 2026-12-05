@@ -7,7 +7,8 @@ namespace Klacks.Distill.Api.Domain.Constants;
 /// every <see cref="StepSeconds"/> seconds, accepted <see cref="AllowedDriftSteps"/> step before and after the server's step, a secret of
 /// <see cref="SecretBytes"/> random bytes (shown Base32). An enrolment that waits for its confirming code lives
 /// <see cref="PendingEnrolmentMinutes"/> minutes and allows <see cref="PendingEnrolmentMaxAttempts"/> wrong codes. A typed code is at most
-/// <see cref="InputLength"/> characters before spaces are removed; an enrolment id at most <see cref="EnrolmentIdInputLength"/>. <see cref="Issuer"/> names the app in the authenticator.
+/// <see cref="InputLength"/> characters before spaces are removed; an enrolment id at most <see cref="EnrolmentIdInputLength"/>. <see
+/// cref="Issuer"/> names the app in the authenticator.
 /// </summary>
 public static class TotpDefaults
 {

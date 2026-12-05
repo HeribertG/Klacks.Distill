@@ -25,7 +25,8 @@ public interface IOwnerSessionRepository
     Task<bool> AddAsync(
         OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId, CancellationToken cancellationToken);
 
-    /// <summary>The session with this hash that is active at <paramref name="nowUtc"/> (<see cref="OwnerSession.ActiveAt"/>), or null.</summary>
+    /// <summary>The session with this hash that is active at <paramref name="nowUtc"/> (<see cref="OwnerSession.ActiveAt"/>), or
+    /// null.</summary>
     /// <param name="tokenHash">Lower-case hex SHA-256 of the session id in the cookie</param>
     /// <param name="nowUtc">The moment the expiry is checked against</param>
     Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken);

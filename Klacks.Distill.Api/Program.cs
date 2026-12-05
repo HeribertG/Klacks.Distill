@@ -68,6 +68,7 @@ builder.Services.AddScoped<IOwnerAccountRepository, OwnerAccountRepository>();
 builder.Services.AddScoped<IOwnerSessionRepository, OwnerSessionRepository>();
 builder.Services.AddScoped<IOwnerSecondFactorRepository, OwnerSecondFactorRepository>();
 builder.Services.AddScoped<OwnerSecondFactor>();
+builder.Services.AddScoped<StepUpCodeCheck>();
 builder.Services.AddSingleton<IPendingTotpEnrolmentStore, InMemoryPendingTotpEnrolmentStore>();
 builder.Services.AddHostedService<OwnerSessionSweeper>();
 builder.Services.AddSingleton<ISetupCodeGate>(provider =>

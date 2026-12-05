@@ -92,6 +92,8 @@ describe('DataSessionService', () => {
     service.disableTotp({ code: '2' }).subscribe();
     expect(http.expectOne({ method: 'POST', url: '/api/session/totp/disable' }).request.body).toEqual({ code: '2' });
     service.renewRecoveryCodes().subscribe();
-    http.expectOne({ method: 'POST', url: '/api/session/recovery-codes' });
+    expect(http.expectOne({ method: 'POST', url: '/api/session/recovery-codes' }).request.body).toBeNull();
+    service.renewRecoveryCodes('3').subscribe();
+    expect(http.expectOne({ method: 'POST', url: '/api/session/recovery-codes' }).request.body).toEqual({ currentCode: '3' });
   });
 });

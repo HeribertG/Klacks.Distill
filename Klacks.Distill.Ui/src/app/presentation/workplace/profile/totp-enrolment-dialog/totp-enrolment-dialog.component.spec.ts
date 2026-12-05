@@ -82,13 +82,13 @@ describe('TotpEnrolmentDialogComponent', () => {
     expect(activeModal.close).toHaveBeenCalledWith(true);
   });
 
-  it('asks for a current code of the connected app when the API wants one to replace it, and sends it with the start', async () => {
+  it('asks first for a current code of the connected app when the status says so, and sends it with the start', async () => {
+    fixture.componentInstance.currentCodeNeeded.set(true);
     fixture.componentInstance.start();
-    http.expectOne({ method: 'POST', url: '/api/session/totp/enrolment' }).flush(null, { status: 400, statusText: 'Bad Request' });
     await refresh();
 
     expect(fixture.componentInstance.phase()).toBe('current');
-    expect(host.querySelector('#totp-enrolment-qr')).toBeNull();
+    http.expectNone('/api/session/totp/enrolment');
     const field = host.querySelector('#totp-enrolment-current-code') as HTMLInputElement;
     field.value = '654321';
     field.dispatchEvent(new Event('input'));
@@ -101,6 +101,14 @@ describe('TotpEnrolmentDialogComponent', () => {
     await refresh();
     expect(fixture.componentInstance.phase()).toBe('scan');
     expect(host.querySelector('#totp-enrolment-qr svg')).not.toBeNull();
+  });
+
+  it('never guesses the current-code step from a refused start', async () => {
+    fixture.componentInstance.start();
+    http.expectOne({ method: 'POST', url: '/api/session/totp/enrolment' }).flush(null, { status: 400, statusText: 'Bad Request' });
+    await refresh();
+
+    expect(fixture.componentInstance.phase()).toBe('failed');
   });
 
   it('says a wrong code and offers a new start when the waiting key expired', async () => {

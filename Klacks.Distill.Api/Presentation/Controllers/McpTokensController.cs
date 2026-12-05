@@ -56,7 +56,8 @@ public sealed class McpTokensController(IMediator mediator) : ControllerBase
         mediator.Send(new GetMcpSettingsQuery(), cancellationToken);
 
     /// <response code="204">Stored.</response>
-    /// <response code="409"><c>DisabledByConfiguration</c>: the installation's configuration forbids MCP; <c>NotAvailableInInternetMode</c>:
+    /// <response code="409"><c>DisabledByConfiguration</c>: the installation's configuration forbids MCP;
+    /// <c>NotAvailableInInternetMode</c>:
     /// the installation runs in the internet mode.</response>
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPut("settings")]

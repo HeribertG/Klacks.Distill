@@ -39,7 +39,7 @@ describe('ProfileSecondFactorComponent', () => {
   });
 
   it('offers to connect an app when none is connected', () => {
-    create({ totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: true });
+    create({ totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: true, replaceNeedsCurrentCode: true });
 
     expect(textOf(host.querySelector('#profile-second-factor-header'))).toBe('Authenticator app');
     expect(textOf(host.querySelector('#profile-second-factor-state'))).toBe('No app connected. You sign in with the password alone.');
@@ -48,7 +48,7 @@ describe('ProfileSecondFactorComponent', () => {
   });
 
   it('shows the codes left and offers removal only where the API allows it', () => {
-    create({ totpEnabled: true, totpEnrolledUtc: '2026-12-05T08:00:00Z', recoveryCodesLeft: 7, canDisable: false });
+    create({ totpEnabled: true, totpEnrolledUtc: '2026-12-05T08:00:00Z', recoveryCodesLeft: 7, canDisable: false, replaceNeedsCurrentCode: true });
 
     expect(textOf(host.querySelector('#profile-second-factor-codes-left'))).toBe('Unused recovery codes: 7');
     expect(host.querySelector('#profile-second-factor-replace')).not.toBeNull();
