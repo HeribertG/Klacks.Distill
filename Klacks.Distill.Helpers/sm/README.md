@@ -43,9 +43,11 @@ bash scripts/build-linux.sh amd64|arm64 [/opt/dsm]
 
 Windows: Rust host and target `<arch>-pc-windows-gnullvm` (no MSVC), llvm-mingw as C/C++ compiler and linker, CMake and Ninja
 for BoringSSL, protoc, `libclang.dll` from the PyPI libclang wheel for bindgen, nasm on x64 (a native x64 build keeps BoringSSL's
-assembly). `cflags.go` of libsignalgo hard-codes `-ldl -lz -lstdc++`; empty archives satisfy them, and libc++, libunwind and
+assembly; BoringSSL's FindThreads would pass `-pthread` to nasm, which reads it as a pre-include file, so a generated CMake
+toolchain file presets `CMAKE_HAVE_LIBC_PTHREAD`; it also passes `--reproducible`, without which nasm writes a timestamp into
+every object). `cflags.go` of libsignalgo hard-codes `-ldl -lz -lstdc++`; empty archives satisfy them, and libc++, libunwind and
 winpthread are linked statically, so the exe needs only Windows system DLLs. Linux: the standard path (gcc, Ubuntu packages for
-clang/libclang, CMake, Ninja and zlib, protoc from its release).
+clang/libclang, CMake, Ninja and zlib, protoc from its release; protobuf-parse finds protoc only on `PATH`).
 
 ## Pins (`scripts/pins.txt`)
 

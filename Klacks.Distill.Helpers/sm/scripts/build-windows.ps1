@@ -111,6 +111,7 @@ if ($Arch -eq 'amd64') {
         "set(CMAKE_C_COMPILER $Mingw-clang)"
         "set(CMAKE_CXX_COMPILER $Mingw-clang++)"
         'set(CMAKE_HAVE_LIBC_PTHREAD 1 CACHE INTERNAL "pthread functions come from winpthread without -pthread")'
+        'set(CMAKE_ASM_NASM_FLAGS_INIT "--reproducible")'
     ) | Set-Content -Encoding ascii $toolchainFile
     Set-Item "Env:CMAKE_TOOLCHAIN_FILE_$TripleUnderscore" $toolchainFile.Replace('\', '/')
 }
