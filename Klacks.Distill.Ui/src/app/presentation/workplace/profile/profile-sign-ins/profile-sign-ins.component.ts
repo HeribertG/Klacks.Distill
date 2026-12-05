@@ -4,10 +4,12 @@
  * Tile "Security: sign-ins" of the profile page: the sign-in log, newest first and page by page (sign-ins, the first setup,
  * password changes, sign-outs, locks after wrong passwords and a reset on the server), each row with its time, address, device type
  * and browser; the steps of this browser marked, failed steps and locks set apart. Read only: the log cannot be changed here. The
- * tile provides the page service, so the data ends with it.
+ * tile provides the page service, so the data ends with it. When the notification overview of the bell says that a security alert
+ * would not reach the owner (no working bot and chat), the tile warns that security alerts need a recipient.
  */
-import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
+import { OwnerNotificationOverviewService } from '../../../../application/owner-notifications/owner-notification-overview.service';
 import { LanguageService } from '../../../../application/preferences/language.service';
 import { SignInEventsPageService } from '../../../../application/session/sign-in-events-page.service';
 import {
@@ -41,6 +43,9 @@ import { SimplePaginationComponent } from '../../../shared/simple-pagination/sim
 export class ProfileSignInsComponent implements OnInit {
   protected readonly page = inject(SignInEventsPageService);
   private readonly language = inject(LanguageService).language;
+  private readonly overview = inject(OwnerNotificationOverviewService).overview;
+
+  protected readonly alertsNeedRecipient = computed(() => this.overview()?.securityAlertsReady === false);
 
   protected readonly pageLinks = SIGN_IN_EVENTS_PAGE_LINKS;
 

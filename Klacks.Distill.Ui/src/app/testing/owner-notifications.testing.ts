@@ -41,6 +41,7 @@ export const ownerNotificationOverviewOf = (change: Partial<OwnerNotificationOve
   groups: [],
   channelState: 'Ready',
   telegramConfigured: true,
+  securityAlertsReady: true,
   quietNow: false,
   nextAllowedUtc: null,
   ...change,

@@ -40,7 +40,7 @@ describe('ShellComponent', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/assistant/history').flush([]);
     http.match({ method: 'POST', url: WELCOME_URL }).forEach((request) => request.flush(null, { status: 204, statusText: 'No Content' }));
-    http.expectOne('/api/owner-notifications/open').flush({ groups: [], channelState: 'NotConfigured', telegramConfigured: false, quietNow: false, nextAllowedUtc: null });
+    http.expectOne('/api/owner-notifications/open').flush({ groups: [], channelState: 'NotConfigured', telegramConfigured: false, securityAlertsReady: false, quietNow: false, nextAllowedUtc: null });
     if (stored !== null) http.expectOne({ method: 'GET', url: SETTINGS_URL }).flush(settingsOf({ noteLanguage: stored, dailyTokenBudget: 7 }));
     return fixture.nativeElement as HTMLElement;
   };

@@ -17,6 +17,11 @@
   color: var(--colorLabel);
 }
 
+.alerts-missing {
+  margin-bottom: 16px;
+  color: var(--alertWarningText);
+}
+
 .load-error {
   color: var(--alertDangerText);
 }

@@ -7,6 +7,7 @@ export interface OwnerNotificationOverview {
   readonly groups: readonly OwnerNotificationGroup[];
   readonly channelState: OwnerNotificationChannelStateName;
   readonly telegramConfigured: boolean;
+  readonly securityAlertsReady: boolean;
   readonly quietNow: boolean;
   readonly nextAllowedUtc: string | null;
 }

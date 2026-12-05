@@ -7,6 +7,7 @@ const overview = (change: Partial<OwnerNotificationOverview>): OwnerNotification
   groups: [],
   channelState: 'Ready',
   telegramConfigured: true,
+  securityAlertsReady: true,
   quietNow: false,
   nextAllowedUtc: null,
   ...change,

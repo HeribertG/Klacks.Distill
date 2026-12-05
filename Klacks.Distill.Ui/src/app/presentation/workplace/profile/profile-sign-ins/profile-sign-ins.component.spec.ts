@@ -2,10 +2,14 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { OwnerNotificationOverviewService } from '../../../../application/owner-notifications/owner-notification-overview.service';
+import { OwnerNotificationOverview } from '../../../../domain/models/owner-notifications/owner-notification-overview.interface';
 import { SignInEvent } from '../../../../domain/models/session/sign-in-event.interface';
 import { PagedList } from '../../../../domain/models/shared/paged-list.interface';
 import { settle, textOf } from '../../../../testing/dom.testing';
+import { ownerNotificationOverviewOf } from '../../../../testing/owner-notifications.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
 import { ProfileSignInsComponent } from './profile-sign-ins.component';
 
@@ -40,10 +44,18 @@ describe('ProfileSignInsComponent', () => {
 
   const eventsRequest = (): TestRequest => http.expectOne((request) => request.method === 'GET' && request.url === EVENTS_URL);
 
-  const create = async (answer: PagedList<SignInEvent> | null): Promise<TestRequest> => {
+  const create = async (
+    answer: PagedList<SignInEvent> | null,
+    overview: OwnerNotificationOverview | null = ownerNotificationOverviewOf(),
+  ): Promise<TestRequest> => {
     TestBed.configureTestingModule({
       imports: [ProfileSignInsComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        englishTranslation(),
+        { provide: OwnerNotificationOverviewService, useValue: { overview: signal(overview).asReadonly() } },
+      ],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -138,5 +150,22 @@ describe('ProfileSignInsComponent', () => {
     await settle(fixture);
 
     expect(host.querySelector('.load-error')).toBeNull();
+  });
+
+  it('warns that security alerts need a recipient when no alert would reach the owner', async () => {
+    await create(pageOf([]), ownerNotificationOverviewOf({ securityAlertsReady: false, telegramConfigured: false }));
+
+    const hint = host.querySelector('#profile-sign-ins-alerts-missing');
+    expect(hint?.getAttribute('role')).toBe('status');
+    expect(textOf(hint)).toContain('Security alerts need a recipient');
+  });
+
+  it('shows no recipient warning while alerts reach the owner or before the overview is read', async () => {
+    await create(pageOf([]));
+    expect(host.querySelector('#profile-sign-ins-alerts-missing')).toBeNull();
+    TestBed.resetTestingModule();
+
+    await create(pageOf([]), null);
+    expect(host.querySelector('#profile-sign-ins-alerts-missing')).toBeNull();
   });
 });

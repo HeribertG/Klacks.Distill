@@ -8,6 +8,12 @@
   <div class="custom-container">
     <p class="sign-ins-hint">{{ 'profile.sign-ins.hint' | translate }}</p>
 
+    @if (alertsNeedRecipient()) {
+      <p id="profile-sign-ins-alerts-missing" class="alerts-missing" role="status">
+        {{ 'profile.sign-ins.alerts-missing' | translate }}
+      </p>
+    }
+
     @if (page.events.errorKey(); as key) {
       <p class="load-error" role="alert">{{ key | translate }}</p>
     }

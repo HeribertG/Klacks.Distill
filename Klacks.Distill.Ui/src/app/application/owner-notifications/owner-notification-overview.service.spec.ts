@@ -15,6 +15,7 @@ const overview = (count: number): OwnerNotificationOverview => ({
   groups: count === 0 ? [] : [{ kind: 'DeadlineSoon', count, firstDueUtc: '2026-12-03T08:00:00Z', reported: false }],
   channelState: 'Ready',
   telegramConfigured: true,
+  securityAlertsReady: true,
   quietNow: false,
   nextAllowedUtc: null,
 });
