@@ -136,6 +136,8 @@ $rustSeconds = [int]$sw.Elapsed.TotalSeconds
 $LibDir = Join-Path $Dirs.target "$Triple\release"
 $Ffi = Join-Path $LibDir 'libsignal_ffi.a'
 if (-not (Test-Path $Ffi)) { throw "missing $Ffi" }
+$members = & llvm-ar t $Ffi
+Write-Host "libsignal_ffi.a: $(@($members | Where-Object { $_ -like '*.asm.obj' }).Count) nasm objects, $(@($members | Where-Object { $_ -like '*.S.obj' }).Count) GNU assembler objects"
 
 # cflags.go of libsignalgo hard-codes -ldl -lz -lstdc++, which llvm-mingw does not ship: empty archives satisfy the flags.
 # libz-sys is not in the ffi dependency graph and libc++ replaces libstdc++ (linked statically below).
