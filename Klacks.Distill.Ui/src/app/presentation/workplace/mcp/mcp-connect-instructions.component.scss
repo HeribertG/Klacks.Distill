@@ -11,10 +11,8 @@
   color: var(--colorLabel);
 }
 
-.sub-title {
-  margin: 16px 0 4px;
-  font-size: var(--fontSizeLabel);
-  font-weight: 600;
+.intro {
+  margin: 0 0 8px;
   color: var(--standartTextColor);
 }
 
@@ -27,12 +25,40 @@
 }
 
 .line {
-  margin: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .line-label {
-  margin-inline-end: 8px;
   color: var(--colorLabel);
+}
+
+.icon-command {
+  @include page.icon-command;
+}
+
+.copy-status {
+  min-height: 1.5em;
+  margin: 0 0 4px;
+  color: var(--colorLabel);
+}
+
+.copy-failed {
+  color: var(--bs-danger);
+}
+
+.guide {
+  margin-top: 8px;
+
+  summary {
+    margin-bottom: 8px;
+    cursor: pointer;
+    font-size: var(--fontSizeLabel);
+    font-weight: 600;
+    color: var(--standartTextColor);
+  }
 }
 
 .snippet {

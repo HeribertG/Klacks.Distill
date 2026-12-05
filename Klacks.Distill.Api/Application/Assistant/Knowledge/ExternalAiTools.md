@@ -1,6 +1,6 @@
 # External AI tools (MCP)
 
-Distill can let an outside AI tool read the owner's notes and the state of Distill. The way in is the Model Context Protocol (MCP), an open standard that lets a tool such as Claude Code ask an application for data. This is separate from the assistant in Distill's own input bar.
+Distill can let an outside AI tool read the owner's notes and the state of Distill. The way in is the Model Context Protocol (MCP), an open standard, so any AI tool that speaks it can connect. This is separate from the assistant in Distill's own input bar.
 
 It is off by default. The owner switches it on in the settings, in the section "External AI tools (MCP)". While it is off, Distill answers every request for it as if it did not exist, whatever key is used. An installation can also forbid it for good in the server configuration.
 
@@ -15,6 +15,6 @@ What a tool sees: eleven of the assistant's twelve read skills (notes, counts, p
 
 Limits per key: 60 calls a minute, one call at a time (a second one waits a few seconds, then fails), 64 KB per request, results cut at 12000 characters, 30 seconds per call (a call is asked to stop then; a step that is already running may finish first). After 20 failed sign-ins within a minute (a wrong, revoked or expired key), further failed attempts from this computer get "too many requests" until that minute is over; a valid key keeps working. Every call is logged without any content (time, key, kind of call, tool name, outcome, duration, size) and the log is kept for 30 days.
 
-Which tools can connect today: Claude Code directly, and Claude Desktop through the helper "mcp-remote"; then the key stands in plain text in that tool's configuration file. ChatGPT and claude.ai cannot reach Distill on this computer, because Distill listens on this computer only.
+A tool needs only the address and a key as a bearer token. The settings show the address and guides for Claude Code and Claude Desktop (through "mcp-remote", with the key in plain text in its config file). ChatGPT and claude.ai cannot reach Distill, which listens on this computer only; they follow later, once Distill runs on a server.
 
 If a laptop is lost or a key was shared by mistake, revoke the key in the settings; the next call with it fails.

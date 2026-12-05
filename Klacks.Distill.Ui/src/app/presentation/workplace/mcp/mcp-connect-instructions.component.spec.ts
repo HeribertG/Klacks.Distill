@@ -19,30 +19,93 @@ const DESKTOP_BLOCK = [
 describe('McpConnectInstructionsComponent', () => {
   let fixture: ComponentFixture<McpConnectInstructionsComponent>;
   let host: HTMLElement;
+  let clipboard: { writeText: ReturnType<typeof vi.fn> };
 
-  const open = async (language = 'en'): Promise<void> => {
+  const open = async (options: { language?: string; internetMode?: boolean } = {}): Promise<void> => {
     TestBed.configureTestingModule({ imports: [McpConnectInstructionsComponent], providers: [englishTranslation()] });
     useEnglish();
-    if (language !== 'en') TestBed.inject(TranslateService).use(language);
+    if (options.language && options.language !== 'en') TestBed.inject(TranslateService).use(options.language);
     fixture = TestBed.createComponent(McpConnectInstructionsComponent);
+    fixture.componentRef.setInput('internetMode', options.internetMode ?? false);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
   };
+  const guide = (id: string): HTMLDetailsElement => host.querySelector(`#${id}`) as HTMLDetailsElement;
 
-  afterEach(() => TestBed.resetTestingModule());
+  beforeEach(() => {
+    clipboard = { writeText: vi.fn().mockResolvedValue(undefined) };
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+  });
 
-  it('names the local address of Distill', async () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  it('says in one sentence that any tool speaking MCP can read the notes, with the address and a key', async () => {
+    await open();
+
+    expect(textOf(host.querySelector('#mcp-connect-intro'))).toBe(
+      'Any AI tool that speaks MCP (an open standard) can read your notes, but never change them. All it needs is this address and a key as a bearer token.',
+    );
+  });
+
+  it('names the local address of Distill and copies it with an icon command', async () => {
     await open();
 
     expect(textOf(host.querySelector('#mcp-connect-address'))).toBe(ADDRESS);
+    (host.querySelector('#mcp-connect-address-copy') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    expect(clipboard.writeText).toHaveBeenCalledWith(ADDRESS);
+    expect(textOf(host.querySelector('#mcp-connect-address-copy-status'))).toBe('The address is copied.');
+  });
+
+  it('says how to copy the address by hand when the clipboard refuses', async () => {
+    clipboard.writeText.mockRejectedValue(new Error('denied'));
+    await open();
+
+    (host.querySelector('#mcp-connect-address-copy') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('#mcp-connect-address-copy-status'))).toBe(
+      'The address could not be copied. Select it and press Ctrl+C.',
+    );
+  });
+
+  it('says in the local mode that only tools on this computer connect and tools on the internet follow later', async () => {
+    await open();
+
+    expect(textOf(host.querySelector('#mcp-connect-local-only'))).toBe(
+      'In the local mode only tools on this computer can connect. Tools on the internet such as ChatGPT or claude.ai follow later, when Distill runs on a server.',
+    );
+    expect(host.querySelector('#mcp-connect-internet-later')).toBeNull();
+  });
+
+  it('shows only the note that access over the internet follows later in the internet mode', async () => {
+    await open({ internetMode: true });
+
+    expect(textOf(host.querySelector('#mcp-connect-internet-later'))).toContain('Access for AI tools over the internet follows later');
+    expect(host.querySelector('#mcp-connect-local-only')).toBeNull();
+  });
+
+  it('keeps both guides closed until the owner opens one', async () => {
+    await open();
+
+    expect(guide('mcp-connect-code').tagName).toBe('DETAILS');
+    expect(guide('mcp-connect-code').open).toBe(false);
+    expect(textOf(guide('mcp-connect-code').querySelector('summary'))).toBe('Instructions for Claude Code');
+    expect(guide('mcp-connect-desktop').open).toBe(false);
+    expect(textOf(guide('mcp-connect-desktop').querySelector('summary'))).toBe('Instructions for Claude Desktop');
   });
 
   it('shows the Claude Code line with the address and a placeholder, word for word', async () => {
     await open();
 
     expect(host.querySelector('#mcp-connect-code-command')?.textContent).toBe(CODE_LINE);
-    expect(textOf(host.querySelector('#mcp-connect-code'))).toContain('environment variable named DISTILL_MCP_KEY, never into a file');
-    expect(textOf(host.querySelector('#mcp-connect-code'))).toContain('the single quotes keep your shell from replacing the variable');
+    expect(textOf(guide('mcp-connect-code'))).toContain('environment variable named DISTILL_MCP_KEY, never into a file');
+    expect(textOf(guide('mcp-connect-code'))).toContain('PowerShell or Bash (not in cmd.exe)');
+    expect(textOf(guide('mcp-connect-code'))).toContain('the single quotes keep your shell from replacing the variable');
   });
 
   it('shows the Claude Desktop entry with mcp-remote, the address, the variable and a placeholder, word for word', async () => {
@@ -66,16 +129,8 @@ describe('McpConnectInstructionsComponent', () => {
     );
   });
 
-  it('says that ChatGPT and claude.ai cannot reach Distill yet and promises nothing', async () => {
-    await open();
-
-    expect(textOf(host.querySelector('#mcp-connect-others'))).toBe(
-      'ChatGPT and claude.ai cannot reach Distill on this computer. This is not possible yet; it needs an internet mode, which does not exist yet.',
-    );
-  });
-
   it.each(['de', 'fr', 'it'])('keeps the address, the quoted header with the variable and the desktop lines in %s', async (language) => {
-    await open(language);
+    await open({ language });
 
     const code = host.querySelector('#mcp-connect-code-command')?.textContent ?? '';
     const desktop = host.querySelector('#mcp-connect-desktop-config')?.textContent ?? '';
@@ -84,10 +139,11 @@ describe('McpConnectInstructionsComponent', () => {
     expect(desktop).toContain('"env": { "DISTILL_MCP": "<');
   });
 
-  it('has no command button: it only shows lines to type, with the name of a variable or a placeholder where the key goes', async () => {
+  it('has only the copy command for the address and never the key: a variable or a placeholder stands where the key goes', async () => {
     await open();
 
-    expect(host.querySelectorAll('button:not(.explanation-toggle):not(.explanation-speak), a[href]').length).toBe(0);
+    const commands = [...host.querySelectorAll('button, a[href]')].map((element) => element.id);
+    expect(commands).toEqual(['mcp-connect-address-copy']);
     expect(host.innerHTML).not.toContain('distill_mcp_');
   });
 });
