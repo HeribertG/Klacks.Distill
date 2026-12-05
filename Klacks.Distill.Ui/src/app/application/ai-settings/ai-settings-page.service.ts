@@ -7,7 +7,8 @@
  * or adding a provider returns an outcome instead: saved, or the i18n key, or neither when the session ended (401, the
  * sign-in page takes over and says nothing). Adding or deleting a provider reloads the providers and the models, because the
  * models of a provider go with it. A refused provider request (400) is told apart by the field the API names. Discovering
- * gives the known providers that are not stored yet; importing creates the chosen ones one after the other (switched off, no
+ * gives the providers that are not stored yet and, when the owner asked for it, what became of the one web search (a 409 means
+ * another search or a model update runs); importing creates the chosen ones one after the other (switched off, no
  * key), goes on after a refusal of one, stops at a 401 and when the API gives no answer (the rest is reported as skipped, with
  * no request), and reloads the providers and the models once at the end (also when the dialog that asked is gone), if at least
  * one was created.
@@ -53,6 +54,7 @@ import { ModelSyncLogEntry } from '../../domain/models/llm/model-sync-log-entry.
 import { ProviderCandidate } from '../../domain/models/llm/provider-candidate.interface';
 import { ProviderAddForm } from '../../domain/models/llm/provider-add-form.interface';
 import { ProviderForm } from '../../domain/models/llm/provider-form.interface';
+import { WebSearchAvailability } from '../../domain/models/llm/web-search-availability.type';
 import { DistillSettings } from '../../domain/models/settings/distill-settings.interface';
 import { UpdateDistillSettingsRequest } from '../../domain/models/settings/update-distill-settings-request.interface';
 import { DataLlmSettingsService } from '../../infrastructure/api/data-llm-settings.service';
@@ -65,6 +67,7 @@ import {
   MODEL_SYNC_ERROR_KEYS,
   PROVIDER_ADD_ERROR_KEYS,
   PROVIDER_DELETE_ERROR_KEYS,
+  PROVIDER_DISCOVER_ERROR_KEYS,
   PROVIDER_UPDATE_ERROR_KEYS,
   SETTINGS_UPDATE_ERROR_KEYS,
 } from './ai-settings-error-keys.constants';
@@ -77,7 +80,7 @@ import { ModelSyncOutcome } from './model-sync-outcome.interface';
 import { ProviderDiscoveryOutcome } from './provider-discovery-outcome.interface';
 import { ProviderSaveOutcome } from './provider-save-outcome.interface';
 
-const NO_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {};
+const NO_WEB_SEARCH: WebSearchAvailability = 'NotAvailable';
 
 const outcomeOf = (result: WriteResult): ProviderSaveOutcome =>
   result.sessionEnded ? { saved: false, errorKey: null } : { saved: result.errorKey === null, errorKey: result.errorKey };
@@ -151,15 +154,16 @@ export class AiSettingsPageService {
     ).pipe(map(outcomeOf));
   }
 
-  discoverProviders(): Observable<ProviderDiscoveryOutcome> {
-    return this.llm.discoverProviders().pipe(
-      map((candidates): ProviderDiscoveryOutcome => ({ candidates, errorKey: null, sessionEnded: false })),
+  discoverProviders(webSearch = false): Observable<ProviderDiscoveryOutcome> {
+    return this.llm.discoverProviders(webSearch).pipe(
+      map((discovery): ProviderDiscoveryOutcome => ({ ...discovery, errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
         const status = statusOf(error);
         const sessionEnded = status === HttpStatus.UNAUTHORIZED;
         return of<ProviderDiscoveryOutcome>({
           candidates: [],
-          errorKey: sessionEnded ? null : errorKeyFor(status, NO_ERROR_KEYS),
+          webSearch: NO_WEB_SEARCH,
+          errorKey: sessionEnded ? null : errorKeyFor(status, PROVIDER_DISCOVER_ERROR_KEYS),
           sessionEnded,
         });
       }),

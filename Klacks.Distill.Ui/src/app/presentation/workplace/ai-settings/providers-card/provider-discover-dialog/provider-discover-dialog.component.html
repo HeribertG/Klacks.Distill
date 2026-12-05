@@ -1,19 +1,37 @@
 <div class="modal-header">
   <h2 class="modal-title h5" id="provider-discover-title">{{ 'ai-settings.provider.discover' | translate }}</h2>
+  <span class="filler"></span>
+  @if (!finished()) {
+    <button
+      appIconCommand
+      type="button"
+      id="provider-discover-search"
+      [label]="'ai-settings.provider.discover-search' | translate"
+      [disabled]="!canSearch()"
+      [attr.aria-busy]="searching()"
+      (click)="searchWeb()"
+    >
+      <fa-icon [icon]="webSearchIcon" aria-hidden="true" />
+    </button>
+  }
 </div>
-<div class="modal-body" [attr.aria-busy]="loading() || busy()">
+<div class="modal-body" [attr.aria-busy]="loading() || busy() || searching()">
   <div class="status" id="provider-discover-status" role="status">
     @if (loading()) {
       {{ 'ai-settings.provider.discover-loading' | translate }}
     } @else if (busy()) {
       {{ 'ai-settings.provider.discover-importing' | translate }}
+    } @else if (searching()) {
+      {{ 'ai-settings.provider.discover-searching' | translate }}
     } @else if (finished()) {
       {{ importedKey | translate: { count: createdCount() } }}
+    } @else if (searchNoticeKey(); as key) {
+      {{ key | translate: { count: searchFoundCount(), providers: searchProviders } }}
     }
   </div>
 
   <div class="field-error" id="provider-discover-error" role="alert" aria-live="assertive">
-    @if (errorKey(); as key) {
+    @if (errorKey() ?? searchErrorKey(); as key) {
       {{ key | translate }}
     }
   </div>
@@ -46,11 +64,17 @@
         [title]="'ai-settings.provider.discover-intro-title' | translate"
         [text]="'ai-settings.provider.discover-intro' | translate"
       />
+      @if (hasWebCandidates()) {
+        <p class="warning" id="provider-discover-web-risk" role="note">
+          <fa-icon [icon]="webRiskIcon" aria-hidden="true" />
+          <span>{{ 'ai-settings.provider.discover-web-risk' | translate }}</span>
+        </p>
+      }
       <ul class="candidates" id="provider-discover-list">
         @for (candidate of candidates(); track candidate.providerId) {
           @let selectable = isSelectable(candidate);
           @let boxId = 'provider-discover-' + candidate.providerId;
-          <li class="candidate">
+          <li class="candidate" [class.is-web]="candidate.source === webSource">
             <input
               class="form-check-input"
               type="checkbox"
@@ -67,6 +91,12 @@
               <small class="address">{{ candidate.baseUrl }}</small>
             </label>
             <span class="candidate-state" [id]="boxId + '-state'">
+              @if (candidate.source === webSource) {
+                <span class="web-marker">
+                  <fa-icon [icon]="webSearchIcon" aria-hidden="true" />
+                  {{ 'ai-settings.provider.discover-web-unverified' | translate }}
+                </span>
+              }
               <span class="key-marker">
                 {{ (candidate.requiresApiKey ? 'ai-settings.provider.discover-needs-key' : 'ai-settings.provider.discover-needs-no-key') | translate }}
               </span>
@@ -102,7 +132,7 @@
       type="button"
       class="btn btn-primary adopt-btn"
       id="provider-discover-adopt"
-      [disabled]="busy() || loading() || selectedCount() === 0"
+      [disabled]="busy() || loading() || searching() || selectedCount() === 0"
       (click)="adopt()"
     >
       {{ 'ai-settings.provider.discover-adopt' | translate: { count: selectedCount() } }}

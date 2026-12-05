@@ -10,6 +10,7 @@ const candidate = (overrides: Partial<ProviderCandidate> = {}): ProviderCandidat
   apiVersion: null,
   requiresApiKey: true,
   docsUrl: 'https://console.groq.com/docs',
+  source: 'catalog',
   connectivity: 'Reachable',
   ...overrides,
 });

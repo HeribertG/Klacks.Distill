@@ -418,5 +418,30 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldNotContain("passkey", Case.Insensitive);
     }
 
+    [Test]
+    public void The_provider_discovery_nugget_names_the_rules_of_the_web_search()
+    {
+        _knowledge.TryParse("provider_discovery", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.ProviderDiscovery);
+        var text = _knowledge.Read(DistillKnowledgeTopic.ProviderDiscovery);
+
+        text.ShouldContain("fixed catalog");
+        text.ShouldContain("sends no key");
+        text.ShouldContain("only when the owner clicks");
+        text.ShouldContain("never searches on its own");
+        text.ShouldContain("default model");
+        text.ShouldContain("DeepSeek or Anthropic");
+        text.ShouldContain("deepseek-flash");
+        text.ShouldContain("At most 3 web searches run per day");
+        text.ShouldContain("daily token budget");
+        text.ShouldContain("nothing of the owner's data");
+        text.ShouldContain("never shown as found on the web");
+        text.ShouldContain("unverified");
+        text.ShouldContain("provider's own website");
+        text.ShouldContain("never added automatically");
+        text.ShouldContain("switched off and without a key");
+        _knowledge.Read(DistillKnowledgeTopic.TokenBudget).ShouldContain("provider discovery");
+    }
+
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();
 }

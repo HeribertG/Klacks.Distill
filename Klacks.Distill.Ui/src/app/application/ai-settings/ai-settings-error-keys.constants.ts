@@ -17,6 +17,10 @@ export const PROVIDER_DELETE_ERROR_KEYS: Readonly<Partial<Record<number, string>
   [HttpStatus.CONFLICT]: 'ai-settings.provider.error.is-default',
 };
 
+export const PROVIDER_DISCOVER_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.CONFLICT]: 'ai-settings.provider.error.search-running',
+};
+
 export const PROVIDER_ADDRESS_REQUIRED_KEY = 'ai-settings.provider.error.address-required';
 
 export const MODEL_ADD_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {

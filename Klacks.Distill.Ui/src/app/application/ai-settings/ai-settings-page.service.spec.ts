@@ -412,9 +412,9 @@ describe('AiSettingsPageService', () => {
   });
 
   describe('discoverProviders', () => {
-    const outcome = (): { value: ProviderDiscoveryOutcome | undefined } => {
+    const outcome = (webSearch = false): { value: ProviderDiscoveryOutcome | undefined } => {
       const holder: { value: ProviderDiscoveryOutcome | undefined } = { value: undefined };
-      service.discoverProviders().subscribe((value) => (holder.value = value));
+      service.discoverProviders(webSearch).subscribe((value) => (holder.value = value));
       return holder;
     };
 
@@ -425,14 +425,48 @@ describe('AiSettingsPageService', () => {
       expect(holder.value?.candidates.map((candidate) => candidate.providerId)).toEqual(['groq']);
       expect(holder.value?.errorKey).toBeNull();
       expect(holder.value?.sessionEnded).toBe(false);
+      expect(holder.value?.webSearch).toBe('NotAvailable');
       http.expectNone('/api/llm/providers');
+    });
+
+    it('asks for the web search only when told to, and gives what became of it and the source of each candidate', () => {
+      const holder = outcome(true);
+      const request = one('POST', '/api/llm/providers/discover');
+      expect(request.request.body).toEqual({ webSearch: true });
+      request.flush({
+        webSearch: 'Done',
+        candidates: [
+          { providerId: 'groq', providerName: 'Groq', source: 'Catalog', connectivity: 'Reachable' },
+          { providerId: 'web-example-org', providerName: 'Example', source: 'Web', connectivity: 'ReachableNeedsKey' },
+        ],
+        webSearchTokensCharged: 1234,
+      });
+
+      expect(holder.value?.webSearch).toBe('Done');
+      expect(holder.value?.candidates.map((candidate) => [candidate.providerId, candidate.source])).toEqual([
+        ['groq', 'catalog'],
+        ['web-example-org', 'web'],
+      ]);
+      expect(holder.value?.errorKey).toBeNull();
+    });
+
+    it('names a 409 as a search or a model update that already runs', () => {
+      const holder = outcome(true);
+      reply(one('POST', '/api/llm/providers/discover'), 409);
+
+      expect(holder.value).toEqual({
+        candidates: [],
+        webSearch: 'NotAvailable',
+        errorKey: 'ai-settings.provider.error.search-running',
+        sessionEnded: false,
+      });
     });
 
     it('gives an empty list for an answer without candidates', () => {
       const holder = outcome();
       one('POST', '/api/llm/providers/discover').flush({ webSearch: 'NotAvailable' });
 
-      expect(holder.value).toEqual({ candidates: [], errorKey: null, sessionEnded: false });
+      expect(holder.value).toEqual({ candidates: [], webSearch: 'NotAvailable', errorKey: null, sessionEnded: false });
     });
 
     it('names the failure by its status: the general text, and "not reachable" for no answer', () => {
@@ -441,15 +475,15 @@ describe('AiSettingsPageService', () => {
       const silent = outcome();
       reply(one('POST', '/api/llm/providers/discover'), 0);
 
-      expect(failed.value).toEqual({ candidates: [], errorKey: 'errors.generic', sessionEnded: false });
-      expect(silent.value).toEqual({ candidates: [], errorKey: 'errors.unreachable', sessionEnded: false });
+      expect(failed.value).toEqual({ candidates: [], webSearch: 'NotAvailable', errorKey: 'errors.generic', sessionEnded: false });
+      expect(silent.value).toEqual({ candidates: [], webSearch: 'NotAvailable', errorKey: 'errors.unreachable', sessionEnded: false });
     });
 
     it('says no text when the session ended (401)', () => {
       const holder = outcome();
       reply(one('POST', '/api/llm/providers/discover'), 401);
 
-      expect(holder.value).toEqual({ candidates: [], errorKey: null, sessionEnded: true });
+      expect(holder.value).toEqual({ candidates: [], webSearch: 'NotAvailable', errorKey: null, sessionEnded: true });
     });
   });
 
@@ -461,6 +495,7 @@ describe('AiSettingsPageService', () => {
       apiVersion: null,
       requiresApiKey: true,
       docsUrl: null,
+      source: 'catalog',
       connectivity: 'Reachable',
       ...overrides,
     });

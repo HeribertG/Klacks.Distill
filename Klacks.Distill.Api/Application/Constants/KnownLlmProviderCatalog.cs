@@ -8,7 +8,9 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// Curated catalog of well-known LLM providers with verified endpoints (taken over from the reference implementation), the only source
 /// of the provider discovery. Endpoints carry a trailing slash so "models" resolves below them. The five ids that are also presets use
 /// the preset's endpoint and version, because Distill picks the client by id: Google is called through its native API, Anthropic needs
-/// its version header. Every other id is called through the OpenAI-compatible client.
+/// its version header. Every other id is called through the OpenAI-compatible client. The Chinese providers are listed with their
+/// international endpoint only; their keys are bound to the region where they were created. These four were added on 2026-12-05
+/// from the providers' official docs (not from the reference implementation); each answered 401 to a keyless models request.
 /// </summary>
 public static class KnownLlmProviderCatalog
 {
@@ -29,5 +31,9 @@ public static class KnownLlmProviderCatalog
         new("xai", "xAI (Grok)", "https://api.x.ai/v1/", true, "https://docs.x.ai/"),
         new("cerebras", "Cerebras", "https://api.cerebras.ai/v1/", true, "https://inference-docs.cerebras.ai/"),
         new("perplexity", "Perplexity", "https://api.perplexity.ai/", true, "https://docs.perplexity.ai/"),
+        new("qwen", "Alibaba Qwen (Model Studio)", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/", true, "https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope"),
+        new("moonshot", "Moonshot AI (Kimi)", "https://api.moonshot.ai/v1/", true, "https://platform.moonshot.ai/docs"),
+        new("minimax", "MiniMax", "https://api.minimax.io/v1/", true, "https://platform.minimax.io/docs"),
+        new("zai", "Z.ai (GLM)", "https://api.z.ai/api/paas/v4/", true, "https://docs.z.ai/"),
     ];
 }

@@ -7,6 +7,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// fee is money, not tokens, so the daily token budget counts a fixed token equivalent per possible search
 /// (<see cref="AnthropicTokenEquivalent"/>; DeepSeek charges no fee: <see cref="DeepSeekTokenEquivalent"/>). Search results are input
 /// tokens, estimated by <see cref="ResultTokenAllowance"/> per possible search. At most <see cref="MaxPerDay"/> searches a day.
+/// DeepSeek offers its search tool only on <see cref="DeepSeekSearchModel"/> (any other model is refused with 400), so a DeepSeek
+/// search always uses that model.
 /// </summary>
 public static class WebSearchLimits
 {
@@ -23,6 +25,7 @@ public static class WebSearchLimits
     public const int TimeoutSeconds = 60;
     public const int AnthropicTokenEquivalent = 20000;
     public const int DeepSeekTokenEquivalent = 0;
+    public const string DeepSeekSearchModel = "deepseek-flash";
     public const int MaxCandidates = 10;
     public const int NameMaxLength = 60;
     public const int UrlMaxLength = 200;

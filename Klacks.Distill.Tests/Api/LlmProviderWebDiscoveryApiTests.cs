@@ -69,7 +69,7 @@ public class LlmProviderWebDiscoveryApiTests
     {
         await TestDatabase.ResetAsync();
         _search.Calls.Clear();
-        _search.Answer = new WebSearchAnswer(WebSearchCallOutcome.Answered, Answer, InputTokens, OutputTokens);
+        _search.Answer = new WebSearchAnswer(WebSearchCallOutcome.Answered, Answer, InputTokens, OutputTokens, Searched: true);
     }
 
     [TestCase(null)]

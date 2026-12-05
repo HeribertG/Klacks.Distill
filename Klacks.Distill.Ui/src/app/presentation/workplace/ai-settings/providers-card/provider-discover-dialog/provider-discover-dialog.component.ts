@@ -10,11 +10,19 @@
  * destroyed during the creating (also when the page ends), no toast follows. When the creating has ended, the status line
  * says how many providers were added (a screen reader announces it) and the focus moves to the close button. Open it with
  * openGuardedDialog and the injector of the page, so it shares the page service.
+ * Only when the owner clicks the globe command, Distill also searches the web for more providers (one request, up to a minute;
+ * the dialog stays closable and the request is dropped when it goes). The new candidates are added after the catalog ones,
+ * the choices stay, and the status line says what became of the search. A web candidate is marked as unverified on its row,
+ * and while one is listed a visible warning says that its address can be fake.
  * @param loading - True while the list loads
  * @param busy - True while the chosen providers are created
+ * @param searching - True while the web search runs
  * @param finished - True when the creating has ended
  * @param errorKey - i18n key of the error text of the list that failed to load; null when it loaded
- * @param candidates - The providers that can be added
+ * @param searchErrorKey - i18n key of the error text of the last web search request that failed; null when it answered
+ * @param searchOutcome - What became of the last web search; null before the first one answered
+ * @param searchFoundCount - How many web candidates the last web search added to the list
+ * @param candidates - The providers that can be added, catalog candidates first
  * @param selectedIds - The ids of the chosen providers
  * @param results - What happened to each provider, in the order they were created; empty before the creating
  */
@@ -38,7 +46,9 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AiSettingsPageService } from '../../../../../application/ai-settings/ai-settings-page.service';
 import { CandidateImportResult } from '../../../../../application/ai-settings/candidate-import-result.interface';
 import { httpsLinkOf } from '../../../../../domain/helpers/https-link.helper';
+import { mergeProviderCandidates } from '../../../../../domain/helpers/merge-provider-candidates.helper';
 import { ProviderCandidate } from '../../../../../domain/models/llm/provider-candidate.interface';
+import { WebSearchAvailability } from '../../../../../domain/models/llm/web-search-availability.type';
 import { ToastService } from '../../../../toast/toast.service';
 import {
   CONNECTIVITY_ICONS,
@@ -47,14 +57,23 @@ import {
   IMPORT_STATUS_ICONS,
   IMPORT_STATUS_TEXT_KEYS,
   UNREACHABLE,
+  WEB_RISK_ICON,
+  WEB_SEARCH_DONE,
+  WEB_SEARCH_ICON,
+  WEB_SEARCH_NOTHING_NEW_KEY,
+  WEB_SEARCH_PROVIDER_NAMES,
+  WEB_SEARCH_PROVIDER_SEPARATOR,
+  WEB_SEARCH_TEXT_KEYS,
+  WEB_SOURCE,
 } from './provider-discover.constants';
 import { ExplanationComponent } from '../../../../shared/explanation/explanation.component';
+import { IconCommandDirective } from '../../../../shared/icon-command/icon-command.directive';
 
 const IMPORTED_KEY = 'ai-settings.provider.discover-imported';
 
 @Component({
   selector: 'app-provider-discover-dialog',
-  imports: [TranslateModule, FaIconComponent, ExplanationComponent],
+  imports: [TranslateModule, FaIconComponent, ExplanationComponent, IconCommandDirective],
   templateUrl: './provider-discover-dialog.component.html',
   styleUrl: './provider-discover-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -75,17 +94,32 @@ export class ProviderDiscoverDialogComponent {
   readonly connectivityTextKeys = CONNECTIVITY_TEXT_KEYS;
   readonly importIcons = IMPORT_STATUS_ICONS;
   readonly importTextKeys = IMPORT_STATUS_TEXT_KEYS;
+  readonly webSearchIcon = WEB_SEARCH_ICON;
+  readonly webRiskIcon = WEB_RISK_ICON;
+  readonly webSource = WEB_SOURCE;
+  readonly searchProviders = WEB_SEARCH_PROVIDER_NAMES.join(WEB_SEARCH_PROVIDER_SEPARATOR);
 
   readonly loading = signal(true);
   readonly busy = signal(false);
+  readonly searching = signal(false);
   readonly finished = signal(false);
   readonly errorKey = signal<string | null>(null);
+  readonly searchErrorKey = signal<string | null>(null);
+  readonly searchOutcome = signal<WebSearchAvailability | null>(null);
+  readonly searchFoundCount = signal(0);
   readonly candidates = signal<readonly ProviderCandidate[]>([]);
   readonly selectedIds = signal<ReadonlySet<string>>(new Set());
   readonly results = signal<readonly CandidateImportResult[]>([]);
 
   readonly selectedCount = computed(() => this.selectedIds().size);
   readonly createdCount = computed(() => this.results().filter((result) => result.status === 'created').length);
+  readonly hasWebCandidates = computed(() => this.candidates().some((candidate) => candidate.source === WEB_SOURCE));
+  readonly canSearch = computed(() => !this.loading() && !this.busy() && !this.searching() && this.errorKey() === null);
+  readonly searchNoticeKey = computed(() => {
+    const outcome = this.searchOutcome();
+    if (outcome === null) return null;
+    return outcome === WEB_SEARCH_DONE && this.searchFoundCount() === 0 ? WEB_SEARCH_NOTHING_NEW_KEY : WEB_SEARCH_TEXT_KEYS[outcome];
+  });
 
   constructor() {
     this.focusCloseWhenFinished();
@@ -126,6 +160,32 @@ export class ProviderDiscoverDialogComponent {
     this.selectedIds.set(next);
   }
 
+  searchWeb(): void {
+    if (!this.canSearch() || this.finished()) return;
+    this.searching.set(true);
+    this.searchErrorKey.set(null);
+    this.searchOutcome.set(null);
+    this.page
+      .discoverProviders(true)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((outcome) => {
+        this.searching.set(false);
+        if (outcome.sessionEnded) {
+          this.activeModal.dismiss();
+          return;
+        }
+        if (outcome.errorKey !== null) {
+          this.searchErrorKey.set(outcome.errorKey);
+          return;
+        }
+        const webBefore = this.webCount(this.candidates());
+        const merged = mergeProviderCandidates(this.candidates(), outcome.candidates);
+        this.candidates.set(merged);
+        this.searchFoundCount.set(this.webCount(merged) - webBefore);
+        this.searchOutcome.set(outcome.webSearch);
+      });
+  }
+
   cancel(): void {
     this.activeModal.dismiss();
   }
@@ -135,7 +195,7 @@ export class ProviderDiscoverDialogComponent {
   }
 
   adopt(): void {
-    if (this.busy() || this.finished()) return;
+    if (this.busy() || this.searching() || this.finished()) return;
     const chosen = this.candidates().filter((candidate) => this.isSelectable(candidate) && this.isSelected(candidate.providerId));
     if (chosen.length === 0) return;
     this.busy.set(true);
@@ -147,6 +207,10 @@ export class ProviderDiscoverDialogComponent {
       },
     });
     this.destroyRef.onDestroy(() => subscription.unsubscribe());
+  }
+
+  private webCount(candidates: readonly ProviderCandidate[]): number {
+    return candidates.filter((candidate) => candidate.source === WEB_SOURCE).length;
   }
 
   private focusCloseWhenFinished(): void {

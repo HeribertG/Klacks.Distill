@@ -28,4 +28,5 @@ public enum DistillKnowledgeTopic
     ExternalAiTools,
     SignInAndSecurity,
     TwoFactorSignIn,
+    ProviderDiscovery,
 }

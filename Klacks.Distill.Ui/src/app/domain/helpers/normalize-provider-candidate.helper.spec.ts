@@ -16,7 +16,7 @@ const wire = (overrides: Partial<ProviderCandidateWire> = {}): ProviderCandidate
 });
 
 describe('normalizeProviderCandidate', () => {
-  it('keeps the fields of a complete candidate and drops the source', () => {
+  it('keeps the fields of a complete candidate and reads the source Catalog as catalog', () => {
     expect(normalizeProviderCandidate(wire({ apiVersion: '2023-06-01' }))).toEqual({
       providerId: 'groq',
       providerName: 'Groq',
@@ -24,8 +24,15 @@ describe('normalizeProviderCandidate', () => {
       apiVersion: '2023-06-01',
       requiresApiKey: true,
       docsUrl: 'https://console.groq.com/docs',
+      source: 'catalog',
       connectivity: 'Reachable',
     });
+  });
+
+  it('reads Web as web, a missing source as catalog and an unknown source as web, so an unknown origin is marked unverified', () => {
+    expect(normalizeProviderCandidate(wire({ source: 'Web' })).source).toBe('web');
+    expect(normalizeProviderCandidate(wire({ source: undefined })).source).toBe('catalog');
+    expect(normalizeProviderCandidate(wire({ source: 'Forum' })).source).toBe('web');
   });
 
   it.each(['Unknown', 'Reachable', 'ReachableNeedsKey', 'Unreachable'] as const)('keeps the connectivity %s', (connectivity) => {
@@ -45,6 +52,7 @@ describe('normalizeProviderCandidate', () => {
       apiVersion: null,
       requiresApiKey: false,
       docsUrl: null,
+      source: 'catalog',
       connectivity: 'Unknown',
     });
   });

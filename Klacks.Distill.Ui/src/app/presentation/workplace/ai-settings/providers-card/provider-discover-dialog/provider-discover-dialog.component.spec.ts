@@ -209,11 +209,12 @@ describe('ProviderDiscoverDialogComponent', () => {
       expect(textOf(host.querySelector('#provider-discover-empty'))).toBe('All known providers on the list are already added.');
     });
 
-    it('promises nothing about a web search', async () => {
+    it('does not search the web on its own and shows no web mark or risk text for catalog candidates', async () => {
       await openWith([wireOf('a')]);
 
-      expect(textOf(host).toLowerCase()).not.toContain('search');
-      expect(textOf(host).toLowerCase()).not.toContain('web');
+      http.expectNone({ method: 'POST', url: DISCOVER_URL });
+      expect(host.querySelector('.web-marker')).toBeNull();
+      expect(host.querySelector('#provider-discover-web-risk')).toBeNull();
     });
   });
 
@@ -526,6 +527,189 @@ describe('ProviderDiscoverDialogComponent', () => {
       expect(toastTexts()).toEqual([]);
       expect(http.match({ method: 'POST', url: PROVIDERS_URL }).filter((request) => !request.cancelled).length).toBe(0);
       expect(http.match({ method: 'GET', url: PROVIDERS_URL }).length).toBe(1);
+      settleReloads();
+    });
+  });
+
+  describe('the web search', () => {
+    const searchButton = (): HTMLButtonElement => host.querySelector('#provider-discover-search') as HTMLButtonElement;
+    const statusText = (): string => textOf(host.querySelector('[role="status"]'));
+    const search = async (): Promise<TestRequest> => {
+      searchButton().click();
+      await settle(fixture);
+      return discoverRequest();
+    };
+    const answer = async (request: TestRequest, webSearch: string, candidates: readonly ProviderCandidateWire[]): Promise<void> => {
+      request.flush({ webSearch, candidates, webSearchTokensCharged: 100 });
+      await settle(fixture);
+    };
+    const webWire = (providerId: string): ProviderCandidateWire => wireOf(providerId, { source: 'Web' });
+
+    it('is an icon command with a tooltip and an accessible name, disabled while the list loads', async () => {
+      await open();
+
+      expect(searchButton().disabled).toBe(true);
+      discoverRequest().flush({ webSearch: 'NotAvailable', candidates: [] });
+      await settle(fixture);
+
+      expect(searchButton().disabled).toBe(false);
+      expect(searchButton().classList.contains('icon-command')).toBe(true);
+      expect(searchButton().getAttribute('title')).toBe('Search the web for more providers');
+      expect(searchButton().getAttribute('aria-label')).toBe('Search the web for more providers');
+      expect(searchButton().querySelector('svg')).not.toBeNull();
+      expect(textOf(searchButton())).toBe('');
+    });
+
+    it('sends { webSearch: true } only on a click, once also when clicked twice', async () => {
+      await openWith([wireOf('a')]);
+
+      const request = await search();
+      searchButton().click();
+      fixture.componentInstance.searchWeb();
+      await settle(fixture);
+
+      expect(request.request.body).toEqual({ webSearch: true });
+      http.expectNone({ method: 'POST', url: DISCOVER_URL });
+      await answer(request, 'Done', [wireOf('a')]);
+    });
+
+    it('is busy while it searches, says it can take a minute, and the dialog stays closable', async () => {
+      await openWith([wireOf('a')]);
+      await choose(0);
+
+      const request = await search();
+
+      expect(statusText()).toBe('Distill is searching the web … this can take up to a minute.');
+      expect(searchButton().disabled).toBe(true);
+      expect(searchButton().getAttribute('aria-busy')).toBe('true');
+      expect(host.querySelector('.modal-body')?.getAttribute('aria-busy')).toBe('true');
+      expect(adoptButton().disabled).toBe(true);
+      expect(cancelButton().disabled).toBe(false);
+      expect(fixture.componentInstance.busy()).toBe(false);
+
+      cancelButton().click();
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      fixture.destroy();
+      expect(request.cancelled).toBe(true);
+    });
+
+    it('adds the web candidates after the catalog ones without duplicates and keeps the choices', async () => {
+      await openWith([wireOf('a'), wireOf('b')]);
+      await choose(1);
+
+      await answer(await search(), 'Done', [wireOf('a'), wireOf('b'), webWire('web-x'), webWire('web-y')]);
+
+      expect(rows().map((row) => textOf(row.querySelector('.name')))).toEqual(['A', 'B', 'WEB-X', 'WEB-Y']);
+      expect(boxOf(rows()[1]).checked).toBe(true);
+      expect(fixture.componentInstance.selectedCount()).toBe(1);
+      expect(statusText()).toBe('New providers from the web: 2. They are at the end of the list.');
+      expect(searchButton().disabled).toBe(false);
+      expect(searchButton().getAttribute('aria-busy')).toBe('false');
+    });
+
+    it('marks each web candidate as unverified and shows the risk sentence openly', async () => {
+      await openWith([wireOf('a')]);
+
+      await answer(await search(), 'Done', [wireOf('a'), webWire('web-x')]);
+
+      expect(rows()[0].querySelector('.web-marker')).toBeNull();
+      const box = boxOf(rows()[1]);
+      expect(textOf(host.querySelector(`#${box.id}-state .web-marker`))).toBe('From the web – unverified');
+      expect(rows()[1].classList.contains('is-web')).toBe(true);
+      const risk = host.querySelector('#provider-discover-web-risk') as HTMLElement;
+      expect(textOf(risk)).toBe(
+        "Providers from the web are unverified: a found address can be fake. Check the host and only enter a key you created on the provider's own website.",
+      );
+      expect(risk.closest('details')).toBeNull();
+    });
+
+    it('shows the search command and web candidates also when the catalog list was empty', async () => {
+      await openWith([]);
+
+      await answer(await search(), 'Done', [webWire('web-x')]);
+
+      expect(rows().length).toBe(1);
+      expect(host.querySelector('#provider-discover-empty')).toBeNull();
+      expect(host.querySelector('#provider-discover-web-risk')).not.toBeNull();
+    });
+
+    it('imports a web candidate like any other: switched off, without a key', async () => {
+      await openWith([]);
+      await answer(await search(), 'Done', [webWire('web-x')]);
+      await choose(0);
+
+      await adopt();
+
+      const request = createRequest();
+      expect(request.request.body).toMatchObject({ providerId: 'web-x', isEnabled: false });
+      expect(Object.keys(request.request.body as object)).not.toContain('apiKey');
+      request.flush(null, NO_CONTENT);
+      await settle(fixture);
+      settleReloads();
+    });
+
+    it.each([
+      ['Done', 'The web search found nothing new.'],
+      ['SkippedBudget', 'No web search: the daily limit of 3 searches or the token budget of the day is reached.'],
+      [
+        'NotConfigured',
+        'The web search only works when your default model is from a provider whose web search Distill supports (today: DeepSeek, Anthropic), and that provider is switched on and has a key.',
+      ],
+      ['Failed', 'The web search did not work. The known providers stay on the list.'],
+      ['NotAvailable', 'The web search did not work. The known providers stay on the list.'],
+    ])('says in plain words what became of the search: %s', async (webSearch, text) => {
+      await openWith([wireOf('a'), webWire('web-x')]);
+
+      await answer(await search(), webSearch, [wireOf('a'), webWire('web-x')]);
+
+      expect(statusText()).toBe(text);
+      expect(rows().length).toBe(2);
+      expect(searchButton().disabled).toBe(false);
+    });
+
+    it('keeps the list and says that a search or model update already runs on a 409', async () => {
+      await openWith([wireOf('a')]);
+      await choose(0);
+
+      (await search()).flush(null, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      expect(alertText()).toBe('A search or a model update is already running. Try again in a moment.');
+      expect(rows().length).toBe(1);
+      expect(boxOf(rows()[0]).checked).toBe(true);
+      expect(searchButton().disabled).toBe(false);
+    });
+
+    it('clears the 409 text when a later search answers', async () => {
+      await openWith([wireOf('a')]);
+      (await search()).flush(null, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+
+      await answer(await search(), 'Done', [wireOf('a')]);
+
+      expect(alertText()).toBe('');
+    });
+
+    it('closes without a text when the search is refused with 401', async () => {
+      await openWith([wireOf('a')]);
+
+      (await search()).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle(fixture);
+
+      expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+      expect(alertText()).toBe('');
+    });
+
+    it('cannot search while the chosen providers are created, and is gone once they are', async () => {
+      await openWith([wireOf('a')]);
+      await choose(0);
+      await adopt();
+
+      expect(searchButton().disabled).toBe(true);
+      createRequest().flush(null, NO_CONTENT);
+      await settle(fixture);
+
+      expect(host.querySelector('#provider-discover-search')).toBeNull();
       settleReloads();
     });
   });

@@ -180,6 +180,30 @@ public class ProviderWebSearchTests
     }
 
     [Test]
+    public async Task An_answer_whose_usage_shows_no_search_is_failed_but_charged_with_its_tokens()
+    {
+        _client.Answer = new WebSearchAnswer(WebSearchCallOutcome.Answered, ValidAnswer, InputTokens, OutputTokens, Searched: false);
+
+        var run = await RunAsync();
+
+        var equivalent = WebSearchLimits.MaxUsesPerCall * WebSearchLimits.AnthropicTokenEquivalent;
+        run.Outcome.ShouldBe(WebSearchAvailability.Failed);
+        run.Proposals.ShouldBeEmpty();
+        run.TokensCharged.ShouldBe(InputTokens + OutputTokens + equivalent);
+    }
+
+    [Test]
+    public async Task A_deepseek_search_uses_the_search_model_of_deepseek_whatever_the_default_model_is()
+    {
+        UseDefaultModel(LlmProviderIds.DeepSeek);
+        _client.Answer = Answered(ValidAnswer, InputTokens, OutputTokens);
+
+        await RunAsync();
+
+        _client.Calls.ShouldBe([(LlmProviderIds.DeepSeek, WebSearchLimits.DeepSeekSearchModel)]);
+    }
+
+    [Test]
     public async Task An_anthropic_answer_is_charged_with_its_tokens_plus_the_fee_equivalent_of_every_possible_search()
     {
         _client.Answer = Answered(ValidAnswer, InputTokens, OutputTokens);
@@ -328,7 +352,7 @@ public class ProviderWebSearchTests
     }
 
     private static WebSearchAnswer Answered(string text, int? inputTokens = null, int? outputTokens = null) =>
-        new(WebSearchCallOutcome.Answered, text, inputTokens, outputTokens);
+        new(WebSearchCallOutcome.Answered, text, inputTokens, outputTokens, Searched: true);
 
     private void UseDefaultModel(string providerId, bool providerEnabled = true, string? protectedKey = "protected", bool modelEnabled = true)
     {

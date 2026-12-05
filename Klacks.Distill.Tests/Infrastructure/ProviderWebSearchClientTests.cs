@@ -101,7 +101,16 @@ public class ProviderWebSearchClientTests
         var answer = await ClientWith(Answering(HttpStatusCode.OK, DeepSeekAnswer(FinalJson, 5000, 300)))
             .SearchAsync(Provider(LlmProviderIds.DeepSeek), ModelId, CancellationToken.None);
 
-        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Answered, FinalJson, 5000, 300));
+        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Answered, FinalJson, 5000, 300, Searched: true));
+    }
+
+    [Test]
+    public async Task A_deepseek_answer_whose_usage_counts_no_search_is_answered_but_not_searched()
+    {
+        var answer = await ClientWith(Answering(HttpStatusCode.OK, DeepSeekAnswer(FinalJson, 5000, 300, searches: 0)))
+            .SearchAsync(Provider(LlmProviderIds.DeepSeek), ModelId, CancellationToken.None);
+
+        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Answered, FinalJson, 5000, 300, Searched: false));
     }
 
     [Test]
@@ -120,11 +129,11 @@ public class ProviderWebSearchClientTests
 
         var answer = await ClientWith(Answering(HttpStatusCode.OK, body)).SearchAsync(Provider(LlmProviderIds.Anthropic), ModelId, CancellationToken.None);
 
-        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Answered, FinalJson, 6100, 931));
+        answer.ShouldBe(new WebSearchAnswer(WebSearchCallOutcome.Answered, FinalJson, 6100, 931, Searched: true));
     }
 
     [Test]
-    public async Task An_answer_without_usage_is_answered_with_no_token_numbers()
+    public async Task An_answer_without_usage_is_answered_with_no_token_numbers_and_no_search()
     {
         var deepSeek = await ClientWith(Answering(HttpStatusCode.OK, "{\"choices\":[{\"message\":{\"content\":\"{\\\"candidates\\\":[]}\"}}]}"))
             .SearchAsync(Provider(LlmProviderIds.DeepSeek), ModelId, CancellationToken.None);
@@ -316,9 +325,11 @@ public class ProviderWebSearchClientTests
         return (SocketsHttpHandler)handler;
     }
 
-    private static string DeepSeekAnswer(string content, int? promptTokens = null, int? completionTokens = null)
+    private static string DeepSeekAnswer(string content, int? promptTokens = null, int? completionTokens = null, int searches = 1)
     {
-        var usage = promptTokens is null ? string.Empty : $",\"usage\":{{\"prompt_tokens\":{promptTokens},\"completion_tokens\":{completionTokens}}}";
+        var usage = promptTokens is null
+            ? string.Empty
+            : $",\"usage\":{{\"prompt_tokens\":{promptTokens},\"completion_tokens\":{completionTokens},\"server_tool_use\":{{\"tool_search\":{searches},\"tool_fetch\":0}}}}";
         return "{\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":" + JsonSerializer.Serialize(content) + "}}]" + usage + "}";
     }
 

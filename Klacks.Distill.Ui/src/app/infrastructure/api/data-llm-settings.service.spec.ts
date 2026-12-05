@@ -7,7 +7,7 @@ import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
 import { ModelSyncLogEntry } from '../../domain/models/llm/model-sync-log-entry.interface';
 import { ModelSyncResult } from '../../domain/models/llm/model-sync-result.interface';
-import { ProviderCandidate } from '../../domain/models/llm/provider-candidate.interface';
+import { ProviderDiscovery } from '../../domain/models/llm/provider-discovery.interface';
 import { DataLlmSettingsService } from './data-llm-settings.service';
 
 describe('DataLlmSettingsService', () => {
@@ -144,9 +144,9 @@ describe('DataLlmSettingsService', () => {
   });
 
   describe('discoverProviders', () => {
-    const discover = (): { candidates: readonly ProviderCandidate[] | undefined } => {
-      const holder: { candidates: readonly ProviderCandidate[] | undefined } = { candidates: undefined };
-      service.discoverProviders().subscribe((list) => (holder.candidates = list));
+    const discover = (webSearch?: boolean): { discovery: ProviderDiscovery | undefined } => {
+      const holder: { discovery: ProviderDiscovery | undefined } = { discovery: undefined };
+      service.discoverProviders(webSearch).subscribe((answer) => (holder.discovery = answer));
       return holder;
     };
 
@@ -171,24 +171,75 @@ describe('DataLlmSettingsService', () => {
         ],
       });
 
-      expect(holder.candidates).toEqual([
-        {
-          providerId: 'groq',
-          providerName: 'Groq',
-          baseUrl: 'https://api.groq.com/openai/v1/',
-          apiVersion: null,
-          requiresApiKey: true,
-          docsUrl: 'https://console.groq.com/docs',
-          connectivity: 'ReachableNeedsKey',
-        },
+      expect(holder.discovery).toEqual({
+        webSearch: 'NotAvailable',
+        candidates: [
+          {
+            providerId: 'groq',
+            providerName: 'Groq',
+            baseUrl: 'https://api.groq.com/openai/v1/',
+            apiVersion: null,
+            requiresApiKey: true,
+            docsUrl: 'https://console.groq.com/docs',
+            source: 'catalog',
+            connectivity: 'ReachableNeedsKey',
+          },
+        ],
+      });
+    });
+
+    it('sends no body when the web search is not asked for, also with false', () => {
+      discover(false);
+
+      const request = http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' });
+      expect(request.request.body).toBeNull();
+      request.flush({ webSearch: 'NotAvailable', candidates: [] });
+    });
+
+    it('sends { webSearch: true } when the web search is asked for, and reads its state and the web candidates', () => {
+      const holder = discover(true);
+
+      const request = http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' });
+      expect(request.request.body).toEqual({ webSearch: true });
+      request.flush({
+        webSearch: 'Done',
+        candidates: [
+          { providerId: 'groq', providerName: 'Groq', source: 'Catalog', connectivity: 'Reachable' },
+          { providerId: 'web-example-org', providerName: 'Example', source: 'Web', connectivity: 'ReachableNeedsKey' },
+        ],
+        webSearchTokensCharged: 900,
+      });
+
+      expect(holder.discovery?.webSearch).toBe('Done');
+      expect(holder.discovery?.candidates.map((candidate) => [candidate.providerId, candidate.source])).toEqual([
+        ['groq', 'catalog'],
+        ['web-example-org', 'web'],
       ]);
+    });
+
+    it.each(['Done', 'SkippedBudget', 'NotConfigured', 'Failed', 'NotAvailable'])('keeps the web search state %s', (webSearch) => {
+      const holder = discover(true);
+
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush({ webSearch, candidates: [] });
+
+      expect(holder.discovery?.webSearch).toBe(webSearch);
+    });
+
+    it('reads a missing web search state as NotAvailable and an unknown one as Failed', () => {
+      const missing = discover(true);
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush({ candidates: [] });
+      const unknown = discover(true);
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush({ webSearch: 'Sleeping', candidates: [] });
+
+      expect(missing.discovery?.webSearch).toBe('NotAvailable');
+      expect(unknown.discovery?.webSearch).toBe('Failed');
     });
 
     it('gives an empty list for an answer without candidates, an empty answer and no body', () => {
       for (const answer of [{ webSearch: 'NotAvailable' }, {}, null]) {
         const holder = discover();
         http.expectOne({ method: 'POST', url: '/api/llm/providers/discover' }).flush(answer);
-        expect(holder.candidates).toEqual([]);
+        expect(holder.discovery).toEqual({ webSearch: 'NotAvailable', candidates: [] });
       }
     });
 
@@ -202,7 +253,7 @@ describe('DataLlmSettingsService', () => {
         ],
       });
 
-      expect(holder.candidates?.map((candidate) => [candidate.providerId, candidate.connectivity])).toEqual([
+      expect(holder.discovery?.candidates.map((candidate) => [candidate.providerId, candidate.connectivity])).toEqual([
         ['b', 'Unknown'],
         ['a', 'Unreachable'],
       ]);

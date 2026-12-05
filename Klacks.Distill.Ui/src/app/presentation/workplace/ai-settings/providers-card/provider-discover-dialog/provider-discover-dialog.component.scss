@@ -1,4 +1,9 @@
 @use "../../../../../../assets/standard-styles/standard-modal.scss";
+@use "../../../page";
+
+.icon-command {
+  @include page.icon-command;
+}
 
 .status:empty {
   display: none;
@@ -71,4 +76,22 @@
 
 .docs-link {
   color: var(--colorInactive);
+}
+
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border-radius: 5px;
+  background-color: var(--alertWarningBackground);
+  color: var(--alertWarningText);
+}
+
+.web-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--alertWarningText);
 }

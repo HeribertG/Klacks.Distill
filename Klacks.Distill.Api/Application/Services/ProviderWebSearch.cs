@@ -10,7 +10,9 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// The one web search of the provider discovery, run only by the owner's request. The owner's default model searches, and only when
+/// The one web search of the provider discovery, run only by the owner's request. An answer whose usage shows no search that ran is
+/// Failed (charged as answered), so a list the model wrote from memory is never offered as found on the web. The owner's default model
+/// searches (DeepSeek: its search model, see <see cref="WebSearchProviders.SearchModelOf"/>), and only when
 /// its provider has an adapter (<see cref="WebSearchProviders"/>), is enabled and holds its key (else NotConfigured). No call is made
 /// (SkippedBudget) when the usage gate of <see cref="UsageRecordingBreaker"/> is closed, when <see cref="WebSearchLimits.MaxPerDay"/>
 /// searches were made today, or when the estimate of <see cref="WebSearchCost"/> does not fit what is left of the daily budget (a
@@ -57,9 +59,9 @@ public sealed class ProviderWebSearch(
             return Finish(WebSearchAvailability.SkippedBudget, [], 0, provider.ProviderId);
         }
 
-        var answer = await SearchAsync(provider, model.ApiModelId, adapter, today, cancellationToken);
+        var answer = await SearchAsync(provider, WebSearchProviders.SearchModelOf(adapter, model.ApiModelId), adapter, today, cancellationToken);
         var charged = await RecordChargeAsync(today, WebSearchCost.Charge(adapter, answer));
-        if (answer.Outcome != WebSearchCallOutcome.Answered)
+        if (answer.Outcome != WebSearchCallOutcome.Answered || !answer.Searched)
         {
             return Finish(WebSearchAvailability.Failed, [], charged, provider.ProviderId);
         }

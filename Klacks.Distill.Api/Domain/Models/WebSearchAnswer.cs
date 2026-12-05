@@ -12,7 +12,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="Text">The final text of the model; only for <see cref="WebSearchCallOutcome.Answered"/></param>
 /// <param name="InputTokens">Input tokens the provider reported; null when it reported none</param>
 /// <param name="OutputTokens">Output tokens the provider reported; null when it reported none</param>
-public sealed record WebSearchAnswer(WebSearchCallOutcome Outcome, string? Text = null, int? InputTokens = null, int? OutputTokens = null)
+/// <param name="Searched">True when the provider's usage reports at least one web search that ran</param>
+public sealed record WebSearchAnswer(
+    WebSearchCallOutcome Outcome, string? Text = null, int? InputTokens = null, int? OutputTokens = null, bool Searched = false)
 {
     private const string Assignment = " = ";
 

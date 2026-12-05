@@ -63,7 +63,7 @@ public class DiscoverLlmProvidersWebSearchTests
         _probe = Substitute.For<IProviderConnectivityProbe>();
         _probe.ProbeAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ProviderConnectivity.ReachableNeedsKey);
         _usage = Substitute.For<ILlmUsageRepository>();
-        _client = new FakeProviderWebSearchClient { Answer = new WebSearchAnswer(WebSearchCallOutcome.Answered, TwoCandidates, InputTokens, OutputTokens) };
+        _client = new FakeProviderWebSearchClient { Answer = new WebSearchAnswer(WebSearchCallOutcome.Answered, TwoCandidates, InputTokens, OutputTokens, Searched: true) };
         _gate = new LlmModelSyncGate();
     }
 
@@ -106,7 +106,7 @@ public class DiscoverLlmProvidersWebSearchTests
         _client.Answer = new WebSearchAnswer(
             WebSearchCallOutcome.Answered,
             "{\"candidates\":[{\"name\":\"X\",\"baseUrl\":\"https://api.example.com/v1\",\"docsUrl\":\"\",\"requiresApiKey\":true}]}",
-            InputTokens, OutputTokens);
+            InputTokens, OutputTokens, Searched: true);
 
         var discovery = (await HandleAsync(new DiscoverLlmProvidersQuery(WebSearch: true))).ShouldNotBeNull();
 
