@@ -31,8 +31,8 @@ switch_to() {
 
 healthy() {
   for _ in $(seq "$health_attempts"); do
-    if curl -fsS -o /dev/null --max-time 3 "$stt_health" \
-       && curl -fsS -o /dev/null --max-time 3 -H "Host: $public_host" "$api_health"; then
+    if curl -fs -o /dev/null --max-time 3 "$stt_health" \
+       && curl -fs -o /dev/null --max-time 3 -H "Host: $public_host" "$api_health"; then
       return 0
     fi
     sleep 2
@@ -48,7 +48,7 @@ restart_services() {
 previous="$(readlink -f "$current" 2>/dev/null || true)"
 
 if [[ "${1:-}" == "--rollback" ]]; then
-  target="$(ls -1dt "$releases"/distill-* | grep -v -x "$previous" | head -n1 || true)"
+  target="$(ls -1dt "$releases"/distill-* | { grep -v -x "$previous" || true; } | head -n1)"
   [[ -n "$target" ]] || { echo "No other release to roll back to." >&2; exit 1; }
   switch_to "$target"
   restart_services
@@ -92,6 +92,6 @@ if ! healthy; then
   exit 1
 fi
 
-ls -1dt "$releases"/distill-* | tail -n +"$((keep + 1))" | grep -v -x "$target" | xargs -r rm -rf
+ls -1dt "$releases"/distill-* | tail -n +"$((keep + 1))" | { grep -v -x "$target" || true; } | xargs -r rm -rf
 rm -f "$archive" "$archive.sha256"
 echo "Installed $name."
