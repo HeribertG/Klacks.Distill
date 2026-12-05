@@ -83,6 +83,16 @@ func TestRefusedSignalFunctionsAreNotAllowListed(t *testing.T) {
 			t.Errorf("%s may be set to %q only, the entry says %q", field, value, AllowedFields[field])
 		}
 	}
+	for field, rule := range map[string]FieldValue{
+		sm + ".Client.SyncContactsOnConnect":         {Type: "bool", Constant: "false"},
+		sm + "/store.Device.EventBuffer":             {Type: "*" + ownModule + "/sm/adapter.eventBuffer"},
+		sm + "/web.SignalHTTPClient.Transport":       {Type: "*" + ownModule + "/sm/netfilter.Filter"},
+		sm + "/web.SignalUploadHTTPClient.Transport": {Type: "*" + ownModule + "/sm/netfilter.Filter"},
+	} {
+		if AllowedFieldValues[field] != rule {
+			t.Errorf("%s must hold %+v only, the rule says %+v", field, rule, AllowedFieldValues[field])
+		}
+	}
 }
 
 func TestEveryMauModuleOfGoModIsALibraryPrefix(t *testing.T) {

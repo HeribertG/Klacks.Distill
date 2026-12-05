@@ -33,14 +33,24 @@ var AllTargets = []Target{{"windows", "arm64"}, {"windows", "amd64"}, {"linux", 
 var forbiddenImports = map[string]bool{"reflect": true, "unsafe": true, "plugin": true}
 var forbiddenFileCalls = map[string]bool{"os.Create": true, "os.WriteFile": true, "os.OpenFile": true, "os.CreateTemp": true, "os.MkdirTemp": true, "os/exec.Command": true, "os/exec.CommandContext": true, "os.StartProcess": true}
 
-// env is the environment of one load: the target, cgo as the options say, and -mod=readonly after the caller's own GOFLAGS.
+// keptGoFlags are the only flags of the caller's GOFLAGS a load keeps; every other one (-tags, -modfile, -mod, -overlay, ...) could
+// change which files the guard sees.
+var keptGoFlags = []string{"-buildvcs=false"}
+
+// env is the environment of one load: the target, cgo as the options say, GOFLAGS of -mod=readonly plus the kept flags of the
+// caller's own GOFLAGS, and no workspace file (GOWORK=off), so neither the caller's flags nor a go.work can change what is scanned.
 func env(opt Options, tg Target) []string {
 	cgo := "0"
 	if opt.CGO {
 		cgo = "1"
 	}
-	flags := strings.TrimSpace(os.Getenv("GOFLAGS") + " -mod=readonly")
-	return append(os.Environ(), "GOOS="+tg.GOOS, "GOARCH="+tg.GOARCH, "CGO_ENABLED="+cgo, "GOFLAGS="+flags)
+	flags := []string{"-mod=readonly"}
+	for _, f := range strings.Fields(os.Getenv("GOFLAGS")) {
+		if slices.Contains(keptGoFlags, f) && !slices.Contains(flags, f) {
+			flags = append(flags, f)
+		}
+	}
+	return append(os.Environ(), "GOOS="+tg.GOOS, "GOARCH="+tg.GOARCH, "CGO_ENABLED="+cgo, "GOFLAGS="+strings.Join(flags, " "), "GOWORK=off")
 }
 
 // Scan walks the packages matched by patterns (relative to dir) and returns every violation as text; load errors are returned
@@ -125,24 +135,32 @@ func inspectFile(info *types.Info, fset *token.FileSet, file *ast.File, name str
 			switch v := n.(type) {
 			case *ast.SelectorExpr:
 				checkSelector(info, v, enclosing, report)
+				checkPackageVarMethod(info, v, report)
 			case *ast.AssignStmt:
 				for i, lhs := range v.Lhs {
-					sel, ok := lhs.(*ast.SelectorExpr)
-					if !ok {
-						continue
-					}
-					full := controlledName(info, sel)
+					full := writtenName(info, lhs)
 					if full == "" {
 						continue
 					}
-					want, ok := AllowedFields[full]
-					if !ok || i >= len(v.Rhs) || types.ExprString(v.Rhs[i]) != want {
+					if v.Tok != token.ASSIGN || len(v.Lhs) != len(v.Rhs) || !allowedValue(info, full, v.Rhs[i]) {
 						report(v, "field "+full)
 					}
 				}
+			case *ast.RangeStmt:
+				if v.Tok == token.ASSIGN {
+					for _, e := range []ast.Expr{v.Key, v.Value} {
+						if full := writtenName(info, e); e != nil && full != "" {
+							report(v, "field "+full)
+						}
+					}
+				}
+			case *ast.IncDecStmt:
+				if full := writtenName(info, v.X); full != "" {
+					report(v, "field "+full)
+				}
 			case *ast.UnaryExpr:
-				if sel, ok := v.X.(*ast.SelectorExpr); ok && v.Op == token.AND {
-					if full := controlledName(info, sel); full != "" {
+				if v.Op == token.AND {
+					if full := writtenName(info, v.X); full != "" {
 						report(v, "address of field "+full)
 					}
 				}
@@ -151,6 +169,8 @@ func inspectFile(info *types.Info, fset *token.FileSet, file *ast.File, name str
 			}
 			return true
 		})
+		checkPackageVarCopies(info, decl, report)
+		conversionFindings(info, decl, report)
 	}
 	return out
 }
@@ -217,7 +237,7 @@ func checkCompositeLit(info *types.Info, lit *ast.CompositeLit, report func(ast.
 			continue
 		}
 		full := owner + "." + key.Name
-		if want, ok := AllowedFields[full]; !ok || types.ExprString(kv.Value) != want {
+		if !allowedValue(info, full, kv.Value) {
 			report(kv, "field "+full)
 		}
 	}
@@ -260,9 +280,9 @@ func controlledName(info *types.Info, sel *ast.SelectorExpr) string {
 
 // packageVarChain follows sel down to a qualified package variable (pkg.Var.A.B) and returns "importpath.Var.A.B" when that
 // variable belongs to a library package outside the data packages, even if the fields in the chain are data fields.
-func packageVarChain(info *types.Info, sel *ast.SelectorExpr) string {
+func packageVarChain(info *types.Info, sel ast.Expr) string {
 	var names []string
-	var current ast.Expr = sel
+	current := sel
 	for {
 		switch x := current.(type) {
 		case *ast.ParenExpr:
@@ -370,13 +390,13 @@ func DataClosureFindings(dir string, opt Options, dataPackages []string) ([]stri
 	return slices.Compact(out), excused, nil
 }
 
-// ImportFindings compares the imports found with the closed list, in both directions.
-func ImportFindings(allowed, actual map[string][]string) []string {
+// ImportFindings compares the imports found with the closed list named listName, in both directions.
+func ImportFindings(listName string, allowed, actual map[string][]string) []string {
 	var out []string
 	for pkg, imports := range actual {
 		list, known := allowed[pkg]
 		if !known {
-			out = append(out, pkg+": package is not in AllowedImports")
+			out = append(out, pkg+": package is not in "+listName)
 			continue
 		}
 		for _, imp := range imports {

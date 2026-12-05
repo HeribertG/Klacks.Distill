@@ -26,13 +26,19 @@ The library is `go.mau.fi/whatsmeow`, `go.mau.fi/libsignal` and `go.mau.fi/util`
   cgo file never reaches the type checker);
 - no `replace` of a library module and no `vendor` folder.
 
-The guard cannot see a call through an interface value of the standard library or of a foreign package that a library type
-happens to satisfy, a call through a function value that holds a library method (for example a method stored in a struct field
-and called elsewhere), nor a library package variable that is copied into a local one and changed through the copy;
-`TestKnownLimitInterfaceConversionIsNotCaught` pins the call guard's blind spot for interface values (the interface test above
-narrows it to interfaces outside the helper's own list). It cannot see what the library does internally or by itself (receipts,
-retry requests, peer messages, the active signal, pre-key uploads, the daily report, app-data requests, the group query below),
-nor code reached through cgo, which the helper does not use. The supervised run covers the library's own sends.
+The guard also refuses the ways around those checks that a review found: a library value converted to an interface that is not
+the library's own (also as a type argument for a constraint with methods, or by a type assertion to such an interface), field
+writes in parentheses, through a dereference, in a range clause or as an increment, a value with the right text but another type
+or constant value (a local `false`), a copy of a library package variable that shares state, a method called on one
+(`web.SignalHTTPClient.Get`), build constraints outside the release platforms, directories the go tool leaves out of `./...`,
+and a `go.work` or `vendor` folder.
+
+The guard cannot see a library value passed as `any` to code that calls its methods by itself (`fmt` calling `String`), a value
+the library itself hands out inside an interface, a function value of an allowed library method stored and called elsewhere, nor
+what an allowed field value does (the helper's own HTTP filter and event buffer have their own tests). It cannot see what the
+library does internally or by itself (receipts, retry requests, peer messages, the active signal, pre-key uploads, the daily
+report, app-data requests, the group query below), nor code reached through cgo, which the helper does not use. The Signal
+helper is type-checked on each build runner for that runner's platform only. The supervised run covers the library's own sends.
 
 ## What the WhatsApp helper tells you (statement S1)
 

@@ -6,26 +6,42 @@
 // windows/arm64, windows/amd64, linux/amd64 and linux/arm64, and of the Signal helper's packages in ./sm (its own module, see
 // sm/guard), there with cgo and only for the platform of the runner that builds it (Scan with Options.CGO). Every exported
 // function or method of a library package outside DataPackages must be in Allowed, and link, unlink and forget functions only
-// inside one of the functions (package and receiver type count) named by LinkOnlyIn, UnlinkOnlyIn and ForgetOnlyIn. Assignments,
-// address-of and keyed literals of library fields and package variables must match AllowedFields exactly; a chain that starts at
-// a library package variable (store.DeviceProps.X.Y) needs the entry "importpath.Var.X.Y" even when the fields in the chain are
-// data. reflect, unsafe, plugin, go:linkname, dot imports of a library, os.Create and the other file writers, os/exec and
-// os.StartProcess are refused outright. Beside the call guard, separate tests keep the surface closed: the closed list of imports
-// (AllowedImports, AllowedSignalImports), the exact list of the helper's own interfaces and the proof that no library type
-// satisfies one of them (OwnInterfaces, root module only so far), no cgo and no assembly or C files in the tree, and no replace of
-// a library module or vendor folder.
+// inside one of the functions (package and receiver type count) named by LinkOnlyIn, UnlinkOnlyIn and ForgetOnlyIn.
 //
-// What the guard cannot see (the first is asserted by TestKnownLimitInterfaceConversionIsNotCaught for the call guard alone and
-// narrowed by the interface test; the limits are repeated in the README): a call through an interface value that the library
-// type satisfies without any own interface (for example an interface of the standard library, or one of a package that is not
-// the helper's), through a function value that holds a library method (a method stored in a struct field and called elsewhere),
-// a library package variable copied into a local one and changed through the copy (p := store.DeviceProps; p.X = ...), and
-// everything the library does internally or by itself, such as receipts, retry requests, peer messages, the active signal,
-// pre-key uploads, the unified session report and app-state fetches. Code reached through cgo is not scanned: the helper's own
-// tree has no cgo (a test keeps it that way), and the C and Rust code under the Signal library (libsignalgo, libsignal_ffi) is
-// library code like any other. The Signal helper is type-checked for the runner's own platform only, so code behind a build
-// constraint of another platform is seen only on that platform's runner. The supervised run (R6) and, if it is built, the runtime
-// tripwire cover the library's own sends.
+// Library fields and package variables: every write (assignment, also in parentheses or through a dereference, a range clause,
+// an increment, an op-assignment, an address-of, a keyed literal) must match AllowedFields by text and AllowedFieldValues by
+// meaning (static type, and the constant value for a constant), so a shadowed "false" or a local "filter" of another type fails;
+// a chain that starts at a library package variable (store.DeviceProps.X.Y) needs the entry "importpath.Var.X.Y" even when the
+// fields in the chain are data. Writing a whole library struct value through a pointer, copying a library package variable of
+// pointer, map, slice, channel or function type, and calling a method on such a variable or on a field reached from it
+// (web.SignalHTTPClient.Get) are findings.
+//
+// Interfaces: converting a value whose method set holds a library method to an interface not declared in a library package
+// (assignment, argument, return, literal, send, explicit conversion; sites from golang.org/x/tools/refactor/satisfy), a type
+// assertion or type switch case to such an interface with methods, and a type argument with library methods for a constraint with
+// methods are findings. The interface test (InterfaceFindings with OwnInterfaces and OwnSignalInterfaces) also lists every own
+// interface, anonymous ones and constraints included, and proves no library type satisfies a listed one.
+//
+// reflect, unsafe, plugin, go:linkname, dot imports of a library, os.Create and the other file writers, os/exec and
+// os.StartProcess are refused outright. Separate tests keep the surface closed: the closed lists of imports (AllowedImports,
+// AllowedSignalImports, no entry for an unscanned directory), no cgo and no assembly or C files in the root tree, only release
+// build constraints (windows, linux, amd64, arm64, cgo, Go versions; no // +build, every file built by some release target), no
+// testdata, "." or "_" directory outside the guards' testdata, only test files in sm/guard, no replace of a library module, no
+// vendor folder and no go.work up to the repository root. The loads keep only -buildvcs=false of the caller's GOFLAGS, add
+// -mod=readonly and set GOWORK=off.
+//
+// What the guard cannot see (the limits are repeated in the README): a library value passed as an empty interface (any) to code
+// that calls its methods itself, such as fmt calling String or encoding/json calling MarshalJSON (satisfy records no conversion
+// to an interface without methods; an assertion back to a method interface in the helper's code is a finding); a library value
+// that the library itself hands out inside an interface (an error, an any) and the helper asserts only to a library interface; a
+// function value of an allow-listed library method stored and called elsewhere; the content of an allowed field value of the right
+// type (which name &name points to, how the helper's own Filter and eventBuffer behave: their own tests cover that); and everything
+// the library does internally or by itself, such as receipts, retry requests, peer messages, the active signal, pre-key uploads,
+// the unified session report and app-state fetches. Code reached through cgo is not scanned: the helper's own tree has no cgo (a
+// test keeps it that way), and the C and Rust code under the Signal library (libsignalgo, libsignal_ffi) is library code like any
+// other. The Signal helper is type-checked for the runner's own platform only, so code behind a windows or arm64 constraint is
+// seen only on that platform's runner (the build constraint test still refuses every term outside the release platforms). The
+// supervised run (R6) and, if it is built, the runtime tripwire cover the library's own sends.
 package guard
 
 import "slices"
@@ -118,6 +134,40 @@ var AllowedFields = map[string]string{
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalUploadHTTPClient.Transport": "filter",
 }
 
+// FieldValue is the semantic half of an AllowedFields entry: the static type the value must have (types.TypeString with full
+// import paths) and, for a constant, its exact value (constant.Value.ExactString); Constant "" means any value of the type.
+type FieldValue struct {
+	Type     string
+	Constant string
+}
+
+// Own types of the Signal helper that the library's fields may hold (binding for the tasks that create them: sm/adapter's
+// eventBuffer wraps sm/membuffer.Buffer, sm/netfilter.Filter is the HTTP allow-list).
+const (
+	signalEventBufferType = "*" + ownModule + "/sm/adapter.eventBuffer"
+	signalFilterType      = "*" + ownModule + "/sm/netfilter.Filter"
+)
+
+// AllowedFieldValues holds, for every AllowedFields entry, what the value must be beyond its text: a shadowed name (a local
+// "false", a local "filter" of another type) has the right text and the wrong type or value. TestEveryAllowedFieldHasAValueRule
+// keeps both maps on the same keys.
+var AllowedFieldValues = map[string]FieldValue{
+	"go.mau.fi/whatsmeow.Client.SynchronousAck":                     {Type: "bool", Constant: "true"},
+	"go.mau.fi/whatsmeow.Client.EnableDecryptedEventBuffer":         {Type: "bool", Constant: "false"},
+	"go.mau.fi/whatsmeow.Client.ManualHistorySyncDownload":          {Type: "bool", Constant: "true"},
+	"go.mau.fi/whatsmeow.Client.AutomaticMessageRerequestFromPhone": {Type: "bool", Constant: "false"},
+	"go.mau.fi/whatsmeow.Client.UnifiedSessionInterval":             {Type: "time.Duration", Constant: "86400000000000"},
+	"go.mau.fi/whatsmeow.Client.SendReportingTokens":                {Type: "bool", Constant: "false"},
+	"go.mau.fi/whatsmeow.Client.UseRetryMessageStore":               {Type: "bool", Constant: "false"},
+	"go.mau.fi/whatsmeow.Client.EnableAutoReconnect":                {Type: "bool", Constant: "false"},
+	"go.mau.fi/whatsmeow/store.DeviceProps.Os":                      {Type: "*string"},
+
+	"go.mau.fi/mautrix-signal/pkg/signalmeow.Client.SyncContactsOnConnect":         {Type: "bool", Constant: "false"},
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.Device.EventBuffer":             {Type: signalEventBufferType},
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalHTTPClient.Transport":       {Type: signalFilterType},
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalUploadHTTPClient.Transport": {Type: signalFilterType},
+}
+
 // WhatsAppDataPackages are library packages of pure data (protobuf types, ids, events); their functions and methods are allowed
 // without a list because TestDataPackagesCannotReachTheNetwork proves they cannot send. go.mau.fi/whatsmeow/util/log is
 // not one of them: it cannot reach the network, but it can write to stdout (log.Stdout), which is the contract channel.
@@ -168,6 +218,10 @@ var OwnInterfaces = map[string]bool{
 	ownModule + "/core/session.Events":  true,
 	ownModule + "/wa/adapter.directory": true,
 }
+
+// OwnSignalInterfaces is the same exact list for the Signal helper's packages in ./sm (checked by sm/guard, with the Signal
+// library's types). Empty: the Signal helper declares no interface so far.
+var OwnSignalInterfaces = map[string]bool{}
 
 const (
 	adapterType       = ownModule + "/wa/adapter.Adapter"

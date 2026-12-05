@@ -3,7 +3,8 @@
 // Package guard_test runs the call guard, the closed import list and the data package proof of the root guard over the Signal
 // helper's packages, with cgo and for the runner's own platform only (the type check of libsignalgo needs a C compiler for the
 // target, which each build runner has). The helper packages are found on disk: every directory of the sm module with non-test Go
-// files, except this one, testdata and the build probe cmd/sm-probe, so a new package is guarded from its first file on.
+// files, except this one, testdata and the build probe cmd/sm-probe (each excluded as that one directory, not as a subtree), so a
+// new package is guarded from its first file on.
 package guard_test
 
 import (
@@ -29,7 +30,8 @@ func options() guard.Options {
 }
 
 // helperPatterns returns "./dir" for every directory of the sm module (relative to "..") that holds a non-test Go file, the module
-// root included as ".", except the excluded ones and every testdata or hidden directory.
+// root included as ".", except the excluded directories themselves and every testdata, "." or "_" directory (none may exist
+// beside guard/testdata, the root guard checks that).
 func helperPatterns(t *testing.T) []string {
 	t.Helper()
 	var out []string
@@ -43,12 +45,12 @@ func helperPatterns(t *testing.T) []string {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel != "." && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".") || excludedDirs[rel]) {
+			if rel != "." && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
+		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || excludedDirs[filepath.ToSlash(filepath.Dir(rel))] {
 			return nil
 		}
 		pattern := "./" + filepath.ToSlash(filepath.Dir(rel))
@@ -106,7 +108,7 @@ func TestTheSignalImportsAreAClosedList(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if f := guard.ImportFindings(guard.AllowedSignalImports, actual); len(f) > 0 {
+	if f := guard.ImportFindings("AllowedSignalImports", guard.AllowedSignalImports, actual); len(f) > 0 {
 		t.Fatalf("imports differ from AllowedSignalImports in guard/imports.go (a new import needs a reviewed entry, a stale entry must go):\n%s", strings.Join(f, "\n"))
 	}
 }
@@ -134,8 +136,30 @@ func TestEveryRefusedSignalFunctionIsCaught(t *testing.T) {
 	}
 }
 
+// useSampleTypes points the type rules of the EventBuffer and Transport fields at the good sample's stand-ins.
+func useSampleTypes(t *testing.T) {
+	t.Helper()
+	const sm = "go.mau.fi/mautrix-signal/pkg/signalmeow"
+	sample := map[string]string{
+		sm + "/store.Device.EventBuffer":             "*bad/good.memBuffer",
+		sm + "/web.SignalHTTPClient.Transport":       "*bad/good.netFilter",
+		sm + "/web.SignalUploadHTTPClient.Transport": "*bad/good.netFilter",
+	}
+	old := map[string]guard.FieldValue{}
+	for field, typ := range sample {
+		old[field] = guard.AllowedFieldValues[field]
+		guard.AllowedFieldValues[field] = guard.FieldValue{Type: typ}
+	}
+	t.Cleanup(func() {
+		for field, v := range old {
+			guard.AllowedFieldValues[field] = v
+		}
+	})
+}
+
 func TestTheSignalGuardAcceptsTheAllowedUses(t *testing.T) {
 	usePlaces(t)
+	useSampleTypes(t)
 	if f := scan(t, sampleDir, "./good"); len(f) > 0 {
 		t.Fatalf("the allowed uses were refused:\n%s", strings.Join(f, "\n"))
 	}
@@ -229,5 +253,108 @@ func TestEveryMauModuleOfTheSignalGoModIsALibraryPrefix(t *testing.T) {
 	}
 	if found == 0 {
 		t.Fatal("no go.mau.fi module in sm/go.mod: the test reads the wrong file")
+	}
+}
+
+func TestTheSignalGuardRefusesTheSampleTypesWithoutTheTestRules(t *testing.T) {
+	usePlaces(t)
+	got := strings.Join(scan(t, sampleDir, "./good"), "\n")
+	for _, field := range []string{"store.Device.EventBuffer", "web.SignalHTTPClient.Transport", "web.SignalUploadHTTPClient.Transport"} {
+		if !strings.Contains(got, ": field go.mau.fi/mautrix-signal/pkg/signalmeow/"+field) {
+			t.Errorf("%s accepts a type other than the helper's own:\n%s", field, got)
+		}
+	}
+}
+
+// TestEverySignalBypassIsCaught holds the ways around the first version of the guard that a review found with the Signal library.
+func TestEverySignalBypassIsCaught(t *testing.T) {
+	const sm = "go.mau.fi/mautrix-signal/pkg/signalmeow"
+	got := scan(t, sampleDir, "./bypass")
+	want := []string{
+		"bypass/bypass.go:27: library value *" + sm + ".Client converted to interface{SendMessage(context.Context, " +
+			"go.mau.fi/mautrix-signal/pkg/libsignalgo.ServiceID, *" + sm + "/protobuf/signalpb.Content) " + sm + ".SendMessageResult}",
+		"bypass/bypass.go:29: library type *" + sm + ".Client as type argument of generic",
+		"bypass/bypass.go:33: field " + sm + ".Client.SyncContactsOnConnect",
+		"bypass/bypass.go:34: field " + sm + ".Client.SyncContactsOnConnect",
+		"bypass/bypass.go:37: field " + sm + ".Client.SyncContactsOnConnect",
+		"bypass/bypass.go:38: field " + sm + "/web.SignalHTTPClient",
+		"bypass/bypass.go:40: field " + sm + "/web.SignalHTTPClient.Transport",
+		"bypass/bypass.go:41: field " + sm + "/store.Device.EventBuffer",
+		"bypass/bypass.go:42: address of field " + sm + ".Client.SyncContactsOnConnect",
+		"bypass/bypass.go:43: copy of library package variable " + sm + "/web.SignalHTTPClient",
+		"bypass/bypass.go:45: method Get on library package variable " + sm + "/web.SignalHTTPClient",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func interfaceFindings(t *testing.T, dir string, patterns []string, allowed map[string]bool) []string {
+	t.Helper()
+	out, err := guard.InterfaceFindings(dir, options(), patterns, guard.SignalLibraryTypePatterns, allowed, "OwnSignalInterfaces")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestNoOwnSignalInterfaceIsSatisfiedByALibraryType(t *testing.T) {
+	patterns := helperPatterns(t)
+	if len(patterns) == 0 {
+		t.Skip("no Signal helper package yet")
+	}
+	if f := interfaceFindings(t, "..", patterns, guard.OwnSignalInterfaces); len(f) > 0 {
+		t.Fatalf("interface findings:\n%s", strings.Join(f, "\n"))
+	}
+}
+
+func TestTheSignalInterfaceTestSeesAnonymousInterfacesAndConstraints(t *testing.T) {
+	joined := strings.Join(interfaceFindings(t, sampleDir, []string{"./bypass"}, map[string]bool{}), "\n")
+	for _, want := range []string{
+		"anonymous interface at bypass/bypass.go:18",
+		"anonymous interface at bypass/bypass.go:25",
+		"anonymous interface at bypass/bypass.go:25 is satisfied by go.mau.fi/mautrix-signal/pkg/signalmeow.Client",
+		"anonymous interface at bypass/bypass.go:18 is satisfied by go.mau.fi/mautrix-signal/pkg/signalmeow.Client",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing finding %q in:\n%s", want, joined)
+		}
+	}
+}
+
+func TestTheSignalHelperHasOnlyReleaseBuildConstraints(t *testing.T) {
+	skip := func(rel string) bool {
+		name := filepath.Base(rel)
+		return name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
+	}
+	if f := guard.BuildConstraintFindings("..", skip, guard.AllTargets, true); len(f) > 0 {
+		t.Fatalf("build constraints the guard cannot follow:\n%s", strings.Join(f, "\n"))
+	}
+}
+
+// TestTheGuardDirectoryHoldsOnlyTests keeps sm/guard free of code the guard skips: only _test.go files beside testdata.
+func TestTheGuardDirectoryHoldsOnlyTests(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		switch {
+		case e.IsDir() && e.Name() == "testdata":
+		case e.IsDir():
+			t.Errorf("sm/guard/%s: a directory beside testdata is never scanned", e.Name())
+		case !strings.HasSuffix(e.Name(), "_test.go"):
+			t.Errorf("sm/guard/%s: only _test.go files belong here", e.Name())
+		}
+	}
+	if f := guard.ImportKeyFindings(guard.AllowedSignalImports, []string{"sm/guard", "sm/cmd/sm-probe"}); len(f) > 0 {
+		t.Fatalf("AllowedSignalImports names packages the guard does not scan:\n%s", strings.Join(f, "\n"))
+	}
+}
+
+func TestAnUnlistedSignalPackageNamesTheSignalList(t *testing.T) {
+	got := guard.ImportFindings("AllowedSignalImports", map[string][]string{}, map[string][]string{"sm/x": {}})
+	if !slices.Equal(got, []string{"sm/x: package is not in AllowedSignalImports"}) {
+		t.Fatalf("got %v", got)
 	}
 }

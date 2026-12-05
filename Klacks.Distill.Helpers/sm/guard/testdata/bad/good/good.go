@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
@@ -18,7 +19,25 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-func start(ctx context.Context, db *sql.DB, buffer store.EventBuffer, filter http.RoundTripper) *signalmeow.Client {
+// memBuffer and netFilter stand in for the helper's own eventBuffer and netfilter.Filter, the only types AllowedFieldValues lets
+// into the library's EventBuffer and Transport fields (the tests point the rules at these two).
+type memBuffer struct{}
+
+func (*memBuffer) GetBufferedEvent(context.Context, [32]byte) (*store.BufferedEvent, error) {
+	return nil, nil
+}
+
+func (*memBuffer) PutBufferedEvent(context.Context, [32]byte, []byte, uint64) error { return nil }
+
+func (*memBuffer) ClearBufferedEventPlaintext(context.Context, [32]byte) error { return nil }
+
+func (*memBuffer) DeleteBufferedEventsOlderThan(context.Context, time.Time) error { return nil }
+
+type netFilter struct{}
+
+func (*netFilter) RoundTrip(*http.Request) (*http.Response, error) { return nil, http.ErrNotSupported }
+
+func start(ctx context.Context, db *sql.DB, buffer *memBuffer, filter *netFilter) *signalmeow.Client {
 	signalmeow.SetLogger(zerolog.Nop())
 	wrapped, _ := dbutil.NewWithDB(db, "sqlite3")
 	container := store.NewStore(wrapped, dbutil.NoopLogger)

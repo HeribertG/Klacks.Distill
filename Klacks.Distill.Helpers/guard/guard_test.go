@@ -5,6 +5,7 @@ package guard
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -145,7 +146,8 @@ func TestAFieldOfALibraryPackageVariableNeedsItsExactEntry(t *testing.T) {
 		t.Fatalf("without an entry: %v", f)
 	}
 	AllowedFields[key] = "waCompanionReg.DeviceProps_FIREFOX.Enum()"
-	t.Cleanup(func() { delete(AllowedFields, key) })
+	AllowedFieldValues[key] = FieldValue{Type: "*go.mau.fi/whatsmeow/proto/waCompanionReg.DeviceProps_PlatformType"}
+	t.Cleanup(func() { delete(AllowedFields, key); delete(AllowedFieldValues, key) })
 	if f := Findings(t, "testdata/bad", "./chain"); len(f) != 1 {
 		t.Fatalf("with another value: %v", f)
 	}
@@ -171,11 +173,18 @@ func TestTheDeviceNameEntryAcceptsOnlyItsExactValue(t *testing.T) {
 	}
 }
 
-func TestKnownLimitInterfaceConversionIsNotCaught(t *testing.T) {
+// TestAnInterfaceConversionOfALibraryValueIsCaught was the known limit of the call guard (a call through an anonymous interface
+// that the client satisfies); the conversion of the client to that interface is now the finding.
+func TestAnInterfaceConversionOfALibraryValueIsCaught(t *testing.T) {
+	var got []string
 	for _, f := range Findings(t, "testdata/bad", ".") {
 		if strings.HasPrefix(f, "limit.go:") {
-			t.Fatalf("the documented limit no longer holds, update the package doc and the README: %s", f)
+			got = append(got, f)
 		}
+	}
+	want := []string{"limit.go:15: library value *go.mau.fi/whatsmeow.Client converted to interface{SendPresence(context.Context, go.mau.fi/whatsmeow/types.Presence) error}"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("findings in limit.go\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -195,7 +204,77 @@ func TestNoReplaceOfALibraryModule(t *testing.T) {
 			}
 		}
 	}
-	if _, err := os.Stat(filepath.Join("..", "vendor")); err == nil {
-		t.Error("a vendor folder is a fork by another name")
+	for _, dir := range []string{filepath.Join("..", "vendor"), filepath.Join("..", "sm", "vendor")} {
+		if _, err := os.Stat(dir); err == nil {
+			t.Errorf("%s: a vendor folder is a fork by another name", dir)
+		}
+	}
+}
+
+// TestEveryBypassIsCaught holds the ways around the first version of the guard that a review found (interface calls, field writes
+// through parentheses, range clauses, increments, shadowed values, whole values, copies of a package variable): each line of the
+// sample is exactly one finding.
+func TestEveryBypassIsCaught(t *testing.T) {
+	const wa = "go.mau.fi/whatsmeow"
+	got := Findings(t, "testdata/bad", "./bypass")
+	want := []string{
+		"bypass/bypass.go:27: field " + wa + ".Client.EnableAutoReconnect",
+		"bypass/bypass.go:28: field " + wa + ".Client.EnableAutoReconnect",
+		"bypass/bypass.go:31: field " + wa + ".Client.EnableAutoReconnect",
+		"bypass/bypass.go:33: field " + wa + ".Client.UnifiedSessionInterval",
+		"bypass/bypass.go:34: field " + wa + ".Client.UnifiedSessionInterval",
+		"bypass/bypass.go:35: field " + wa + ".KeepAliveIntervalMin",
+		"bypass/bypass.go:36: address of field " + wa + ".Client.EnableAutoReconnect",
+		"bypass/bypass.go:37: field " + wa + "/store.DeviceProps",
+		"bypass/bypass.go:39: field a whole " + wa + ".Client value",
+		"bypass/bypass.go:40: copy of library package variable " + wa + "/store.DeviceProps",
+		"bypass/bypass.go:42: method GetOs on library package variable " + wa + "/store.DeviceProps",
+		"bypass/bypass.go:46: library value *" + wa + ".Client converted to bad/bypass.presence",
+		"bypass/bypass.go:49: type assertion to interface bad/bypass.presence",
+		"bypass/bypass.go:50: library type *" + wa + ".Client as type argument of generic",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestTheInterfaceTestSeesAConstraintAndTheClosure(t *testing.T) {
+	joined := strings.Join(interfaceFindings(t, "testdata/bad", []string{"./bypass"}, map[string]bool{"bad/bypass.presence": true}), "\n")
+	for _, want := range []string{
+		"anonymous interface at bypass/bypass.go:20",
+		"bad/bypass.presence is satisfied by go.mau.fi/whatsmeow.Client",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing finding %q in:\n%s", want, joined)
+		}
+	}
+}
+
+func TestEveryAllowedFieldHasAValueRule(t *testing.T) {
+	for field := range AllowedFields {
+		if _, ok := AllowedFieldValues[field]; !ok {
+			t.Errorf("AllowedFields entry %s has no AllowedFieldValues rule", field)
+		}
+	}
+	for field := range AllowedFieldValues {
+		if _, ok := AllowedFields[field]; !ok {
+			t.Errorf("AllowedFieldValues rule %s has no AllowedFields entry", field)
+		}
+	}
+}
+
+func TestTheLoadIgnoresFlagsThatChangeWhatIsScanned(t *testing.T) {
+	t.Setenv("GOFLAGS", "-tags=evil -modfile=other.mod -mod=mod -overlay=o.json -buildvcs=false")
+	var flags, work string
+	for _, kv := range env(Options{}, AllTargets[0]) {
+		if v, ok := strings.CutPrefix(kv, "GOFLAGS="); ok {
+			flags = v
+		}
+		if v, ok := strings.CutPrefix(kv, "GOWORK="); ok {
+			work = v
+		}
+	}
+	if flags != "-mod=readonly -buildvcs=false" || work != "off" {
+		t.Fatalf("GOFLAGS=%q GOWORK=%q, want only -mod=readonly -buildvcs=false and off", flags, work)
 	}
 }
