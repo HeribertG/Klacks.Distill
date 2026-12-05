@@ -222,20 +222,6 @@ public class SecondFactorHandlerTests
     }
 
     [Test]
-    public async Task A_wrong_password_never_learns_that_the_recovery_way_is_locked()
-    {
-        var codes = await EnrolAsync();
-        for (var attempt = 0; attempt < AuthThrottleDefaults.RecoveryPathMaxFailures; attempt++)
-        {
-            var device = new SignInDevice(DevicePlatform.Windows, DeviceBrowser.Edge, $"198.51.100.{attempt + 1}");
-            await LoginAsync(Password, null, "22222-22222", device);
-        }
-
-        (await LoginAsync(WrongPassword, null, codes[0], OtherDevice)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
-        (await LoginAsync(Password, null, codes[0], OtherDevice)).Result.ShouldBe(OwnerLoginResult.Locked);
-    }
-
-    [Test]
     public async Task A_success_on_one_way_clears_only_the_counters_of_that_way()
     {
         var codes = await EnrolAsync();

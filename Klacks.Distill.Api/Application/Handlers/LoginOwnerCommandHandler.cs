@@ -22,9 +22,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// (<see cref="AuthThrottleCounters.ForPassword"/>) before anything is checked; both parts are always checked; the code's time step is
 /// stored atomically, so a code is never accepted twice.</item>
 /// <item>Password with recovery code (<see cref="OwnerAuthMethod.PasswordRecoveryCode"/>): every attempt counts on its own address counter
-/// and is refused while that is locked; both parts are always checked, so the time of the answer does not tell a right password. The
-/// whole recovery way (<see cref="AuthThrottleCounters.RecoveryPath"/>) is looked at and counted only behind a right password, so wrong
-/// passwords from anywhere never close the way back and never learn that it is closed. A code is used once (conditional update).</item>
+/// and is refused while that or the whole recovery way is locked; both parts are always checked, so the time of the answer does not
+/// tell a right password. The whole recovery way (<see cref="AuthThrottleCounters.RecoveryPath"/>) counts only an attempt whose password
+/// was right, so wrong passwords from anywhere never close the way back. A code is used once (conditional update).</item>
 /// <item>Password alone (<see cref="OwnerAuthMethod.Password"/>): only in the local mode and only while the owner has no authenticator.
 /// The internet mode never opens a session on the password alone.</item>
 /// </list>
@@ -141,7 +141,7 @@ public sealed class LoginOwnerCommandHandler(
     {
         IReadOnlyList<AuthThrottleCounter> address = [AuthThrottleCounters.ForRecoveryAddress(request.Device.Ip)];
         IReadOnlyList<AuthThrottleCounter> path = [AuthThrottleCounters.RecoveryPath];
-        var reservation = await throttle.ReserveAsync(address, Now, cancellationToken);
+        var reservation = await throttle.ReserveAsync(address, path, Now, cancellationToken);
         if (reservation.RetryAfter is { } retryAfter)
         {
             return Locked(retryAfter);
@@ -157,9 +157,10 @@ public sealed class LoginOwnerCommandHandler(
         }
 
         var pathReservation = await throttle.ReserveAsync(path, Now, cancellationToken);
-        if (pathReservation.RetryAfter is { } pathRetryAfter)
+        if (pathReservation.RetryAfter is not null)
         {
-            return Locked(pathRetryAfter);
+            logger.LogWarning("Owner sign-in refused: wrong password or code");
+            return Refused;
         }
 
         if (stored is null || !await factors.TryUseRecoveryCodeAsync(stored.Id, Now, cancellationToken))
