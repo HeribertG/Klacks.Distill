@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Infrastructure.Identity;
 
@@ -34,9 +35,9 @@ public sealed class InMemoryPasskeyCeremonyStore(TimeProvider time) : IPasskeyCe
                 _entries.Remove(expired);
             }
 
-            var anonymous = ceremony.SessionId is null;
+            var anonymous = IsAnonymous(ceremony);
             var budget = anonymous ? PasskeyDefaults.MaxPendingSignInCeremonies : PasskeyDefaults.MaxPendingSessionCeremonies;
-            var sameKind = _entries.Where(entry => entry.Value.SessionId is null == anonymous).ToList();
+            var sameKind = _entries.Where(entry => IsAnonymous(entry.Value) == anonymous).ToList();
             foreach (var oldest in sameKind.OrderBy(entry => entry.Value.ExpiresUtc).Take(sameKind.Count - budget + 1))
             {
                 _entries.Remove(oldest.Key);
@@ -48,7 +49,7 @@ public sealed class InMemoryPasskeyCeremonyStore(TimeProvider time) : IPasskeyCe
         return id;
     }
 
-    public PendingPasskeyCeremony? Take(string? ceremonyId, DateTime nowUtc)
+    public PendingPasskeyCeremony? TakeFor(string? ceremonyId, PasskeyCeremonyPurpose purpose, Guid? sessionId, DateTime nowUtc)
     {
         if (string.IsNullOrEmpty(ceremonyId))
         {
@@ -57,7 +58,14 @@ public sealed class InMemoryPasskeyCeremonyStore(TimeProvider time) : IPasskeyCe
 
         lock (_gate)
         {
-            return _entries.Remove(OwnerSessionTokens.Hash(ceremonyId), out var ceremony) && ceremony.ExpiresUtc > nowUtc ? ceremony : null;
+            return _entries.Remove(OwnerSessionTokens.Hash(ceremonyId), out var ceremony)
+                && ceremony.ExpiresUtc > nowUtc
+                && ceremony.Purpose == purpose
+                && ceremony.SessionId == sessionId
+                ? ceremony
+                : null;
         }
     }
+
+    private static bool IsAnonymous(PendingPasskeyCeremony ceremony) => ceremony.SessionId is null;
 }

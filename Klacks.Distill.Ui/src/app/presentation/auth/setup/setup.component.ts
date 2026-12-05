@@ -32,6 +32,7 @@ import {
 import { PasskeyService } from '../../../application/session/passkey.service';
 import { passkeyErrorKey } from '../../../application/session/passkey-error.helper';
 import { PASSKEY_LABEL_MAX_LENGTH } from '../../../domain/constants/passkey.constants';
+import { passkeyLabelOf } from '../../../domain/helpers/passkey-label.helper';
 import { SessionService } from '../../../application/session/session.service';
 import { lockedWaitMinutes } from '../../../application/shared/lock-wait.helper';
 import { statusOf } from '../../../application/shared/http-status.helper';
@@ -143,8 +144,8 @@ export class SetupComponent implements OnDestroy {
   }
 
   private addPasskey(): void {
-    const label = this.passkeyLabel().trim();
-    if (label === '') {
+    const label = passkeyLabelOf(this.passkeyLabel());
+    if (label === null) {
       this.errorKey.set(PASSKEY_CHANGE_ERROR_KEYS[HttpStatus.BAD_REQUEST] ?? null);
       return;
     }

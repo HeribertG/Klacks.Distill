@@ -60,7 +60,7 @@ public sealed class PasskeyAssertionCheck(
             return (null, new PasskeyOutcome(PasskeyResult.Locked, retryAfter));
         }
 
-        var passkey = await MatchAsync(ceremonies.Take(ceremonyId, now), purpose, sessionId, assertion, now, cancellationToken);
+        var passkey = await MatchAsync(ceremonies.TakeFor(ceremonyId, purpose, sessionId, now), assertion, now, cancellationToken);
         if (passkey is null)
         {
             logger.LogWarning("Passkey {Purpose} refused: the answer did not pass", purpose);
@@ -74,13 +74,11 @@ public sealed class PasskeyAssertionCheck(
 
     private async Task<OwnerPasskey?> MatchAsync(
         PendingPasskeyCeremony? ceremony,
-        PasskeyCeremonyPurpose purpose,
-        Guid? sessionId,
         JsonElement assertion,
         DateTime now,
         CancellationToken cancellationToken)
     {
-        if (ceremony is null || ceremony.Purpose != purpose || ceremony.SessionId != sessionId
+        if (ceremony is null
             || relyingParty.ReadCredentialId(assertion) is not { } credentialId
             || await passkeys.FindByCredentialIdAsync(credentialId, cancellationToken) is not { } passkey)
         {

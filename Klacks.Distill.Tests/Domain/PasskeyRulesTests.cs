@@ -59,15 +59,29 @@ public class PasskeyRulesTests
         var first = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{}", ends));
         var second = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{}", ends));
 
-        store.Take(first, Start.UtcDateTime).ShouldNotBeNull();
-        store.Take(first, Start.UtcDateTime).ShouldBeNull();
-        store.Take(second, ends).ShouldBeNull();
-        store.Take(null, Start.UtcDateTime).ShouldBeNull();
-        store.Take("unknown", Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(first, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
+        store.TakeFor(first, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(second, PasskeyCeremonyPurpose.SignIn, null, ends).ShouldBeNull();
+        store.TakeFor(null, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor("unknown", PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
     }
 
     [Test]
-    public void Beyond_its_budget_the_store_drops_the_oldest_ceremony_of_the_same_kind_only()
+    public void A_ceremony_is_handed_out_only_for_its_purpose_and_session_and_is_used_up_by_a_wrong_take()
+    {
+        var store = new InMemoryPasskeyCeremonyStore(new AdjustableTimeProvider(Start));
+        var session = Guid.NewGuid();
+        var ends = Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes);
+        var stepUp = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.StepUp, session, "{}", ends));
+        var registration = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.Registration, session, "{}", ends));
+
+        store.TakeFor(stepUp, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(stepUp, PasskeyCeremonyPurpose.StepUp, session, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(registration, PasskeyCeremonyPurpose.Registration, Guid.NewGuid(), Start.UtcDateTime).ShouldBeNull();
+    }
+
+    [Test]
+    public void An_anonymous_flood_never_evicts_a_ceremony_of_a_session_and_each_kind_drops_its_own_oldest()
     {
         var store = new InMemoryPasskeyCeremonyStore(new AdjustableTimeProvider(Start));
         var session = Guid.NewGuid();
@@ -77,16 +91,16 @@ public class PasskeyRulesTests
             .Select(index => store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{}", ends.AddSeconds(index))))
             .ToList();
 
-        store.Take(ids[0], Start.UtcDateTime).ShouldBeNull();
-        store.Take(ids[^1], Start.UtcDateTime).ShouldNotBeNull();
-        store.Take(ids[1], Start.UtcDateTime).ShouldNotBeNull();
-        store.Take(stepUp, Start.UtcDateTime).ShouldNotBeNull();
+        store.TakeFor(ids[0], PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(ids[^1], PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
+        store.TakeFor(ids[1], PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
+        store.TakeFor(stepUp, PasskeyCeremonyPurpose.StepUp, session, Start.UtcDateTime).ShouldNotBeNull();
 
         var sessionIds = Enumerable.Range(0, PasskeyDefaults.MaxPendingSessionCeremonies + 1)
             .Select(index => store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.Registration, session, "{}", ends.AddSeconds(index))))
             .ToList();
-        store.Take(sessionIds[0], Start.UtcDateTime).ShouldBeNull();
-        store.Take(sessionIds[1], Start.UtcDateTime).ShouldNotBeNull();
-        store.Take(ids[2], Start.UtcDateTime).ShouldNotBeNull();
+        store.TakeFor(sessionIds[0], PasskeyCeremonyPurpose.Registration, session, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(sessionIds[1], PasskeyCeremonyPurpose.Registration, session, Start.UtcDateTime).ShouldNotBeNull();
+        store.TakeFor(ids[2], PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
     }
 }

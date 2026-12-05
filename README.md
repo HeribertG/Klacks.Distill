@@ -163,7 +163,8 @@ Anmeldung aus den letzten 15 Minuten; sonst fragt Distill einmal nach Passwort (
 zum Beispiel auf Handy, Laptop oder einem Sicherheitsschlüssel); die Einrichtung bietet das als letzten Schritt an. Danach meldest du
 dich mit «Mit Passkey anmelden» ohne Passwort an, und ein Passkey bestätigt geschützte Änderungen. Ein gesperrter Passwortweg sperrt
 Passkeys nie. Nur nach einer Bestätigung mit Passkey hebt «Alle Sperren aufheben» jede Sperre der Anmeldebremse auf, nicht in einer
-Sitzung, die mit einem Wiederherstellungscode geöffnet wurde. Ein Passkey gehört zum Hostnamen des Servers; ändert sich die Adresse,
+Sitzung, die mit einem Wiederherstellungscode geöffnet wurde. Passwort plus Wiederherstellungscode sind trotzdem voller Zugang
+(App ersetzen, Passkey anlegen): halte beides geheim; jede Anmeldung steht im Protokoll. Ein Passkey gehört zum Hostnamen des Servers; ändert sich die Adresse,
 legst du ihn neu an. Entfernen eines Passkeys beendet alle anderen Sitzungen.
 Die API liefert unter `http://127.0.0.1:5080/` auch die Weboberfläche aus, sobald sie gebaut ist: Ihr Build liegt im Ordner
 `Klacks.Distill.Api\wwwroot` (anderer Ordner: Einstellung `Ui:RootPath`; ohne `index.html` darin gibt es nur die API; ein Ordner, der den

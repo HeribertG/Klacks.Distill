@@ -21,10 +21,11 @@ import { StepUpDialogService } from './step-up-dialog.service';
 
 const FRESH_MARKS: readonly (string | null)[] = [FRESH_SIGN_IN_REQUIRED, FRESH_PASSKEY_REQUIRED];
 
-const freshMarkOf = (error: unknown): string | null =>
-  error instanceof HttpErrorResponse && error.status === HttpStatus.FORBIDDEN && FRESH_MARKS.includes(error.headers.get(FRESH_SIGN_IN_HEADER))
-    ? error.headers.get(FRESH_SIGN_IN_HEADER)
-    : null;
+const freshMarkOf = (error: unknown): string | null => {
+  if (!(error instanceof HttpErrorResponse) || error.status !== HttpStatus.FORBIDDEN) return null;
+  const mark = error.headers.get(FRESH_SIGN_IN_HEADER);
+  return FRESH_MARKS.includes(mark) ? mark : null;
+};
 
 const carriesOneTimeCode = (request: HttpRequest<unknown>): boolean =>
   request.body !== null && ONE_TIME_CODE_ROUTES.includes(pathWithoutQuery(request.url));

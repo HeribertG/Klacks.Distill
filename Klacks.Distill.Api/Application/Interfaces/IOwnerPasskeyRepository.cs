@@ -40,7 +40,10 @@ public interface IOwnerPasskeyRepository
     /// <returns>False when no such passkey exists</returns>
     Task<bool> RenameAsync(Guid id, string label, CancellationToken cancellationToken);
 
-    /// <summary>Removes one passkey and revokes every other active session, in one transaction (login design §4.5).</summary>
+    /// <summary>
+    /// Removes one passkey and revokes every other active session, in one transaction (login design §4.5); the kept session loses its
+    /// passkey proof, so lifting the locks needs a passkey again.
+    /// </summary>
     /// <param name="id">The passkey</param>
     /// <param name="removedUtc">The moment, also the revocation time of the other sessions</param>
     /// <param name="keptSessionId">The session that asked for the removal; it stays</param>

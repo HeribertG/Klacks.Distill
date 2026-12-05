@@ -22,10 +22,10 @@ import {
   LOCKED_WITH_WAIT_KEY,
   LOGIN_ERROR_KEYS,
   LOGIN_WITH_CODE_WRONG_KEY,
+  PASSKEY_SIGN_IN_ERROR_KEYS,
 } from '../../../application/session/session-error-keys.constants';
 import { PasskeyService } from '../../../application/session/passkey.service';
 import { passkeyErrorKey } from '../../../application/session/passkey-error.helper';
-import { PASSKEY_SIGN_IN_ERROR_KEYS } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
 import { AppPaths, SETUP_URL } from '../../../domain/constants/app-paths.constants';
 import { LICENCE_NAME } from '../../../domain/constants/source-code.constants';

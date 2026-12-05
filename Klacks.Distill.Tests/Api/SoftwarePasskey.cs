@@ -37,6 +37,9 @@ internal sealed class SoftwarePasskey : IDisposable
 
     public uint SignCount { get; set; }
 
+    /// <summary>False for an authenticator that reports the user present but not verified (no fingerprint, face or PIN).</summary>
+    public bool VerifiesUser { get; set; } = true;
+
     public byte[]? UserHandle { get; set; } = Encoding.UTF8.GetBytes("distill-owner");
 
     /// <param name="optionsJson">The registration options the server sent</param>
@@ -45,7 +48,7 @@ internal sealed class SoftwarePasskey : IDisposable
     public JsonObject Register(string optionsJson, string origin, string rpId)
     {
         var clientData = ClientData("webauthn.create", ChallengeOf(optionsJson), origin);
-        var authData = AuthenticatorData(rpId, UserPresent | UserVerified | AttestedCredentialData, attested: true);
+        var authData = AuthenticatorData(rpId, Flags() | AttestedCredentialData, attested: true);
         var writer = new CborWriter(CborConformanceMode.Lax);
         writer.WriteStartMap(3);
         writer.WriteTextString("fmt");
@@ -83,7 +86,7 @@ internal sealed class SoftwarePasskey : IDisposable
         }
 
         var clientData = ClientData("webauthn.get", ChallengeOf(optionsJson), origin);
-        var authData = AuthenticatorData(rpId, UserPresent | UserVerified, attested: false);
+        var authData = AuthenticatorData(rpId, Flags(), attested: false);
         var signature = _key.SignData([.. authData, .. SHA256.HashData(clientData)], HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         return new JsonObject
         {
@@ -102,6 +105,8 @@ internal sealed class SoftwarePasskey : IDisposable
     }
 
     public void Dispose() => _key.Dispose();
+
+    private int Flags() => VerifiesUser ? UserPresent | UserVerified : UserPresent;
 
     private static string ChallengeOf(string optionsJson) =>
         JsonDocument.Parse(optionsJson).RootElement.GetProperty("challenge").GetString()!;

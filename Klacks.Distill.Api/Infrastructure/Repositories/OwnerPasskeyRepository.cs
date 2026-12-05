@@ -72,6 +72,9 @@ public sealed class OwnerPasskeyRepository(DistillDbContext context) : IOwnerPas
         await context.OwnerSessions
             .Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, removedUtc), cancellationToken);
+        await context.OwnerSessions
+            .Where(session => session.Id == keptSessionId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.PasskeyVerifiedUtc, (DateTime?)null), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }

@@ -41,8 +41,8 @@ public sealed class CompletePasskeyRegistrationCommandHandler(
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        var ceremony = ceremonies.Take(request.CeremonyId, now);
-        var verified = ceremony is { Purpose: PasskeyCeremonyPurpose.Registration } && ceremony.SessionId == request.SessionId
+        var ceremony = ceremonies.TakeFor(request.CeremonyId, PasskeyCeremonyPurpose.Registration, request.SessionId, now);
+        var verified = ceremony is not null
             ? await relyingParty.VerifyRegistrationAsync(ceremony.OptionsJson, request.Credential, cancellationToken)
             : null;
         if (verified is null)

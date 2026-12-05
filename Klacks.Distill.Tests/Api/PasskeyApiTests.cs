@@ -382,6 +382,72 @@ public class PasskeyApiTests
     }
 
     [Test]
+    public async Task An_authenticator_without_user_verification_neither_registers_nor_signs_in()
+    {
+        var factory = await InternetFactoryAsync();
+        using var registered = await RegisterAsync(factory);
+        using var owner = await SignInWithCodeAsync(factory);
+        using var presentOnly = new SoftwarePasskey { VerifiesUser = false };
+
+        var options = await owner.PostAsync(RegistrationOptionsPath, null);
+        (await owner.PostAsync(PasskeysPath, JsonContent.Create(new { label = "x", credential = presentOnly.Register(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        registered.VerifiesUser = false;
+        (await PasskeySignInAsync(PublicClient(factory), registered)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerPasskeys.CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_known_passkey_is_not_registered_twice_and_twenty_is_the_limit()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var owner = await SignInWithCodeAsync(factory);
+
+        var again = await owner.PostAsync(RegistrationOptionsPath, null);
+        (await owner.PostAsync(PasskeysPath, JsonContent.Create(new { label = "again", credential = passkey.Register(await again.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        using var last = new SoftwarePasskey();
+        var waiting = await owner.PostAsync(RegistrationOptionsPath, null);
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            var ownerId = (await seed.OwnerPasskeys.SingleAsync()).OwnerId;
+            seed.OwnerPasskeys.AddRange(Enumerable.Range(0, PasskeyDefaults.MaxPasskeys - 1).Select(index => new OwnerPasskey
+            {
+                Id = Guid.NewGuid(), OwnerId = ownerId, CredentialId = [(byte)index, 1, 2], PublicKey = [1], Label = $"seed {index}",
+                CreatedUtc = _time.GetUtcNow().UtcDateTime,
+            }));
+            await seed.SaveChangesAsync();
+        }
+
+        (await owner.PostAsync(PasskeysPath, JsonContent.Create(new { label = "21st", credential = last.Register(await waiting.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await owner.PostAsync(RegistrationOptionsPath, null)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerPasskeys.CountAsync()).ShouldBe(PasskeyDefaults.MaxPasskeys);
+    }
+
+    [Test]
+    public async Task Removing_a_passkey_takes_the_passkey_proof_of_the_kept_session()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var client = PublicClient(factory);
+        (await PasskeySignInAsync(client, passkey)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var id = JsonDocument.Parse(await client.GetStringAsync(PasskeysPath)).RootElement.EnumerateArray().Single().GetProperty("id").GetGuid();
+
+        (await client.DeleteAsync($"{PasskeysPath}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var refused = await client.DeleteAsync(LocksPath);
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        refused.Headers.GetValues(FreshSignInRequirement.ResponseHeaderName).Single().ShouldBe(FreshSignInRequirement.PasskeyHeaderValue);
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerSessions.CountAsync(session => session.RevokedUtc == null && session.PasskeyVerifiedUtc != null)).ShouldBe(0);
+    }
+
+    [Test]
     public async Task The_local_mode_has_no_passkey_route()
     {
         using var factory = new DistillApiFactory();

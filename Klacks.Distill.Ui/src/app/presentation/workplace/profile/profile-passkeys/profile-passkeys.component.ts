@@ -23,6 +23,7 @@ import {
 } from '../../../../application/session/session-error-keys.constants';
 import { PASSKEY_LABEL_MAX_LENGTH } from '../../../../domain/constants/passkey.constants';
 import { formatTimestamp } from '../../../../domain/helpers/date-format.helper';
+import { passkeyLabelOf } from '../../../../domain/helpers/passkey-label.helper';
 import { Passkey } from '../../../../domain/models/session/passkey.interface';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
@@ -73,9 +74,9 @@ export class ProfilePasskeysComponent implements OnInit {
 
   protected add(event: Event): void {
     event.preventDefault();
-    const label = this.newLabel().trim();
+    const label = passkeyLabelOf(this.newLabel());
     if (this.busy()) return;
-    if (label === '') {
+    if (label === null) {
       this.errorKey.set(LABEL_MISSING_KEY);
       return;
     }
@@ -97,9 +98,9 @@ export class ProfilePasskeysComponent implements OnInit {
 
   protected saveRename(event: Event, passkey: Passkey): void {
     event.preventDefault();
-    const label = this.editLabel().trim();
+    const label = passkeyLabelOf(this.editLabel());
     if (this.busy()) return;
-    if (label === '') {
+    if (label === null) {
       this.errorKey.set(LABEL_MISSING_KEY);
       return;
     }

@@ -11,8 +11,6 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Api.Presentation.Security;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -63,14 +61,12 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
                 return outcome.Result == PasskeyResult.Refused ? Unauthorized() : Refusal(outcome);
             }
 
-            await HttpContext.SignInAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme,
-                OwnerPrincipalFactory.Create(outcome.SessionToken!),
-                new AuthenticationProperties { IsPersistent = true });
+            await HttpContext.SignInOwnerAsync(outcome.SessionToken!);
             return NoContent();
         });
 
     [HttpPost("step-up/passkey/options")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public Task<IActionResult> StartStepUp(CancellationToken cancellationToken) =>
         WithSessionAsync(async session => Started(await mediator.Send(new StartPasskeyStepUpCommand(session.Id), cancellationToken)));
 
@@ -91,11 +87,13 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("passkeys/options")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public Task<IActionResult> StartRegistration(CancellationToken cancellationToken) =>
         WithSessionAsync(async session => Started(await mediator.Send(new StartPasskeyRegistrationCommand(session.Id), cancellationToken)));
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("passkeys")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public Task<IActionResult> Register([FromBody] PasskeyCredentialInput input, CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {
@@ -124,6 +122,7 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
 
     [Authorize(Policy = FreshSignInRequirement.PasskeyPolicyName)]
     [HttpDelete("locks")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public Task<IActionResult> LiftLocks(CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {

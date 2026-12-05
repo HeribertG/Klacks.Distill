@@ -258,11 +258,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     private static TotpEnrolmentResponse ToResponse(PendingTotpEnrolment enrolment) =>
         new(enrolment.Base32Secret, Totp.OtpAuthUri(enrolment.Base32Secret), enrolment.ExpiresUtc, enrolment.EnrolmentId);
 
-    private Task SignInAsync(string sessionToken) =>
-        HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            OwnerPrincipalFactory.Create(sessionToken),
-            new AuthenticationProperties { IsPersistent = true });
+    private Task SignInAsync(string sessionToken) => HttpContext.SignInOwnerAsync(sessionToken);
 
     private StatusCodeResult TooManyAttempts(TimeSpan retryAfter)
     {
