@@ -67,16 +67,26 @@ public class PasskeyRulesTests
     }
 
     [Test]
-    public void Beyond_its_limit_the_store_drops_the_oldest_ceremony()
+    public void Beyond_its_budget_the_store_drops_the_oldest_ceremony_of_the_same_kind_only()
     {
         var store = new InMemoryPasskeyCeremonyStore(new AdjustableTimeProvider(Start));
-        var ids = Enumerable.Range(0, PasskeyDefaults.MaxPendingCeremonies + 1)
-            .Select(index => store.Begin(new PendingPasskeyCeremony(
-                PasskeyCeremonyPurpose.SignIn, null, "{}", Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes).AddSeconds(index))))
+        var session = Guid.NewGuid();
+        var ends = Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes);
+        var stepUp = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.StepUp, session, "{}", ends.AddSeconds(-1)));
+        var ids = Enumerable.Range(0, PasskeyDefaults.MaxPendingSignInCeremonies + 1)
+            .Select(index => store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{}", ends.AddSeconds(index))))
             .ToList();
 
         store.Take(ids[0], Start.UtcDateTime).ShouldBeNull();
         store.Take(ids[^1], Start.UtcDateTime).ShouldNotBeNull();
         store.Take(ids[1], Start.UtcDateTime).ShouldNotBeNull();
+        store.Take(stepUp, Start.UtcDateTime).ShouldNotBeNull();
+
+        var sessionIds = Enumerable.Range(0, PasskeyDefaults.MaxPendingSessionCeremonies + 1)
+            .Select(index => store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.Registration, session, "{}", ends.AddSeconds(index))))
+            .ToList();
+        store.Take(sessionIds[0], Start.UtcDateTime).ShouldBeNull();
+        store.Take(sessionIds[1], Start.UtcDateTime).ShouldNotBeNull();
+        store.Take(ids[2], Start.UtcDateTime).ShouldNotBeNull();
     }
 }

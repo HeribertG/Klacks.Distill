@@ -54,6 +54,7 @@ public class PasskeyApiTests
     private string _folder = null!;
     private AdjustableTimeProvider _time = null!;
     private DistillApiFactory? _factory;
+    private readonly Dictionary<HttpClient, string> _sessionCookies = [];
 
     [SetUp]
     public async Task SetUp()
@@ -312,6 +313,48 @@ public class PasskeyApiTests
     }
 
     [Test]
+    public async Task A_ceremony_answers_only_for_its_own_purpose_and_session()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var owner = await SignInWithCodeAsync(factory);
+        using var other = await SignInWithCodeAsync(factory);
+        using var bare = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(PublicOrigin), HandleCookies = false });
+        bare.DefaultRequestHeaders.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+
+        var (stepUpCeremony, stepUpOptions) = await StartCeremonyAsync(owner, StepUpOptionsPath);
+        (await SendWithCeremonyAsync(bare, stepUpCeremony, passkey.Assert(stepUpOptions, PublicOrigin, PublicHost))).StatusCode
+            .ShouldBe(HttpStatusCode.Unauthorized);
+
+        var (otherCeremony, otherOptions) = await StartCeremonyAsync(other, StepUpOptionsPath);
+        var request = new HttpRequestMessage(HttpMethod.Post, StepUpPath)
+        {
+            Content = JsonContent.Create(new { credential = passkey.Assert(otherOptions, PublicOrigin, PublicHost) }),
+        };
+        request.Headers.Add(HeaderNames.Cookie, $"{SessionCookie.InternetName}={SessionOf(owner)}; {PasskeyCookie.Name}={otherCeremony}");
+        (await bare.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Test]
+    public async Task A_session_opened_with_a_recovery_code_cannot_lift_the_locks_without_a_passkey()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var owner = await SignInWithCodeAsync(factory);
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        var renewed = await owner.PostAsync("/api/session/recovery-codes", JsonContent.Create(new { currentCode = CurrentCode() }));
+        renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var code = JsonDocument.Parse(await renewed.Content.ReadAsStringAsync()).RootElement.GetProperty("recoveryCodes")[0].GetString();
+
+        using var travel = PublicClient(factory);
+        (await travel.PostAsync(LoginPath, JsonContent.Create(new { password = Password, recoveryCode = code }))).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        var refused = await travel.DeleteAsync(LocksPath);
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        refused.Headers.GetValues(FreshSignInRequirement.ResponseHeaderName).Single().ShouldBe(FreshSignInRequirement.PasskeyHeaderValue);
+    }
+
+    [Test]
     public async Task The_local_mode_has_no_passkey_route()
     {
         using var factory = new DistillApiFactory();
@@ -355,8 +398,10 @@ public class PasskeyApiTests
     {
         _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
         var client = PublicClient(factory);
-        (await client.PostAsync(LoginPath, JsonContent.Create(new { password = Password, totpCode = CurrentCode() }))).StatusCode
-            .ShouldBe(HttpStatusCode.NoContent);
+        var signedIn = await client.PostAsync(LoginPath, JsonContent.Create(new { password = Password, totpCode = CurrentCode() }));
+        signedIn.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var cookie = signedIn.Headers.GetValues(HeaderNames.SetCookie).Last(value => value.StartsWith(SessionCookie.InternetName, StringComparison.Ordinal));
+        _sessionCookies[client] = SetCookieHeaderValue.Parse(cookie).Value.ToString();
         return client;
     }
 
@@ -398,6 +443,16 @@ public class PasskeyApiTests
         var header = options.Headers.GetValues(HeaderNames.SetCookie).Single(value => value.StartsWith(PasskeyCookie.Name, StringComparison.Ordinal));
         return (SetCookieHeaderValue.Parse(header).Value.ToString(), await options.Content.ReadAsStringAsync());
     }
+
+    private static async Task<(string Ceremony, string OptionsJson)> StartCeremonyAsync(HttpClient client, string path)
+    {
+        var options = await client.PostAsync(path, null);
+        options.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var header = options.Headers.GetValues(HeaderNames.SetCookie).Single(value => value.StartsWith(PasskeyCookie.Name, StringComparison.Ordinal));
+        return (SetCookieHeaderValue.Parse(header).Value.ToString(), await options.Content.ReadAsStringAsync());
+    }
+
+    private string SessionOf(HttpClient client) => _sessionCookies[client];
 
     private static Task<HttpResponseMessage> SendWithCeremonyAsync(HttpClient client, string ceremony, JsonObject credential)
     {

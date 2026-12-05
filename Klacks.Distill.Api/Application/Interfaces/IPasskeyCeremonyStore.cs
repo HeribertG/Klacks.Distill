@@ -7,8 +7,8 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 /// <summary>
 /// The passkey ceremonies that wait for the browser's answer, in memory only (a restart forgets them; the owner tries again). A
 /// ceremony is found by the random id the browser holds in the cookie <c>__Host-distill_webauthn</c>; the store keeps only its hash.
-/// A ceremony is taken once, whether its answer then passes or not, and an expired one is never returned. The store holds at most
-/// <see cref="Domain.Constants.PasskeyDefaults.MaxPendingCeremonies"/> ceremonies; a new one beyond that drops the oldest.
+/// A ceremony is taken once, whether its answer then passes or not, and an expired one is never returned. Anonymous sign-in ceremonies and
+/// ceremonies of a session have separate budgets; a new one beyond its budget drops the oldest of its own kind.
 /// </summary>
 public interface IPasskeyCeremonyStore
 {

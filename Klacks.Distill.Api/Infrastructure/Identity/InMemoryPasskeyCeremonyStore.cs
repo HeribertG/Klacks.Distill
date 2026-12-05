@@ -11,8 +11,11 @@ namespace Klacks.Distill.Api.Infrastructure.Identity;
 
 /// <summary>
 /// Keeps the waiting passkey ceremonies in memory under one lock, keyed by the SHA-256 of the random id in the cookie (the id itself is
-/// never kept). Expired ceremonies are dropped on every write; beyond <see cref="PasskeyDefaults.MaxPendingCeremonies"/> the oldest
-/// goes, so a flood of anonymous starts can cost a waiting owner one retry but never memory. A ceremony is removed when it is taken.
+/// never kept). Expired ceremonies are dropped on every write. Anonymous sign-in ceremonies and ceremonies of a signed-in session
+/// (step-up, registration) have separate budgets (<see cref="PasskeyDefaults.MaxPendingSignInCeremonies"/>,
+/// <see cref="PasskeyDefaults.MaxPendingSessionCeremonies"/>); beyond its budget the oldest of the same kind goes, so a flood of
+/// anonymous starts never evicts a step-up or a registration and costs a waiting sign-in at most one retry, never memory. A ceremony
+/// is removed when it is taken.
 /// </summary>
 /// <param name="time">The moment expired ceremonies are dropped at</param>
 public sealed class InMemoryPasskeyCeremonyStore(TimeProvider time) : IPasskeyCeremonyStore
@@ -31,9 +34,12 @@ public sealed class InMemoryPasskeyCeremonyStore(TimeProvider time) : IPasskeyCe
                 _entries.Remove(expired);
             }
 
-            while (_entries.Count >= PasskeyDefaults.MaxPendingCeremonies)
+            var anonymous = ceremony.SessionId is null;
+            var budget = anonymous ? PasskeyDefaults.MaxPendingSignInCeremonies : PasskeyDefaults.MaxPendingSessionCeremonies;
+            var sameKind = _entries.Where(entry => entry.Value.SessionId is null == anonymous).ToList();
+            foreach (var oldest in sameKind.OrderBy(entry => entry.Value.ExpiresUtc).Take(sameKind.Count - budget + 1))
             {
-                _entries.Remove(_entries.MinBy(entry => entry.Value.ExpiresUtc).Key);
+                _entries.Remove(oldest.Key);
             }
 
             _entries[OwnerSessionTokens.Hash(id)] = ceremony;
