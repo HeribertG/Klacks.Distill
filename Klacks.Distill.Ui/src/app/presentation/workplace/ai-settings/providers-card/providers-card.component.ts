@@ -13,6 +13,7 @@
  * @param busyProviderId - The provider whose delete is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last delete; null when it worked
  * @param defaultProviderIds - The ids of the providers that own the default model
+ * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  */
 import { ChangeDetectionStrategy, Component, computed, inject, Injector, signal } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -27,6 +28,7 @@ import { ToastService } from '../../../toast/toast.service';
 import { LARGE_DIALOG } from '../../../shared/dialog/dialog-sizes.constants';
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
+import { IconCommandTone } from '../../../shared/icon-command/icon-command-tone.type';
 import { PROVIDER_ICONS } from './provider-icons.constants';
 import { ProviderAddDialogComponent } from './provider-add-dialog/provider-add-dialog.component';
 import { ProviderDiscoverDialogComponent } from './provider-discover-dialog/provider-discover-dialog.component';
@@ -58,6 +60,9 @@ export class ProvidersCardComponent {
 
   protected readonly busyProviderId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
+  protected readonly addTone = computed<IconCommandTone>(() =>
+    this.page.providers().length === 0 && !this.page.loading() && this.page.loadErrorKey() === null ? 'attention' : 'default',
+  );
   protected readonly defaultProviderIds = computed(
     () => new Set(this.page.models().filter((model) => model.isDefault).map((model) => model.providerId)),
   );

@@ -14,6 +14,7 @@
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action or update; null when it worked
  * @param syncing - True while a model update runs
+ * @param addTone - The plus is marked (attention) while the list is loaded and empty and a provider exists, so adding is the next step
  */
 import {
   afterNextRender,
@@ -41,6 +42,7 @@ import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-d
 import { LARGE_DIALOG } from '../../../shared/dialog/dialog-sizes.constants';
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
+import { IconCommandTone } from '../../../shared/icon-command/icon-command-tone.type';
 import { IconStarComponent } from '../../../icons/icon-star.component';
 import { MODEL_ICONS } from './model-icons.constants';
 import { ModelAddDialogComponent } from './model-add-dialog/model-add-dialog.component';
@@ -79,6 +81,11 @@ export class ModelsCardComponent {
   protected readonly busyModelId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));
+  protected readonly addTone = computed<IconCommandTone>(() =>
+    this.page.models().length === 0 && this.page.providers().length > 0 && !this.page.loading() && this.page.loadErrorKey() === null
+      ? 'attention'
+      : 'default',
+  );
 
   protected providerName(providerId: string): string {
     return this.page.providers().find((provider) => provider.providerId === providerId)?.providerName ?? providerId;

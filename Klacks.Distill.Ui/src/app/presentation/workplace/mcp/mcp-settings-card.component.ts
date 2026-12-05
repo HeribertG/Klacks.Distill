@@ -11,8 +11,9 @@
  * @param busy - A save of the switch is running
  * @param busyKeyId - The key whose revoke is being asked or sent; null when none
  * @param errorKey - i18n key of the refusal of the last action; null when there is none
+ * @param addTone - The plus is marked (attention) while the key list is answered and empty, so creating a key is the next step
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -30,6 +31,7 @@ import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dia
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { IconCommandTone } from '../../shared/icon-command/icon-command-tone.type';
 import { ToastService } from '../../toast/toast.service';
 import { McpConnectInstructionsComponent } from './mcp-connect-instructions.component';
 import { MCP_ICONS } from './mcp-icons.constants';
@@ -60,6 +62,9 @@ export class McpSettingsCardComponent implements OnInit {
   private readonly language = inject(LanguageService).language;
 
   protected readonly icons = MCP_ICONS;
+  protected readonly addTone = computed<IconCommandTone>(() =>
+    this.page.keysAnswered() && this.page.keys().length === 0 && this.page.keysErrorKey() === null ? 'attention' : 'default',
+  );
   protected readonly forbiddenKey = McpErrorKeys.DISABLED_BY_CONFIGURATION;
   protected readonly internetModeKey = McpErrorKeys.INTERNET_MODE;
   protected readonly unmaskedValue = McpMaskingValue.UNMASKED;

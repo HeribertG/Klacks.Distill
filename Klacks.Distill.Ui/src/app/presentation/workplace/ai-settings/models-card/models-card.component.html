@@ -21,6 +21,7 @@
         type="button"
         class="add-model"
         [label]="'ai-settings.model.add' | translate"
+        [tone]="addTone()"
         [disabled]="page.providers().length === 0"
         (click)="add()"
       >

@@ -138,10 +138,17 @@ describe('AccountsCardComponent', () => {
       expect(add.querySelector('svg')).not.toBeNull();
     });
 
-    it('offers the button to add a mailbox also when there is none yet', async () => {
+    it('offers the button to add a mailbox also when there is none yet, marked as the next step', async () => {
       await open([]);
 
       expect(host.querySelector('button.add-mailbox')).not.toBeNull();
+      expect(host.querySelector('button.add-mailbox')?.classList.contains('tone-attention')).toBe(true);
+    });
+
+    it('does not mark the add button when an account exists', async () => {
+      await open();
+
+      expect(host.querySelector('button.add-mailbox')?.classList.contains('tone-attention')).toBe(false);
     });
 
     it('says that it is loading until the list is in', async () => {

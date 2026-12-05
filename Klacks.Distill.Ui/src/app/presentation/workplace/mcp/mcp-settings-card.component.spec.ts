@@ -240,6 +240,16 @@ describe('McpSettingsCardComponent', () => {
   });
 
   describe('creating a key', () => {
+    it('marks the plus as the next step only while there is no key', async () => {
+      await create(mcpSettingsOf(), []);
+      expect(field('mcp-key-new').classList.contains('tone-attention')).toBe(true);
+    });
+
+    it('does not mark the plus when a key exists', async () => {
+      await create();
+      expect(field('mcp-key-new').classList.contains('tone-attention')).toBe(false);
+    });
+
     it('opens the dialog with the page services, a static backdrop and the title that names it', async () => {
       await create();
       const { modalOpen } = mockModal(new Promise(() => undefined));

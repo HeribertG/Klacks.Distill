@@ -264,6 +264,21 @@ describe('ModelsCardComponent', () => {
       expect(add.querySelector('svg')).not.toBeNull();
     });
 
+    it('is marked as the next step while no model exists but a provider does', async () => {
+      await open([]);
+      expect(host.querySelector('button.add-model')?.classList.contains('tone-attention')).toBe(true);
+    });
+
+    it('is not marked when a model exists', async () => {
+      await open();
+      expect(host.querySelector('button.add-model')?.classList.contains('tone-attention')).toBe(false);
+    });
+
+    it('is not marked without a provider, where it cannot be used', async () => {
+      await open([], []);
+      expect(host.querySelector('button.add-model')?.classList.contains('tone-attention')).toBe(false);
+    });
+
     it('cannot be used without a provider', async () => {
       await open([], []);
 

@@ -5,7 +5,7 @@
       <button appIconCommand type="button" class="discover-providers" [label]="'ai-settings.provider.discover' | translate" (click)="discover()">
         <fa-icon [icon]="icons.discover" aria-hidden="true" />
       </button>
-      <button appIconCommand type="button" class="add-provider" [label]="'ai-settings.provider.add' | translate" (click)="add()">
+      <button appIconCommand type="button" class="add-provider" [label]="'ai-settings.provider.add' | translate" [tone]="addTone()" (click)="add()">
         <fa-icon [icon]="icons.add" aria-hidden="true" />
       </button>
     </span>

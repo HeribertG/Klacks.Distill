@@ -7,6 +7,7 @@
  * state and the actions live in the page services the card provides, which the dialogs share through the card's injector.
  * The supervisor's sessions of the WhatsApp and Signal accounts are read when the set of those accounts changes, after each of
  * their connection tests and after a re-link, never by a timer.
+ * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  * @param loaded - Emits once, when the first load of the list has ended (answered or failed), so the page can scroll again after the card has grown
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, OnInit, output, untracked, viewChild } from '@angular/core';
@@ -39,6 +40,7 @@ import { isAccountIconKey } from '../../../domain/helpers/account-icon.helper';
 import { LARGE_DIALOG } from '../../shared/dialog/dialog-sizes.constants';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { IconCommandTone } from '../../shared/icon-command/icon-command-tone.type';
 import { StatusDotComponent } from '../../shared/status-dot/status-dot.component';
 import { shownAccountName } from '../../shared/account-name/shown-account-name.helper';
 import { ShownAccountNamePipe } from '../../shared/pipes/shown-account-name.pipe';
@@ -188,6 +190,9 @@ export class AccountsCardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly addButton = viewChild.required('addButton', { read: ElementRef<HTMLButtonElement> });
 
+  protected readonly addTone = computed<IconCommandTone>(() =>
+    this.page.accounts().length === 0 && !this.page.loading() && this.page.loadErrorKey() === null ? 'attention' : 'default',
+  );
   protected readonly rows = computed<readonly MailboxRow[]>(() =>
     this.page.accounts().map((account) => ({ account, state: mailboxState(account), lastAttemptFailed: lastAttemptFailed(account) })),
   );

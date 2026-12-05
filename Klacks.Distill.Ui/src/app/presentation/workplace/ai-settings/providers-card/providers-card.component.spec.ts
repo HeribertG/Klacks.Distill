@@ -173,6 +173,16 @@ describe('ProvidersCardComponent', () => {
       expect(add.disabled).toBe(false);
     });
 
+    it('is marked as the next step only while the list is empty', async () => {
+      await open([]);
+      expect(host.querySelector('button.add-provider')?.classList.contains('tone-attention')).toBe(true);
+    });
+
+    it('is not marked when a provider exists', async () => {
+      await open([providerOf()]);
+      expect(host.querySelector('button.add-provider')?.classList.contains('tone-attention')).toBe(false);
+    });
+
     it('is there although Distill knows no provider yet, and the empty text points to it', async () => {
       await open([]);
 
