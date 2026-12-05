@@ -93,7 +93,7 @@ bin="$root/out/distill-sm"
   go mod download
   go mod verify
   go vet ./...
-  go build -trimpath -buildvcs=false -ldflags '-s -w -buildid=' -o "$bin" .
+  go build -trimpath -buildvcs=false -ldflags '-s -w -buildid=' -o "$bin" ./cmd/sm-probe
 )
 
 self_test="$("$bin" --self-test)"

@@ -5,11 +5,6 @@ go 1.27.0
 toolchain go1.27.4
 
 require (
-	github.com/rs/zerolog v1.35.1
-	go.mau.fi/mautrix-signal v0.2611.1-0.20261127142423-febc9a661a62
-)
-
-require (
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
@@ -22,7 +17,7 @@ require (
 	go.mau.fi/util v0.11.2-0.20261123232031-42f343a1bef8 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
@@ -30,3 +25,12 @@ require (
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
+
+require (
+	github.com/rs/zerolog v1.35.1
+	go.mau.fi/mautrix-signal v0.2611.1-0.20261127142423-febc9a661a62
+)
+
+require github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers v0.0.0-00010101000000-000000000000
+
+replace github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers => ../

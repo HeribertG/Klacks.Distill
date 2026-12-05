@@ -171,7 +171,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'go mod verify failed' }
     go vet ./...
     if ($LASTEXITCODE -ne 0) { throw 'go vet failed' }
-    go build -trimpath -buildvcs=false -ldflags '-s -w -buildid= -extldflags=-Wl,--no-insert-timestamp' -o $Exe .
+    go build -trimpath -buildvcs=false -ldflags '-s -w -buildid= -extldflags=-Wl,--no-insert-timestamp' -o $Exe ./cmd/sm-probe
     if ($LASTEXITCODE -ne 0) { throw "go build failed ($LASTEXITCODE)" }
 } finally { Pop-Location }
 

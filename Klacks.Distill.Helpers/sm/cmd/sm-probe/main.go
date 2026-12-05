@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-// Command distill-sm is a build probe for the planned Distill helper for the Signal network: it proves that the library and
+// Command sm-probe is a build probe for the planned Distill helper for the Signal network: it proves that the library and
 // its native part (libsignal_ffi) link and run on a target. It never links an account, registers, receives or sends messages.
 //
 //	--self-test           offline: crosses the native boundary (keys, signature, key agreement, AES-GCM-SIV) and exits
@@ -25,7 +25,7 @@ func main() {
 	flag.Parse()
 
 	if flag.NArg() > 0 || *selfTestFlag == *provisioningFlag {
-		fmt.Fprintln(os.Stderr, "usage: distill-sm --self-test | --provisioning-check")
+		fmt.Fprintln(os.Stderr, "usage: sm-probe --self-test | --provisioning-check")
 		os.Exit(exitUsage)
 	}
 
@@ -34,7 +34,7 @@ func main() {
 		run = provisioningCheck
 	}
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "distill-sm:", err)
+		fmt.Fprintln(os.Stderr, "sm-probe:", err)
 		os.Exit(exitFail)
 	}
 	os.Exit(exitOK)
