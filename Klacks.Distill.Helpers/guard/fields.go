@@ -58,29 +58,6 @@ func allowedValue(info *types.Info, full string, rhs ast.Expr) bool {
 	return tv.Value != nil && tv.Value.ExactString() == rule.Constant
 }
 
-// libraryPackageVar returns "importpath.Var" when sel names a package variable of a library package outside the data packages
-// whose copy shares state with it or calls into the library: a pointer, map, slice, channel or function. A copy of an interface
-// value (dbutil.NoopLogger, error sentinels such as whatsmeow.ErrAlreadyConnected) cannot change the variable, and a method
-// called on it is a library method the call guard checks; a basic or struct value is copied by value.
-func libraryPackageVar(info *types.Info, sel *ast.SelectorExpr) string {
-	id, ok := sel.X.(*ast.Ident)
-	if !ok {
-		return ""
-	}
-	if _, isPackage := info.Uses[id].(*types.PkgName); !isPackage {
-		return ""
-	}
-	v, ok := info.Uses[sel.Sel].(*types.Var)
-	if !ok || v.IsField() || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() || !isLibrary(v.Pkg().Path()) || isData(v.Pkg().Path()) {
-		return ""
-	}
-	switch v.Type().Underlying().(type) {
-	case *types.Pointer, *types.Map, *types.Slice, *types.Chan, *types.Signature:
-		return v.Pkg().Path() + "." + v.Name()
-	}
-	return ""
-}
-
 // checkPackageVarMethod reports a method called (or taken as a value) on a library package variable or on a value reached from
 // one through fields: web.SignalHTTPClient.Get would send past the call guard, because Get belongs to net/http.
 func checkPackageVarMethod(info *types.Info, sel *ast.SelectorExpr, report func(ast.Node, string)) {
@@ -93,10 +70,12 @@ func checkPackageVarMethod(info *types.Info, sel *ast.SelectorExpr, report func(
 	}
 }
 
-// checkPackageVarCopies reports every use of a library package variable as a value of its own: copied into a local, passed,
-// returned. Allowed are only a field selection on it (store.DeviceProps.Os), and the writes and address-ofs that the field checks
-// report on their own. A copy would let the helper change the library's variable through the copy unseen
-// (p := web.SignalHTTPClient; p.Transport = ...).
+// checkPackageVarCopies reports every read of a library package variable, or of a value reached from one through fields, that
+// shares state with the library or calls into it (a pointer, map, slice, channel or function) as a value of its own: copied into
+// a local, passed, returned. Allowed are a further selection on it (store.DeviceProps.Os) and the writes and address-ofs that the
+// field checks report on their own. A copy would let the helper change the library's state through the copy unseen
+// (p := web.SignalHTTPClient; p.Transport = ...). An interface value read from such a chain may be read (the previous
+// Transport), but a type assertion on it is a finding, since the asserted pointer could be changed in place.
 func checkPackageVarCopies(info *types.Info, decl ast.Decl, report func(ast.Node, string)) {
 	var stack []ast.Node
 	ast.Inspect(decl, func(n ast.Node) bool {
@@ -104,14 +83,34 @@ func checkPackageVarCopies(info *types.Info, decl ast.Decl, report func(ast.Node
 			stack = stack[:len(stack)-1]
 			return true
 		}
-		if sel, ok := n.(*ast.SelectorExpr); ok {
-			if name := libraryPackageVar(info, sel); name != "" && !selectedOrWritten(stack, sel) {
-				report(sel, "copy of library package variable "+name)
+		switch v := n.(type) {
+		case *ast.SelectorExpr:
+			if s, ok := info.Selections[v]; ok && s.Kind() != types.FieldVal {
+				break
+			}
+			if name := packageVarChain(info, v); name != "" && sharesState(info.TypeOf(v)) && !selectedOrWritten(stack, v) {
+				report(v, "copy of library package variable "+name)
+			}
+		case *ast.TypeAssertExpr:
+			if name := packageVarChain(info, v.X); name != "" {
+				report(v, "type assertion on library package variable "+name)
 			}
 		}
 		stack = append(stack, n)
 		return true
 	})
+}
+
+// sharesState tells whether a copy of a value of type t still reaches the original's state or code.
+func sharesState(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	switch t.Underlying().(type) {
+	case *types.Pointer, *types.Map, *types.Slice, *types.Chan, *types.Signature:
+		return true
+	}
+	return false
 }
 
 // selectedOrWritten tells whether the expression child, seen through parentheses and dereferences, is the operand of a selector,

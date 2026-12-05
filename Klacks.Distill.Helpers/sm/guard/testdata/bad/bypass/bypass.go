@@ -43,4 +43,7 @@ func fields(cli *signalmeow.Client, device *store.Device, buffer store.EventBuff
 	client := web.SignalHTTPClient
 	client.Transport = filter
 	_, _ = web.SignalHTTPClient.Get("https://example.invalid")
+	web.SignalHTTPClient.Transport.(*http.Transport).Proxy = nil
+	previous := web.SignalHTTPClient.Transport
+	_ = previous
 }

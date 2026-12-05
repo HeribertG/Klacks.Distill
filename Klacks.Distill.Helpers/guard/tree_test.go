@@ -10,6 +10,15 @@ import (
 	"testing"
 )
 
+// rootPatterns returns "./root/..." for every scanned root of the root module.
+func rootPatterns() []string {
+	var out []string
+	for _, r := range ScannedRoots {
+		out = append(out, "./"+r+"/...")
+	}
+	return out
+}
+
 func writeFiles(t *testing.T, root string, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
@@ -61,7 +70,7 @@ func TestBuildConstraintFindingsRefusesTagsThatHideAFile(t *testing.T) {
 }
 
 func TestTheHelperCodeHasOnlyReleaseBuildConstraints(t *testing.T) {
-	scanned := []string{"core", "wa", "cmd"}
+	scanned := ScannedRoots
 	skip := func(rel string) bool {
 		return (!strings.Contains(rel, "/") && !slices.Contains(scanned, rel)) || hiddenName(filepath.Base(rel))
 	}
@@ -77,12 +86,19 @@ func TestNoDirectoryOfTheHelpersIsOutsideEveryScan(t *testing.T) {
 }
 
 func TestImportKeyFindingsRefusesUnscannedPackages(t *testing.T) {
-	list := map[string][]string{"core/a": nil, "core/testdata/x": nil, "wa/.hidden": nil, "wa/_x": nil, "sm/guard": nil, "sm/guardian": nil, "sm/cmd/sm-probe/sub": nil}
-	got := ImportKeyFindings(list, []string{"sm/guard", "sm/cmd/sm-probe"})
+	list := map[string][]string{
+		"core/a": {"./core/b", "./sm/guard/x", "./internal/headers", "fmt"}, "core/testdata/x": nil, "wa/.hidden": nil, "wa/_x": nil,
+		"sm/guard": nil, "sm/guardian": {"./sm/cmd/sm-probe"}, "sm/cmd/sm-probe/sub": nil, "other/x": nil,
+	}
+	got := ImportKeyFindings(list, []string{"sm/guard", "sm/cmd/sm-probe"}, []string{"core", "wa", "sm"})
 	want := []string{
+		"core/a imports ./internal/headers: package outside the scanned roots",
+		"core/a imports ./sm/guard/x: package in the excluded directory sm/guard",
 		"core/testdata/x: package in a directory the guard does not scan",
+		"other/x: package outside the scanned roots",
 		"sm/cmd/sm-probe/sub: package in the excluded directory sm/cmd/sm-probe",
 		"sm/guard: package in the excluded directory sm/guard",
+		"sm/guardian imports ./sm/cmd/sm-probe: package in the excluded directory sm/cmd/sm-probe",
 		"wa/.hidden: package in a directory the guard does not scan",
 		"wa/_x: package in a directory the guard does not scan",
 	}
@@ -92,35 +108,44 @@ func TestImportKeyFindingsRefusesUnscannedPackages(t *testing.T) {
 }
 
 func TestTheImportListsNameOnlyScannedPackages(t *testing.T) {
-	f := append(ImportKeyFindings(AllowedImports, nil), ImportKeyFindings(AllowedSignalImports, []string{"sm/guard", "sm/cmd/sm-probe"})...)
+	f := append(ImportKeyFindings(AllowedImports, nil, ScannedRoots), ImportKeyFindings(AllowedSignalImports, SignalExcludedDirs, SignalImportRoots)...)
 	if len(f) > 0 {
 		t.Fatalf("import list entries for packages the guard does not scan:\n%s", strings.Join(f, "\n"))
 	}
 }
 
-// TestNoWorkspaceFileReachesTheHelpers refuses a go.work in sm, in the helpers folder and in every folder above it up to the
-// repository root (the folder that holds .git, a directory in a clone and a file in a worktree): a workspace could replace a
-// library module without a replace line in go.mod. The loads set GOWORK=off as well.
-func TestNoWorkspaceFileReachesTheHelpers(t *testing.T) {
-	helpers, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatal(err)
+func TestNoForkByWorkspaceOrVendorReachesTheHelpers(t *testing.T) {
+	if f := ForkFindings(".."); len(f) > 0 {
+		t.Fatalf("a vendor folder or a workspace file is a fork by another name:\n%s", strings.Join(f, "\n"))
 	}
-	dirs := []string{filepath.Join(helpers, "sm")}
-	for dir := helpers; ; dir = filepath.Dir(dir) {
-		dirs = append(dirs, dir)
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			break
+}
+
+func TestForkFindingsWalksUpToTheRepositoryRoot(t *testing.T) {
+	repo := t.TempDir()
+	helpers := filepath.Join(repo, "a", "helpers")
+	writeFiles(t, filepath.Dir(repo), map[string]string{
+		"go.work": "above the repository, not reported",
+	})
+	writeFiles(t, repo, map[string]string{
+		".git":                    "gitdir: elsewhere",
+		"go.work":                 "go 1.27",
+		"a/go.work.sum":           "",
+		"a/helpers/vendor/m.txt":  "",
+		"a/helpers/sm/go.work":    "go 1.27",
+		"a/helpers/sm/vendor/x":   "",
+		"a/helpers/core/go.work":  "below, not a workspace of the helpers' modules",
+		"a/helpers/sm/sub/go.mod": "",
+	})
+	var got []string
+	for _, f := range ForkFindings(helpers) {
+		rel, err := filepath.Rel(repo, f)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if filepath.Dir(dir) == dir {
-			t.Fatalf("no .git above %s: the walk would not know where the repository ends", helpers)
-		}
+		got = append(got, filepath.ToSlash(rel))
 	}
-	for _, dir := range dirs {
-		for _, name := range []string{"go.work", "go.work.sum"} {
-			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-				t.Errorf("%s in %s", name, dir)
-			}
-		}
+	want := []string{"a/go.work.sum", "a/helpers/sm/go.work", "a/helpers/sm/vendor", "a/helpers/vendor", "go.work"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("findings %v, want %v", got, want)
 	}
 }

@@ -40,6 +40,8 @@ func fields(ctx context.Context, cli *whatsmeow.Client) {
 	props := store.DeviceProps
 	_ = props
 	_ = store.DeviceProps.GetOs()
+	history := store.DeviceProps.HistorySyncConfig
+	history.StorageQuotaMb = nil
 }
 
 func interfaces(ctx context.Context, cli *whatsmeow.Client) {

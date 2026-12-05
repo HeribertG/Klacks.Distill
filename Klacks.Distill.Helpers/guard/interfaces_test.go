@@ -48,7 +48,7 @@ func TestAnUnlistedInterfaceAndAStaleEntryAreFindings(t *testing.T) {
 }
 
 func TestNoOwnInterfaceIsSatisfiedByALibraryType(t *testing.T) {
-	if f := interfaceFindings(t, "..", []string{"./core/...", "./wa/...", "./cmd/..."}, OwnInterfaces); len(f) > 0 {
+	if f := interfaceFindings(t, "..", rootPatterns(), OwnInterfaces); len(f) > 0 {
 		t.Fatalf("interface findings:\n%s", strings.Join(f, "\n"))
 	}
 }

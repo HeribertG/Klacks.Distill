@@ -55,7 +55,7 @@ func conversionFindings(info *types.Info, decl ast.Decl, report func(ast.Node, s
 
 func checkAssertTarget(info *types.Info, e ast.Expr, report func(ast.Node, string)) {
 	t := info.TypeOf(e)
-	if t == nil || !types.IsInterface(t) || libraryDeclared(t) {
+	if t == nil || !types.IsInterface(t) || libraryDeclared(t) || dataDeclared(t) {
 		return
 	}
 	if iface, ok := t.Underlying().(*types.Interface); ok && iface.NumMethods() > 0 {
@@ -124,10 +124,18 @@ func libraryMethod(t types.Type) string {
 	return ""
 }
 
-// libraryDeclared tells whether t is a named type of a library package.
+// libraryDeclared tells whether t is a named type of a library package outside the data packages (the call guard checks calls
+// through those; it skips the data packages, so their interfaces count as foreign).
 func libraryDeclared(t types.Type) bool {
 	named, ok := t.(*types.Named)
-	return ok && named.Obj().Pkg() != nil && isLibrary(named.Obj().Pkg().Path())
+	return ok && named.Obj().Pkg() != nil && isLibrary(named.Obj().Pkg().Path()) && !isData(named.Obj().Pkg().Path())
+}
+
+// dataDeclared tells whether t is a named type of a data package: an event switch on events.PermanentDisconnect is a type
+// assertion to a data interface, and the values that reach it are the library's own events.
+func dataDeclared(t types.Type) bool {
+	named, ok := t.(*types.Named)
+	return ok && named.Obj().Pkg() != nil && isData(named.Obj().Pkg().Path())
 }
 
 // firstOfType returns the first expression in decl whose type is t, the place a conversion of t is reported at, or decl itself.

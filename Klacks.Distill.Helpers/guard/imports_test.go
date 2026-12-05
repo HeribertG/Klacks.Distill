@@ -26,7 +26,7 @@ func TestImportFindingsReportsNewStaleAndUnlisted(t *testing.T) {
 }
 
 func TestTheImportsAreAClosedList(t *testing.T) {
-	actual, err := Imports("..", Options{Targets: AllTargets}, "./core/...", "./wa/...", "./cmd/...")
+	actual, err := Imports("..", Options{Targets: AllTargets}, rootPatterns()...)
 	if err != nil {
 		t.Fatal(err)
 	}

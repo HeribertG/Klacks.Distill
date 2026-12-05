@@ -23,7 +23,14 @@ import (
 
 const sampleDir = "testdata/bad"
 
-var excludedDirs = map[string]bool{"guard": true, "cmd/sm-probe": true}
+// excludedDirs are guard.SignalExcludedDirs relative to the sm module.
+var excludedDirs = func() map[string]bool {
+	out := map[string]bool{}
+	for _, d := range guard.SignalExcludedDirs {
+		out[strings.TrimPrefix(d, "sm/")] = true
+	}
+	return out
+}()
 
 func options() guard.Options {
 	return guard.Options{CGO: true, Targets: []guard.Target{{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}}}
@@ -283,6 +290,7 @@ func TestEverySignalBypassIsCaught(t *testing.T) {
 		"bypass/bypass.go:42: address of field " + sm + ".Client.SyncContactsOnConnect",
 		"bypass/bypass.go:43: copy of library package variable " + sm + "/web.SignalHTTPClient",
 		"bypass/bypass.go:45: method Get on library package variable " + sm + "/web.SignalHTTPClient",
+		"bypass/bypass.go:46: type assertion on library package variable " + sm + "/web.SignalHTTPClient.Transport",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -347,7 +355,7 @@ func TestTheGuardDirectoryHoldsOnlyTests(t *testing.T) {
 			t.Errorf("sm/guard/%s: only _test.go files belong here", e.Name())
 		}
 	}
-	if f := guard.ImportKeyFindings(guard.AllowedSignalImports, []string{"sm/guard", "sm/cmd/sm-probe"}); len(f) > 0 {
+	if f := guard.ImportKeyFindings(guard.AllowedSignalImports, guard.SignalExcludedDirs, guard.SignalImportRoots); len(f) > 0 {
 		t.Fatalf("AllowedSignalImports names packages the guard does not scan:\n%s", strings.Join(f, "\n"))
 	}
 }

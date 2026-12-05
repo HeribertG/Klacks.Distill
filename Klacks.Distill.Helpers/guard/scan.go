@@ -38,7 +38,8 @@ var forbiddenFileCalls = map[string]bool{"os.Create": true, "os.WriteFile": true
 var keptGoFlags = []string{"-buildvcs=false"}
 
 // env is the environment of one load: the target, cgo as the options say, GOFLAGS of -mod=readonly plus the kept flags of the
-// caller's own GOFLAGS, and no workspace file (GOWORK=off), so neither the caller's flags nor a go.work can change what is scanned.
+// caller's own GOFLAGS, no workspace file (GOWORK=off) and no external package driver (GOPACKAGESDRIVER=off), so neither the
+// caller's environment nor a go.work can change what is scanned.
 func env(opt Options, tg Target) []string {
 	cgo := "0"
 	if opt.CGO {
@@ -50,7 +51,7 @@ func env(opt Options, tg Target) []string {
 			flags = append(flags, f)
 		}
 	}
-	return append(os.Environ(), "GOOS="+tg.GOOS, "GOARCH="+tg.GOARCH, "CGO_ENABLED="+cgo, "GOFLAGS="+strings.Join(flags, " "), "GOWORK=off")
+	return append(os.Environ(), "GOOS="+tg.GOOS, "GOARCH="+tg.GOARCH, "CGO_ENABLED="+cgo, "GOFLAGS="+strings.Join(flags, " "), "GOWORK=off", "GOPACKAGESDRIVER=off")
 }
 
 // Scan walks the packages matched by patterns (relative to dir) and returns every violation as text; load errors are returned

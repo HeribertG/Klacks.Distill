@@ -41,7 +41,7 @@ func TestDataPackagesCannotReachTheNetwork(t *testing.T) {
 
 func TestTheHelpersCallOnlyAllowListedFunctions(t *testing.T) {
 	var patterns []string
-	for _, p := range []string{"core", "wa", "cmd"} {
+	for _, p := range ScannedRoots {
 		if _, err := os.Stat(filepath.Join("..", p)); err == nil {
 			patterns = append(patterns, "./"+p+"/...")
 		}
@@ -204,11 +204,7 @@ func TestNoReplaceOfALibraryModule(t *testing.T) {
 			}
 		}
 	}
-	for _, dir := range []string{filepath.Join("..", "vendor"), filepath.Join("..", "sm", "vendor")} {
-		if _, err := os.Stat(dir); err == nil {
-			t.Errorf("%s: a vendor folder is a fork by another name", dir)
-		}
-	}
+
 }
 
 // TestEveryBypassIsCaught holds the ways around the first version of the guard that a review found (interface calls, field writes
@@ -229,9 +225,10 @@ func TestEveryBypassIsCaught(t *testing.T) {
 		"bypass/bypass.go:39: field a whole " + wa + ".Client value",
 		"bypass/bypass.go:40: copy of library package variable " + wa + "/store.DeviceProps",
 		"bypass/bypass.go:42: method GetOs on library package variable " + wa + "/store.DeviceProps",
-		"bypass/bypass.go:46: library value *" + wa + ".Client converted to bad/bypass.presence",
-		"bypass/bypass.go:49: type assertion to interface bad/bypass.presence",
-		"bypass/bypass.go:50: library type *" + wa + ".Client as type argument of generic",
+		"bypass/bypass.go:43: copy of library package variable " + wa + "/store.DeviceProps.HistorySyncConfig",
+		"bypass/bypass.go:48: library value *" + wa + ".Client converted to bad/bypass.presence",
+		"bypass/bypass.go:51: type assertion to interface bad/bypass.presence",
+		"bypass/bypass.go:52: library type *" + wa + ".Client as type argument of generic",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

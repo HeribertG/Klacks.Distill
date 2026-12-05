@@ -5,7 +5,7 @@ package guard
 // ownModule is the module path of the helpers; imports of it are written "./relative/path" in AllowedImports.
 const ownModule = "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers"
 
-// AllowedImports is the closed list of imports of the non-test files of the helper's own packages (./core, ./wa, ./cmd), per
+// AllowedImports is the closed list of imports of the non-test files of the helper's own packages (ScannedRoots), per
 // package ("core/session"), for the union of windows/arm64, windows/amd64, linux/amd64 and linux/arm64. A new import fails
 // TestTheImportsAreAClosedList until it is added here by a reviewed change, and an entry that no file imports any more fails the
 // same test (shrink-only). This is what keeps a new network-capable or process-starting package out of the helper without a
@@ -15,6 +15,7 @@ var AllowedImports = map[string][]string{
 		"./core/contract", "./core/lifetime", "./core/logsink", "./core/session", "./core/storefs", "./wa/adapter",
 		"context", "io", "log", "log/slog", "os", "runtime/debug", "strings", "time",
 	},
+	"contract": {"embed"},
 	"core/contract": {
 		"encoding/base64", "encoding/json", "errors", "io", "regexp", "strconv", "strings", "sync", "time", "unicode/utf8",
 	},
