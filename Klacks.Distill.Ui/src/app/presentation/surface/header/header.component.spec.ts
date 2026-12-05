@@ -230,8 +230,8 @@ describe('HeaderComponent with the real dialogs', () => {
       await renderAll(fixture);
 
       expect(modalAccessibleName()).toBe('Sign out');
-      expect(inModal('.modal-body').textContent).toContain('in this and in every other browser window');
-      expect(inModal('.modal-body').textContent).not.toContain('device');
+      expect(inModal('.modal-body').textContent).toContain('Other devices stay signed in');
+      expect(inModal('.modal-body').textContent).not.toContain('every');
 
       fixture.destroy();
       await renderAll(fixture);

@@ -1557,7 +1557,7 @@
   "profile.devices.error.gone": "Diese Anmeldung gibt es nicht mehr. Die Liste ist neu geladen.",
   "profile.devices.everywhere": "Überall abmelden",
   "profile.devices.everywhere-question": "Damit endet jede Anmeldung bei Distill, auf diesem und auf jedem anderen Gerät. Danach meldest du dich mit deinem Passwort wieder an.",
-  "profile.devices.hint": "Jede Anmeldung ist eine eigene Sitzung. Sie endet nach 48 Stunden ohne Nutzung und spätestens 7 Tage nach dem Anmelden.",
+  "profile.devices.hint": "Jede Anmeldung ist eine eigene Sitzung und endet nach 48 Stunden ohne Nutzung und spätestens 7 Tage nach dem Anmelden.",
   "profile.devices.last-used": "zuletzt benutzt {{time}}",
   "profile.devices.platform.android": "Android",
   "profile.devices.platform.ipad": "iPad",
