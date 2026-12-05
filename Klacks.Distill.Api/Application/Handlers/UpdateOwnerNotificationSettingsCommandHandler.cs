@@ -33,7 +33,7 @@ public sealed class UpdateOwnerNotificationSettingsCommandHandler(
         UpdateOwnerNotificationSettingsCommand request, CancellationToken cancellationToken)
     {
         var input = request.Input;
-        if (input.Language is null || !OwnerNotificationLanguages.All.Contains(input.Language, StringComparer.Ordinal))
+        if (!OwnerNotificationLanguages.IsAllowed(input.Language))
         {
             return UpdateOwnerNotificationSettingsResult.LanguageRefused;
         }
@@ -67,7 +67,7 @@ public sealed class UpdateOwnerNotificationSettingsCommandHandler(
             }
         }
 
-        await settings.SaveOwnerChoicesAsync(input.TelegramEnabled!.Value, input.Language, linkBaseUrl, cancellationToken);
+        await settings.SaveOwnerChoicesAsync(input.TelegramEnabled!.Value, input.Language!, linkBaseUrl, cancellationToken);
         if (botToken is not null)
         {
             await settings.SaveBotAsync(secretProtector.Protect(botToken), botUserName!, cancellationToken);

@@ -2,18 +2,20 @@
 
 /**
  * Card "Benachrichtigungen" of the settings page: the switch for the messages over Telegram, the token of the owner's own bot, the
- * pairing with the owner's chat (the child component), the language of the messages, the address of Distill for the link in a
- * message, the quiet hours (read-only), where the channel stands and the test message. A change of the switch or the language is
- * saved at once; the address when the field is left or Enter is pressed and only when it was edited; the token with its own icon
- * command, because it is sent once: the field is cleared as soon as the save is sent and the token is never kept in a signal. Before
- * a bot is stored the form proposes the language of the page (unless the owner chose another one before) and the address the page is opened at; a proposal the owner changed or cleared stays that way while no bot is stored, and the shown values are saved with the token.
- * A save sends the stored values of the fields it does not change. The card provides the page services, so the data ends with it.
+ * pairing with the owner's chat (the child component), the address of Distill for the link in a message, the quiet hours
+ * (read-only), where the channel stands and the test message. The messages are written in the profile language: every save sends
+ * the language of the page, there is no own choice. A change of the switch is saved at once; the address when the field is left or
+ * Enter is pressed and only when it was edited; the token with its own icon command, because it is sent once: the field is cleared
+ * as soon as the save is sent and the token is never kept in a signal. Before a bot is stored the form proposes the address the page
+ * is opened at; a proposal the owner changed or cleared stays that way while no bot is stored, and the shown value is saved with the
+ * token. A save sends the stored values of the fields it does not change. While no bot is set up, an icon command asks the assistant
+ * how to set one up (a fixed question that names no token) and opens its transcript; it is disabled while a turn runs. The card
+ * provides the page services, so the data ends with it.
  * @param busy - A save is running
  * @param testing - A test message is on its way
  * @param errorKey - i18n key of the refusal of the last action; null when there is none
  * @param testKey - i18n key of how the last test message ended; null before one was sent
  * @param testSeconds - The seconds a refused test message names to wait; null when none
- * @param languageText - The language shown by the select
  * @param linkText - The raw text of the address field (kept as typed)
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, inject, linkedSignal, OnInit, signal } from '@angular/core';
@@ -21,17 +23,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
+import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { OwnerNotificationPairingService } from '../../../application/owner-notifications/owner-notification-pairing.service';
 import { OwnerNotificationSettingsPageService } from '../../../application/owner-notifications/owner-notification-settings-page.service';
 import { WriteResult } from '../../../application/shared/write-result.interface';
 import { COMMON_SAVED_KEY } from '../../../domain/constants/common-keys.constants';
-import {
-  DEFAULT_NOTIFICATION_LANGUAGE,
-  OWNER_NOTIFICATION_MIN_HOURS_BETWEEN_MESSAGES,
-  OwnerNotificationChannelState,
-} from '../../../domain/constants/owner-notifications.constants';
-import { CORE_LANGUAGES, LANGUAGE_DISPLAY_NAMES } from '../../../domain/constants/ui-languages.constants';
+import { OwnerNotificationStateKeys } from '../../../domain/constants/owner-notification-error-keys.constants';
+import { OWNER_NOTIFICATION_ASSISTANT_QUESTION_KEY } from '../../../domain/constants/owner-notification-assistant.constants';
+import { OWNER_NOTIFICATION_MIN_HOURS_BETWEEN_MESSAGES, OwnerNotificationChannelState } from '../../../domain/constants/owner-notifications.constants';
 import { formatShortTimestamp } from '../../../domain/helpers/date-format.helper';
 import { isChannelProblem, ownerNotificationChannelStatusKey } from '../../../domain/helpers/owner-notification-channel-status.helper';
 import { OwnerNotificationSettings } from '../../../domain/models/owner-notifications/owner-notification-settings.interface';
@@ -56,11 +56,11 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly uiLanguage = inject(LanguageService).language;
+  protected readonly turns = inject(AssistantTurnService);
   private readonly origin = inject(DOCUMENT).location.origin;
 
   protected readonly icons = OWNER_NOTIFICATION_ICONS;
   protected readonly switchHintParams = { hours: OWNER_NOTIFICATION_MIN_HOURS_BETWEEN_MESSAGES };
-  protected readonly languages = CORE_LANGUAGES.map((code) => ({ code, name: LANGUAGE_DISPLAY_NAMES[code] }));
 
   protected readonly busy = signal(false);
   protected readonly testing = signal(false);
@@ -69,14 +69,6 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
   protected readonly testSeconds = signal<number | null>(null);
   private readonly linkEdited = signal(false);
 
-  protected readonly languageText = linkedSignal<{ stored: OwnerNotificationSettings | null; page: string }, string>({
-    source: () => ({ stored: this.page.settings(), page: this.uiLanguage() }),
-    computation: ({ stored, page }, previous) => {
-      if (stored === null) return '';
-      if (stored.hasBotToken || stored.language !== DEFAULT_NOTIFICATION_LANGUAGE) return stored.language;
-      return previous === undefined || previous.source.stored === null ? page : previous.value;
-    },
-  });
   protected readonly linkText = linkedSignal<OwnerNotificationSettings | null, string>({
     source: () => this.page.settings(),
     computation: (stored, previous) => {
@@ -91,6 +83,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
     const stored = this.page.settings();
     return stored === null ? null : ownerNotificationChannelStatusKey(stored);
   });
+  protected readonly notConfigured = computed(() => this.statusKey() === OwnerNotificationStateKeys.NOT_CONFIGURED);
   protected readonly statusIsProblem = computed(() => {
     const stored = this.page.settings();
     return stored !== null && isChannelProblem(stored.channelState);
@@ -115,22 +108,8 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
       return;
     }
     this.save(
-      { telegramEnabled: input.checked, language: stored.language, linkBaseUrl: stored.linkBaseUrl, botToken: null },
+      { telegramEnabled: input.checked, language: this.uiLanguage(), linkBaseUrl: stored.linkBaseUrl, botToken: null },
       () => (input.checked = stored.telegramEnabled),
-    );
-  }
-
-  protected onLanguage(select: HTMLSelectElement): void {
-    const stored = this.page.settings();
-    const language = this.languages.find((candidate) => candidate.code === select.value);
-    if (stored === null || language === undefined || this.busy()) {
-      select.value = this.languageText();
-      return;
-    }
-    this.languageText.set(language.code);
-    this.save(
-      { telegramEnabled: stored.telegramEnabled, language: language.code, linkBaseUrl: stored.linkBaseUrl, botToken: null },
-      () => this.languageText.set(stored.language),
     );
   }
 
@@ -144,7 +123,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
     const stored = this.page.settings();
     if (stored === null || this.busy() || !this.linkEdited()) return;
     this.save(
-      { telegramEnabled: stored.telegramEnabled, language: stored.language, linkBaseUrl: this.linkText().trim() || null, botToken: null },
+      { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), linkBaseUrl: this.linkText().trim() || null, botToken: null },
       () => undefined,
       () => this.linkEdited.set(false),
     );
@@ -156,7 +135,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
     if (stored === null || this.busy() || token === '') return;
     input.value = '';
     this.save(
-      { telegramEnabled: stored.telegramEnabled, language: this.languageText(), linkBaseUrl: this.linkText().trim() || null, botToken: token },
+      { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), linkBaseUrl: this.linkText().trim() || null, botToken: token },
       () => undefined,
       () => this.linkEdited.set(false),
     );
@@ -166,7 +145,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
     const stored = this.page.settings();
     if (stored === null || this.busy()) return;
     this.save(
-      { telegramEnabled: stored.telegramEnabled, language: stored.language, linkBaseUrl: stored.linkBaseUrl, botToken: '' },
+      { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), linkBaseUrl: stored.linkBaseUrl, botToken: '' },
       () => undefined,
     );
   }
@@ -187,6 +166,10 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
         this.testKey.set(result.textKey);
         this.testSeconds.set(result.seconds);
       });
+  }
+
+  protected askAssistant(): void {
+    void this.turns.send(this.translate.instant(OWNER_NOTIFICATION_ASSISTANT_QUESTION_KEY));
   }
 
   protected statusParams(stored: OwnerNotificationSettings): Record<string, string> {

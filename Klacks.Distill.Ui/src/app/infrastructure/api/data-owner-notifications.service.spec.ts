@@ -29,6 +29,17 @@ describe('DataOwnerNotificationsService', () => {
     open.flush({});
   });
 
+  it('changes the message language alone with a PUT of the JSON body and the guard header', () => {
+    api.updateLanguage({ language: 'it' }).subscribe();
+
+    const request = http.expectOne('/api/owner-notifications/language');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ language: 'it' });
+    expect(request.request.headers.get('X-Distill-Request')).toBe('1');
+  });
+
   it('saves the settings with a PUT of the JSON body and the guard header, the token inside the body only', () => {
     api.updateSettings({ telegramEnabled: true, language: 'de', linkBaseUrl: null, botToken: null }).subscribe();
 

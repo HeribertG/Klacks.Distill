@@ -5,13 +5,15 @@
  * theme (eight themes) and the UI language, each language named in its own language. A choice applies at once and is
  * kept as a preference in the browser; a value outside the lists is ignored. The language is also the language in
  * which Distill writes new notes, so a change is sent to the server too, one change after the other so that the last
- * choice is the one that stays; when that fails, an error toast says so.
+ * choice is the one that stays; when that fails, an error toast says so. The notification messages follow the same language:
+ * the change is sent for them too, one after the other and silently (best effort).
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { concatMap, Subject, switchMap } from 'rxjs';
 import { LanguageService } from '../../../../application/preferences/language.service';
+import { OwnerNotificationLanguageSyncService } from '../../../../application/owner-notifications/owner-notification-language-sync.service';
 import { NoteLanguageSyncService } from '../../../../application/preferences/note-language-sync.service';
 import { ThemeService } from '../../../../application/preferences/theme.service';
 import { THEME_OPTIONS } from '../../../../domain/constants/theme-options.constants';
@@ -30,6 +32,7 @@ export class ProfileCustomSettingComponent {
   private readonly themeService = inject(ThemeService);
   private readonly languageService = inject(LanguageService);
   private readonly noteLanguage = inject(NoteLanguageSyncService);
+  private readonly notificationLanguage = inject(OwnerNotificationLanguageSyncService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly changes = new Subject<UiLanguage>();
@@ -41,11 +44,18 @@ export class ProfileCustomSettingComponent {
   readonly selectedLanguage = this.languageService.language;
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
+    this.changes
+      .pipe(
+        concatMap((language) => this.notificationLanguage.follow(language)),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe();
     this.changes
       .pipe(
         concatMap((language) => this.noteLanguage.follow(language)),
         switchMap((errorKey) => (errorKey === null ? [] : this.translate.get(errorKey))),
-        takeUntilDestroyed(inject(DestroyRef)),
+        takeUntilDestroyed(destroyRef),
       )
       .subscribe((text: string) => this.toast.showError(text));
   }

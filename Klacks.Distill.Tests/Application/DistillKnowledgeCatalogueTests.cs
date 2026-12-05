@@ -128,6 +128,9 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("new token and a new pairing");
         text.ShouldContain("cannot send");
         text.ShouldContain("planned");
+        text.ShouldContain("/newbot");
+        text.ShouldContain("never into the chat");
+        text.ShouldContain("profile language");
         text.ShouldContain("not part of this version");
     }
 

@@ -14,6 +14,7 @@ import { ProfileCustomSettingComponent } from './profile-custom-setting.componen
 
 const THEME_SELECT = 'profile-custom-setting-theme-select';
 const LANGUAGE_SELECT = 'profile-custom-setting-language-select';
+const NOTIFICATION_LANGUAGE_URL = '/api/owner-notifications/language';
 
 describe('ProfileCustomSettingComponent', () => {
   const create = () => {
@@ -39,6 +40,7 @@ describe('ProfileCustomSettingComponent', () => {
   };
 
   afterEach(() => {
+    TestBed.inject(HttpTestingController).match(NOTIFICATION_LANGUAGE_URL);
     TestBed.inject(HttpTestingController).verify();
     vi.restoreAllMocks();
     document.documentElement.removeAttribute('data-theme');
@@ -180,5 +182,31 @@ describe('ProfileCustomSettingComponent', () => {
 
     expect(second.request.body.noteLanguage).toBe('it');
     second.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('makes the language of the notifications follow, one change after the other', () => {
+    const { fixture, http } = create();
+
+    choose(fixture, LANGUAGE_SELECT, 'fr');
+    choose(fixture, LANGUAGE_SELECT, 'it');
+    const first = http.expectOne({ method: 'PUT', url: NOTIFICATION_LANGUAGE_URL });
+    expect(first.request.body).toEqual({ language: 'fr' });
+    first.flush(null, { status: 204, statusText: 'No Content' });
+    const second = http.expectOne({ method: 'PUT', url: NOTIFICATION_LANGUAGE_URL });
+
+    expect(second.request.body).toEqual({ language: 'it' });
+    second.flush(null, { status: 204, statusText: 'No Content' });
+    http.match('/api/settings');
+  });
+
+  it('says nothing when the language of the notifications cannot be saved', () => {
+    const { fixture, http } = create();
+
+    choose(fixture, LANGUAGE_SELECT, 'fr');
+    http.expectOne({ method: 'PUT', url: NOTIFICATION_LANGUAGE_URL }).flush(null, { status: 500, statusText: 'Server Error' });
+    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'fr' }));
+
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+    expect(TestBed.inject(LanguageService).language()).toBe('fr');
   });
 });

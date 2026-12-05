@@ -153,7 +153,7 @@ describe('SettingsComponent', () => {
   it('offers neither the profile nor the theme nor the page language: they stay on the profile page', async () => {
     await open();
 
-    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['general-greeting', 'speech-engine', 'voice-select', 'notifications-language']);
+    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['general-greeting', 'speech-engine', 'voice-select']);
     expect(host.querySelector('app-profile-custom-setting, app-profile-password')).toBeNull();
   });
 

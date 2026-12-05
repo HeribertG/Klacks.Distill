@@ -147,6 +147,8 @@ internal sealed class InMemoryOwnerNotificationDispatchStore : IOwnerNotificatio
     public Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, string? linkBaseUrl, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
+    public Task SaveLanguageAsync(string language, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     public Task SaveBotAsync(string protectedBotToken, string botUserName, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 

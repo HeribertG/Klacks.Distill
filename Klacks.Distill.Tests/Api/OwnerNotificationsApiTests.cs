@@ -33,6 +33,7 @@ public partial class OwnerNotificationsApiTests
 {
     private const string Base = "/api/owner-notifications";
     private const string SettingsPath = Base + "/settings";
+    private const string LanguagePath = Base + "/language";
     private const string PairingPath = Base + "/pairing";
     private const string CheckPath = Base + "/pairing/check";
     private const string ConfirmPath = Base + "/pairing/confirm";
@@ -405,6 +406,55 @@ public partial class OwnerNotificationsApiTests
     }
 
     [Test]
+    public async Task The_language_route_changes_the_language_alone()
+    {
+        await PairAsync();
+        await PutAsync(new { telegramEnabled = true, language = "de", linkBaseUrl = "https://distill.example", botToken = (string?)null });
+
+        var put = await _client.PutAsJsonAsync(LanguagePath, new { language = "it" });
+
+        put.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var summary = await GetJsonAsync(SettingsPath);
+        summary.GetProperty("language").GetString().ShouldBe("it");
+        summary.GetProperty("telegramEnabled").GetBoolean().ShouldBeTrue();
+        summary.GetProperty("hasBotToken").GetBoolean().ShouldBeTrue();
+        summary.GetProperty("paired").GetBoolean().ShouldBeTrue();
+        summary.GetProperty("linkBaseUrl").GetString().ShouldBe("https://distill.example");
+    }
+
+    [Test]
+    public async Task The_language_route_creates_the_row_with_the_defaults_when_there_is_none()
+    {
+        var put = await _client.PutAsJsonAsync(LanguagePath, new { language = "fr" });
+
+        put.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using var context = TestDatabase.CreateContext();
+        var row = await context.OwnerNotificationSettings.AsNoTracking().SingleAsync();
+        row.Language.ShouldBe("fr");
+        row.TelegramEnabled.ShouldBeFalse();
+        row.ProtectedBotToken.ShouldBeNull();
+    }
+
+    [TestCase("xx")]
+    [TestCase("DE")]
+    public async Task A_language_outside_the_four_is_400_and_not_stored(string language)
+    {
+        var put = await _client.PutAsJsonAsync(LanguagePath, new { language });
+
+        await ShouldBeRefusedWithAsync(put, "Language");
+        await using var context = TestDatabase.CreateContext();
+        (await context.OwnerNotificationSettings.AsNoTracking().SingleOrDefaultAsync()).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_language_route_without_a_language_is_400()
+    {
+        var put = await _client.PutAsJsonAsync(LanguagePath, new { });
+
+        await ShouldBeRefusedWithAsync(put, "Language");
+    }
+
+    [Test]
     public async Task Every_write_route_needs_the_request_header_and_a_session()
     {
         using var unguarded = await _factory.CreateSignedInClientAsync(guarded: false);
@@ -412,7 +462,7 @@ public partial class OwnerNotificationsApiTests
         var writes = new (HttpMethod Method, string Path)[]
         {
             (HttpMethod.Put, SettingsPath), (HttpMethod.Post, PairingPath), (HttpMethod.Post, CheckPath), (HttpMethod.Post, ConfirmPath),
-            (HttpMethod.Delete, PairingPath), (HttpMethod.Delete, RecipientPath), (HttpMethod.Post, TestPath),
+            (HttpMethod.Delete, PairingPath), (HttpMethod.Delete, RecipientPath), (HttpMethod.Post, TestPath), (HttpMethod.Put, LanguagePath),
         };
 
         foreach (var (method, path) in writes)

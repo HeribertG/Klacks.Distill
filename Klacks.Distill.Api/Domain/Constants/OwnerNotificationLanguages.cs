@@ -14,4 +14,6 @@ public static class OwnerNotificationLanguages
     public const string Default = De;
 
     public static readonly IReadOnlyList<string> All = [De, En, Fr, It];
+
+    public static bool IsAllowed(string? language) => language is not null && All.Contains(language, StringComparer.Ordinal);
 }

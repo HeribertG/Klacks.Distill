@@ -61,7 +61,7 @@ public partial class OwnerNotificationSendSiteGuardTests
         "OwnerNotificationText", "OwnerNotificationTestGate", "IOwnerNotificationSettingsRepository", "OwnerNotificationSettingsRepository",
         "IBotPairingReader", "IPendingBotPairingStore", "OwnerNotificationDetector", "OwnerNotificationLedger",
         "IOwnerNotificationEventRepository", "IOwnerNotificationConditionSource", "OwnerNotificationService", "TelegramBotApiContract",
-        "UpdateOwnerNotificationSettingsCommand", "StartBotPairingCommand", "CheckBotPairingCommand", "ConfirmBotPairingCommand",
+        "UpdateOwnerNotificationSettingsCommand", "UpdateOwnerNotificationLanguageCommand", "StartBotPairingCommand", "CheckBotPairingCommand", "ConfirmBotPairingCommand",
         "CancelBotPairingCommand", "RemoveBotRecipientCommand", "SendTestNotificationCommand", "DeliverAsync", "SavePairedChatAsync",
     ];
 

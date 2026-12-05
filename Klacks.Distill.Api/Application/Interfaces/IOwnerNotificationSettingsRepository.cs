@@ -11,6 +11,8 @@ public interface IOwnerNotificationSettingsRepository
 
     Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, string? linkBaseUrl, CancellationToken cancellationToken);
 
+    Task SaveLanguageAsync(string language, CancellationToken cancellationToken);
+
     Task SaveBotAsync(string protectedBotToken, string botUserName, CancellationToken cancellationToken);
 
     Task RemoveBotAsync(CancellationToken cancellationToken);

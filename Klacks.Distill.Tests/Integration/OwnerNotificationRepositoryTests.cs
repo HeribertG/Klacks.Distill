@@ -126,6 +126,27 @@ public class OwnerNotificationRepositoryTests
     }
 
     [Test]
+    public async Task The_language_alone_is_saved_and_the_other_choices_stay()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Settings(context).SaveOwnerChoicesAsync(true, "de", "https://distill.example.org", CancellationToken.None);
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await Settings(context).SaveLanguageAsync("en", CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerNotificationSettings.CountAsync()).ShouldBe(1);
+        var found = await Settings(check).GetAsync(CancellationToken.None);
+        found.Language.ShouldBe("en");
+        found.TelegramEnabled.ShouldBeTrue();
+        found.LinkBaseUrl.ShouldBe("https://distill.example.org");
+    }
+
+    [Test]
     public async Task The_owner_choices_round_trip_and_leave_one_row()
     {
         await using (var context = TestDatabase.CreateContext())

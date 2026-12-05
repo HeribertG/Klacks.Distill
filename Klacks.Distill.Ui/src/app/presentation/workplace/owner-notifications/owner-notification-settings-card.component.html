@@ -105,24 +105,6 @@
       <app-owner-notification-pairing [settings]="stored" />
 
       <div class="field">
-        <label class="form-label" for="notifications-language">{{ 'notifications.language.label' | translate }}</label>
-        <select
-          class="form-select language-select"
-          id="notifications-language"
-          name="notifications-language"
-          #languageSelect
-          aria-describedby="notifications-error"
-          [disabled]="busy()"
-          [attr.aria-busy]="busy()"
-          (change)="onLanguage(languageSelect)"
-        >
-          @for (option of languages; track option.code) {
-            <option [value]="option.code" [selected]="option.code === languageText()">{{ option.name }}</option>
-          }
-        </select>
-      </div>
-
-      <div class="field">
         <label class="form-label" for="notifications-link">{{ 'notifications.link.label' | translate }}</label>
         <input
           #linkInput
@@ -155,6 +137,18 @@
             {{ 'notifications.state.last-sent' | translate: last }}
           }
         </p>
+        @if (notConfigured()) {
+          <button
+            appIconCommand
+            type="button"
+            id="notifications-assistant-help"
+            [label]="'notifications.assistant-help' | translate"
+            [disabled]="turns.running()"
+            (click)="askAssistant()"
+          >
+            <fa-icon [icon]="icons.assistant" aria-hidden="true" />
+          </button>
+        }
         <button
           appIconCommand
           type="button"

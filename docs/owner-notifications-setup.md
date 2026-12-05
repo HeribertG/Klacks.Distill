@@ -43,7 +43,7 @@ du ihn bei BotFather widerrufen (siehe Abschnitt 7).
    Telegram den Token ab, steht «Dieser Token wurde nicht akzeptiert. Kopiere ihn genau aus BotFather.» Erreicht Distill Telegram
    nicht, steht «Telegram oder der Bot ist nicht erreichbar.»; dann warte kurz und versuche es noch einmal.
 
-Die Kachel hat keinen Speichern-Knopf: Der Schalter, die Sprache und die Adresse speichern sich bei jeder Änderung sofort. Nur den
+Die Kachel hat keinen Speichern-Knopf: Der Schalter und die Adresse speichern sich bei jeder Änderung sofort. Nur den
 Token speicherst du mit dem Knopf, weil Distill ihn erst prüfen muss.
 
 **Ein neuer Token trennt die Verbindung zu deinem Chat.** Hast du schon verbunden und speicherst einen anderen Token, musst du danach
@@ -69,8 +69,8 @@ verbinden**. Mit **Verbindung trennen** löst du den Chat wieder, den Bot behäl
 ## 5. Einschalten und testen
 
 1. Schalte **Über Telegram benachrichtigen** ein. Solange der Schalter aus ist, geht nichts raus («Bereit, aber ausgeschaltet»).
-2. Wähle die **Sprache der Benachrichtigungen** (Deutsch, English, Français, Italiano). Sie ist unabhängig von der Sprache der
-   Oberfläche und der Notizen.
+2. Die Benachrichtigungen kommen in der Sprache deines Profils (Deutsch, English, Français, Italiano). Wechselst du sie im Profil,
+   folgen die Benachrichtigungen; eine eigene Auswahl dafür gibt es nicht.
 3. Optional trägst du bei **Adresse von Distill für den Link** eine Adresse ein, zum Beispiel `https://distill.example` (ohne Pfad und
    ohne Zugangsdaten). Die Nachricht enthält dann einen Link auf diese Adresse. Leer lassen heisst: kein Link, nur der Satz «Details
    findest du in Distill.»

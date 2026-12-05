@@ -3,11 +3,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { WAIT } from '../../../application/polling/wait.token';
+import { AssistantStreamEvent } from '../../../domain/models/assistant/assistant-stream-event.type';
+import { DataAssistantStreamService } from '../../../infrastructure/api/data-assistant-stream.service';
 import { OwnerNotificationSettings } from '../../../domain/models/owner-notifications/owner-notification-settings.interface';
-import { settle, textOf, typeInto } from '../../../testing/dom.testing';
+import { settle, textOf } from '../../../testing/dom.testing';
 import { ManualWait } from '../../../testing/manual-wait.testing';
 import { noBotSettings, ownerNotificationSettingsOf } from '../../../testing/owner-notifications.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
@@ -17,6 +20,7 @@ const BASE = '/api/owner-notifications';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
 const TOKEN = '123456:AAA-secret-token-value-0123456789abcd';
+const NO_MODEL: AssistantStreamEvent = { kind: 'error', code: 'NoModel' };
 const START = { deepLink: 'https://t.me/my_distill_bot?start=AbC123', expiresUtc: '2026-12-03T12:10:00Z' };
 
 describe('OwnerNotificationSettingsCardComponent', () => {
@@ -24,9 +28,15 @@ describe('OwnerNotificationSettingsCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
   let wait: ManualWait;
+  let stream: { open: ReturnType<typeof vi.fn> };
 
   const create = async (settings: OwnerNotificationSettings | null = ownerNotificationSettingsOf()): Promise<void> => {
     wait = new ManualWait();
+    stream = {
+      open: vi.fn(async function* () {
+        yield NO_MODEL;
+      }),
+    };
     TestBed.configureTestingModule({
       imports: [OwnerNotificationSettingsCardComponent],
       providers: [
@@ -35,6 +45,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
         englishTranslation(),
         { provide: WAIT, useValue: wait.wait },
         { provide: CLOCK, useValue: () => NOW },
+        { provide: DataAssistantStreamService, useValue: stream },
       ],
     });
     useEnglish();
@@ -48,6 +59,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
     await settle(fixture);
   };
 
+  const pageLanguage = (): string => TestBed.inject(LanguageService).language();
   const field = <T extends HTMLElement>(id: string): T => host.querySelector(`#${id}`) as T;
   const put = (): TestRequest => http.expectOne((request) => request.url === `${BASE}/settings` && request.method === 'PUT');
   const call = (method: string, path: string): TestRequest => http.expectOne((request) => request.method === method && request.url === `${BASE}/${path}`);
@@ -82,11 +94,11 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       expect(host.querySelector('form, button[type="submit"]')).toBeNull();
     });
 
-    it('shows the switch, the stored language and address, the quiet hours and the state', async () => {
+    it('shows the switch, the stored address, the quiet hours and the state, and no choice of a language', async () => {
       await create(ownerNotificationSettingsOf({ language: 'fr', lastSentUtc: null }));
 
       expect(field<HTMLInputElement>('notifications-enabled').checked).toBe(true);
-      expect(field<HTMLSelectElement>('notifications-language').value).toBe('fr');
+      expect(host.querySelector('select')).toBeNull();
       expect(field<HTMLInputElement>('notifications-link').value).toBe('http://127.0.0.1:5080');
       expect(textOf(field('notifications-quiet'))).toBe(
         'Quiet hours 22:00-07:00 (time zone: Europe/Zurich): what comes up at night arrives in one message in the morning.',
@@ -126,7 +138,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
 
       expect(request.request.body).toEqual({
         telegramEnabled: false,
-        language: TestBed.inject(LanguageService).language(),
+        language: pageLanguage(),
         linkBaseUrl: window.location.origin,
         botToken: TOKEN,
       });
@@ -138,30 +150,10 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       expect(input.value).toBe('');
     });
 
-    it('proposes the address the page is opened at and the language of the page before a bot is stored', async () => {
+    it('proposes the address the page is opened at before a bot is stored', async () => {
       await create(noBotSettings());
 
       expect(field<HTMLInputElement>('notifications-link').value).toBe(window.location.origin);
-      expect(field<HTMLSelectElement>('notifications-language').value).toBe(TestBed.inject(LanguageService).language());
-      expect(TestBed.inject(LanguageService).language()).not.toBe('de');
-    });
-
-    it('shows a language the owner chose before instead of the proposal', async () => {
-      await create(noBotSettings({ language: 'it' }));
-
-      expect(field<HTMLSelectElement>('notifications-language').value).toBe('it');
-    });
-
-    it('keeps a language chosen before a bot is stored through the reload, and saves it with the token', async () => {
-      await create(noBotSettings());
-
-      typeInto(field<HTMLSelectElement>('notifications-language'), 'fr');
-      await answerSave(put(), noBotSettings({ language: 'fr' }));
-      expect(field<HTMLSelectElement>('notifications-language').value).toBe('fr');
-
-      field<HTMLInputElement>('notifications-token').value = TOKEN;
-      field('notifications-token-save').click();
-      expect(put().request.body.language).toBe('fr');
     });
 
     it('keeps an address cleared before a bot is stored through the reload', async () => {
@@ -214,7 +206,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       field('notifications-bot-remove').click();
       const request = put();
 
-      expect(request.request.body).toEqual({ telegramEnabled: true, language: 'de', linkBaseUrl: 'http://127.0.0.1:5080', botToken: '' });
+      expect(request.request.body).toEqual({ telegramEnabled: true, language: pageLanguage(), linkBaseUrl: 'http://127.0.0.1:5080', botToken: '' });
       await answerSave(request, noBotSettings());
       expect(field('notifications-bot-remove')).toBeNull();
     });
@@ -229,7 +221,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
       const request = put();
 
-      expect(request.request.body).toEqual({ telegramEnabled: true, language: 'de', linkBaseUrl: 'http://127.0.0.1:5080', botToken: null });
+      expect(request.request.body).toEqual({ telegramEnabled: true, language: pageLanguage(), linkBaseUrl: 'http://127.0.0.1:5080', botToken: null });
       await answerSave(request, ownerNotificationSettingsOf({ telegramEnabled: true }));
     });
 
@@ -246,15 +238,17 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       expect(textOf(field('notifications-error'))).not.toBe('');
     });
 
-    it('saves a chosen language at once', async () => {
-      await create();
+    it('sends the language of the page instead of a different stored language', async () => {
+      await create(ownerNotificationSettingsOf({ telegramEnabled: false, language: 'it' }));
+      expect(pageLanguage()).not.toBe('it');
 
-      typeInto(field<HTMLSelectElement>('notifications-language'), 'it');
+      const input = field<HTMLInputElement>('notifications-enabled');
+      input.checked = true;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
       const request = put();
 
-      expect(request.request.body).toEqual({ telegramEnabled: true, language: 'it', linkBaseUrl: 'http://127.0.0.1:5080', botToken: null });
-      await answerSave(request, ownerNotificationSettingsOf({ language: 'it' }));
-      expect(field<HTMLSelectElement>('notifications-language').value).toBe('it');
+      expect(request.request.body.language).toBe(pageLanguage());
+      await answerSave(request, ownerNotificationSettingsOf({ telegramEnabled: true, language: pageLanguage() }));
     });
 
     it('saves the address when the field is left, but only after it was edited', async () => {
@@ -270,7 +264,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       link.dispatchEvent(new Event('blur'));
       const request = put();
 
-      expect(request.request.body).toEqual({ telegramEnabled: true, language: 'de', linkBaseUrl: 'https://distill.example', botToken: null });
+      expect(request.request.body).toEqual({ telegramEnabled: true, language: pageLanguage(), linkBaseUrl: 'https://distill.example', botToken: null });
       await answerSave(request, ownerNotificationSettingsOf({ linkBaseUrl: 'https://distill.example' }));
     });
 
@@ -317,6 +311,55 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       await create(ownerNotificationSettingsOf({ lastSentUtc: '2026-12-03T08:00:00Z' }));
 
       expect(textOf(field('notifications-status'))).toMatch(/^Ready\. Last message: .+\.$/);
+    });
+  });
+
+  describe('the assistant help', () => {
+    it('is offered as an icon command only while no bot is set up', async () => {
+      await create(noBotSettings());
+
+      const help = field<HTMLButtonElement>('notifications-assistant-help');
+      expect(help.getAttribute('title')).toBe('Ask Distill how to set up the Telegram bot');
+      expect(textOf(help)).toBe('');
+    });
+
+    it.each([
+      ownerNotificationSettingsOf(),
+      ownerNotificationSettingsOf({ paired: false, channelState: 'NotConfigured' }),
+      ownerNotificationSettingsOf({ channelState: 'TokenRejected' }),
+    ])('is not offered once a bot is stored (%#)', async (settings) => {
+      await create(settings);
+
+      expect(field('notifications-assistant-help')).toBeNull();
+    });
+
+    it('asks the fixed question, which names no token, opens the transcript and survives a missing model', async () => {
+      await create(noBotSettings());
+      const turns = TestBed.inject(AssistantTurnService);
+
+      field('notifications-assistant-help').click();
+      await settle(fixture);
+
+      const question = 'How do I set up the Telegram bot for my notifications? What are the steps?';
+      expect(stream.open).toHaveBeenCalledTimes(1);
+      expect(stream.open.mock.calls[0][0]).toBe(question);
+      expect(question.toLowerCase()).not.toContain('token');
+      expect(turns.overlayOpen()).toBe(true);
+      expect(turns.messages().map((line) => line.content)).toEqual([question]);
+      expect(turns.errorCode()).toBe('NoModel');
+      expect(turns.running()).toBe(false);
+    });
+
+    it('is disabled while a turn runs and sends nothing then', async () => {
+      await create(noBotSettings());
+      TestBed.inject(AssistantTurnService).running.set(true);
+      await settle(fixture);
+
+      const help = field<HTMLButtonElement>('notifications-assistant-help');
+      expect(help.disabled).toBe(true);
+      help.click();
+
+      expect(stream.open).not.toHaveBeenCalled();
     });
   });
 

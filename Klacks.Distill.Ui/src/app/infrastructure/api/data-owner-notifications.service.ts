@@ -2,10 +2,10 @@
 
 /**
  * HTTP client of the owner notification routes: the settings (read and save; the bot token goes out once in the body of the save),
- * the pairing with the owner's own bot (start, look once, confirm, cancel, remove the recipient), the test message and the open
+ * the language of the messages alone (when the profile language changes), the pairing with the owner's own bot (start, look once, confirm, cancel, remove the recipient), the test message and the open
  * situations for the bell. Nothing is repeated: a refused write fails the same way again, and confirm sends no value (the server
  * stores the chat it found itself).
- * @param body - The new notification settings
+ * @param body - The new notification settings, or the new message language
  */
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
@@ -16,6 +16,7 @@ import { BotPairingStatus } from '../../domain/models/owner-notifications/bot-pa
 import { OwnerNotificationOverview } from '../../domain/models/owner-notifications/owner-notification-overview.interface';
 import { OwnerNotificationSettings } from '../../domain/models/owner-notifications/owner-notification-settings.interface';
 import { OwnerNotificationTestAnswer } from '../../domain/models/owner-notifications/owner-notification-test-answer.interface';
+import { UpdateOwnerNotificationLanguageRequest } from '../../domain/models/owner-notifications/update-owner-notification-language-request.interface';
 import { UpdateOwnerNotificationSettingsRequest } from '../../domain/models/owner-notifications/update-owner-notification-settings-request.interface';
 
 @Injectable({ providedIn: 'root' })
@@ -28,6 +29,10 @@ export class DataOwnerNotificationsService {
 
   updateSettings(body: UpdateOwnerNotificationSettingsRequest): Observable<void> {
     return this.http.put<void>(ApiRoutes.OWNER_NOTIFICATIONS_SETTINGS, body);
+  }
+
+  updateLanguage(body: UpdateOwnerNotificationLanguageRequest): Observable<void> {
+    return this.http.put<void>(ApiRoutes.OWNER_NOTIFICATIONS_LANGUAGE, body);
   }
 
   startPairing(): Observable<BotPairingStart> {

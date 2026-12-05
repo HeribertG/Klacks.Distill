@@ -4,6 +4,7 @@ import {
   faCheck,
   faCircleCheck,
   faCircleExclamation,
+  faComments,
   faLink,
   faLinkSlash,
   faPaperPlane,
@@ -25,4 +26,5 @@ export const OWNER_NOTIFICATION_ICONS = {
   ready: faCircleCheck,
   problem: faCircleExclamation,
   loading: faSpinner,
+  assistant: faComments,
 } as const;

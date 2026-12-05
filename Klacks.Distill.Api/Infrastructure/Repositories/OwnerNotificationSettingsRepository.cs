@@ -33,6 +33,13 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
 
+    public Task SaveLanguageAsync(string language, CancellationToken cancellationToken) =>
+        WriteAsync(
+            now => setters => setters
+                .SetProperty(setting => setting.Language, language)
+                .SetProperty(setting => setting.UpdatedUtc, now),
+            cancellationToken);
+
     public Task SaveBotAsync(string protectedBotToken, string botUserName, CancellationToken cancellationToken) =>
         WriteAsync(
             now => setters => setters
