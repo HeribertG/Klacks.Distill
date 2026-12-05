@@ -152,6 +152,13 @@ eine eigene Bremse (5 falsche aktuelle Passwörter, 15 Minuten); eine von aussen
 dein Passwort zu wechseln. Unter «Mein Profil», «Sicherheit: Anmeldungen» siehst du die letzten Schritte (Anmeldungen, auch die
 misslungenen, Einrichtung, Passwortwechsel, Abmeldungen, Sperren) mit Zeit, Adresse, Gerät und Browser; sie bleiben 180 Tage gespeichert,
 ohne Passwort und ohne Cookie. Versuche, die während einer Sperre abgewiesen werden, stehen nicht einzeln darin.
+**Authenticator-App und Wiederherstellungscodes:** Unter «Mein Profil», «Authenticator-App» verbindest du eine App für zeitbasierte
+Codes (zum Beispiel Google Authenticator, Microsoft Authenticator, Aegis, 2FAS): QR-Code scannen oder Schlüssel abtippen, einen Code
+eingeben. Danach zeigt Distill einmal 10 Wiederherstellungscodes; bewahre sie getrennt vom Handy auf (kopieren oder als Textdatei
+herunterladen). Ab dann fragt die Anmeldung nach Passwort und Code; ohne Handy nimmst du einen Wiederherstellungscode, jeder gilt einmal.
+Im lokalen Modus ist die App freiwillig und lässt sich wieder entfernen; im Internet-Modus ist sie Pflicht. Das Verbinden einer App
+beendet alle anderen Sitzungen. Änderungen an Passwort, App, Codes, Sitzungen, MCP-Schlüsseln und Benachrichtigungen brauchen eine
+Anmeldung aus den letzten 15 Minuten; sonst fragt Distill einmal nach Passwort (und Code) und du bleibst angemeldet.
 Die API liefert unter `http://127.0.0.1:5080/` auch die Weboberfläche aus, sobald sie gebaut ist: Ihr Build liegt im Ordner
 `Klacks.Distill.Api\wwwroot` (anderer Ordner: Einstellung `Ui:RootPath`; ohne `index.html` darin gibt es nur die API; ein Ordner, der den
 Programmordner ist oder einschliesst oder Konfigurationsdateien `appsettings*.json` enthält, wird nie ausgeliefert). Die Dateien der Oberfläche
@@ -215,7 +222,8 @@ Distill keine Mail, und alle Mails dieser fünf Dienste sind normale Notizen. Wi
 
 `pwsh -File C:\SourceCode\Klacks.Distill\scripts\reset-password.ps1`
 
-Das Skript entfernt das Distill-Konto direkt in der Datenbank `distill` (es fragt vorher nach). Danach legst du im Browser oder mit
+Das Skript entfernt das Distill-Konto direkt in der Datenbank `distill` (es fragt vorher nach), zusammen mit der Verbindung zur
+Authenticator-App und den Wiederherstellungscodes; so kommst du auch ohne Handy und ohne Code wieder hinein. Danach legst du im Browser oder mit
 `smoke-setup.ps1` ein neues Passwort fest. Postfächer, Notizen, abgelegte Mails, KI-Schlüssel und Einstellungen bleiben unverändert;
 wer gerade angemeldet ist, ist sofort abgemeldet, und alle Sperren nach falschen Passwörtern sind aufgehoben (das Anmeldeprotokoll
 bekommt dazu einen Eintrag und bleibt sonst stehen). Wer auf die Datenbank dieses Rechners zugreifen kann, kann Distill also übernehmen:
@@ -225,10 +233,10 @@ schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verb
 
 Standard ist der lokale Modus: Distill läuft auf deinem Rechner unter `http://127.0.0.1:5080`, daran ändert sich nichts. Für einen
 eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Er ist noch nicht für die Öffentlichkeit freigegeben:
-Bis zur Lieferung L4 und dem Abschluss L7 meldest du dich nur mit dem Passwort an, und jemand Fremdes kann die Anmeldung mit
-Passwort sperren, solange es noch keinen Passkey gibt, mit dem du an der Sperre vorbeikommst. **Stell den Internet-Modus bis dahin nicht
+Seit L4 meldest du dich dort immer mit Passwort und dem Code einer Authenticator-App an (oder einem Wiederherstellungscode), aber
+jemand Fremdes kann die Anmeldung mit Passwort sperren, solange es noch keinen Passkey (L6) gibt, mit dem du an der Sperre vorbeikommst. **Stell den Internet-Modus bis dahin nicht
 öffentlich ins Netz:** Der Proxy lässt nur deine eigene Adresse durch, und Distill schreibt das beim Start als Warnung ins Log.
-Passkeys, der Code aus einer Authenticator-App und die Wiederherstellungscodes folgen. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
+Passkeys folgen. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
 
 ```text
 Distill__Deployment__Mode=Internet
@@ -243,7 +251,10 @@ Api hängen. Bei der Ersteinrichtung verlangt Distill im Internet-Modus einen
 Einrichtungscode; die Einrichtungsseite zeigt dafür ein eigenes Feld. Er steht einmal im Log (`docker compose logs distill-api`)
 und in der Datei `setup-code.txt` im Datenordner neben dem Schlüsselbund (nur für das Serverkonto lesbar; nimm sie von Backups
 aus). Der Code bleibt bis zur Einrichtung derselbe; nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
-es wieder. Nach der Einrichtung wird die Datei gelöscht. Externe KI-Werkzeuge (MCP) sind im Internet-Modus ausgeschaltet, bis ihre eigene Anmeldung über das Internet gebaut
+es wieder. Danach verbindet die Einrichtung im selben Ablauf die Authenticator-App (QR-Code, ein Code) und zeigt einmal die
+Wiederherstellungscodes. Nach der Einrichtung wird die Datei gelöscht. **Vor dem Update auf L4:** Ein Server im Internet-Modus,
+dessen Konto noch keine Authenticator-App hat, startet nicht mehr; setze das Konto dort mit `reset-password.ps1` zurück und richte
+es mit dem neuen Einrichtungscode neu ein. Externe KI-Werkzeuge (MCP) sind im Internet-Modus ausgeschaltet, bis ihre eigene Anmeldung über das Internet gebaut
 ist. Alle Schlüssel und Antworten stehen in [`docs/api.md`](docs/api.md), Abschnitt «Deployment mode».
 
 ## Microsoft-Postfach (Outlook.com, Hotmail, Live, Microsoft 365)

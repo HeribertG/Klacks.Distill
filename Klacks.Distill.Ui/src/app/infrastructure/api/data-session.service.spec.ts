@@ -78,4 +78,20 @@ describe('DataSessionService', () => {
     expectNoBearer(request);
     request.flush({ items: [], totalCount: 0, page: 2, pageSize: 10 });
   });
+  it('uses the routes of the second factor', () => {
+    service.startSetupAuthenticator('ABCD').subscribe();
+    expect(http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' }).request.body).toEqual({ setupCode: 'ABCD' });
+    service.stepUp({ password: 'p', totpCode: '1' }).subscribe();
+    expect(http.expectOne({ method: 'POST', url: '/api/session/step-up' }).request.body).toEqual({ password: 'p', totpCode: '1' });
+    service.secondFactor().subscribe();
+    http.expectOne({ method: 'GET', url: '/api/session/second-factor' });
+    service.startTotpEnrolment().subscribe();
+    http.expectOne({ method: 'POST', url: '/api/session/totp/enrolment' });
+    service.confirmTotp({ code: '1' }).subscribe();
+    expect(http.expectOne({ method: 'POST', url: '/api/session/totp' }).request.body).toEqual({ code: '1' });
+    service.disableTotp({ code: '2' }).subscribe();
+    expect(http.expectOne({ method: 'POST', url: '/api/session/totp/disable' }).request.body).toEqual({ code: '2' });
+    service.renewRecoveryCodes().subscribe();
+    http.expectOne({ method: 'POST', url: '/api/session/recovery-codes' });
+  });
 });

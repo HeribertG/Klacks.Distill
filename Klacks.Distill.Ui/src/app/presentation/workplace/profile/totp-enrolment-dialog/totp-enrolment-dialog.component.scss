@@ -1,0 +1,23 @@
+@use "../../../../../assets/standard-styles/standard-modal.scss";
+
+.hint {
+  margin-bottom: 16px;
+}
+
+.field-error {
+  min-height: 1.5em;
+  margin-top: 4px;
+  color: var(--bs-danger);
+}
+
+.qr {
+  width: 200px;
+  max-width: 100%;
+  margin: 8px auto;
+}
+
+.manual-key {
+  font-family: var(--bs-font-monospace);
+  font-size: 1.05em;
+  overflow-wrap: anywhere;
+}

@@ -19,11 +19,15 @@ internal sealed class InMemoryAuthThrottleRepository : IAuthThrottleRepository
     internal Dictionary<string, AuthThrottleEntry> Rows { get; } = new(StringComparer.Ordinal);
 
     public Task<AuthThrottleReservation> ReserveAsync(
-        IReadOnlyList<AuthThrottleCounter> counters, DateTime nowUtc, CancellationToken cancellationToken)
+        IReadOnlyList<AuthThrottleCounter> counters, DateTime nowUtc, CancellationToken cancellationToken) =>
+        ReserveAsync(counters, [], nowUtc, cancellationToken);
+
+    public Task<AuthThrottleReservation> ReserveAsync(
+        IReadOnlyList<AuthThrottleCounter> counters, IReadOnlyList<AuthThrottleCounter> checkedOnly, DateTime nowUtc, CancellationToken cancellationToken)
     {
         lock (_gate)
         {
-            var longest = counters.Select(counter => AuthThrottleRules.RemainingLock(Rows.GetValueOrDefault(counter.Key), nowUtc)).Max();
+            var longest = counters.Concat(checkedOnly).Select(counter => AuthThrottleRules.RemainingLock(Rows.GetValueOrDefault(counter.Key), nowUtc)).Max();
             if (longest is not null)
             {
                 return Task.FromResult(new AuthThrottleReservation(longest, []));

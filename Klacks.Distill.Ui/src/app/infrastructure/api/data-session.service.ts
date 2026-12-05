@@ -1,8 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * HTTP client of the session routes: state, first-start setup, sign-in, sign-out of this device, password change, the list of
- * signed-in devices, signing out one of them, signing out everywhere and one page of the sign-in log. The session itself is
+ * HTTP client of the session routes: state, first-start setup (with its authenticator in the internet mode), sign-in, sign-out of this
+ * device, password change, the list of signed-in devices, signing out one of them, signing out everywhere, one page of the sign-in log,
+ * and the second factor: its state, the step-up, the set-up, confirmation and removal of the authenticator and new recovery codes. The session itself is
  * the HttpOnly cookie the API sets; nothing here reads or stores it.
  */
 import { HttpClient, HttpParams } from '@angular/common/http';
@@ -13,7 +14,12 @@ import { OwnerDevice } from '../../domain/models/session/owner-device.interface'
 import { SignInEvent } from '../../domain/models/session/sign-in-event.interface';
 import { PagedList } from '../../domain/models/shared/paged-list.interface';
 import { ChangePasswordRequest } from '../../domain/models/session/change-password-request.interface';
-import { PasswordRequest } from '../../domain/models/session/password-request.interface';
+import { LoginRequest } from '../../domain/models/session/login-request.interface';
+import { RecoveryCodesAnswer } from '../../domain/models/session/recovery-codes-answer.interface';
+import { SecondFactorStatus } from '../../domain/models/session/second-factor-status.interface';
+import { StepUpRequest } from '../../domain/models/session/step-up-request.interface';
+import { TotpCodeRequest } from '../../domain/models/session/totp-code-request.interface';
+import { TotpEnrolment } from '../../domain/models/session/totp-enrolment.interface';
 import { SetupRequest } from '../../domain/models/session/setup-request.interface';
 import { SessionInfo } from '../../domain/models/session/session-info.interface';
 
@@ -25,11 +31,15 @@ export class DataSessionService {
     return this.http.get<SessionInfo>(ApiRoutes.SESSION);
   }
 
-  setup(body: SetupRequest): Observable<void> {
-    return this.http.post<void>(ApiRoutes.SESSION_SETUP, body);
+  setup(body: SetupRequest): Observable<RecoveryCodesAnswer | null> {
+    return this.http.post<RecoveryCodesAnswer | null>(ApiRoutes.SESSION_SETUP, body);
   }
 
-  login(body: PasswordRequest): Observable<void> {
+  startSetupAuthenticator(setupCode: string): Observable<TotpEnrolment> {
+    return this.http.post<TotpEnrolment>(ApiRoutes.SESSION_SETUP_AUTHENTICATOR, { setupCode });
+  }
+
+  login(body: LoginRequest): Observable<void> {
     return this.http.post<void>(ApiRoutes.SESSION_LOGIN, body);
   }
 
@@ -56,5 +66,29 @@ export class DataSessionService {
   signInEvents(page: number, pageSize: number): Observable<PagedList<SignInEvent>> {
     const params = new HttpParams().set('page', page).set('pageSize', pageSize);
     return this.http.get<PagedList<SignInEvent>>(ApiRoutes.SESSION_EVENTS, { params });
+  }
+
+  stepUp(body: StepUpRequest): Observable<void> {
+    return this.http.post<void>(ApiRoutes.SESSION_STEP_UP, body);
+  }
+
+  secondFactor(): Observable<SecondFactorStatus> {
+    return this.http.get<SecondFactorStatus>(ApiRoutes.SESSION_SECOND_FACTOR);
+  }
+
+  startTotpEnrolment(): Observable<TotpEnrolment> {
+    return this.http.post<TotpEnrolment>(ApiRoutes.SESSION_TOTP_ENROLMENT, null);
+  }
+
+  confirmTotp(body: TotpCodeRequest): Observable<RecoveryCodesAnswer> {
+    return this.http.post<RecoveryCodesAnswer>(ApiRoutes.SESSION_TOTP, body);
+  }
+
+  disableTotp(body: TotpCodeRequest): Observable<void> {
+    return this.http.post<void>(ApiRoutes.SESSION_TOTP_DISABLE, body);
+  }
+
+  renewRecoveryCodes(): Observable<RecoveryCodesAnswer> {
+    return this.http.post<RecoveryCodesAnswer>(ApiRoutes.SESSION_RECOVERY_CODES, null);
   }
 }

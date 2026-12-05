@@ -3,55 +3,74 @@
 /**
  * First-start page: the owner chooses the password of the only account (length rule from the API) and types it twice.
  * A password of only spaces is refused with its own message, as the API refuses it too.
- * On success the API signs in at once and the dashboard opens. Both fields are emptied when the request is sent, whatever the
- * answer. When someone else set the password meanwhile (409), the page says so and offers the sign-in instead.
- * In the internet mode (the API reports setupCodeRequired) the page also asks for the one-time setup code from the server log or
- * code file; a wrong code is 403, and after too many wrong codes the API blocks the setup for a while (429, the wait in minutes).
+ * In the local mode the API signs in at once and the dashboard opens. Both fields are emptied when the request is sent, whatever
+ * the answer. When someone else set the password meanwhile (409, or 404 in the internet mode), the page says so and offers the
+ * sign-in instead. In the internet mode (the API reports setupCodeRequired) the page also asks for the one-time setup code from the
+ * server log or code file (a wrong code is 403, a block after too many wrong codes 429 with the wait in minutes), and the setup has two
+ * more steps: the authenticator (QR code and the key to type by hand, confirmed by one current code; the password and the setup code
+ * wait in memory only until the setup is sent) and the recovery codes, shown once, which the owner confirms having kept before the
+ * dashboard opens. A waiting authenticator that expired (409) or a refused setup code sends the owner back to the first step.
  */
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import {
+  CODE_MISSING_KEY,
   PASSWORD_BLANK_KEY,
   PASSWORD_MISMATCH_KEY,
   PASSWORD_RULES_KEY,
+  SETUP_AUTHENTICATOR_ERROR_KEYS,
   SETUP_CODE_BLOCKED_KEY,
   SETUP_CODE_MAX_LENGTH,
   SETUP_CODE_MISSING_KEY,
   SETUP_ERROR_KEYS,
+  SETUP_EXISTS_KEY,
 } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
+import { lockedWaitMinutes } from '../../../application/shared/lock-wait.helper';
+import { statusOf } from '../../../application/shared/http-status.helper';
 import { DEFAULT_SIGNED_IN_URL, LOGIN_URL } from '../../../domain/constants/app-paths.constants';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
-import { SECONDS_PER_MINUTE } from '../../../domain/constants/time.constants';
 import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
-import { statusOf } from '../../../application/shared/http-status.helper';
-import { retryAfterSeconds } from '../../../application/shared/retry-after.helper';
+import { groupTotpKey } from '../../../domain/helpers/totp-key.helper';
+import { TotpEnrolment } from '../../../domain/models/session/totp-enrolment.interface';
+import { CodeInputComponent } from '../../shared/code-input/code-input.component';
 import { PasswordInputComponent } from '../../shared/password-input/password-input.component';
+import { QrCodeComponent } from '../../shared/qr-code/qr-code.component';
+import { RecoveryCodesListComponent } from '../../shared/recovery-codes-list/recovery-codes-list.component';
 import { UsernameHintComponent } from '../../shared/username-hint/username-hint.component';
+import { SetupPhase } from './setup-phase.type';
 
-const MIN_WAIT_MINUTES = 1;
+const BACK_TO_START_STATUSES: readonly number[] = [HttpStatus.CONFLICT, HttpStatus.FORBIDDEN, HttpStatus.TOO_MANY_REQUESTS];
 
 @Component({
   selector: 'app-setup',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, CodeInputComponent, QrCodeComponent, RecoveryCodesListComponent],
   templateUrl: './setup.component.html',
   styleUrl: './setup.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SetupComponent {
+export class SetupComponent implements OnDestroy {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
-  private readonly firstField = viewChild.required<PasswordInputComponent>('firstField');
+  private readonly firstField = viewChild<PasswordInputComponent>('firstField');
+  private readonly codeField = viewChild(CodeInputComponent);
+  private heldPassword = '';
+  private heldSetupCode = '';
 
   readonly minLength = this.session.passwordMinLength;
   readonly maxLength = this.session.passwordMaxLength;
   readonly codeRequired = this.session.setupCodeRequired;
   readonly codeMaxLength = SETUP_CODE_MAX_LENGTH;
+  readonly phase = signal<SetupPhase>('password');
   readonly setupCode = signal('');
   readonly password = signal('');
   readonly repeat = signal('');
+  readonly totpCode = signal('');
+  readonly enrolment = signal<TotpEnrolment | null>(null);
+  readonly recoveryCodes = signal<readonly string[]>([]);
+  readonly codesSaved = signal(false);
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly ownerExists = signal(false);
@@ -63,33 +82,31 @@ export class SetupComponent {
   });
   readonly repeatOk = computed(() => this.password().length > 0 && this.password() === this.repeat());
   readonly ruleParams = computed(() => ({ min: this.minLength(), max: this.maxLength() }));
+  readonly groupedKey = computed(() => groupTotpKey(this.enrolment()?.secret ?? ''));
 
   submit(event: Event): void {
     event.preventDefault();
     if (this.busy() || this.ownerExists()) return;
-    if (this.password().length > 0 && this.password().trim() === '') {
-      this.showKey(PASSWORD_BLANK_KEY);
+    if (this.phase() === 'authenticator') {
+      this.confirmAuthenticator();
       return;
     }
-    if (!this.lengthOk()) {
-      this.showKey(PASSWORD_RULES_KEY);
-      return;
-    }
-    if (!this.repeatOk()) {
-      this.showKey(PASSWORD_MISMATCH_KEY);
-      return;
-    }
-    if (this.codeRequired() && this.setupCode().trim() === '') {
-      this.showKey(SETUP_CODE_MISSING_KEY);
+    const clientKey = this.clientCheck();
+    if (clientKey !== null) {
+      this.showKey(clientKey);
       return;
     }
     const password = this.password();
     this.password.set('');
     this.repeat.set('');
+    if (this.codeRequired()) {
+      this.startAuthenticator(password, this.setupCode());
+      return;
+    }
     this.busy.set(true);
     this.errorKey.set(null);
     this.session
-      .setup(password, this.codeRequired() ? this.setupCode() : undefined)
+      .setup(password)
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
         next: () => void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL),
@@ -97,24 +114,100 @@ export class SetupComponent {
       });
   }
 
+  finish(): void {
+    if (!this.codesSaved()) return;
+    this.recoveryCodes.set([]);
+    void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL);
+  }
+
   goToLogin(): void {
     void this.router.navigateByUrl(LOGIN_URL);
   }
 
-  private showFailure(error: unknown): void {
-    const status = statusOf(error);
-    this.ownerExists.set(status === HttpStatus.CONFLICT);
-    const seconds = status === HttpStatus.TOO_MANY_REQUESTS ? retryAfterSeconds(error) : null;
-    if (seconds !== null) {
-      this.showKey(SETUP_CODE_BLOCKED_KEY, { minutes: Math.max(MIN_WAIT_MINUTES, Math.ceil(seconds / SECONDS_PER_MINUTE)) });
+  private clientCheck(): string | null {
+    if (this.password().length > 0 && this.password().trim() === '') return PASSWORD_BLANK_KEY;
+    if (!this.lengthOk()) return PASSWORD_RULES_KEY;
+    if (!this.repeatOk()) return PASSWORD_MISMATCH_KEY;
+    if (this.codeRequired() && this.setupCode().trim() === '') return SETUP_CODE_MISSING_KEY;
+    return null;
+  }
+
+  private startAuthenticator(password: string, setupCode: string): void {
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.session
+      .startSetupAuthenticator(setupCode)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: (enrolment) => {
+          this.heldPassword = password;
+          this.heldSetupCode = setupCode;
+          this.enrolment.set(enrolment);
+          this.phase.set('authenticator');
+        },
+        error: (error: unknown) => this.showFailure(error),
+      });
+  }
+
+  private confirmAuthenticator(): void {
+    const totpCode = this.totpCode().trim();
+    const enrolment = this.enrolment();
+    if (totpCode === '' || enrolment === null) {
+      this.showKey(CODE_MISSING_KEY);
       return;
     }
-    this.showKey(errorKeyFor(status, SETUP_ERROR_KEYS));
+    this.totpCode.set('');
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.session
+      .setup(this.heldPassword, this.heldSetupCode, { enrolmentId: enrolment.enrolmentId ?? '', totpCode })
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: (codes) => {
+          this.forgetSecrets();
+          this.recoveryCodes.set(codes ?? []);
+          this.phase.set('codes');
+        },
+        error: (error: unknown) => this.showAuthenticatorFailure(error),
+      });
+  }
+
+  private showAuthenticatorFailure(error: unknown): void {
+    const status = statusOf(error);
+    if (status === HttpStatus.NOT_FOUND) {
+      this.forgetSecrets();
+      this.ownerExists.set(true);
+    } else if (BACK_TO_START_STATUSES.includes(status)) {
+      this.forgetSecrets();
+      this.phase.set('password');
+    }
+    this.showKey(errorKeyFor(status, SETUP_AUTHENTICATOR_ERROR_KEYS));
+  }
+
+  private showFailure(error: unknown): void {
+    const status = statusOf(error);
+    this.ownerExists.set(status === HttpStatus.CONFLICT || (this.codeRequired() && status === HttpStatus.NOT_FOUND));
+    const minutes = lockedWaitMinutes(error);
+    if (minutes !== null) {
+      this.showKey(SETUP_CODE_BLOCKED_KEY, { minutes });
+      return;
+    }
+    this.showKey(this.ownerExists() ? SETUP_EXISTS_KEY : errorKeyFor(status, SETUP_ERROR_KEYS));
+  }
+
+  ngOnDestroy(): void {
+    this.forgetSecrets();
+  }
+
+  private forgetSecrets(): void {
+    this.heldPassword = '';
+    this.heldSetupCode = '';
+    this.enrolment.set(null);
   }
 
   private showKey(key: string, params: Record<string, number> = {}): void {
     this.errorParams.set(params);
     this.errorKey.set(key);
-    this.firstField().focus();
+    queueMicrotask(() => (this.phase() === 'authenticator' ? this.codeField()?.focus() : this.firstField()?.focus()));
   }
 }

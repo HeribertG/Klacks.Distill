@@ -1,0 +1,42 @@
+<div id="profile-second-factor-container" class="container-dashboard">
+  <h2 id="profile-second-factor-header" class="container-header">
+    {{ 'profile.second-factor.title' | translate }}
+  </h2>
+
+  <div class="container-line"></div>
+
+  <div class="custom-container">
+    <p class="second-factor-hint">{{ 'profile.second-factor.hint' | translate }}</p>
+
+    @if (errorKey(); as key) {
+      <p class="load-error" role="alert">{{ key | translate }}</p>
+    }
+
+    @if (status(); as current) {
+      @if (current.totpEnabled) {
+        <p id="profile-second-factor-state">{{ 'profile.second-factor.enabled' | translate: { since: since(current) } }}</p>
+        <p id="profile-second-factor-codes-left">{{ 'profile.second-factor.codes-left' | translate: { count: current.recoveryCodesLeft } }}</p>
+        <div class="actions">
+          <button type="button" id="profile-second-factor-replace" class="normal-btn" (click)="openEnrolment()">
+            {{ 'profile.second-factor.replace' | translate }}
+          </button>
+          <button type="button" id="profile-second-factor-renew" class="normal-btn" (click)="openRecoveryCodes()">
+            {{ 'profile.second-factor.renew' | translate }}
+          </button>
+          @if (current.canDisable) {
+            <button type="button" id="profile-second-factor-disable" class="delete-btn" (click)="openDisable()">
+              {{ 'profile.second-factor.disable' | translate }}
+            </button>
+          }
+        </div>
+      } @else {
+        <p id="profile-second-factor-state">{{ 'profile.second-factor.disabled' | translate }}</p>
+        <button type="button" id="profile-second-factor-enable" class="save-btn" (click)="openEnrolment()">
+          {{ 'profile.second-factor.enable' | translate }}
+        </button>
+      }
+    }
+  </div>
+
+  <div class="bottom-border-space"></div>
+</div>

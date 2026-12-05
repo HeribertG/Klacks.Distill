@@ -6,6 +6,8 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -26,6 +28,7 @@ public sealed class McpTokensController(IMediator mediator) : ControllerBase
     /// <response code="400"><c>LabelInvalid</c> or <c>AccessModeNotAvailable</c>, or a malformed body.</response>
     /// <response code="409"><c>TooManyTokens</c>: ten tokens are already active; <c>NotAvailableInInternetMode</c>: the installation runs
     /// in the internet mode, where MCP waits for its own sign-in.</response>
+    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("tokens")]
     public async Task<IActionResult> CreateToken([FromBody] McpTokenInput input, CancellationToken cancellationToken)
     {
@@ -55,6 +58,7 @@ public sealed class McpTokensController(IMediator mediator) : ControllerBase
     /// <response code="204">Stored.</response>
     /// <response code="409"><c>DisabledByConfiguration</c>: the installation's configuration forbids MCP; <c>NotAvailableInInternetMode</c>:
     /// the installation runs in the internet mode.</response>
+    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPut("settings")]
     public async Task<IActionResult> UpdateSettings([FromBody] McpSettingsInput input, CancellationToken cancellationToken)
     {

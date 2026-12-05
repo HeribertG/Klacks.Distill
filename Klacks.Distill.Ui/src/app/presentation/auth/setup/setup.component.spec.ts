@@ -204,18 +204,77 @@ describe('SetupComponent', () => {
     http.expectNone('/api/session/setup');
   });
 
-  it('sends the setup code with the password in the internet mode', async () => {
+  const ENROLMENT = { secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', otpAuthUri: 'otpauth://totp/Distill:owner?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Distill', expiresUtc: '2026-12-05T08:10:00Z', enrolmentId: 'a1b2' };
+  const CODES = ['ABCDE-FGH23', 'JKMNP-QRS45'];
+  const authenticatorAnswer = async (status: number, body: object | null = null, headers?: Record<string, string>): Promise<void> => {
+    http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' }).flush(body, { status, statusText: 'x', headers });
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  const toAuthenticator = async (): Promise<void> => {
     await create(true);
     await type('setup-code', 'abcd-efgh-jkmn-pqrs');
     await fill('a long enough password');
+    await submit();
+    const start = http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' });
+    expect(start.request.body).toEqual({ setupCode: 'abcd-efgh-jkmn-pqrs' });
+    start.flush(ENROLMENT);
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  it('starts the authenticator with the setup code in the internet mode and shows the QR code and the key in groups', async () => {
+    await toAuthenticator();
+
+    http.expectNone('/api/session/setup');
+    expect(host.querySelector('#setup-qr svg')?.getAttribute('aria-label')).toBe('QR code for the authenticator app');
+    expect(host.querySelector('#setup-manual-key')?.textContent?.trim()).toBe('GEZD GNBV GY3T QOJQ GEZD GNBV GY3T QOJQ');
+    expect(host.querySelector('#setup-password')).toBeNull();
+    expect(input('setup-totp-code').getAttribute('inputmode')).toBe('numeric');
+  });
+
+  it('sets up with password, setup code, enrolment and app code, then shows the codes once and opens the dashboard after the confirmation', async () => {
+    await toAuthenticator();
+    await type('setup-totp-code', '123 456');
 
     await submit();
 
     const request = http.expectOne({ method: 'POST', url: '/api/session/setup' });
-    expect(request.request.body).toEqual({ password: 'a long enough password', setupCode: 'abcd-efgh-jkmn-pqrs' });
-    request.flush(null, { status: 204, statusText: 'No Content' });
+    expect(request.request.body).toEqual({
+      password: 'a long enough password',
+      setupCode: 'abcd-efgh-jkmn-pqrs',
+      enrolmentId: 'a1b2',
+      totpCode: '123 456',
+    });
+    request.flush({ recoveryCodes: CODES });
+    fixture.detectChanges();
     await fixture.whenStable();
+    expect(Array.from(host.querySelectorAll('#recovery-codes-list li')).map((item) => item.textContent?.trim())).toEqual(CODES);
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    const finish = host.querySelector('#setup-finish') as HTMLButtonElement;
+    expect(finish.disabled).toBe(true);
+
+    input('recovery-codes-saved').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    finish.click();
     expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('stays on the authenticator for a wrong app code and goes back to the start when the waiting set-up expired', async () => {
+    await toAuthenticator();
+    await type('setup-totp-code', '000000');
+    await submit();
+    await answer(422);
+    expect(alertText()).toBe('The code is wrong. Enter the current code from the app; also check that the phone' + "'" + 's clock is right.');
+    expect(host.querySelector('#setup-manual-key')).not.toBeNull();
+
+    await type('setup-totp-code', '111111');
+    await submit();
+    await answer(409);
+    expect(alertText()).toBe('The app set-up has expired. Enter the password and the setup code again.');
+    expect(host.querySelector('#setup-password')).not.toBeNull();
+    expect(host.querySelector('#setup-manual-key')).toBeNull();
   });
 
   it('says on 403 that the setup code is wrong and stays usable', async () => {
@@ -224,7 +283,7 @@ describe('SetupComponent', () => {
     await fill('a long enough password');
     await submit();
 
-    await answer(403);
+    await authenticatorAnswer(403);
 
     expect(alertText()).toBe('The setup code is wrong. Check it in the server log or in setup-code.txt.');
     expect((host.querySelector('#setup-submit') as HTMLButtonElement).disabled).toBe(false);
@@ -236,16 +295,24 @@ describe('SetupComponent', () => {
     await fill('a long enough password');
     await submit();
 
-    http
-      .expectOne({ method: 'POST', url: '/api/session/setup' })
-      .flush(null, { status: 429, statusText: 'x', headers: { 'Retry-After': '900' } });
-    fixture.detectChanges();
-    await fixture.whenStable();
+    await authenticatorAnswer(429, null, { 'Retry-After': '900' });
     expect(alertText()).toBe('Too many wrong codes. The setup is blocked for 15 min; try again afterwards.');
 
     await fill('a long enough password');
     await submit();
-    await answer(429);
+    await authenticatorAnswer(429);
     expect(alertText()).toBe('Too many wrong codes. The setup is blocked for a while; try again later.');
+  });
+
+  it('offers the sign-in when an owner exists meanwhile in the internet mode (404)', async () => {
+    await create(true);
+    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await fill('a long enough password');
+    await submit();
+
+    await authenticatorAnswer(404);
+
+    expect(alertText()).toBe('Distill is already set up. Sign in with your password.');
+    expect(host.querySelector('#setup-to-login')).not.toBeNull();
   });
 });

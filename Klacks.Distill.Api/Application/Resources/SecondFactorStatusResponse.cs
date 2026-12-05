@@ -1,0 +1,12 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Klacks.Distill.Api.Application.Resources;
+
+/// <summary>
+/// The state of the second factor for the security page. Never the secret, a code or a hash.
+/// </summary>
+/// <param name="TotpEnabled">True while a confirmed authenticator is set up</param>
+/// <param name="TotpEnrolledUtc">When it was set up; null without one</param>
+/// <param name="RecoveryCodesLeft">How many recovery codes are still unused</param>
+/// <param name="CanDisable">True when the authenticator may be removed (local mode only)</param>
+public sealed record SecondFactorStatusResponse(bool TotpEnabled, DateTime? TotpEnrolledUtc, int RecoveryCodesLeft, bool CanDisable);

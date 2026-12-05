@@ -5,7 +5,7 @@
     focusable="false"
     shape-rendering="crispEdges"
     [attr.viewBox]="viewBox()"
-    [attr.aria-label]="'linked-device.link.qr-label' | translate"
+    [attr.aria-label]="labelKey() | translate"
   >
     <rect class="qr-light" x="0" y="0" [attr.width]="qr.size" [attr.height]="qr.size" />
     @for (module of qr.dark; track $index) {

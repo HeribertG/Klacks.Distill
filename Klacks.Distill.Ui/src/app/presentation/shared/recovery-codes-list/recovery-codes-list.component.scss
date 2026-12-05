@@ -1,0 +1,25 @@
+.codes-hint {
+  margin-bottom: 8px;
+}
+
+.codes {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 4px 32px;
+  margin: 0 0 12px;
+  padding-inline-start: 2em;
+  font-family: var(--bs-font-monospace);
+  font-size: 1.05em;
+}
+
+.code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.copy-state {
+  min-height: 1.5em;
+  margin: 4px 0;
+  font-size: var(--fontSizeLabel);
+}

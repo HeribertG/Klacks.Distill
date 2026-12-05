@@ -8,4 +8,5 @@ public enum OwnerLoginResult
     WrongPassword = 1,
     Locked = 2,
     SetupRequired = 3,
+    SecondFactorMissing = 4,
 }

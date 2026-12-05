@@ -387,6 +387,35 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("The assistant cannot read this log");
         text.ShouldNotContain("refused for 5 minutes");
         text.ShouldNotContain("a sign-in log and");
+        text.ShouldContain("two_factor_sign_in");
+        text.ShouldNotContain("a code from an authenticator app together with the password, recovery codes");
+    }
+
+    [Test]
+    public void The_two_factor_nugget_names_the_rules_of_delivery_l4()
+    {
+        _knowledge.TryParse("two_factor_sign_in", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.TwoFactorSignIn);
+        var text = _knowledge.Read(DistillKnowledgeTopic.TwoFactorSignIn);
+
+        text.ShouldContain("In the local mode it is optional; in the internet mode it is required");
+        text.ShouldContain("refuses to start in the internet mode while the owner has no authenticator");
+        text.ShouldContain("only after the owner enters one code from it");
+        text.ShouldContain("10 recovery codes once");
+        text.ShouldContain("only as hashes");
+        text.ShouldContain("never says which one was wrong");
+        text.ShouldContain("the same code is never accepted twice");
+        text.ShouldContain("Each recovery code works once");
+        text.ShouldContain("locked for 1 hour");
+        text.ShouldContain("A wrong password never counts there");
+        text.ShouldContain("New recovery codes make every earlier one useless");
+        text.ShouldContain("within the last 15 minutes");
+        text.ShouldContain("keeps the owner signed in");
+        text.ShouldContain("A recovery code does not count for this");
+        text.ShouldContain("only in the local mode");
+        text.ShouldContain("ends every other signed-in session");
+        text.ShouldContain("never repeat one");
+        text.ShouldNotContain("passkey", Case.Insensitive);
     }
 
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();

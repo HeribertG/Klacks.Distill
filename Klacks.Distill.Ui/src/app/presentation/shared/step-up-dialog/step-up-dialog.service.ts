@@ -1,0 +1,40 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Opens the step-up dialog once for every protected change that the API refused for a stale sign-in, and answers whether the
+ * owner confirmed it. Several refusals at the same time share one dialog and one answer. The dialog follows the rules of
+ * openGuardedDialog (no close while its request runs, always once the session has ended); it belongs to no page, so it is not
+ * dismissed when a page ends.
+ */
+import { inject, Injectable, Injector } from '@angular/core';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { from, Observable } from 'rxjs';
+import { openGuardedDialog } from '../dialog/open-guarded-dialog.helper';
+import { StepUpDialogComponent } from './step-up-dialog.component';
+
+const TITLE_ID = 'step-up-title';
+
+@Injectable({ providedIn: 'root' })
+export class StepUpDialogService {
+  private readonly modal = inject(NgbModal);
+  private readonly injector = inject(Injector);
+  private pending: Observable<boolean> | null = null;
+
+  confirm(): Observable<boolean> {
+    if (this.pending === null) {
+      const ref = openGuardedDialog(this.modal, StepUpDialogComponent, {
+        injector: this.injector,
+        titleId: TITLE_ID,
+        staticBackdrop: true,
+        dismissWhenOwnerEnds: false,
+      });
+      const answer = ref.result.then(
+        () => true,
+        () => false,
+      );
+      void answer.then(() => (this.pending = null));
+      this.pending = from(answer);
+    }
+    return this.pending;
+  }
+}

@@ -21,6 +21,17 @@ public interface IAuthThrottleRepository
     /// <param name="nowUtc">The moment of the attempt</param>
     Task<AuthThrottleReservation> ReserveAsync(IReadOnlyList<AuthThrottleCounter> counters, DateTime nowUtc, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Like <see cref="ReserveAsync(IReadOnlyList{AuthThrottleCounter}, DateTime, CancellationToken)"/>, but the attempt is also refused
+    /// while one of <paramref name="checkedOnly"/> is locked, without counting on those (the recovery-code way checks its whole-way
+    /// counter for every attempt and counts it only after the password proved right).
+    /// </summary>
+    /// <param name="counters">The counters the attempt counts on</param>
+    /// <param name="checkedOnly">Counters that must not be locked, and are not counted</param>
+    /// <param name="nowUtc">The moment of the attempt</param>
+    Task<AuthThrottleReservation> ReserveAsync(
+        IReadOnlyList<AuthThrottleCounter> counters, IReadOnlyList<AuthThrottleCounter> checkedOnly, DateTime nowUtc, CancellationToken cancellationToken);
+
     /// <summary>Removes the counters of a way after a success on it, the lock level of an escalating counter included.</summary>
     /// <param name="counters">The counters of the way</param>
     Task ClearAsync(IReadOnlyList<AuthThrottleCounter> counters, CancellationToken cancellationToken);

@@ -71,6 +71,9 @@ public sealed class SignInEventRecorder(ISignInEventRepository repository, TimeP
         AuthThrottleScope.Address => SignInEventKind.AddressLocked,
         AuthThrottleScope.PasswordPath => SignInEventKind.PasswordPathLocked,
         AuthThrottleScope.PasswordChange => SignInEventKind.PasswordChangeLocked,
+        AuthThrottleScope.RecoveryAddress => SignInEventKind.AddressLocked,
+        AuthThrottleScope.RecoveryPath => SignInEventKind.RecoveryPathLocked,
+        AuthThrottleScope.StepUp => SignInEventKind.StepUpLocked,
         _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, null),
     };
 }

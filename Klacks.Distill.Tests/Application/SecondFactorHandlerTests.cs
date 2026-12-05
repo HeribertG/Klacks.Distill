@@ -1,0 +1,496 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Commands;
+using Klacks.Distill.Api.Application.Handlers;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Identity;
+using Klacks.Distill.Api.Infrastructure.Security;
+using Klacks.Distill.Tests.Api;
+using Klacks.Distill.Tests.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// The second factor of delivery L4 on the handlers: sign-in with password and authenticator code (both always checked, one answer,
+/// replay refused), sign-in with a recovery code (single use, hashed, its own counters: <c>rc:ip</c> for every attempt, <c>rc:global</c>
+/// only behind a right password, a success clears only its own way), the internet mode never signs in on the password alone, the
+/// set-up needs a confirming code, the step-up renews only the freshness and keeps the session id, removal only in the local mode, new
+/// recovery codes make the old ones useless, and no code or secret ever reaches the log.
+/// </summary>
+[TestFixture]
+public class SecondFactorHandlerTests
+{
+    private const string Password = "first-owner-password-9a7b";
+    private const string WrongPassword = "not-the-owner-password-1c";
+
+    private static readonly DateTimeOffset Start = new(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+    private static readonly SignInDevice Device = new(DevicePlatform.IPhone, DeviceBrowser.Safari, "203.0.113.7");
+    private static readonly SignInDevice OtherDevice = new(DevicePlatform.Linux, DeviceBrowser.Firefox, "192.0.2.80");
+
+    private InMemoryOwnerAccountRepository _owners = null!;
+    private InMemoryOwnerSessionRepository _sessions = null!;
+    private InMemoryOwnerSecondFactorRepository _factors = null!;
+    private InMemoryAuthThrottleRepository _throttle = null!;
+    private InMemorySignInEventRepository _events = null!;
+    private InMemoryPendingTotpEnrolmentStore _pending = null!;
+    private AspNetOwnerPasswordHasher _hasher = null!;
+    private DataProtectionSecretProtector _protector = null!;
+    private AdjustableTimeProvider _time = null!;
+    private LogCapture _logs = null!;
+    private DeploymentMode _mode;
+    private string _secret = string.Empty;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _sessions = new InMemoryOwnerSessionRepository();
+        _owners = new InMemoryOwnerAccountRepository(_sessions);
+        _sessions.StoredPasswordHash = () => _owners.Owner?.PasswordHash;
+        _factors = new InMemoryOwnerSecondFactorRepository(_owners, _sessions);
+        _throttle = new InMemoryAuthThrottleRepository();
+        _events = new InMemorySignInEventRepository();
+        _time = new AdjustableTimeProvider(Start);
+        _pending = new InMemoryPendingTotpEnrolmentStore(_time);
+        _hasher = new AspNetOwnerPasswordHasher();
+        _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
+        _logs = new LogCapture();
+        _mode = DeploymentMode.Local;
+        _owners.Owner = new OwnerAccount
+        {
+            Id = SingleRowIds.OwnerAccount,
+            PasswordHash = _hasher.Hash(Password),
+            CreatedUtc = Start.UtcDateTime,
+            PasswordChangedUtc = Start.UtcDateTime,
+        };
+    }
+
+    [Test]
+    public async Task Password_and_authenticator_code_sign_in_and_the_same_code_is_refused_a_second_time()
+    {
+        var codes = await EnrolAsync();
+        var code = CurrentCode();
+
+        var first = await LoginAsync(Password, code);
+        var replay = await LoginAsync(Password, code);
+
+        first.Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _sessions.Rows.ShouldContain(row => row.AuthMethod == OwnerAuthMethod.PasswordTotp);
+        replay.Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        _events.Rows.ShouldContain(row => row.Kind == SignInEventKind.SecondFactorRefused && row.Method == OwnerAuthMethod.PasswordTotp);
+        codes.Count.ShouldBe(RecoveryCodeDefaults.Count);
+    }
+
+    [Test]
+    public async Task A_wrong_password_with_a_right_code_and_a_right_password_with_a_wrong_code_get_the_same_answer()
+    {
+        await EnrolAsync();
+        var code = CurrentCode();
+
+        var wrongPassword = await LoginAsync(WrongPassword, code);
+        var wrongCode = await LoginAsync(Password, OtherCode(code));
+        var right = await LoginAsync(Password, code);
+
+        wrongPassword.ShouldBe(wrongCode);
+        wrongPassword.Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        right.Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _events.Rows.Select(row => row.Kind).ShouldBe(
+            [SignInEventKind.TotpEnabled, SignInEventKind.SignIn, SignInEventKind.SecondFactorRefused, SignInEventKind.SignIn]);
+    }
+
+    [Test]
+    public async Task With_an_authenticator_a_sign_in_without_a_code_is_refused_before_anything_is_counted()
+    {
+        await EnrolAsync();
+
+        (await LoginAsync(Password, null)).Result.ShouldBe(OwnerLoginResult.SecondFactorMissing);
+        _throttle.Rows.ShouldBeEmpty();
+        _events.Rows.ShouldNotContain(row => row.Kind == SignInEventKind.SignIn);
+    }
+
+    [Test]
+    public async Task The_internet_mode_never_signs_in_on_the_password_alone()
+    {
+        _mode = DeploymentMode.Internet;
+
+        (await LoginAsync(Password, null)).Result.ShouldBe(OwnerLoginResult.SecondFactorMissing);
+        (await LoginAsync(Password, "123456")).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        (await LoginAsync(Password, null, "ABCDE-FGH23")).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        _sessions.Rows.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_local_mode_without_an_authenticator_signs_in_on_the_password_and_ignores_a_code()
+    {
+        (await LoginAsync(Password, "123456")).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _sessions.Rows.ShouldHaveSingleItem().AuthMethod.ShouldBe(OwnerAuthMethod.Password);
+    }
+
+    [Test]
+    public async Task A_secret_the_key_ring_cannot_open_refuses_the_sign_in_like_a_wrong_code()
+    {
+        await EnrolAsync();
+        _owners.Owner!.ProtectedTotpSecret = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider()).Protect(_secret);
+
+        (await LoginAsync(Password, CurrentCode())).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        _logs.Messages.ShouldContain(message => message.Contains("could not be opened", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_recovery_code_signs_in_once_and_is_stored_only_as_a_hash()
+    {
+        var codes = await EnrolAsync();
+
+        var first = await LoginAsync(Password, null, codes[0]);
+        var again = await LoginAsync(Password, null, codes[0].ToLowerInvariant());
+
+        first.Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _sessions.Rows.ShouldContain(row => row.AuthMethod == OwnerAuthMethod.PasswordRecoveryCode);
+        again.Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        _owners.RecoveryCodes.Count(row => row.UsedUtc is not null).ShouldBe(1);
+        foreach (var row in _owners.RecoveryCodes)
+        {
+            foreach (var code in codes)
+            {
+                row.CodeHash.ShouldNotContain(code);
+                row.CodeHash.ShouldNotContain(RecoveryCodes.Normalize(code)!);
+            }
+        }
+    }
+
+    [Test]
+    public async Task A_wrong_password_on_the_recovery_way_counts_only_on_its_address_counter()
+    {
+        var codes = await EnrolAsync();
+
+        await LoginAsync(WrongPassword, null, codes[0]);
+
+        _throttle.Rows.Keys.ShouldBe([AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix)]);
+    }
+
+    [Test]
+    public async Task A_right_password_with_a_wrong_recovery_code_counts_on_the_address_and_the_whole_recovery_way()
+    {
+        await EnrolAsync();
+
+        (await LoginAsync(Password, null, "22222-22222")).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+
+        _throttle.Rows.Keys.Order(StringComparer.Ordinal).ShouldBe(
+            new[] { AuthThrottleCounters.RecoveryPathKey, AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix) }
+                .Order(StringComparer.Ordinal));
+        _events.Rows.ShouldContain(row => row.Kind == SignInEventKind.SecondFactorRefused && row.Method == OwnerAuthMethod.PasswordRecoveryCode);
+    }
+
+    [Test]
+    public async Task A_flood_of_wrong_passwords_never_locks_the_recovery_way_of_another_address()
+    {
+        var codes = await EnrolAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordPathMaxFailures; attempt++)
+        {
+            var flooder = new SignInDevice(DevicePlatform.Windows, DeviceBrowser.Edge, $"198.51.100.{attempt + 1}");
+            await LoginAsync(WrongPassword, CurrentCode(), device: flooder);
+            await LoginAsync(WrongPassword, null, codes[1], flooder);
+        }
+
+        (await LoginAsync(Password, CurrentCode(), device: OtherDevice)).Result.ShouldBe(OwnerLoginResult.Locked);
+        (await LoginAsync(Password, null, codes[0], OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+    }
+
+    [Test]
+    public async Task Wrong_codes_behind_the_right_password_lock_the_whole_recovery_way_but_not_the_authenticator_way()
+    {
+        var codes = await EnrolAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.RecoveryPathMaxFailures; attempt++)
+        {
+            var device = new SignInDevice(DevicePlatform.Windows, DeviceBrowser.Edge, $"198.51.100.{attempt + 1}");
+            await LoginAsync(Password, null, "22222-22222", device);
+        }
+
+        var locked = await LoginAsync(Password, null, codes[0], OtherDevice);
+        locked.Result.ShouldBe(OwnerLoginResult.Locked);
+        locked.RetryAfter.ShouldBe(TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathLockHours));
+        _events.Rows.Count(row => row.Kind == SignInEventKind.RecoveryPathLocked).ShouldBe(1);
+        (await LoginAsync(Password, CurrentCode(), device: OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+    }
+
+    [Test]
+    public async Task A_wrong_password_never_learns_that_the_recovery_way_is_locked()
+    {
+        var codes = await EnrolAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.RecoveryPathMaxFailures; attempt++)
+        {
+            var device = new SignInDevice(DevicePlatform.Windows, DeviceBrowser.Edge, $"198.51.100.{attempt + 1}");
+            await LoginAsync(Password, null, "22222-22222", device);
+        }
+
+        (await LoginAsync(WrongPassword, null, codes[0], OtherDevice)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        (await LoginAsync(Password, null, codes[0], OtherDevice)).Result.ShouldBe(OwnerLoginResult.Locked);
+    }
+
+    [Test]
+    public async Task A_success_on_one_way_clears_only_the_counters_of_that_way()
+    {
+        var codes = await EnrolAsync();
+        await LoginAsync(WrongPassword, CurrentCode());
+        await LoginAsync(Password, null, "22222-22222");
+
+        (await LoginAsync(Password, null, codes[0])).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _throttle.Rows.Keys.ShouldContain(AuthThrottleCounters.PasswordPathKey);
+        _throttle.Rows.Keys.ShouldNotContain(AuthThrottleCounters.RecoveryPathKey);
+
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        await LoginAsync(Password, null, "22222-22222");
+        (await LoginAsync(Password, CurrentCode())).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _throttle.Rows.Keys.ShouldNotContain(AuthThrottleCounters.PasswordPathKey);
+        _throttle.Rows.Keys.ShouldContain(AuthThrottleCounters.RecoveryPathKey);
+    }
+
+    [Test]
+    public async Task New_recovery_codes_make_every_earlier_one_useless()
+    {
+        var old = await EnrolAsync();
+
+        var renewed = await new RenewRecoveryCodesCommandHandler(
+                NewSecondFactor(), _factors, _time, NewRecorder(), new CapturingLogger<RenewRecoveryCodesCommandHandler>(_logs))
+            .Handle(new RenewRecoveryCodesCommand(Guid.NewGuid(), Device), CancellationToken.None);
+
+        renewed.Result.ShouldBe(SecondFactorResult.Done);
+        var fresh = renewed.RecoveryCodes.ShouldNotBeNull();
+        fresh.ShouldNotContain(old[0]);
+        (await LoginAsync(Password, null, old[0])).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        (await LoginAsync(Password, null, fresh[0])).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _events.Rows.ShouldContain(row => row.Kind == SignInEventKind.RecoveryCodesRenewed);
+    }
+
+    [Test]
+    public async Task The_set_up_becomes_active_only_with_a_right_code_and_ends_after_too_many_wrong_ones()
+    {
+        var session = AddSession();
+        var started = await StartEnrolmentAsync(session.Id);
+        var secret = started.Enrolment.ShouldNotBeNull().Base32Secret;
+        var right = CodeAt(secret, _time.GetUtcNow().UtcDateTime);
+
+        (await ConfirmAsync(session.Id, OtherCode(right))).Result.ShouldBe(SecondFactorResult.Refused);
+        _owners.Owner!.HasTotp.ShouldBeFalse();
+        for (var attempt = 1; attempt < TotpDefaults.PendingEnrolmentMaxAttempts; attempt++)
+        {
+            await ConfirmAsync(session.Id, OtherCode(right));
+        }
+
+        (await ConfirmAsync(session.Id, right)).Result.ShouldBe(SecondFactorResult.NoPendingEnrolment);
+        _owners.Owner.HasTotp.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_set_up_expires_and_belongs_to_its_session_only()
+    {
+        var session = AddSession();
+        var other = AddSession();
+        var secret = (await StartEnrolmentAsync(session.Id)).Enrolment!.Base32Secret;
+
+        (await ConfirmAsync(other.Id, CodeAt(secret, _time.GetUtcNow().UtcDateTime))).Result.ShouldBe(SecondFactorResult.NoPendingEnrolment);
+        _time.Advance(TimeSpan.FromMinutes(TotpDefaults.PendingEnrolmentMinutes));
+        (await ConfirmAsync(session.Id, CodeAt(secret, _time.GetUtcNow().UtcDateTime))).Result.ShouldBe(SecondFactorResult.NoPendingEnrolment);
+        _owners.Owner!.HasTotp.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Confirming_stores_the_secret_encrypted_keeps_this_session_and_revokes_the_others()
+    {
+        var session = AddSession();
+        var other = AddSession();
+
+        var codes = await EnrolAsync(session.Id);
+
+        var owner = _owners.Owner!;
+        owner.HasTotp.ShouldBeTrue();
+        owner.ProtectedTotpSecret.ShouldNotBeNull().ShouldNotContain(_secret);
+        _protector.Unprotect(owner.ProtectedTotpSecret!).ShouldBe(_secret);
+        _sessions.Rows.Single(row => row.Id == session.Id).RevokedUtc.ShouldBeNull();
+        _sessions.Rows.Single(row => row.Id == other.Id).RevokedUtc.ShouldNotBeNull();
+        _owners.RecoveryCodes.Count.ShouldBe(codes.Count);
+        var confirmingCode = CodeAt(_secret, _time.GetUtcNow().UtcDateTime.AddSeconds(-TotpDefaults.StepSeconds));
+        (await LoginAsync(Password, confirmingCode)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+    }
+
+    [Test]
+    public async Task The_step_up_renews_only_the_freshness_and_keeps_the_session_id()
+    {
+        await EnrolAsync();
+        var session = AddSession();
+        var before = (session.Id, session.TokenHash, session.CreatedUtc, session.IdleExpiresUtc, session.AbsoluteExpiresUtc);
+        _time.Advance(TimeSpan.FromMinutes(OwnerSessionDefaults.FreshMinutes + 1));
+
+        var outcome = await StepUpAsync(session.Id, Password, CurrentCode());
+
+        outcome.Result.ShouldBe(SecondFactorResult.Done);
+        var row = _sessions.Rows.Single(candidate => candidate.Id == session.Id);
+        row.AuthenticatedUtc.ShouldBe(_time.GetUtcNow().UtcDateTime);
+        (row.Id, row.TokenHash, row.CreatedUtc, row.IdleExpiresUtc, row.AbsoluteExpiresUtc).ShouldBe(before);
+        _events.Rows.ShouldContain(entry => entry.Kind == SignInEventKind.StepUp && entry.Outcome == SignInEventOutcome.Succeeded);
+    }
+
+    [Test]
+    public async Task The_step_up_needs_the_code_refuses_wrong_ones_and_locks_after_five()
+    {
+        await EnrolAsync();
+        var session = AddSession();
+        var authenticated = session.AuthenticatedUtc;
+        var code = CurrentCode();
+
+        (await StepUpAsync(session.Id, Password, null)).Result.ShouldBe(SecondFactorResult.CodeMissing);
+        for (var attempt = 0; attempt < AuthThrottleDefaults.StepUpMaxFailures; attempt++)
+        {
+            (await StepUpAsync(session.Id, Password, OtherCode(code))).Result.ShouldBe(SecondFactorResult.Refused);
+        }
+
+        var locked = await StepUpAsync(session.Id, Password, code);
+        locked.Result.ShouldBe(SecondFactorResult.Locked);
+        _sessions.Rows.Single(row => row.Id == session.Id).AuthenticatedUtc.ShouldBe(authenticated);
+        _events.Rows.Count(row => row.Kind == SignInEventKind.StepUpLocked).ShouldBe(1);
+        (await LoginAsync(Password, code)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+    }
+
+    [Test]
+    public async Task Removing_the_authenticator_works_in_the_local_mode_only()
+    {
+        var session = AddSession();
+        await EnrolAsync(session.Id);
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+
+        _mode = DeploymentMode.Internet;
+        (await DisableAsync(session.Id, CurrentCode())).Result.ShouldBe(SecondFactorResult.NotPossible);
+        _mode = DeploymentMode.Local;
+        (await DisableAsync(session.Id, OtherCode(CurrentCode()))).Result.ShouldBe(SecondFactorResult.Refused);
+        (await DisableAsync(session.Id, CurrentCode())).Result.ShouldBe(SecondFactorResult.Done);
+
+        _owners.Owner!.HasTotp.ShouldBeFalse();
+        _owners.RecoveryCodes.ShouldBeEmpty();
+        (await LoginAsync(Password, null)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+    }
+
+    [Test]
+    public async Task No_code_secret_or_recovery_code_is_ever_logged()
+    {
+        var session = AddSession();
+        var codes = await EnrolAsync(session.Id);
+        var code = CurrentCode();
+        await LoginAsync(Password, code);
+        await LoginAsync(Password, null, codes[0]);
+        await LoginAsync(WrongPassword, null, codes[1]);
+        await StepUpAsync(session.Id, Password, OtherCode(code));
+
+        var text = string.Join("\n", _logs.AllText);
+        _logs.Messages.ShouldNotBeEmpty();
+        text.ShouldNotContain(_secret);
+        text.ShouldNotContain(code);
+        text.ShouldNotContain(Password);
+        foreach (var recovery in codes)
+        {
+            text.ShouldNotContain(recovery);
+            text.ShouldNotContain(RecoveryCodes.Normalize(recovery)!);
+        }
+    }
+
+    private async Task<IReadOnlyList<string>> EnrolAsync(Guid? sessionId = null)
+    {
+        var id = sessionId ?? AddSession().Id;
+        var started = await StartEnrolmentAsync(id);
+        _secret = started.Enrolment.ShouldNotBeNull().Base32Secret;
+        var confirmed = await ConfirmAsync(id, CurrentCode());
+        confirmed.Result.ShouldBe(SecondFactorResult.Done);
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        return confirmed.RecoveryCodes.ShouldNotBeNull();
+    }
+
+    private OwnerSession AddSession()
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        var session = new OwnerSession
+        {
+            Id = Guid.NewGuid(),
+            OwnerId = SingleRowIds.OwnerAccount,
+            TokenHash = OwnerSessionTokens.New().Hash,
+            AuthMethod = OwnerAuthMethod.Password,
+            CreatedUtc = now,
+            LastSeenUtc = now,
+            AuthenticatedUtc = now,
+            IdleExpiresUtc = now.AddHours(OwnerSessionDefaults.IdleHours),
+            AbsoluteExpiresUtc = now.AddDays(OwnerSessionDefaults.AbsoluteDays),
+        };
+        _sessions.Rows.Add(session);
+        return session;
+    }
+
+    private string CurrentCode() => CodeAt(_secret, _time.GetUtcNow().UtcDateTime);
+
+    private static string CodeAt(string base32Secret, DateTime utc)
+    {
+        Base32.TryDecode(base32Secret, out var secret).ShouldBeTrue();
+        return Totp.Code(secret, Totp.StepAt(utc));
+    }
+
+    private static string OtherCode(string code) => code == "000000" ? "000001" : "000000";
+
+    private OwnerSecondFactor NewSecondFactor() => new(_protector, _hasher, _factors, new CapturingLogger<OwnerSecondFactor>(_logs));
+
+    private SignInEventRecorder NewRecorder() => new(_events, _time, new CapturingLogger<SignInEventRecorder>(_logs));
+
+    private IOptions<DeploymentOptions> Deployment() => Options.Create(new DeploymentOptions { Mode = _mode });
+
+    private Task<OwnerLoginOutcome> LoginAsync(string password, string? totpCode, string? recoveryCode = null, SignInDevice? device = null) =>
+        new LoginOwnerCommandHandler(
+                _owners,
+                _hasher,
+                NewSecondFactor(),
+                _factors,
+                _throttle,
+                _time,
+                Deployment(),
+                new OwnerSessionIssuer(_sessions, _time),
+                NewRecorder(),
+                new CapturingLogger<LoginOwnerCommandHandler>(_logs))
+            .Handle(new LoginOwnerCommand(password, device ?? Device, null, totpCode, recoveryCode), CancellationToken.None);
+
+    private Task<SecondFactorOutcome> StartEnrolmentAsync(Guid sessionId) =>
+        new StartTotpEnrolmentCommandHandler(_owners, _pending, _time).Handle(new StartTotpEnrolmentCommand(sessionId), CancellationToken.None);
+
+    private Task<SecondFactorOutcome> ConfirmAsync(Guid sessionId, string code) =>
+        new ConfirmTotpEnrolmentCommandHandler(
+                _pending, NewSecondFactor(), _factors, _time, NewRecorder(), new CapturingLogger<ConfirmTotpEnrolmentCommandHandler>(_logs))
+            .Handle(new ConfirmTotpEnrolmentCommand(code, sessionId, Device), CancellationToken.None);
+
+    private Task<SecondFactorOutcome> StepUpAsync(Guid sessionId, string password, string? code) =>
+        new StepUpOwnerCommandHandler(
+                _owners,
+                _hasher,
+                NewSecondFactor(),
+                _factors,
+                _sessions,
+                _throttle,
+                _time,
+                Deployment(),
+                NewRecorder(),
+                new CapturingLogger<StepUpOwnerCommandHandler>(_logs))
+            .Handle(new StepUpOwnerCommand(password, code, sessionId, Device), CancellationToken.None);
+
+    private Task<SecondFactorOutcome> DisableAsync(Guid sessionId, string code) =>
+        new DisableTotpCommandHandler(
+                _owners,
+                NewSecondFactor(),
+                _factors,
+                _throttle,
+                _time,
+                Deployment(),
+                NewRecorder(),
+                new CapturingLogger<DisableTotpCommandHandler>(_logs))
+            .Handle(new DisableTotpCommand(code, sessionId, Device), CancellationToken.None);
+}

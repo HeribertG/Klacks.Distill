@@ -9,13 +9,17 @@ internal sealed class InMemoryOwnerAccountRepository(InMemoryOwnerSessionReposit
 {
     internal OwnerAccount? Owner { get; set; }
 
+    internal List<OwnerRecoveryCode> RecoveryCodes { get; } = [];
+
     internal int RehashCount { get; private set; }
 
     internal Action? BeforeRehash { get; set; }
 
     public Task<OwnerAccount?> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Copy(Owner));
 
-    public Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken)
+    public Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken) => TryAddAsync(owner, [], cancellationToken);
+
+    public Task<bool> TryAddAsync(OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, CancellationToken cancellationToken)
     {
         if (Owner is not null)
         {
@@ -23,6 +27,7 @@ internal sealed class InMemoryOwnerAccountRepository(InMemoryOwnerSessionReposit
         }
 
         Owner = Copy(owner);
+        RecoveryCodes.AddRange(recoveryCodes);
         return Task.FromResult(true);
     }
 
@@ -62,5 +67,8 @@ internal sealed class InMemoryOwnerAccountRepository(InMemoryOwnerSessionReposit
         PasswordHash = owner.PasswordHash,
         CreatedUtc = owner.CreatedUtc,
         PasswordChangedUtc = owner.PasswordChangedUtc,
+        ProtectedTotpSecret = owner.ProtectedTotpSecret,
+        TotpLastStep = owner.TotpLastStep,
+        TotpEnrolledUtc = owner.TotpEnrolledUtc,
     };
 }

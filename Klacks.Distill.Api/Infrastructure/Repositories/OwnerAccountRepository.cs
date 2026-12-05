@@ -20,7 +20,10 @@ public sealed class OwnerAccountRepository(DistillDbContext context) : IOwnerAcc
     public Task<OwnerAccount?> FindAsync(CancellationToken cancellationToken) =>
         context.OwnerAccounts.AsNoTracking().FirstOrDefaultAsync(owner => owner.Id == SingleRowIds.OwnerAccount, cancellationToken);
 
-    public async Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken)
+    public Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken) =>
+        TryAddAsync(owner, [], cancellationToken);
+
+    public async Task<bool> TryAddAsync(OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, CancellationToken cancellationToken)
     {
         if (await context.OwnerAccounts.AnyAsync(cancellationToken))
         {
@@ -28,6 +31,7 @@ public sealed class OwnerAccountRepository(DistillDbContext context) : IOwnerAcc
         }
 
         var entry = context.OwnerAccounts.Add(owner);
+        context.OwnerRecoveryCodes.AddRange(recoveryCodes);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -36,6 +40,11 @@ public sealed class OwnerAccountRepository(DistillDbContext context) : IOwnerAcc
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             entry.State = EntityState.Detached;
+            foreach (var code in recoveryCodes)
+            {
+                context.Entry(code).State = EntityState.Detached;
+            }
+
             return false;
         }
     }

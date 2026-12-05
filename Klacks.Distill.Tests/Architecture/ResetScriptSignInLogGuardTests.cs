@@ -8,7 +8,8 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <summary>
 /// The server script <c>reset-password.ps1</c> writes its row of the sign-in log in SQL, with the numbers of the closed lists spelled
 /// out; they must stay the numbers of the enums, and the script must lift every lock of the brake in the same statement that removes
-/// the owner.
+/// the owner. Removing the owner row takes every way in with it: the authenticator lives in that row, and the recovery codes and
+/// sessions belong to it with a cascading foreign key (proven on the database by <c>OwnerSecondFactorRepositoryTests</c>).
 /// </summary>
 [TestFixture]
 public class ResetScriptSignInLogGuardTests

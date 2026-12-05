@@ -5,9 +5,11 @@ using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Hosting;
@@ -47,6 +49,9 @@ public class SignInSecurityApiTests
     private const string ClientB = "203.0.113.20";
     private const string Loopback = "127.0.0.1";
     private const int Flood = 20;
+    private const string TestTotpSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    private const string WrongCode = "000000";
+    private const string Unreadable = "not-protected-yet";
 
     private static readonly DateTimeOffset Start = new(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
     private static readonly IPAddress PeerAddress = IPAddress.Parse("198.51.100.44");
@@ -203,18 +208,20 @@ public class SignInSecurityApiTests
     public async Task Behind_the_trusted_proxy_two_clients_count_apart_by_their_forwarded_address()
     {
         await CreateOwnerAsync();
+        await GiveOwnerAuthenticatorAsync(Unreadable);
         using var factory = new DistillApiFactory(
             services => services.AddSingleton<IStartupFilter>(new PeerAddressStartupFilter(ProxyAddress)),
             settings: InternetModeApiTests.InternetSettings(Path.Combine(_folder, SetupCodeRules.FileName), ProxyNetwork));
         using var clientA = PublicClient(factory, ClientA);
         using var clientB = PublicClient(factory, ClientB);
+        await GiveOwnerAuthenticatorAsync(factory.Services.GetRequiredService<ISecretProtector>().Protect(TestTotpSecret));
         for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
         {
-            (await PostAsync(clientA, LoginPath, new { password = WrongPassword })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+            (await PostAsync(clientA, LoginPath, new { password = WrongPassword, totpCode = WrongCode })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
 
-        (await PostAsync(clientA, LoginPath, new { password = Password })).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
-        (await PostAsync(clientB, LoginPath, new { password = Password })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PostAsync(clientA, LoginPath, new { password = Password, totpCode = CurrentCode() })).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await PostAsync(clientB, LoginPath, new { password = Password, totpCode = CurrentCode() })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         var rows = await EventsAsync();
         rows.Where(row => row.Outcome == SignInEventOutcome.Failed).ShouldAllBe(row => row.Ip == ClientA);
@@ -226,6 +233,7 @@ public class SignInSecurityApiTests
     public async Task A_caller_outside_the_proxy_network_cannot_escape_its_counter_with_a_forwarded_header_on_kestrel()
     {
         await CreateOwnerAsync();
+        await GiveOwnerAuthenticatorAsync(Unreadable);
         using var factory = DistillApiFactory.StartOnKestrel(
             settings: InternetModeApiTests.InternetSettings(Path.Combine(_folder, SetupCodeRules.FileName), ProxyNetwork));
         using var client = new HttpClient { BaseAddress = new Uri(factory.KestrelAddresses.Single()) };
@@ -269,6 +277,22 @@ public class SignInSecurityApiTests
         await TestDatabase.ResetAsync();
     }
 
+    /// <summary>Gives the owner an authenticator, so the internet mode starts; a placeholder secret refuses every code.</summary>
+    private static async Task GiveOwnerAuthenticatorAsync(string protectedSecret)
+    {
+        await using var context = TestDatabase.CreateContext();
+        await context.OwnerAccounts.ExecuteUpdateAsync(setters => setters
+            .SetProperty(owner => owner.ProtectedTotpSecret, protectedSecret)
+            .SetProperty(owner => owner.TotpEnrolledUtc, DateTime.UtcNow)
+            .SetProperty(owner => owner.TotpLastStep, (long?)null));
+    }
+
+    private static string CurrentCode()
+    {
+        Base32.TryDecode(TestTotpSecret, out var secret).ShouldBeTrue();
+        return Totp.Code(secret, Totp.StepAt(DateTime.UtcNow));
+    }
+
     private static HttpClient PublicClient(DistillApiFactory factory, string forwardedFor)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(PublicOrigin) });
@@ -279,7 +303,7 @@ public class SignInSecurityApiTests
 
     private static async Task<HttpResponseMessage> PublicLoginAsync(HttpClient client, string password, string forwardedFor)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, LoginPath) { Content = JsonContent.Create(new { password }) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, LoginPath) { Content = JsonContent.Create(new { password, totpCode = WrongCode }) };
         request.Headers.Host = PublicHost;
         request.Headers.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
         request.Headers.Add(ForwardedForHeader, forwardedFor);

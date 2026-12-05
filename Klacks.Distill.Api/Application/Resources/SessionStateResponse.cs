@@ -15,10 +15,14 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="ProfilePictureVersion">The stored picture's time in Unix milliseconds, so the UI can ask for a new copy when it
 /// changes; null without a picture and always null without a signed-in session</param>
 /// <param name="SetupCodeRequired">True only while the setup is open in the internet mode: the setup must name the one-time code</param>
+/// <param name="SecondFactorRequired">True when the sign-in needs an authenticator or recovery code with the password (the owner has an
+/// authenticator, or the internet mode), and while the setup of the internet mode is open (it sets up the authenticator); false for a
+/// signed-in session</param>
 public sealed record SessionStateResponse(
     SessionState State,
     int PasswordMinLength,
     int PasswordMaxLength,
     bool HasProfilePicture,
     long? ProfilePictureVersion,
-    bool SetupCodeRequired);
+    bool SetupCodeRequired,
+    bool SecondFactorRequired);

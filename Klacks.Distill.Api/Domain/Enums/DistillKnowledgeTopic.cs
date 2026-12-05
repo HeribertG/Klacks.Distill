@@ -27,4 +27,5 @@ public enum DistillKnowledgeTopic
     StartGreeting,
     ExternalAiTools,
     SignInAndSecurity,
+    TwoFactorSignIn,
 }

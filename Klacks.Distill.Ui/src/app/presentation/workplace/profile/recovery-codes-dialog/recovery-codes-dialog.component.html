@@ -1,0 +1,29 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="recovery-codes-title">{{ 'second-factor.renew.title' | translate }}</h2>
+</div>
+<div class="modal-body">
+  @if (codes().length === 0) {
+    <p class="hint">{{ 'second-factor.renew.question' | translate }}</p>
+  } @else {
+    <app-recovery-codes-list [codes]="codes()" [(saved)]="codesSaved" />
+  }
+  <div class="field-error" id="recovery-codes-error" role="alert" aria-live="assertive">
+    @if (errorKey(); as key) {
+      {{ key | translate }}
+    }
+  </div>
+</div>
+<div class="modal-footer">
+  @if (codes().length === 0) {
+    <button type="button" class="btn cancel-btn" id="recovery-codes-cancel" [disabled]="busy()" (click)="cancel()">
+      {{ 'common.cancel' | translate }}
+    </button>
+    <button type="button" class="btn btn-primary save-btn" id="recovery-codes-renew" [disabled]="busy()" (click)="renew()">
+      {{ 'second-factor.renew.submit' | translate }}
+    </button>
+  } @else {
+    <button type="button" class="btn btn-primary save-btn" id="recovery-codes-finish" [disabled]="!codesSaved()" (click)="finish()">
+      {{ 'second-factor.codes.finish' | translate }}
+    </button>
+  }
+</div>

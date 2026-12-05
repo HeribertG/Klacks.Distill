@@ -15,6 +15,8 @@ using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Tests.Api;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
+using Klacks.Distill.Api.Infrastructure.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Shouldly;
@@ -28,6 +30,8 @@ public class OwnerSessionHandlerTests
     private const string WrongPassword = "not-the-owner-password-1c";
     private const string NewPassword = "second-owner-password-3d5e";
     private const string LocalSetupCodePath = "local-mode-never-writes-this-file.txt";
+    private const string UnknownEnrolment = "no-such-enrolment";
+    private const string AnyCode = "000000";
 
     private static readonly DateTimeOffset Start = new(2026, 11, 26, 8, 0, 0, TimeSpan.Zero);
     private static readonly SignInDevice Device = new(DevicePlatform.IPhone, DeviceBrowser.Safari, "203.0.113.7");
@@ -45,6 +49,9 @@ public class OwnerSessionHandlerTests
     private FixedClock _clock = null!;
     private DeploymentMode _mode;
     private LogCapture _logs = null!;
+    private InMemoryOwnerSecondFactorRepository _factors = null!;
+    private InMemoryPendingTotpEnrolmentStore _pending = null!;
+    private readonly DataProtectionSecretProtector _protector = new(new EphemeralDataProtectionProvider());
 
     [SetUp]
     public void SetUp()
@@ -59,6 +66,8 @@ public class OwnerSessionHandlerTests
         _throttle = new InMemoryAuthThrottleRepository();
         _events = new InMemorySignInEventRepository();
         _clock = new FixedClock(Start.UtcDateTime);
+        _factors = new InMemoryOwnerSecondFactorRepository(_repository, _sessions);
+        _pending = new InMemoryPendingTotpEnrolmentStore(_time);
         _mode = DeploymentMode.Local;
         _logs = new LogCapture();
     }
@@ -171,28 +180,36 @@ public class OwnerSessionHandlerTests
             gate.Issue();
             var code = File.ReadAllText(file).Trim();
             var handler = new SetupOwnerCommandHandler(
-                _repository, _hasher, _clock, gate, NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
-            var state = new GetSessionStateQueryHandler(_repository, _pictures, gate);
+                _repository, _hasher, _clock, gate, _pending, NewSecondFactor(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+            var state = new GetSessionStateQueryHandler(_repository, _pictures, gate, Options.Create(new DeploymentOptions { Mode = DeploymentMode.Internet }));
 
             (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeTrue();
-            (await handler.Handle(new SetupOwnerCommand(Password, Device), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.SetupCodeRefused);
+            (await handler.Handle(new SetupOwnerCommand(Password, Device, null, UnknownEnrolment, AnyCode), CancellationToken.None))
+                .Result.ShouldBe(SetupOwnerResult.SetupCodeRefused);
             _repository.Owner.ShouldBeNull();
             for (var attempt = 1; attempt < SetupCodeRules.MaxFailedAttempts; attempt++)
             {
-                await handler.Handle(new SetupOwnerCommand(Password, Device, "AAAA-AAAA-AAAA-AAAA"), CancellationToken.None);
+                await handler.Handle(new SetupOwnerCommand(Password, Device, "AAAA-AAAA-AAAA-AAAA", UnknownEnrolment, AnyCode), CancellationToken.None);
             }
 
-            var blocked = await handler.Handle(new SetupOwnerCommand(Password, Device, code), CancellationToken.None);
+            var blocked = await handler.Handle(new SetupOwnerCommand(Password, Device, code, UnknownEnrolment, AnyCode), CancellationToken.None);
             blocked.Result.ShouldBe(SetupOwnerResult.SetupCodeBlocked);
             blocked.RetryAfter.ShouldBe(TimeSpan.FromMinutes(SetupCodeRules.BlockMinutes));
             _repository.Owner.ShouldBeNull();
             _time.Advance(TimeSpan.FromMinutes(SetupCodeRules.BlockMinutes));
 
-            (await handler.Handle(new SetupOwnerCommand(Password, Device, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.Created);
-            _repository.Owner.ShouldNotBeNull();
+            var enrolment = (await NewSetupEnrolmentHandler(gate).Handle(new StartSetupTotpEnrolmentCommand(code, Device), CancellationToken.None))
+                .Enrolment.ShouldNotBeNull();
+            var created = await handler.Handle(
+                new SetupOwnerCommand(Password, Device, code, enrolment.EnrolmentId, CodeAt(enrolment.Base32Secret, Start.UtcDateTime)),
+                CancellationToken.None);
+            created.Result.ShouldBe(SetupOwnerResult.Created);
+            created.RecoveryCodes.ShouldNotBeNull().Count.ShouldBe(RecoveryCodeDefaults.Count);
+            _repository.Owner.ShouldNotBeNull().HasTotp.ShouldBeTrue();
             File.Exists(file).ShouldBeFalse();
             (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeFalse();
-            (await handler.Handle(new SetupOwnerCommand(NewPassword, Device, code), CancellationToken.None)).Result.ShouldBe(SetupOwnerResult.AlreadyExists);
+            (await handler.Handle(new SetupOwnerCommand(NewPassword, Device, code, UnknownEnrolment, AnyCode), CancellationToken.None))
+                .Result.ShouldBe(SetupOwnerResult.AlreadyExists);
         }
         finally
         {
@@ -335,6 +352,7 @@ public class OwnerSessionHandlerTests
     {
         _mode = DeploymentMode.Internet;
         await SetupAsync();
+        await EnableTotpAsync();
         await LockPasswordPathAsync();
 
         var first = await LoginAsync(Password, OtherDevice);
@@ -352,6 +370,7 @@ public class OwnerSessionHandlerTests
         _time.Advance(TimeSpan.FromMinutes(2 * AuthThrottleDefaults.PasswordPathFirstLockMinutes));
         (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
         (await LoginAsync(WrongPassword, OtherDevice)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
         (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
     }
 
@@ -425,9 +444,9 @@ public class OwnerSessionHandlerTests
             var gate = new SetupCodeGate(true, Path.Combine(folder, SetupCodeRules.FileName), _time, new CapturingLogger<SetupCodeGate>(_logs));
             gate.Issue();
             var handler = new SetupOwnerCommandHandler(
-                _repository, _hasher, _clock, gate, NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+                _repository, _hasher, _clock, gate, _pending, NewSecondFactor(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
 
-            await handler.Handle(new SetupOwnerCommand(Password, Device, "AAAA-AAAA-AAAA-AAAA"), CancellationToken.None);
+            await handler.Handle(new SetupOwnerCommand(Password, Device, "AAAA-AAAA-AAAA-AAAA", UnknownEnrolment, AnyCode), CancellationToken.None);
 
             var row = _events.Rows.ShouldHaveSingleItem();
             row.Kind.ShouldBe(SignInEventKind.Setup);
@@ -543,10 +562,22 @@ public class OwnerSessionHandlerTests
             CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2,
         })).HashPassword(new OwnerAccount(), password);
 
-    private GetSessionStateQueryHandler NewStateHandler() => new(_repository, _pictures, LocalSetupCode());
+    private GetSessionStateQueryHandler NewStateHandler() =>
+        new(_repository, _pictures, LocalSetupCode(), Options.Create(new DeploymentOptions { Mode = DeploymentMode.Local }));
 
     private SetupOwnerCommandHandler NewSetupHandler() =>
-        new(_repository, _hasher, _clock, LocalSetupCode(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+        new(_repository, _hasher, _clock, LocalSetupCode(), _pending, NewSecondFactor(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+
+    private OwnerSecondFactor NewSecondFactor() => new(_protector, _hasher, _factors, new CapturingLogger<OwnerSecondFactor>(_logs));
+
+    private StartSetupTotpEnrolmentCommandHandler NewSetupEnrolmentHandler(SetupCodeGate gate) =>
+        new(_repository, gate, _pending, _clock, NewRecorder());
+
+    private static string CodeAt(string base32Secret, DateTime utc)
+    {
+        Base32.TryDecode(base32Secret, out var secret).ShouldBeTrue();
+        return Totp.Code(secret, Totp.StepAt(utc));
+    }
 
     private SignInEventRecorder NewRecorder() => new(_events, _time, new CapturingLogger<SignInEventRecorder>(_logs));
 
@@ -556,17 +587,36 @@ public class OwnerSessionHandlerTests
 
     private Task<SetupOwnerOutcome> SetupAsync() => NewSetupHandler().Handle(new SetupOwnerCommand(Password, Device), CancellationToken.None);
 
-    private Task<OwnerLoginOutcome> LoginAsync(string password, SignInDevice? device = null) =>
+    private const string TestTotpSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+
+    private async Task EnableTotpAsync()
+    {
+        (await _factors.EnableTotpAsync(_protector.Protect(TestTotpSecret), 0, _time.GetUtcNow().UtcDateTime, [], Guid.Empty, CancellationToken.None))
+            .ShouldBeTrue();
+    }
+
+    private string CurrentCode() => CodeAt(TestTotpSecret, _time.GetUtcNow().UtcDateTime);
+
+    private Task<OwnerLoginOutcome> LoginAsync(string password, SignInDevice? device = null, string? totpCode = null, string? recoveryCode = null) =>
         new LoginOwnerCommandHandler(
                 _repository,
                 _counting,
+                NewSecondFactor(),
+                _factors,
                 _throttle,
                 _time,
                 Options.Create(new DeploymentOptions { Mode = _mode }),
                 NewIssuer(),
                 NewRecorder(),
                 new CapturingLogger<LoginOwnerCommandHandler>(_logs))
-            .Handle(new LoginOwnerCommand(password, device ?? Device), CancellationToken.None);
+            .Handle(
+                new LoginOwnerCommand(
+                    password,
+                    device ?? Device,
+                    null,
+                    totpCode ?? (recoveryCode is null && _repository.Owner?.HasTotp == true ? CurrentCode() : null),
+                    recoveryCode),
+                CancellationToken.None);
 
     private async Task LockPasswordPathAsync()
     {

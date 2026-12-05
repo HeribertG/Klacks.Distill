@@ -10,7 +10,11 @@ namespace Klacks.Distill.Api.Domain.Constants;
 /// further failure then locks it again at once for twice as long, at most <see cref="PasswordPathMaxLockHours"/> hours, until a successful
 /// sign-in on that way or a reset (the local mode keeps the fixed lock). The password change of one session:
 /// <see cref="PasswordChangeMaxFailures"/> wrong current passwords within <see cref="PasswordChangeWindowMinutes"/> minutes lock it for
-/// <see cref="PasswordChangeLockMinutes"/> minutes. An IPv6 client counts by its first <see cref="Ipv6PrefixBits"/> bits. A key is at
+/// <see cref="PasswordChangeLockMinutes"/> minutes. The recovery-code way counts per address with the address numbers above (its own
+/// counter) and as a whole: <see cref="RecoveryPathMaxFailures"/> wrong codes behind a right password within
+/// <see cref="RecoveryPathWindowHours"/> hours lock it for <see cref="RecoveryPathLockHours"/> hour. The step-up of one session:
+/// <see cref="StepUpMaxFailures"/> failures within <see cref="StepUpWindowMinutes"/> minutes lock it for <see cref="StepUpLockMinutes"/>
+/// minutes. An IPv6 client counts by its first <see cref="Ipv6PrefixBits"/> bits. A key is at
 /// most <see cref="KeyLength"/> characters. Rows without a lock, without a running window and without a lock level are deleted by the
 /// sweep.
 /// </summary>
@@ -26,6 +30,12 @@ public static class AuthThrottleDefaults
     public const int PasswordChangeMaxFailures = 5;
     public const int PasswordChangeWindowMinutes = 15;
     public const int PasswordChangeLockMinutes = 15;
+    public const int RecoveryPathMaxFailures = 10;
+    public const int RecoveryPathWindowHours = 24;
+    public const int RecoveryPathLockHours = 1;
+    public const int StepUpMaxFailures = 5;
+    public const int StepUpWindowMinutes = 15;
+    public const int StepUpLockMinutes = 15;
     public const int Ipv6PrefixBits = 64;
     public const int KeyLength = 100;
 }

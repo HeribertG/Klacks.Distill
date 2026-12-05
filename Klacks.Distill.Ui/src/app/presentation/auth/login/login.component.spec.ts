@@ -250,4 +250,90 @@ describe('LoginComponent', () => {
     expect(requests.length).toBe(1);
     requests[0].flush(null, { status: 204, statusText: 'No Content' });
   });
+  describe('second factor', () => {
+    const code = (): HTMLInputElement => host.querySelector('#login-code') as HTMLInputElement;
+    const typeCode = async (value: string): Promise<void> => {
+      code().value = value;
+      code().dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    const toCodeStep = async (): Promise<void> => {
+      await create();
+      TestBed.inject(SessionService).secondFactorRequired.set(true);
+      await type('correct horse battery');
+      await submit();
+    };
+
+    it('asks for the app code in a second step without sending the password alone, then sends both in one request', async () => {
+      await toCodeStep();
+
+      http.expectNone('/api/session/login');
+      expect(field()).toBeNull();
+      expect(code().getAttribute('inputmode')).toBe('numeric');
+      expect(code().getAttribute('autocomplete')).toBe('one-time-code');
+      await typeCode('123456');
+      await submit();
+
+      const request = http.expectOne({ method: 'POST', url: '/api/session/login' });
+      expect(request.request.body).toEqual({ password: 'correct horse battery', totpCode: '123456' });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await fixture.whenStable();
+      expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('sends a recovery code instead after the switch', async () => {
+      await toCodeStep();
+      (host.querySelector('#login-switch-code') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(code().getAttribute('inputmode')).toBeNull();
+      await typeCode('abcde-fgh23');
+      await submit();
+
+      const request = http.expectOne({ method: 'POST', url: '/api/session/login' });
+      expect(request.request.body).toEqual({ password: 'correct horse battery', recoveryCode: 'abcde-fgh23' });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('goes back to the password with one message for a wrong password or code, and forgets the password', async () => {
+      await toCodeStep();
+      await typeCode('123456');
+      await submit();
+
+      await answer(401);
+
+      expect(alertText()).toBe('The password or the code is wrong. Please enter both again.');
+      expect(field()).not.toBeNull();
+      expect(field().value).toBe('');
+    });
+
+    it('asks for nothing but the code when the password step finds the code missing (400) and keeps the password for it', async () => {
+      await create();
+      await type('correct horse battery');
+      await submit();
+      await answer(400);
+
+      expect(code()).not.toBeNull();
+      expect(alertText()).toBe('');
+      await typeCode('654321');
+      await submit();
+      const request = http.expectOne({ method: 'POST', url: '/api/session/login' });
+      expect(request.request.body).toEqual({ password: 'correct horse battery', totpCode: '654321' });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('forgets the password on Back', async () => {
+      await toCodeStep();
+      (host.querySelector('#login-back') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(field()).not.toBeNull();
+      await type('');
+      await submit();
+      expect(alertText()).toBe('Enter your password.');
+      http.expectNone('/api/session/login');
+    });
+  });
 });

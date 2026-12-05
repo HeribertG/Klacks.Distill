@@ -6,7 +6,7 @@
  * @param id - The id of the session row (not the cookie value)
  * @param platform - Device type: Unknown, IPhone, IPad, Android, Windows, MacOs or Linux
  * @param browser - Browser: Other, Safari, Chrome, Edge or Firefox
- * @param authMethod - How the sign-in was proven; Password for now
+ * @param authMethod - How the sign-in was proven: Password, PasswordTotp or PasswordRecoveryCode
  * @param createdUtc - When the owner signed in (UTC)
  * @param lastSeenUtc - When the session was used last (UTC, written at most once a minute)
  * @param createdIp - The client address at the sign-in; null when unknown

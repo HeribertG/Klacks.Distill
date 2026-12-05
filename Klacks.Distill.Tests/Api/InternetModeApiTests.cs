@@ -6,7 +6,9 @@ using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -31,6 +33,7 @@ public class InternetModeApiTests
     private const string ForeignOrigin = "https://evil.example";
     private const string StatePath = "/api/session";
     private const string SetupPath = "/api/session/setup";
+    private const string SetupAuthenticatorPath = "/api/session/setup/authenticator";
     private const string LoginPath = "/api/session/login";
     private const string McpPath = "/mcp";
     private const string McpSettingsPath = "/api/mcp/settings";
@@ -160,7 +163,11 @@ public class InternetModeApiTests
 
         (await SetupAsync(client, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await SetupAsync(client, WrongCode)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await SetupAsync(client, code.ToLowerInvariant())).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SendAsync(client, HttpMethod.Post, SetupPath, new { password = Password, setupCode = code }, null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var created = await SetupAsync(client, code.ToLowerInvariant());
+        created.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("recoveryCodes").GetArrayLength()
+            .ShouldBe(RecoveryCodeDefaults.Count);
 
         File.Exists(_codeFile).ShouldBeFalse();
         (await SetupAsync(client, code)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -184,7 +191,7 @@ public class InternetModeApiTests
     {
         var factory = StartInternet();
         using var client = PublicClient(factory);
-        (await SetupAsync(client, File.ReadAllText(_codeFile).Trim())).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SetupAsync(client, File.ReadAllText(_codeFile).Trim())).StatusCode.ShouldBe(HttpStatusCode.OK);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<IMcpSettingsRepository>()
@@ -216,7 +223,7 @@ public class InternetModeApiTests
 
         var response = await SetupAsync(client, File.ReadAllText(_codeFile).Trim());
 
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var cookie = response.Headers.GetValues(HeaderNames.SetCookie).Single();
         cookie.ShouldContain(SecureAttribute, Case.Insensitive);
         response.Headers.Contains(HeaderNames.StrictTransportSecurity).ShouldBeFalse();
@@ -229,7 +236,7 @@ public class InternetModeApiTests
 
         var response = await SetupAsync(client, File.ReadAllText(_codeFile).Trim());
 
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var cookie = response.Headers.GetValues(HeaderNames.SetCookie).Single();
         var parts = cookie.Split(';').Select(part => part.Trim().ToLowerInvariant()).ToList();
         cookie.ShouldStartWith(SessionCookie.InternetName + "=");
@@ -269,8 +276,8 @@ public class InternetModeApiTests
 
         var answers = await Task.WhenAll(SetupAsync(first, code), SetupAsync(second, code));
 
-        answers.Count(answer => answer.StatusCode == HttpStatusCode.NoContent).ShouldBe(1);
-        answers.Count(answer => answer.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden).ShouldBe(1);
+        answers.Count(answer => answer.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        answers.Count(answer => answer.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Conflict).ShouldBe(1);
         await using var context = TestDatabase.CreateContext();
         (await context.OwnerAccounts.CountAsync()).ShouldBe(1);
     }
@@ -385,8 +392,21 @@ public class InternetModeApiTests
         return client;
     }
 
-    private static Task<HttpResponseMessage> SetupAsync(HttpClient client, string? code) =>
-        SendAsync(client, HttpMethod.Post, SetupPath, new { password = Password, setupCode = code }, null);
+    /// <summary>The whole first setup of the internet mode: the authenticator step with the setup code, then the setup with a current code.</summary>
+    private static async Task<HttpResponseMessage> SetupAsync(HttpClient client, string? code)
+    {
+        var start = await SendAsync(client, HttpMethod.Post, SetupAuthenticatorPath, new { setupCode = code }, null);
+        if (start.StatusCode != HttpStatusCode.OK)
+        {
+            return start;
+        }
+
+        var enrolment = JsonDocument.Parse(await start.Content.ReadAsStringAsync()).RootElement;
+        Base32.TryDecode(enrolment.GetProperty("secret").GetString()!, out var secret).ShouldBeTrue();
+        var totpCode = Totp.Code(secret, Totp.StepAt(DateTime.UtcNow));
+        var body = new { password = Password, setupCode = code, enrolmentId = enrolment.GetProperty("enrolmentId").GetString(), totpCode };
+        return await SendAsync(client, HttpMethod.Post, SetupPath, body, null);
+    }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object body, string? origin)
     {

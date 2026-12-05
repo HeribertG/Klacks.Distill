@@ -71,6 +71,18 @@ internal sealed class InMemoryOwnerSessionRepository : IOwnerSessionRepository
         return Task.FromResult(true);
     }
 
+    public Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc, CancellationToken cancellationToken)
+    {
+        var row = Rows.SingleOrDefault(candidate => candidate.Id == id && candidate.IsActiveAt(authenticatedUtc));
+        if (row is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        row.AuthenticatedUtc = authenticatedUtc;
+        return Task.FromResult(true);
+    }
+
     public Task<int> RevokeAllAsync(DateTime revokedUtc, CancellationToken cancellationToken)
     {
         var open = Rows.Where(row => row.RevokedUtc is null).ToList();

@@ -11,11 +11,14 @@ namespace Klacks.Distill.Api.Domain.Services;
 
 /// <summary>
 /// Which brake counters an attempt counts on (login design §7.2), one list per way, always the whole-way counter first: the password
-/// way (sign-in with the password, later with the authenticator code) counts on <c>pw:global</c> and the address counter
+/// way (sign-in with the password, alone or with the authenticator code) counts on <c>pw:global</c> and the address counter
 /// <c>pw:ip:&lt;prefix&gt;</c>; the password change of a signed-in session on <c>pwchange:session:&lt;id&gt;</c> alone, so a locked
 /// password way never keeps the owner from changing the password. The whole password way escalates only in the internet mode; in the
-/// local mode (one computer, no stranger can reach it) its lock is a fixed one. The recovery-code way comes with its own counters in
-/// L4. Passkeys and external accounts cannot be guessed and count on nothing. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its /64 network (one
+/// local mode (one computer, no stranger can reach it) its lock is a fixed one. The recovery-code way (password with a recovery code)
+/// counts every attempt on its own address counter <c>rc:ip:&lt;prefix&gt;</c> (never on <c>pw:ip:</c>, so wrong passwords from one
+/// address do not close the way back) and only an attempt with a right password and a wrong code on <c>rc:global</c>
+/// (<see cref="RecoveryPath"/>). The step-up of a signed-in session counts on <c>stepup:session:&lt;id&gt;</c>. Passkeys and external
+/// accounts cannot be guessed and count on nothing. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its /64 network (one
 /// subscriber); an unknown or unreadable address counts in one shared bucket, never in none.
 /// </summary>
 public static class AuthThrottleCounters
@@ -24,6 +27,9 @@ public static class AuthThrottleCounters
     public const string AddressKeyPrefix = "pw:ip:";
     public const string UnknownAddress = "unknown";
     public const string PasswordChangeKeyPrefix = "pwchange:session:";
+    public const string RecoveryPathKey = "rc:global";
+    public const string RecoveryAddressKeyPrefix = "rc:ip:";
+    public const string StepUpKeyPrefix = "stepup:session:";
 
     private const int BitsPerByte = 8;
 
@@ -57,10 +63,28 @@ public static class AuthThrottleCounters
         TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordChangeLockMinutes),
         false);
 
+    public static AuthThrottlePolicy RecoveryPathPolicy { get; } = new(
+        AuthThrottleDefaults.RecoveryPathMaxFailures,
+        TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathWindowHours),
+        TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathLockHours),
+        TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathLockHours),
+        false);
+
+    public static AuthThrottlePolicy StepUpPolicy { get; } = new(
+        AuthThrottleDefaults.StepUpMaxFailures,
+        TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpWindowMinutes),
+        TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes),
+        TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes),
+        false);
+
+    /// <summary>The whole recovery-code way; counted only for a right password with a wrong code, checked for every attempt.</summary>
+    public static AuthThrottleCounter RecoveryPath { get; } = new(RecoveryPathKey, RecoveryPathPolicy, AuthThrottleScope.RecoveryPath);
+
     /// <summary>The longest window of any counter: a row whose window began earlier and that holds no lock is stale.</summary>
     public static TimeSpan LongestWindow { get; } = new[]
     {
         AddressPolicy.Window, PasswordPathPolicy.Window, LocalPasswordPathPolicy.Window, PasswordChangePolicy.Window,
+        RecoveryPathPolicy.Window, StepUpPolicy.Window,
     }.Max();
 
     /// <param name="ip">The client address of the attempt, or null when the server does not know it</param>
@@ -77,12 +101,24 @@ public static class AuthThrottleCounters
         new(PasswordChangeKeyPrefix + sessionId.ToString("N", CultureInfo.InvariantCulture), PasswordChangePolicy, AuthThrottleScope.PasswordChange),
     ];
 
+    /// <param name="ip">The client address of the attempt, or null when the server does not know it</param>
+    /// <returns>The address counter of the recovery-code way; <see cref="RecoveryPath"/> is checked and counted separately</returns>
+    public static AuthThrottleCounter ForRecoveryAddress(string? ip) =>
+        new(AddressKey(ip, RecoveryAddressKeyPrefix), AddressPolicy, AuthThrottleScope.RecoveryAddress);
+
+    /// <param name="sessionId">The session that asks for the step-up (or another check of its second factor)</param>
+    public static IReadOnlyList<AuthThrottleCounter> ForStepUp(Guid sessionId) =>
+    [
+        new(StepUpKeyPrefix + sessionId.ToString("N", CultureInfo.InvariantCulture), StepUpPolicy, AuthThrottleScope.StepUp),
+    ];
+
     /// <param name="ip">The client address, or null when the server does not know it</param>
-    public static string AddressKey(string? ip)
+    /// <param name="prefix">The key prefix of the way</param>
+    public static string AddressKey(string? ip, string prefix = AddressKeyPrefix)
     {
         if (ip is null || !IPAddress.TryParse(ip, out var address))
         {
-            return AddressKeyPrefix + UnknownAddress;
+            return prefix + UnknownAddress;
         }
 
         if (address.IsIPv4MappedToIPv6)
@@ -92,11 +128,11 @@ public static class AuthThrottleCounters
 
         if (address.AddressFamily != AddressFamily.InterNetworkV6)
         {
-            return AddressKeyPrefix + address;
+            return prefix + address;
         }
 
         var bytes = address.GetAddressBytes();
         Array.Clear(bytes, AuthThrottleDefaults.Ipv6PrefixBits / BitsPerByte, bytes.Length - AuthThrottleDefaults.Ipv6PrefixBits / BitsPerByte);
-        return AddressKeyPrefix + new IPAddress(bytes) + Ipv6PrefixSuffix;
+        return prefix + new IPAddress(bytes) + Ipv6PrefixSuffix;
     }
 }

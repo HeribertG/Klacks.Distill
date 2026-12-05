@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -34,6 +35,7 @@ public sealed class OwnerSessionsController(IMediator mediator) : ControllerBase
 
     /// <response code="204">Signed out; the cookie is deleted when it was the asking device.</response>
     /// <response code="404">No active session has this id.</response>
+    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> SignOutDevice(Guid id, CancellationToken cancellationToken)
     {
@@ -51,6 +53,7 @@ public sealed class OwnerSessionsController(IMediator mediator) : ControllerBase
     }
 
     /// <response code="204">Every session is revoked, this one included; the cookie is deleted.</response>
+    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpDelete]
     public async Task<IActionResult> SignOutEverywhere(CancellationToken cancellationToken)
     {

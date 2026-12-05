@@ -1,59 +1,92 @@
 <div class="background">
   <main class="container first">
     <h1 class="auth-title">{{ 'setup.title' | translate }}</h1>
-    <p class="intro">{{ 'setup.intro' | translate: ruleParams() }}</p>
+
+    @switch (phase()) {
+      @case ('password') {
+        <p class="intro">{{ 'setup.intro' | translate: ruleParams() }}</p>
+      }
+      @case ('authenticator') {
+        <p class="intro" id="setup-authenticator-intro">{{ 'setup.authenticator-intro' | translate }}</p>
+      }
+      @case ('codes') {
+        <p class="intro">{{ 'setup.codes-intro' | translate }}</p>
+      }
+    }
 
     <form class="auth-form" (submit)="submit($event)" novalidate>
-      <app-username-hint />
-      <label class="form-label" for="setup-password">{{ 'setup.password' | translate }}</label>
-      <app-password-input
-        #firstField
-        inputId="setup-password"
-        name="new-password"
-        autocomplete="new-password"
-        [focusOnOpen]="true"
-        [maxLength]="maxLength()"
-        [required]="true"
-        [invalid]="errorKey() !== null"
-        describedBy="setup-rules setup-error"
-        [(value)]="password"
-      />
-
-      <label class="form-label mt-3" for="setup-repeat">{{ 'setup.repeat' | translate }}</label>
-      <app-password-input
-        inputId="setup-repeat"
-        name="repeat-password"
-        autocomplete="new-password"
-        [maxLength]="maxLength()"
-        [required]="true"
-        describedBy="setup-rules setup-error"
-        [(value)]="repeat"
-      />
-
-      @if (codeRequired()) {
-        <label class="form-label mt-3" for="setup-code">{{ 'setup.code' | translate }}</label>
-        <input
-          class="form-control"
-          type="text"
-          id="setup-code"
-          name="setup-code"
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck="false"
-          required
-          [attr.maxlength]="codeMaxLength"
-          aria-describedby="setup-code-hint setup-error"
-          #codeField
-          [value]="setupCode()"
-          (input)="setupCode.set(codeField.value)"
+      @if (phase() === 'password') {
+        <app-username-hint />
+        <label class="form-label" for="setup-password">{{ 'setup.password' | translate }}</label>
+        <app-password-input
+          #firstField
+          inputId="setup-password"
+          name="new-password"
+          autocomplete="new-password"
+          [focusOnOpen]="true"
+          [maxLength]="maxLength()"
+          [required]="true"
+          [invalid]="errorKey() !== null"
+          describedBy="setup-rules setup-error"
+          [(value)]="password"
         />
-        <p class="code-hint" id="setup-code-hint">{{ 'setup.code-hint' | translate }}</p>
+
+        <label class="form-label mt-3" for="setup-repeat">{{ 'setup.repeat' | translate }}</label>
+        <app-password-input
+          inputId="setup-repeat"
+          name="repeat-password"
+          autocomplete="new-password"
+          [maxLength]="maxLength()"
+          [required]="true"
+          describedBy="setup-rules setup-error"
+          [(value)]="repeat"
+        />
+
+        @if (codeRequired()) {
+          <label class="form-label mt-3" for="setup-code">{{ 'setup.code' | translate }}</label>
+          <input
+            class="form-control"
+            type="text"
+            id="setup-code"
+            name="setup-code"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            required
+            [attr.maxlength]="codeMaxLength"
+            aria-describedby="setup-code-hint setup-error"
+            #codeField
+            [value]="setupCode()"
+            (input)="setupCode.set(codeField.value)"
+          />
+          <p class="code-hint" id="setup-code-hint">{{ 'setup.code-hint' | translate }}</p>
+        }
+
+        <ul class="rules" id="setup-rules" aria-live="polite">
+          <li [class.ok]="lengthOk()">{{ 'setup.rule.length' | translate: ruleParams() }}</li>
+          <li [class.ok]="repeatOk()">{{ 'setup.rule.match' | translate }}</li>
+        </ul>
       }
 
-      <ul class="rules" id="setup-rules" aria-live="polite">
-        <li [class.ok]="lengthOk()">{{ 'setup.rule.length' | translate: ruleParams() }}</li>
-        <li [class.ok]="repeatOk()">{{ 'setup.rule.match' | translate }}</li>
-      </ul>
+      @if (phase() === 'authenticator' && enrolment(); as current) {
+        <div class="qr" id="setup-qr">
+          <app-qr-code [data]="current.otpAuthUri" labelKey="second-factor.qr-label" />
+        </div>
+        <p class="code-hint">{{ 'second-factor.manual-key' | translate }}</p>
+        <p class="manual-key" id="setup-manual-key">{{ groupedKey() }}</p>
+        <label class="form-label mt-3" for="setup-totp-code">{{ 'second-factor.code' | translate }}</label>
+        <app-code-input
+          inputId="setup-totp-code"
+          [focusOnOpen]="true"
+          [invalid]="errorKey() !== null"
+          describedBy="setup-authenticator-intro setup-error"
+          [(value)]="totpCode"
+        />
+      }
+
+      @if (phase() === 'codes') {
+        <app-recovery-codes-list [codes]="recoveryCodes()" [(saved)]="codesSaved" />
+      }
 
       <div class="field-error" id="setup-error" role="alert" aria-live="assertive">
         @if (errorKey(); as key) {
@@ -65,9 +98,13 @@
         <button type="button" class="btn normal-btn mt-2" id="setup-to-login" (click)="goToLogin()">
           {{ 'setup.to-login' | translate }}
         </button>
+      } @else if (phase() === 'codes') {
+        <button type="button" class="btn btn-primary save-btn mt-3" id="setup-finish" [disabled]="!codesSaved()" (click)="finish()">
+          {{ 'setup.finish' | translate }}
+        </button>
       } @else {
         <button type="submit" class="btn btn-primary save-btn mt-3" id="setup-submit" [disabled]="busy()">
-          {{ 'setup.submit' | translate }}
+          {{ (phase() === 'authenticator' ? 'setup.confirm-authenticator' : codeRequired() ? 'setup.next' : 'setup.submit') | translate }}
         </button>
       }
     </form>

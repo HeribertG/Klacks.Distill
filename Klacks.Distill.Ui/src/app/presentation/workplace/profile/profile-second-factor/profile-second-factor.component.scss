@@ -1,0 +1,28 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../../../../../assets/standard-styles/modal-buttons.scss";
+
+.container-header {
+  margin: 0;
+}
+
+.custom-container {
+  margin-top: 30px;
+  margin-inline-start: 30px;
+  margin-inline-end: 30px;
+}
+
+.second-factor-hint {
+  margin-bottom: 16px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.load-error {
+  color: var(--alertDangerText);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -188,4 +188,27 @@ describe('SessionService', () => {
       expect(session.profilePictureVersion()).toBe(7);
     });
   });
+  it('takes secondFactorRequired from the state and sends the second factor with the password in one request', () => {
+    session.refresh().subscribe();
+    http.expectOne('/api/session').flush({ state: 'SignedOut', passwordMinLength: 12, passwordMaxLength: 128, secondFactorRequired: true });
+    expect(session.secondFactorRequired()).toBe(true);
+
+    session.login('correct horse battery', { totpCode: '123456' }).subscribe();
+    expect(http.expectOne('/api/session/login').request.body).toEqual({ password: 'correct horse battery', totpCode: '123456' });
+
+    session.login('correct horse battery', { recoveryCode: 'ABCDE-FGH23' }).subscribe();
+    expect(http.expectOne('/api/session/login').request.body).toEqual({ password: 'correct horse battery', recoveryCode: 'ABCDE-FGH23' });
+  });
+
+  it('answers the first recovery codes of an internet setup and sends the enrolment with it', () => {
+    let codes: readonly string[] | null | undefined;
+    session.setup('a long first password', 'ABCD', { enrolmentId: 'a1', totpCode: '123456' }).subscribe((answer) => (codes = answer));
+
+    const setup = http.expectOne('/api/session/setup');
+    expect(setup.request.body).toEqual({ password: 'a long first password', setupCode: 'ABCD', enrolmentId: 'a1', totpCode: '123456' });
+    setup.flush({ recoveryCodes: ['ABCDE-FGH23'] });
+
+    expect(codes).toEqual(['ABCDE-FGH23']);
+    expect(session.state()).toBe('SignedIn');
+  });
 });

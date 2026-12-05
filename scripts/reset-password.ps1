@@ -1,10 +1,12 @@
-﻿# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #Requires -Version 7
 
 # Forgotten Distill password: removes the one owner account directly in the database, so that the first-start setup appears again
 # (in the browser and in smoke-setup.ps1). Local access to this machine's database is the proof of ownership. Mailboxes, notes,
 # bulk and failed messages, LLM providers with their keys and all settings stay untouched; every open session ends at once, because
-# the session rows (owner_session) and the MCP tokens belong to the owner row and are deleted with it. In the same statement every lock
+# the session rows (owner_session) and the MCP tokens belong to the owner row and are deleted with it. The authenticator (its secret
+# and last step are columns of the owner row) and the recovery codes (owner_recovery_code, which belongs to the owner row) go with it
+# too, so every way in is reset and the setup sets up a new authenticator. In the same statement every lock
 # of the sign-in brake is lifted (auth_throttle is emptied) and one row "SignInReset" is written to the sign-in log (sign_in_event,
 # which stays otherwise). The connection string is read from the user secrets of the Api project
 # (ConnectionStrings:Default) and never printed; its password reaches psql only through PGPASSWORD for each single call. Every
@@ -94,7 +96,7 @@ function Invoke-OwnerSql {
 
 Write-Host ''
 Write-Host '=== Distill: Passwort zurücksetzen ===' -ForegroundColor Cyan
-Write-Host 'Dieses Skript entfernt das Distill-Konto, also dein Distill-Passwort, direkt in der Datenbank «distill».'
+Write-Host 'Dieses Skript entfernt das Distill-Konto, also dein Distill-Passwort, die Authenticator-App-Verbindung und die Wiederherstellungscodes, direkt in der Datenbank «distill».'
 Write-Host 'Danach verlangt Distill beim nächsten Öffnen im Browser oder in smoke-setup.ps1, dass du ein neues Passwort festlegst.'
 Write-Host 'Unverändert bleiben: deine Postfächer, alle Notizen, die abgelegten und aufgegebenen Mails, die KI-Anbieter mit ihren Schlüsseln und alle Einstellungen.'
 Write-Host 'Wer gerade angemeldet ist (Browser, Skripte), ist danach sofort abgemeldet, und alle Anmeldesperren nach falschen Passwörtern sind aufgehoben.'
@@ -152,6 +154,7 @@ $script:dbPassword = $null
 if ($null -eq $removed) {
     Stop-DistillScript 'Das Zurücksetzen hat nicht geklappt; es wurde nichts geändert. Versuche es noch einmal; läuft PostgreSQL?'
 }
-Write-Host 'Erledigt: Das Distill-Passwort ist entfernt.' -ForegroundColor Green
+Write-Host 'Erledigt: Das Distill-Passwort, die Authenticator-App-Verbindung und die Wiederherstellungscodes sind entfernt.' -ForegroundColor Green
+Write-Host 'Den alten Eintrag «Distill» in deiner Authenticator-App kannst du löschen; er gilt nicht mehr.'
 Write-Host 'Als Nächstes: Öffne Distill im Browser oder starte smoke-setup.ps1 und lege ein neues Passwort fest (12 bis 128 Zeichen).'
 Write-Host 'Die API musst du dafür nicht neu starten.'

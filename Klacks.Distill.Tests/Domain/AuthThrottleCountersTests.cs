@@ -68,6 +68,36 @@ public class AuthThrottleCountersTests
     }
 
     [Test]
+    public void The_recovery_way_has_its_own_address_counter_and_whole_way_counter()
+    {
+        var address = AuthThrottleCounters.ForRecoveryAddress("203.0.113.7");
+
+        address.Key.ShouldBe("rc:ip:203.0.113.7");
+        address.Key.ShouldNotBe(AuthThrottleCounters.AddressKey("203.0.113.7"));
+        address.Scope.ShouldBe(AuthThrottleScope.RecoveryAddress);
+        AuthThrottleCounters.ForRecoveryAddress("2001:db8:1:2::9").Key.ShouldBe("rc:ip:2001:db8:1:2::/64");
+        AuthThrottleCounters.ForRecoveryAddress(null).Key.ShouldBe("rc:ip:unknown");
+        AuthThrottleCounters.RecoveryPath.Key.ShouldBe("rc:global");
+        AuthThrottleCounters.RecoveryPath.Scope.ShouldBe(AuthThrottleScope.RecoveryPath);
+        AuthThrottleCounters.RecoveryPath.Policy.Escalates.ShouldBeFalse();
+        AuthThrottleCounters.RecoveryPath.Policy.Lock.ShouldBe(TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathLockHours));
+        AuthThrottleCounters.RecoveryPath.Policy.MaxFailures.ShouldBe(AuthThrottleDefaults.RecoveryPathMaxFailures);
+    }
+
+    [Test]
+    public void The_step_up_counts_on_its_session_alone()
+    {
+        var session = Guid.NewGuid();
+
+        var counter = AuthThrottleCounters.ForStepUp(session).ShouldHaveSingleItem();
+
+        counter.Key.ShouldBe("stepup:session:" + session.ToString("N"));
+        counter.Scope.ShouldBe(AuthThrottleScope.StepUp);
+        counter.Key.Length.ShouldBeLessThanOrEqualTo(AuthThrottleDefaults.KeyLength);
+        counter.Policy.MaxFailures.ShouldBe(AuthThrottleDefaults.StepUpMaxFailures);
+    }
+
+    [Test]
     public void The_longest_window_is_the_one_of_the_whole_way_counters()
     {
         AuthThrottleCounters.LongestWindow.ShouldBe(TimeSpan.FromHours(AuthThrottleDefaults.PasswordPathWindowHours));

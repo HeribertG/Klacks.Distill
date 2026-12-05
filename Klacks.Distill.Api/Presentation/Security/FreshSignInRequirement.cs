@@ -8,12 +8,13 @@ namespace Klacks.Distill.Api.Presentation.Security;
 
 /// <summary>
 /// The requirement of the policy <see cref="PolicyName"/>: the session of the request was signed in at most
-/// <see cref="OwnerSessionDefaults.FreshMinutes"/> minutes ago (<see cref="OwnerSession.IsFresh"/>; a later delivery adds the step-up,
-/// which renews the same time). Extension point of the login design (section 4.1): no route uses the policy yet, because the step-up
-/// arrives with TOTP (L4) and passkeys (L6); until then the only way to become fresh would be a new sign-in. The routes that are to
-/// require it are listed in <c>docs/api.md</c> ("Freshness").
+/// <see cref="OwnerSessionDefaults.FreshMinutes"/> minutes ago (<see cref="OwnerSession.IsFresh"/>), or renewed it since by the step-up
+/// (<c>POST /api/session/step-up</c>, login design §4.1). The routes that require it are listed in <c>docs/api.md</c> ("Freshness"). A
+/// signed-in request that fails it is answered 403 with <see cref="ResponseHeaderName"/> (<see cref="FreshSignInResultHandler"/>).
 /// </summary>
 public sealed class FreshSignInRequirement : IAuthorizationRequirement
 {
     public const string PolicyName = "DistillFreshSignIn";
+    public const string ResponseHeaderName = "X-Distill-Fresh-Sign-In";
+    public const string ResponseHeaderValue = "required";
 }

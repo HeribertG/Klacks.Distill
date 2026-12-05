@@ -4,7 +4,10 @@ namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
 /// What a row of the sign-in log records, from a closed list (login design §9). <c>SignInReset</c> is written by the server script
-/// <c>reset-password.ps1</c>, which lifts every lock. Stored as a small integer: append new values at the end, never renumber (the reset
+/// <c>reset-password.ps1</c>, which lifts every lock. <c>SecondFactorRefused</c> is a sign-in whose password was right and whose
+/// authenticator or recovery code was wrong (the answer to the caller does not tell the two apart, the owner's log does).
+/// <c>TotpEnabled</c> covers a first set-up and a replacement, <c>StepUp</c> the renewal of the freshness of a session, <c>StepUpLocked</c>
+/// the lock of its counter. Stored as a small integer: append new values at the end, never renumber (the reset
 /// script writes the number of <c>SignInReset</c>).
 /// </summary>
 public enum SignInEventKind : short
@@ -20,4 +23,10 @@ public enum SignInEventKind : short
     RecoveryPathLocked = 8,
     PasswordChangeLocked = 9,
     SignInReset = 10,
+    TotpEnabled = 11,
+    TotpDisabled = 12,
+    RecoveryCodesRenewed = 13,
+    StepUp = 14,
+    StepUpLocked = 15,
+    SecondFactorRefused = 16,
 }

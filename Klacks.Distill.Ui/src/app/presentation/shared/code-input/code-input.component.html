@@ -1,0 +1,23 @@
+<input
+  #field
+  type="text"
+  class="form-control code-input"
+  [class.is-invalid]="invalid()"
+  [id]="inputId()"
+  [attr.name]="inputId()"
+  [attr.inputmode]="inputMode()"
+  [autocomplete]="autocomplete()"
+  spellcheck="false"
+  autocapitalize="off"
+  [attr.maxlength]="maxLength()"
+  [attr.aria-describedby]="describedBy()"
+  [attr.aria-invalid]="invalid() ? true : null"
+  aria-required="true"
+  [attr.ngbAutofocus]="focusOnOpen() ? '' : null"
+  data-1p-ignore
+  data-lpignore="true"
+  data-bwignore
+  data-form-type="other"
+  [value]="value()"
+  (input)="value.set(field.value)"
+/>

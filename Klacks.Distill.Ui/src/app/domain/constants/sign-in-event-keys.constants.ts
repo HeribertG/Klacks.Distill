@@ -12,13 +12,30 @@ export const SIGN_IN_EVENT_KIND_KEYS: Readonly<Record<string, string>> = {
   RecoveryPathLocked: 'profile.sign-ins.kind.recovery-path-locked',
   PasswordChangeLocked: 'profile.sign-ins.kind.password-change-locked',
   SignInReset: 'profile.sign-ins.kind.sign-in-reset',
+  TotpEnabled: 'profile.sign-ins.kind.totp-enabled',
+  TotpDisabled: 'profile.sign-ins.kind.totp-disabled',
+  RecoveryCodesRenewed: 'profile.sign-ins.kind.recovery-codes-renewed',
+  StepUp: 'profile.sign-ins.kind.step-up',
+  StepUpLocked: 'profile.sign-ins.kind.step-up-locked',
+  SecondFactorRefused: 'profile.sign-ins.kind.second-factor-refused',
+};
+
+export const SIGN_IN_EVENT_METHOD_KEYS: Readonly<Record<string, string>> = {
+  PasswordTotp: 'profile.sign-ins.method.totp',
+  PasswordRecoveryCode: 'profile.sign-ins.method.recovery-code',
 };
 
 export const SIGN_IN_EVENT_KIND_FALLBACK_KEY = 'profile.sign-ins.kind.unknown';
 
-export const SIGN_IN_EVENT_LOCK_KINDS: readonly string[] = ['AddressLocked', 'PasswordPathLocked', 'RecoveryPathLocked', 'PasswordChangeLocked'];
+export const SIGN_IN_EVENT_LOCK_KINDS: readonly string[] = [
+  'AddressLocked',
+  'PasswordPathLocked',
+  'RecoveryPathLocked',
+  'PasswordChangeLocked',
+  'StepUpLocked',
+];
 
-export const SIGN_IN_EVENT_OUTCOME_KINDS: readonly string[] = ['SignIn', 'Setup', 'PasswordChange'];
+export const SIGN_IN_EVENT_OUTCOME_KINDS: readonly string[] = ['SignIn', 'Setup', 'PasswordChange', 'StepUp', 'TotpEnabled', 'TotpDisabled'];
 
 export const SIGN_IN_EVENT_FAILED = 'Failed';
 

@@ -8,4 +8,7 @@ public enum SetupOwnerResult
     AlreadyExists = 1,
     SetupCodeRefused = 2,
     SetupCodeBlocked = 3,
+    SecondFactorMissing = 4,
+    NoPendingEnrolment = 5,
+    TotpRefused = 6,
 }

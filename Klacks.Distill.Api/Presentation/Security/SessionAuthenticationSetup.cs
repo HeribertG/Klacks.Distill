@@ -16,8 +16,8 @@ namespace Klacks.Distill.Api.Presentation.Security;
 /// <see cref="OwnerSessionDefaults.AbsoluteDays"/> days and never slides. Its lifetime always follows the real clock
 /// (<see cref="TimeProvider.System"/>), because the browser checks the cookie's expiry against the real clock too; a test clock
 /// registered for the rest of the application never shifts it. Every endpoint without <c>[AllowAnonymous]</c> requires the owner session
-/// (fallback policy). The policy <see cref="FreshSignInRequirement.PolicyName"/> is registered for the routes that will need a fresh
-/// sign-in.
+/// (fallback policy). The policy <see cref="FreshSignInRequirement.PolicyName"/> guards the routes that need a fresh sign-in, and its
+/// 403 is marked by <see cref="FreshSignInResultHandler"/>.
 /// </summary>
 public static class SessionAuthenticationSetup
 {
@@ -27,6 +27,7 @@ public static class SessionAuthenticationSetup
         services.AddScoped<OwnerSessionValidator>();
         services.AddScoped<OwnerSessionIssuer>();
         services.AddSingleton<IAuthorizationHandler, FreshSignInHandler>();
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, FreshSignInResultHandler>();
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options =>
             {

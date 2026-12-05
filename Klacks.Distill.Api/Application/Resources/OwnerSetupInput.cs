@@ -2,6 +2,7 @@
 
 using System.ComponentModel.DataAnnotations;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
@@ -14,4 +15,10 @@ public sealed class OwnerSetupInput
 
     [MaxLength(SetupCodeRules.MaxInputLength)]
     public string? SetupCode { get; set; }
+
+    [MaxLength(TotpDefaults.EnrolmentIdInputLength)]
+    public string? EnrolmentId { get; set; }
+
+    [MaxLength(TotpDefaults.InputLength)]
+    public string? TotpCode { get; set; }
 }

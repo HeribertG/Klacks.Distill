@@ -20,10 +20,14 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <param name="context">Database context of the current scope</param>
 public sealed class AuthThrottleRepository(DistillDbContext context) : IAuthThrottleRepository
 {
+    public Task<AuthThrottleReservation> ReserveAsync(
+        IReadOnlyList<AuthThrottleCounter> counters, DateTime nowUtc, CancellationToken cancellationToken) =>
+        ReserveAsync(counters, [], nowUtc, cancellationToken);
+
     public async Task<AuthThrottleReservation> ReserveAsync(
-        IReadOnlyList<AuthThrottleCounter> counters, DateTime nowUtc, CancellationToken cancellationToken)
+        IReadOnlyList<AuthThrottleCounter> counters, IReadOnlyList<AuthThrottleCounter> checkedOnly, DateTime nowUtc, CancellationToken cancellationToken)
     {
-        var keys = counters.Select(counter => counter.Key).ToList();
+        var keys = counters.Concat(checkedOnly).Select(counter => counter.Key).ToList();
         var touched = new List<AuthThrottleEntry>();
         try
         {
@@ -35,6 +39,7 @@ public sealed class AuthThrottleRepository(DistillDbContext context) : IAuthThro
             touched.AddRange(stored.Values);
 
             var longest = counters
+                .Concat(checkedOnly)
                 .Select(counter => AuthThrottleRules.RemainingLock(stored.GetValueOrDefault(counter.Key), nowUtc))
                 .Max();
             if (longest is not null)

@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Microsoft.Extensions.Options;
@@ -13,26 +14,40 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Checks the owner password under the persistent brake of the password way (the whole way and the client address,
-/// <see cref="AuthThrottleCounters.ForPassword"/>) and opens a new server-side session for this device. A locked attempt is refused
-/// before the password is looked at, and nothing is counted or logged for it. A wrong password is written to the sign-in log, with one
-/// more row for every counter it locked; a success removes the counters of the way and is logged with its new session. The session is
-/// opened only while the hash the password was checked against is still stored: a password change that committed in between wins, the
-/// sign-in answers "wrong password", and the counters stay (they are removed only after the session is open). The whole password way
-/// escalates only in the internet mode. A correct password in an old hash format is re-hashed and saved afterwards, but only over the
-/// hash it was checked against. A sign-in that came with a still valid cookie ends that cookie's session, so it takes no second slot.
+/// Signs the owner in with one request that carries everything (login design §7.1): the password, and the authenticator code or a
+/// recovery code when the owner has an authenticator. There is no step in between that could tell whether the password alone was
+/// right, so a wrong password and a wrong code give the same answer. The ways:
+/// <list type="bullet">
+/// <item>Password with authenticator code (<see cref="OwnerAuthMethod.PasswordTotp"/>): counted on the password way
+/// (<see cref="AuthThrottleCounters.ForPassword"/>) before anything is checked; both parts are always checked; the code's time step is
+/// stored atomically, so a code is never accepted twice.</item>
+/// <item>Password with recovery code (<see cref="OwnerAuthMethod.PasswordRecoveryCode"/>): every attempt counts on its own address counter
+/// and is refused while that is locked; both parts are always checked, so the time of the answer does not tell a right password. The
+/// whole recovery way (<see cref="AuthThrottleCounters.RecoveryPath"/>) is looked at and counted only behind a right password, so wrong
+/// passwords from anywhere never close the way back and never learn that it is closed. A code is used once (conditional update).</item>
+/// <item>Password alone (<see cref="OwnerAuthMethod.Password"/>): only in the local mode and only while the owner has no authenticator.
+/// The internet mode never opens a session on the password alone.</item>
+/// </list>
+/// A missing code where one is needed is refused before anything is counted. A locked attempt is refused before anything is checked,
+/// and nothing is logged for it. A success removes only the counters of its own way. The session is opened only while the hash the
+/// password was checked against is still stored. A correct password in an old hash format is re-hashed afterwards. A sign-in that came
+/// with a still valid cookie ends that cookie's session.
 /// </summary>
 /// <param name="repository">Reads the owner row, saves a re-hash</param>
 /// <param name="hasher">Checks the password</param>
+/// <param name="secondFactor">Checks the authenticator code and the recovery codes</param>
+/// <param name="factors">Stores the accepted step and the use of a recovery code</param>
 /// <param name="throttle">The persistent brake</param>
 /// <param name="time">The moment of the attempt</param>
-/// <param name="deployment">The deployment mode, which picks the rule of the whole password way</param>
+/// <param name="deployment">The deployment mode</param>
 /// <param name="sessions">Opens the session</param>
 /// <param name="events">Writes the sign-in log</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class LoginOwnerCommandHandler(
     IOwnerAccountRepository repository,
     IOwnerPasswordHasher hasher,
+    OwnerSecondFactor secondFactor,
+    IOwnerSecondFactorRepository factors,
     IAuthThrottleRepository throttle,
     TimeProvider time,
     IOptions<DeploymentOptions> deployment,
@@ -40,6 +55,8 @@ public sealed class LoginOwnerCommandHandler(
     SignInEventRecorder events,
     ILogger<LoginOwnerCommandHandler> logger) : IRequestHandler<LoginOwnerCommand, OwnerLoginOutcome>
 {
+    private static readonly OwnerLoginOutcome Refused = new(OwnerLoginResult.WrongPassword, null, null);
+
     public async Task<OwnerLoginOutcome> Handle(LoginOwnerCommand request, CancellationToken cancellationToken)
     {
         var owner = await repository.FindAsync(cancellationToken);
@@ -48,12 +65,29 @@ public sealed class LoginOwnerCommandHandler(
             return new OwnerLoginOutcome(OwnerLoginResult.SetupRequired, null, null);
         }
 
+        var codeGiven = request.TotpCode is not null || request.RecoveryCode is not null;
+        if (!codeGiven && (owner.HasTotp || deployment.Value.IsInternet))
+        {
+            return new OwnerLoginOutcome(OwnerLoginResult.SecondFactorMissing, null, null);
+        }
+
+        if (request.RecoveryCode is not null && owner.HasTotp)
+        {
+            return await SignInWithRecoveryCodeAsync(owner, request, cancellationToken);
+        }
+
+        return owner.HasTotp || deployment.Value.IsInternet
+            ? await SignInWithTotpAsync(owner, request, cancellationToken)
+            : await SignInWithPasswordAsync(owner, request, cancellationToken);
+    }
+
+    private async Task<OwnerLoginOutcome> SignInWithPasswordAsync(OwnerAccount owner, LoginOwnerCommand request, CancellationToken cancellationToken)
+    {
         var counters = AuthThrottleCounters.ForPassword(request.Device.Ip, deployment.Value.Mode);
-        var reservation = await throttle.ReserveAsync(counters, time.GetUtcNow().UtcDateTime, cancellationToken);
+        var reservation = await throttle.ReserveAsync(counters, Now, cancellationToken);
         if (reservation.RetryAfter is { } retryAfter)
         {
-            logger.LogWarning("Owner sign-in refused: locked after too many wrong passwords");
-            return new OwnerLoginOutcome(OwnerLoginResult.Locked, null, retryAfter);
+            return Locked(retryAfter);
         }
 
         var check = hasher.Verify(owner.PasswordHash, request.Password);
@@ -61,15 +95,98 @@ public sealed class LoginOwnerCommandHandler(
         {
             logger.LogWarning("Owner sign-in refused: wrong password");
             await events.RecordFailureAsync(SignInEventKind.SignIn, OwnerAuthMethod.Password, request.Device, null, reservation);
-            return new OwnerLoginOutcome(OwnerLoginResult.WrongPassword, null, null);
+            return Refused;
         }
 
-        var opened = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, request.ReplacedSessionId, cancellationToken);
+        return await OpenAsync(owner, request, check, OwnerAuthMethod.Password, counters, cancellationToken);
+    }
+
+    private async Task<OwnerLoginOutcome> SignInWithTotpAsync(OwnerAccount owner, LoginOwnerCommand request, CancellationToken cancellationToken)
+    {
+        var counters = AuthThrottleCounters.ForPassword(request.Device.Ip, deployment.Value.Mode);
+        var reservation = await throttle.ReserveAsync(counters, Now, cancellationToken);
+        if (reservation.RetryAfter is { } retryAfter)
+        {
+            return Locked(retryAfter);
+        }
+
+        var check = hasher.Verify(owner.PasswordHash, request.Password);
+        var step = secondFactor.MatchTotp(owner, request.TotpCode, Now);
+        if (check == OwnerPasswordCheck.Wrong)
+        {
+            logger.LogWarning("Owner sign-in refused: wrong password or code");
+            await events.RecordFailureAsync(SignInEventKind.SignIn, OwnerAuthMethod.PasswordTotp, request.Device, null, reservation);
+            return Refused;
+        }
+
+        if (!owner.HasTotp)
+        {
+            logger.LogWarning("Owner sign-in refused: the internet mode needs an authenticator and none is set up");
+            await events.RecordFailureAsync(SignInEventKind.SecondFactorRefused, OwnerAuthMethod.PasswordTotp, request.Device, null, reservation);
+            return Refused;
+        }
+
+        if (step is null || !await factors.TryAcceptTotpStepAsync(step.Value, cancellationToken))
+        {
+            logger.LogWarning("Owner sign-in refused: wrong password or code");
+            await events.RecordFailureAsync(SignInEventKind.SecondFactorRefused, OwnerAuthMethod.PasswordTotp, request.Device, null, reservation);
+            return Refused;
+        }
+
+        return await OpenAsync(owner, request, check, OwnerAuthMethod.PasswordTotp, counters, cancellationToken);
+    }
+
+    private async Task<OwnerLoginOutcome> SignInWithRecoveryCodeAsync(
+        OwnerAccount owner, LoginOwnerCommand request, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<AuthThrottleCounter> address = [AuthThrottleCounters.ForRecoveryAddress(request.Device.Ip)];
+        IReadOnlyList<AuthThrottleCounter> path = [AuthThrottleCounters.RecoveryPath];
+        var reservation = await throttle.ReserveAsync(address, Now, cancellationToken);
+        if (reservation.RetryAfter is { } retryAfter)
+        {
+            return Locked(retryAfter);
+        }
+
+        var check = hasher.Verify(owner.PasswordHash, request.Password);
+        var stored = await secondFactor.MatchRecoveryCodeAsync(request.RecoveryCode, cancellationToken);
+        if (check == OwnerPasswordCheck.Wrong)
+        {
+            logger.LogWarning("Owner sign-in refused: wrong password or code");
+            await events.RecordFailureAsync(SignInEventKind.SignIn, OwnerAuthMethod.PasswordRecoveryCode, request.Device, null, reservation);
+            return Refused;
+        }
+
+        var pathReservation = await throttle.ReserveAsync(path, Now, cancellationToken);
+        if (pathReservation.RetryAfter is { } pathRetryAfter)
+        {
+            return Locked(pathRetryAfter);
+        }
+
+        if (stored is null || !await factors.TryUseRecoveryCodeAsync(stored.Id, Now, cancellationToken))
+        {
+            logger.LogWarning("Owner sign-in refused: wrong password or code");
+            var locked = new AuthThrottleReservation(null, [.. reservation.LockedScopes, .. pathReservation.LockedScopes]);
+            await events.RecordFailureAsync(SignInEventKind.SecondFactorRefused, OwnerAuthMethod.PasswordRecoveryCode, request.Device, null, locked);
+            return Refused;
+        }
+
+        return await OpenAsync(owner, request, check, OwnerAuthMethod.PasswordRecoveryCode, [.. address, .. path], cancellationToken);
+    }
+
+    private async Task<OwnerLoginOutcome> OpenAsync(
+        OwnerAccount owner,
+        LoginOwnerCommand request,
+        OwnerPasswordCheck check,
+        OwnerAuthMethod method,
+        IReadOnlyList<AuthThrottleCounter> counters,
+        CancellationToken cancellationToken)
+    {
+        var opened = await sessions.OpenAsync(owner.PasswordHash, method, request.Device, request.ReplacedSessionId, cancellationToken);
         if (opened is null)
         {
             logger.LogWarning("Owner sign-in refused: the password was changed meanwhile");
-            await events.RecordAsync(SignInEventKind.SignIn, SignInEventOutcome.Failed, OwnerAuthMethod.Password, request.Device, null);
-            return new OwnerLoginOutcome(OwnerLoginResult.WrongPassword, null, null);
+            await events.RecordAsync(SignInEventKind.SignIn, SignInEventOutcome.Failed, method, request.Device, null);
+            return Refused;
         }
 
         await throttle.ClearAsync(counters, cancellationToken);
@@ -79,8 +196,16 @@ public sealed class LoginOwnerCommandHandler(
             logger.LogInformation("Owner password re-hash skipped: the password was changed meanwhile");
         }
 
-        logger.LogInformation("Owner signed in");
-        await events.RecordAsync(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Password, request.Device, opened.Id);
+        logger.LogInformation("Owner signed in ({Method})", method);
+        await events.RecordAsync(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, method, request.Device, opened.Id);
         return new OwnerLoginOutcome(OwnerLoginResult.SignedIn, opened.PlainToken, null);
     }
+
+    private OwnerLoginOutcome Locked(TimeSpan retryAfter)
+    {
+        logger.LogWarning("Owner sign-in refused: locked after too many failed attempts");
+        return new OwnerLoginOutcome(OwnerLoginResult.Locked, null, retryAfter);
+    }
+
+    private DateTime Now => time.GetUtcNow().UtcDateTime;
 }

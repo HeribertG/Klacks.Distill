@@ -11,11 +11,19 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// <param name="password">The chosen owner password</param>
 /// <param name="device">The device and address of the setup, stored with the first session</param>
 /// <param name="setupCode">The one-time setup code; needed in the internet mode only, ignored in the local mode</param>
-public sealed class SetupOwnerCommand(string password, SignInDevice device, string? setupCode = null) : IRequest<SetupOwnerOutcome>
+/// <param name="enrolmentId">The id of the waiting authenticator set-up of the setup; needed in the internet mode only</param>
+/// <param name="totpCode">The code that confirms that set-up; needed in the internet mode only</param>
+public sealed class SetupOwnerCommand(
+    string password, SignInDevice device, string? setupCode = null, string? enrolmentId = null, string? totpCode = null)
+    : IRequest<SetupOwnerOutcome>
 {
     public string Password { get; } = password;
 
     public SignInDevice Device { get; } = device;
 
     public string? SetupCode { get; } = setupCode;
+
+    public string? EnrolmentId { get; } = enrolmentId;
+
+    public string? TotpCode { get; } = totpCode;
 }

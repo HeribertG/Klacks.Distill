@@ -1,0 +1,23 @@
+<p class="codes-hint" id="recovery-codes-hint">{{ 'second-factor.codes.hint' | translate }}</p>
+<ol class="codes" id="recovery-codes-list" aria-describedby="recovery-codes-hint">
+  @for (code of codes(); track code) {
+    <li class="code">{{ code }}</li>
+  }
+</ol>
+<div class="code-actions">
+  <button type="button" class="btn normal-btn" id="recovery-codes-copy" (click)="copy()">{{ 'second-factor.codes.copy' | translate }}</button>
+  <button type="button" class="btn normal-btn" id="recovery-codes-download" (click)="download()">
+    {{ 'second-factor.codes.download' | translate }}
+  </button>
+</div>
+<p class="copy-state" role="status" aria-live="polite">
+  @if (copied() === true) {
+    {{ 'second-factor.codes.copied' | translate }}
+  } @else if (copied() === false) {
+    {{ 'second-factor.codes.copy-failed' | translate }}
+  }
+</p>
+<div class="form-check">
+  <input class="form-check-input" type="checkbox" id="recovery-codes-saved" [checked]="saved()" (change)="saved.set(box.checked)" #box />
+  <label class="form-check-label" for="recovery-codes-saved">{{ 'second-factor.codes.saved' | translate }}</label>
+</div>

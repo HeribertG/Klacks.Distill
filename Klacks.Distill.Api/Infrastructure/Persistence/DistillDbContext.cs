@@ -36,6 +36,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<OwnerSession> OwnerSessions => Set<OwnerSession>();
 
+    public DbSet<OwnerRecoveryCode> OwnerRecoveryCodes => Set<OwnerRecoveryCode>();
+
     public DbSet<AuthThrottleEntry> AuthThrottles => Set<AuthThrottleEntry>();
 
     public DbSet<SignInEvent> SignInEvents => Set<SignInEvent>();
@@ -195,8 +197,23 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
         modelBuilder.Entity<OwnerAccount>(entity =>
         {
             entity.ToTable("owner_account", table =>
-                table.HasCheckConstraint("ck_owner_account_single_row", $"id = {SingleRowIds.OwnerAccount}"));
+            {
+                table.HasCheckConstraint("ck_owner_account_single_row", $"id = {SingleRowIds.OwnerAccount}");
+                table.HasCheckConstraint(OwnerSecondFactorTables.OwnerTotpName, OwnerSecondFactorTables.OwnerTotp);
+            });
             entity.Property(owner => owner.Id).ValueGeneratedNever();
+            entity.Ignore(owner => owner.HasTotp);
+        });
+
+        modelBuilder.Entity<OwnerRecoveryCode>(entity =>
+        {
+            entity.ToTable(OwnerSecondFactorTables.RecoveryCodeTable);
+            entity.Property(code => code.Id).ValueGeneratedNever();
+            entity.HasIndex(code => code.OwnerId).HasDatabaseName(OwnerSecondFactorTables.RecoveryCodeOwnerIndexName);
+            entity.HasOne<OwnerAccount>()
+                .WithMany()
+                .HasForeignKey(code => code.OwnerId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<OwnerSession>(entity =>

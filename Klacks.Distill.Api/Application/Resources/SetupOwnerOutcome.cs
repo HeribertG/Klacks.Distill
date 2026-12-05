@@ -12,7 +12,9 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="SessionToken">The id of the first session for the cookie, only when created (null in the rare case that the owner was
 /// removed again before the session could be opened; the owner then signs in)</param>
 /// <param name="RetryAfter">How long the setup code stays blocked; only for <see cref="SetupOwnerResult.SetupCodeBlocked"/></param>
-public sealed record SetupOwnerOutcome(SetupOwnerResult Result, string? SessionToken, TimeSpan? RetryAfter = null)
+/// <param name="RecoveryCodes">The first recovery codes in clear, only for a setup of the internet mode (shown once)</param>
+public sealed record SetupOwnerOutcome(
+    SetupOwnerResult Result, string? SessionToken, TimeSpan? RetryAfter = null, IReadOnlyList<string>? RecoveryCodes = null)
 {
     private bool PrintMembers(StringBuilder builder)
     {

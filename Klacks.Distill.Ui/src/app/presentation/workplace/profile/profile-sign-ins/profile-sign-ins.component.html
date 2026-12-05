@@ -24,6 +24,9 @@
               @if (outcomeKey(event); as outcome) {
                 · {{ outcome | translate }}
               }
+              @if (methodKey(event); as method) {
+                · {{ method | translate }}
+              }
               @if (event.currentSession) {
                 <span class="this-device">{{ 'profile.sign-ins.this-device' | translate }}</span>
               }

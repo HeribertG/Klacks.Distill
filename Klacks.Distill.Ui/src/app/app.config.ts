@@ -1,8 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Composition root of the Distill web UI: router, HTTP client with its two interceptors (the request-guard header is
- * added before the 401 check sees the request), translations from the static language files (only the chosen language,
+ * Composition root of the Distill web UI: router, HTTP client with its three interceptors (the request-guard header is
+ * added before the 401 check sees the request; the step-up on a 403 for a stale sign-in comes last, so its single repeat carries the
+ * header and a 401 of the repeat still ends the session), translations from the static language files (only the chosen language,
  * with the build key of src/build-info.ts) and the start of the theme and language preferences. The first page waits
  * until the language file is loaded.
  */
@@ -17,13 +18,14 @@ import { ThemeService } from './application/preferences/theme.service';
 import { sessionExpiredInterceptor } from './application/session/session-expired.interceptor';
 import { DistillTranslateLoader } from './infrastructure/i18n/distill-translate-loader';
 import { distillRequestInterceptor } from './infrastructure/http/distill-request.interceptor';
+import { freshSignInInterceptor } from './presentation/shared/step-up-dialog/fresh-sign-in.interceptor';
 
 const createTranslateLoader = (http: HttpClient): TranslateLoader => new DistillTranslateLoader(http, BUILD_INFO_VALUE.buildKey);
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideRouter(routes, withComponentInputBinding()),
-    provideHttpClient(withInterceptors([distillRequestInterceptor, sessionExpiredInterceptor])),
+    provideHttpClient(withInterceptors([distillRequestInterceptor, sessionExpiredInterceptor, freshSignInInterceptor])),
     importProvidersFrom(
       TranslateModule.forRoot({
         loader: { provide: TranslateLoader, useFactory: createTranslateLoader, deps: [HttpClient] },

@@ -21,6 +21,7 @@ import {
   SIGN_IN_EVENT_KIND_FALLBACK_KEY,
   SIGN_IN_EVENT_KIND_KEYS,
   SIGN_IN_EVENT_LOCK_KINDS,
+  SIGN_IN_EVENT_METHOD_KEYS,
   SIGN_IN_EVENT_OUTCOME_KEYS,
   SIGN_IN_EVENT_OUTCOME_KINDS,
 } from '../../../../domain/constants/sign-in-event-keys.constants';
@@ -62,6 +63,10 @@ export class ProfileSignInsComponent implements OnInit {
 
   protected outcomeKey(event: SignInEvent): string | null {
     return SIGN_IN_EVENT_OUTCOME_KINDS.includes(event.kind) ? (SIGN_IN_EVENT_OUTCOME_KEYS[event.outcome] ?? null) : null;
+  }
+
+  protected methodKey(event: SignInEvent): string | null {
+    return event.method === null ? null : (SIGN_IN_EVENT_METHOD_KEYS[event.method] ?? null);
   }
 
   protected isLock(event: SignInEvent): boolean {

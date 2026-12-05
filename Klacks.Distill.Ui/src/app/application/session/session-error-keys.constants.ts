@@ -30,3 +30,35 @@ export const PASSWORD_BLANK_KEY = 'setup.error.blank';
 export const SETUP_CODE_MISSING_KEY = 'setup.error.code-missing';
 export const SETUP_CODE_BLOCKED_KEY = 'setup.error.code-blocked';
 export const SETUP_CODE_MAX_LENGTH = 64;
+export const SETUP_EXISTS_KEY = 'setup.error.exists';
+export const STEP_UP_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'step-up.error.wrong',
+  [HttpStatus.BAD_REQUEST]: 'step-up.error.code-missing',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'login.error.locked-unknown',
+};
+
+export const TOTP_CONFIRM_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'second-factor.error.code-wrong',
+  [HttpStatus.BAD_REQUEST]: 'second-factor.error.code-wrong',
+  [HttpStatus.NOT_FOUND]: 'second-factor.error.expired',
+};
+
+export const TOTP_DISABLE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'second-factor.error.code-wrong',
+  [HttpStatus.BAD_REQUEST]: 'second-factor.error.code-wrong',
+  [HttpStatus.CONFLICT]: 'second-factor.error.not-possible',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'login.error.locked-unknown',
+};
+
+export const SETUP_AUTHENTICATOR_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'setup.error.totp-wrong',
+  [HttpStatus.BAD_REQUEST]: 'setup.error.totp-wrong',
+  [HttpStatus.CONFLICT]: 'setup.error.totp-expired',
+  [HttpStatus.NOT_FOUND]: 'setup.error.exists',
+  [HttpStatus.FORBIDDEN]: 'setup.error.code-wrong',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'setup.error.code-blocked-unknown',
+};
+
+export const LOGIN_WITH_CODE_WRONG_KEY = 'login.error.wrong-with-code';
+export const CODE_MISSING_KEY = 'second-factor.error.code-missing';
+export const SECOND_FACTOR_LOAD_ERROR_KEY = 'second-factor.error.load';

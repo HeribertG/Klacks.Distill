@@ -13,11 +13,16 @@
  * @param profilePictureVersion - Time of the last picture change as the API reports it; the cache key of the picture URL
  * @param profilePictureInfoKnown - False from a sign-in until the next answer of GET /api/session, so the page asks for the picture state once
  * @param setupCodeRequired - True when the API asks for the one-time setup code of the internet mode at the first setup
+ * @param secondFactorRequired - True when the sign-in needs an authenticator code or a recovery code with the password
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import { ChangePasswordRequest } from '../../domain/models/session/change-password-request.interface';
+import { LoginRequest } from '../../domain/models/session/login-request.interface';
+import { SecondFactorCode } from '../../domain/models/session/second-factor-code.type';
 import { SessionInfo } from '../../domain/models/session/session-info.interface';
+import { SetupRequest } from '../../domain/models/session/setup-request.interface';
+import { TotpEnrolment } from '../../domain/models/session/totp-enrolment.interface';
 import { SessionState } from '../../domain/models/session/session-state.type';
 import { DataSessionService } from '../../infrastructure/api/data-session.service';
 
@@ -36,6 +41,7 @@ export class SessionService {
   readonly profilePictureVersion = signal(0);
   readonly profilePictureInfoKnown = signal(false);
   readonly setupCodeRequired = signal(false);
+  readonly secondFactorRequired = signal(false);
 
   refresh(): Observable<SessionState | null> {
     return this.api.getSession().pipe(
@@ -48,13 +54,26 @@ export class SessionService {
     );
   }
 
-  setup(password: string, setupCode?: string): Observable<void> {
-    const body = setupCode === undefined ? { password } : { password, setupCode };
-    return this.api.setup(body).pipe(tap(() => this.markSignedIn()));
+  /**
+   * Sets up the owner and signs in. Answers the first recovery codes (internet mode, where the setup also confirms the authenticator)
+   * or null (local mode).
+   */
+  setup(password: string, setupCode?: string, authenticator?: Pick<SetupRequest, 'enrolmentId' | 'totpCode'>): Observable<readonly string[] | null> {
+    const body: SetupRequest = { password, ...(setupCode === undefined ? {} : { setupCode }), ...authenticator };
+    return this.api.setup(body).pipe(
+      tap(() => this.markSignedIn()),
+      map((answer) => answer?.recoveryCodes ?? null),
+    );
   }
 
-  login(password: string): Observable<void> {
-    return this.api.login({ password }).pipe(tap(() => this.markSignedIn()));
+  /** Starts the authenticator of the first setup in the internet mode; the answer carries its key once. */
+  startSetupAuthenticator(setupCode: string): Observable<TotpEnrolment> {
+    return this.api.startSetupAuthenticator(setupCode);
+  }
+
+  login(password: string, code?: SecondFactorCode): Observable<void> {
+    const body: LoginRequest = code === undefined ? { password } : { password, ...code };
+    return this.api.login(body).pipe(tap(() => this.markSignedIn()));
   }
 
   changePassword(request: ChangePasswordRequest): Observable<void> {
@@ -100,6 +119,7 @@ export class SessionService {
     this.passwordMinLength.set(info.passwordMinLength);
     this.passwordMaxLength.set(info.passwordMaxLength);
     this.setupCodeRequired.set(info.setupCodeRequired ?? false);
+    this.secondFactorRequired.set(info.secondFactorRequired ?? false);
     this.acceptProfilePicture(info);
   }
 }

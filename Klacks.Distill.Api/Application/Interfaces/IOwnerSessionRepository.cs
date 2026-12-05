@@ -40,6 +40,13 @@ public interface IOwnerSessionRepository
     /// <param name="seenBeforeUtc">Only an older last use is overwritten</param>
     Task TouchAsync(Guid id, DateTime seenUtc, DateTime idleExpiresUtc, DateTime seenBeforeUtc, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Renews the freshness of one session that is active at <paramref name="authenticatedUtc"/> after a step-up: only
+    /// <c>authenticated_utc</c> changes, never the id, the token hash or any end (login design §4.3).
+    /// </summary>
+    /// <returns>False when no such active session exists</returns>
+    Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc, CancellationToken cancellationToken);
+
     /// <summary>The sessions active at <paramref name="nowUtc"/>, the most recently used first.</summary>
     /// <param name="nowUtc">The moment the expiry is checked against</param>
     Task<IReadOnlyList<OwnerSession>> ListActiveAsync(DateTime nowUtc, CancellationToken cancellationToken);

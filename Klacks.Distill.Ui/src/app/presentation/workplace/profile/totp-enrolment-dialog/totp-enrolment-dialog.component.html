@@ -1,0 +1,62 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="totp-enrolment-title">{{ 'second-factor.enrol.title' | translate }}</h2>
+  </div>
+  <div class="modal-body">
+    @switch (phase()) {
+      @case ('loading') {
+        <p>{{ 'common.loading' | translate }}</p>
+      }
+      @case ('scan') {
+        <p class="hint" id="totp-enrolment-hint">{{ 'second-factor.enrol.hint' | translate }}</p>
+        @if (enrolment(); as current) {
+          <div class="qr" id="totp-enrolment-qr">
+            <app-qr-code [data]="current.otpAuthUri" labelKey="second-factor.qr-label" />
+          </div>
+        }
+        <p class="mb-1">{{ 'second-factor.manual-key' | translate }}</p>
+        <p class="manual-key" id="totp-enrolment-key">{{ groupedKey() }}</p>
+        <label class="form-label mt-2" for="totp-enrolment-code">{{ 'second-factor.code' | translate }}</label>
+        <app-code-input
+          inputId="totp-enrolment-code"
+          [focusOnOpen]="true"
+          [invalid]="errorKey() !== null"
+          describedBy="totp-enrolment-hint totp-enrolment-error"
+          [(value)]="code"
+        />
+      }
+      @case ('codes') {
+        <p class="hint">{{ 'second-factor.enrol.done' | translate }}</p>
+        <app-recovery-codes-list [codes]="recoveryCodes()" [(saved)]="codesSaved" />
+      }
+    }
+    <div class="field-error" id="totp-enrolment-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        {{ key | translate }}
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    @switch (phase()) {
+      @case ('codes') {
+        <button type="button" class="btn btn-primary save-btn" id="totp-enrolment-finish" [disabled]="!codesSaved()" (click)="finish()">
+          {{ 'second-factor.codes.finish' | translate }}
+        </button>
+      }
+      @case ('failed') {
+        <button type="button" class="btn cancel-btn" id="totp-enrolment-cancel" (click)="cancel()">{{ 'common.close' | translate }}</button>
+        <button type="button" class="btn btn-primary save-btn" id="totp-enrolment-restart" (click)="start()">
+          {{ 'second-factor.enrol.restart' | translate }}
+        </button>
+      }
+      @default {
+        <button type="button" class="btn cancel-btn" id="totp-enrolment-cancel" [disabled]="busy()" (click)="cancel()">
+          {{ 'common.cancel' | translate }}
+        </button>
+        <button type="submit" class="btn btn-primary save-btn" id="totp-enrolment-submit" [disabled]="busy() || phase() !== 'scan'">
+          {{ 'second-factor.enrol.submit' | translate }}
+        </button>
+      }
+    }
+  </div>
+</form>

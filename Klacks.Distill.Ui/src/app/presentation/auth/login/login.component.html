@@ -11,19 +11,40 @@
     }
 
     <form class="auth-form" (submit)="submit($event)" novalidate>
-      <app-username-hint />
-      <label class="form-label" for="login-password">{{ 'login.password' | translate }}</label>
-      <app-password-input
-        inputId="login-password"
-        name="password"
-        autocomplete="current-password"
-        [focusOnOpen]="true"
-        [maxLength]="maxLength()"
-        [required]="true"
-        [invalid]="errorKey() !== null"
-        [describedBy]="errorKey() ? 'login-error' : null"
-        [(value)]="password"
-      />
+      @if (phase() === 'password') {
+        <app-username-hint />
+        <label class="form-label" for="login-password">{{ 'login.password' | translate }}</label>
+        <app-password-input
+          inputId="login-password"
+          name="password"
+          autocomplete="current-password"
+          [focusOnOpen]="true"
+          [maxLength]="maxLength()"
+          [required]="true"
+          [invalid]="errorKey() !== null"
+          [describedBy]="errorKey() ? 'login-error' : null"
+          [(value)]="password"
+        />
+      } @else {
+        @if (codeKind() === 'totp') {
+          <label class="form-label" for="login-code">{{ 'second-factor.code' | translate }}</label>
+          <p class="code-hint" id="login-code-hint">{{ 'login.code-hint' | translate }}</p>
+        } @else {
+          <label class="form-label" for="login-code">{{ 'login.recovery-code' | translate }}</label>
+          <p class="code-hint" id="login-code-hint">{{ 'login.recovery-code-hint' | translate }}</p>
+        }
+        <app-code-input
+          inputId="login-code"
+          [kind]="codeKind()"
+          [focusOnOpen]="true"
+          [invalid]="errorKey() !== null"
+          describedBy="login-code-hint login-error"
+          [(value)]="code"
+        />
+        <button type="button" class="btn btn-link switch-code" id="login-switch-code" (click)="switchCodeKind()">
+          {{ (codeKind() === 'totp' ? 'login.use-recovery-code' : 'login.use-authenticator') | translate }}
+        </button>
+      }
 
       <div class="field-error" id="login-error" role="alert" aria-live="assertive">
         @if (errorKey(); as key) {
@@ -34,6 +55,11 @@
       <button type="submit" class="btn btn-primary save-btn mt-3" id="login-submit" [disabled]="busy()">
         {{ 'login.submit' | translate }}
       </button>
+      @if (phase() === 'code') {
+        <button type="button" class="btn normal-btn mt-2" id="login-back" [disabled]="busy()" (click)="back()">
+          {{ 'login.back' | translate }}
+        </button>
+      }
     </form>
 
     <p class="forgot-hint">{{ 'login.forgot' | translate }}</p>

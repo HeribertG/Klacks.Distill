@@ -1,0 +1,29 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="disable-totp-title">{{ 'second-factor.disable.title' | translate }}</h2>
+  </div>
+  <div class="modal-body">
+    <p class="hint" id="disable-totp-hint">{{ 'second-factor.disable.hint' | translate }}</p>
+    <label class="form-label" for="disable-totp-code">{{ 'second-factor.code' | translate }}</label>
+    <app-code-input
+      inputId="disable-totp-code"
+      [focusOnOpen]="true"
+      [invalid]="errorKey() !== null"
+      describedBy="disable-totp-hint disable-totp-error"
+      [(value)]="code"
+    />
+    <div class="field-error" id="disable-totp-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        {{ key | translate: errorParams() }}
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="disable-totp-cancel" [disabled]="busy()" (click)="cancel()">
+      {{ 'common.cancel' | translate }}
+    </button>
+    <button type="submit" class="btn btn-primary delete-btn" id="disable-totp-submit" [disabled]="busy()">
+      {{ 'second-factor.disable.submit' | translate }}
+    </button>
+  </div>
+</form>
