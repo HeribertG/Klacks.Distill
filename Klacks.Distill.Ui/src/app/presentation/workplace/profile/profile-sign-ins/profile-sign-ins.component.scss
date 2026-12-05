@@ -1,0 +1,56 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
+
+.container-header {
+  margin: 0;
+}
+
+.custom-container {
+  margin-top: 30px;
+  margin-inline-start: 30px;
+  margin-inline-end: 30px;
+}
+
+.sign-ins-hint,
+.sign-ins-empty {
+  margin-bottom: 16px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.load-error {
+  color: var(--alertDangerText);
+}
+
+.sign-in-list {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.sign-in-name {
+  font-weight: 600;
+}
+
+.sign-in.failed .sign-in-name,
+.sign-in.lock .sign-in-name {
+  color: var(--alertDangerText);
+}
+
+.this-device {
+  margin-inline-start: 6px;
+  font-weight: 400;
+  color: var(--colorLabel);
+}
+
+.sign-in-detail {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+  overflow-wrap: anywhere;
+}

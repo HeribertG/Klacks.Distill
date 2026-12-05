@@ -68,4 +68,14 @@ describe('DataSessionService', () => {
     expectNoBearer(request);
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
+
+  it('reads one page of the sign-in log with GET /api/session/events', () => {
+    service.signInEvents(2, 10).subscribe();
+
+    const request = http.expectOne((sent) => sent.method === 'GET' && sent.url === '/api/session/events');
+    expect(request.request.params.get('page')).toBe('2');
+    expect(request.request.params.get('pageSize')).toBe('10');
+    expectNoBearer(request);
+    request.flush({ items: [], totalCount: 0, page: 2, pageSize: 10 });
+  });
 });

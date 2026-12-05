@@ -1,0 +1,55 @@
+<div id="profile-sign-ins-container" class="container-dashboard">
+  <h2 id="profile-sign-ins-header" class="container-header">
+    {{ 'profile.sign-ins.title' | translate }}
+  </h2>
+
+  <div class="container-line"></div>
+
+  <div class="custom-container">
+    <p class="sign-ins-hint">{{ 'profile.sign-ins.hint' | translate }}</p>
+
+    @if (page.events.errorKey(); as key) {
+      <p class="load-error" role="alert">{{ key | translate }}</p>
+    }
+
+    @if (page.events.result(); as result) {
+      @if (result.items.length === 0) {
+        <p id="profile-sign-ins-empty" class="sign-ins-empty">{{ 'profile.sign-ins.empty' | translate }}</p>
+      }
+      <ul id="profile-sign-ins-list" class="sign-in-list">
+        @for (event of result.items; track $index) {
+          <li class="sign-in" [class.failed]="isFailed(event)" [class.lock]="isLock(event)">
+            <span class="sign-in-name">
+              {{ kindKey(event) | translate }}
+              @if (outcomeKey(event); as outcome) {
+                · {{ outcome | translate }}
+              }
+              @if (event.currentSession) {
+                <span class="this-device">{{ 'profile.sign-ins.this-device' | translate }}</span>
+              }
+            </span>
+            <span class="sign-in-detail">
+              {{ time(event) }}
+              @if (event.ip !== null) {
+                · {{ event.ip }}
+              }
+              · {{ platformKey(event) | translate }} · {{ browserKey(event) | translate }}
+            </span>
+          </li>
+        }
+      </ul>
+      @if (result.totalCount > page.pageSize) {
+        <app-simple-pagination
+          class="sign-ins-pagination"
+          [collectionSize]="result.totalCount"
+          [pageSize]="page.pageSize"
+          [page]="page.page()"
+          [maxSize]="pageLinks"
+          (pageChange)="changePage($event)"
+        />
+      }
+    }
+  </div>
+
+  <div class="bottom-border-space"></div>
+</div>
