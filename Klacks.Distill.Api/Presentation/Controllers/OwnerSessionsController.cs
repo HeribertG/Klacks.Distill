@@ -37,7 +37,7 @@ public sealed class OwnerSessionsController(IMediator mediator) : ControllerBase
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> SignOutDevice(Guid id, CancellationToken cancellationToken)
     {
-        if (!await mediator.Send(new RevokeOwnerSessionCommand(id), cancellationToken))
+        if (!await mediator.Send(new RevokeOwnerSessionCommand(id, SignInDeviceReader.Read(HttpContext)), cancellationToken))
         {
             return NotFound();
         }
@@ -54,7 +54,8 @@ public sealed class OwnerSessionsController(IMediator mediator) : ControllerBase
     [HttpDelete]
     public async Task<IActionResult> SignOutEverywhere(CancellationToken cancellationToken)
     {
-        await mediator.Send(new SignOutEverywhereCommand(), cancellationToken);
+        await mediator.Send(
+            new SignOutEverywhereCommand(OwnerSessionFeature.Of(HttpContext)?.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return NoContent();
     }

@@ -24,8 +24,8 @@ public sealed class OwnerSessionIssuer(IOwnerSessionRepository sessions, TimePro
     /// <param name="method">How the owner signed in</param>
     /// <param name="device">The device and address of the sign-in</param>
     /// <param name="replacedSessionId">The session of the cookie the sign-in came with; null without a valid cookie</param>
-    /// <returns>The session id for the cookie, or null when no owner exists or the password changed meanwhile</returns>
-    public async Task<string?> OpenAsync(
+    /// <returns>The row id and the session id for the cookie, or null when no owner exists or the password changed meanwhile</returns>
+    public async Task<OpenedOwnerSession?> OpenAsync(
         string verifiedPasswordHash, OwnerAuthMethod method, SignInDevice device, Guid? replacedSessionId, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().UtcDateTime;
@@ -47,7 +47,7 @@ public sealed class OwnerSessionIssuer(IOwnerSessionRepository sessions, TimePro
         };
 
         return await sessions.AddAsync(session, verifiedPasswordHash, OwnerSessionDefaults.MaxActive, replacedSessionId, cancellationToken)
-            ? token.PlainToken
+            ? new OpenedOwnerSession(session.Id, token.PlainToken)
             : null;
     }
 }

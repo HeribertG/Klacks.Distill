@@ -239,7 +239,7 @@ public class SessionApiTests
     {
         await SetupOwnerAsync();
         using var client = _factory.CreateGuardedClient();
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
         {
             (await PostAsync(client, LoginPath, new { password = WrongPassword })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
@@ -247,8 +247,8 @@ public class SessionApiTests
         var locked = await PostAsync(client, LoginPath, new { password = Password });
 
         locked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
-        locked.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromMinutes(LoginThrottleDefaults.LockoutMinutes));
-        _time.Advance(TimeSpan.FromMinutes(LoginThrottleDefaults.LockoutMinutes));
+        locked.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.AddressLockMinutes));
+        _time.Advance(TimeSpan.FromMinutes(AuthThrottleDefaults.AddressLockMinutes));
         (await PostAsync(client, LoginPath, new { password = Password })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
@@ -256,7 +256,7 @@ public class SessionApiTests
     public async Task After_five_wrong_current_passwords_the_change_is_locked_with_retry_after_and_the_session_stays()
     {
         using var client = await SetupOwnerAsync();
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordChangeMaxFailures; attempt++)
         {
             (await PostAsync(client, PasswordPath, new { currentPassword = WrongPassword, newPassword = NewPassword })).StatusCode
                 .ShouldBe(HttpStatusCode.UnprocessableEntity);
@@ -265,10 +265,10 @@ public class SessionApiTests
         var locked = await PostAsync(client, PasswordPath, new { currentPassword = Password, newPassword = NewPassword });
 
         locked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
-        locked.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromMinutes(LoginThrottleDefaults.LockoutMinutes));
+        locked.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordChangeLockMinutes));
         locked.Headers.Contains(SetCookieHeader).ShouldBeFalse();
         (await StateAsync(client)).GetProperty("state").GetString().ShouldBe(SignedIn);
-        _time.Advance(TimeSpan.FromMinutes(LoginThrottleDefaults.LockoutMinutes));
+        _time.Advance(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordChangeLockMinutes));
         (await PostAsync(client, PasswordPath, new { currentPassword = Password, newPassword = NewPassword })).StatusCode
             .ShouldBe(HttpStatusCode.NoContent);
     }
@@ -424,7 +424,7 @@ public class SessionApiTests
             await PostPasswordWithCookieAsync(_factory, cookie);
         }
 
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
         {
             await PostAsync(second, LoginPath, new { password = WrongPassword });
         }

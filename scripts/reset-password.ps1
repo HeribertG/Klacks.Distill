@@ -4,7 +4,9 @@
 # Forgotten Distill password: removes the one owner account directly in the database, so that the first-start setup appears again
 # (in the browser and in smoke-setup.ps1). Local access to this machine's database is the proof of ownership. Mailboxes, notes,
 # bulk and failed messages, LLM providers with their keys and all settings stay untouched; every open session ends at once, because
-# the session rows (owner_session) and the MCP tokens belong to the owner row and are deleted with it. The connection string is read from the user secrets of the Api project
+# the session rows (owner_session) and the MCP tokens belong to the owner row and are deleted with it. In the same statement every lock
+# of the sign-in brake is lifted (auth_throttle is emptied) and one row "SignInReset" is written to the sign-in log (sign_in_event,
+# which stays otherwise). The connection string is read from the user secrets of the Api project
 # (ConnectionStrings:Default) and never printed; its password reaches psql only through PGPASSWORD for each single call. Every
 # database other than "distill" is refused.
 #
@@ -23,7 +25,14 @@ $defaultHost = 'localhost'
 $defaultPort = '5432'
 $psqlSearchPatterns = @('C:\PostgreSQL\*\bin\psql.exe', 'C:\Program Files\PostgreSQL\*\bin\psql.exe')
 $countSql = 'SELECT count(*) FROM owner_account;'
-$deleteSql = 'WITH removed AS (DELETE FROM owner_account RETURNING 1) SELECT count(*) FROM removed;'
+$signInResetKind = 10
+$succeededOutcome = 0
+$unknownPlatform = 0
+$otherBrowser = 0
+$deleteSql = "WITH removed AS (DELETE FROM owner_account RETURNING 1), unlocked AS (DELETE FROM auth_throttle RETURNING 1), " +
+    "logged AS (INSERT INTO sign_in_event (id, occurred_utc, kind, outcome, device_platform, device_browser) " +
+    "VALUES (gen_random_uuid(), now(), $signInResetKind, $succeededOutcome, $unknownPlatform, $otherBrowser) RETURNING 1) " +
+    "SELECT count(*) FROM removed;"
 $hostKeys = @('Host', 'Server')
 $portKeys = @('Port')
 $databaseKeys = @('Database')
@@ -88,7 +97,7 @@ Write-Host '=== Distill: Passwort zurücksetzen ===' -ForegroundColor Cyan
 Write-Host 'Dieses Skript entfernt das Distill-Konto, also dein Distill-Passwort, direkt in der Datenbank «distill».'
 Write-Host 'Danach verlangt Distill beim nächsten Öffnen im Browser oder in smoke-setup.ps1, dass du ein neues Passwort festlegst.'
 Write-Host 'Unverändert bleiben: deine Postfächer, alle Notizen, die abgelegten und aufgegebenen Mails, die KI-Anbieter mit ihren Schlüsseln und alle Einstellungen.'
-Write-Host 'Wer gerade angemeldet ist (Browser, Skripte), ist danach sofort abgemeldet.'
+Write-Host 'Wer gerade angemeldet ist (Browser, Skripte), ist danach sofort abgemeldet, und alle Anmeldesperren nach falschen Passwörtern sind aufgehoben.'
 Write-Host 'Du darfst das, weil du Zugriff auf die Datenbank dieses Rechners hast; genau das ist hier der Nachweis, dass Distill dir gehört.'
 Write-Host ''
 

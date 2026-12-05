@@ -144,6 +144,14 @@ wirft deinen Browser nicht hinaus. Höchstens 10 Sitzungen gelten gleichzeitig; 
 Eine Sitzung endet durch Abmelden, «Überall abmelden», einen Passwortwechsel (die anderen), `reset-password.ps1`, nach 48 Stunden ohne
 Nutzung oder spätestens 7 Tage nach dem Anmelden; danach meldest du dich einmal neu an. Nach diesem Update ist jede ältere Anmeldung einmal
 ungültig.
+Falsche Passwörter bremsen die Anmeldung, und die Bremse übersteht einen Neustart: Nach 5 falschen Passwörtern von einer Adresse ist diese
+Adresse 15 Minuten gesperrt (auch mit dem richtigen Passwort); nach 10 falschen Passwörtern innerhalb von 24 Stunden von irgendwoher ist die
+Anmeldung mit Passwort für alle 15 Minuten gesperrt, danach sperrt jedes weitere falsche Passwort sofort wieder, jedes Mal doppelt so lang,
+höchstens 24 Stunden, bis du dich erfolgreich anmeldest oder `reset-password.ps1` die Sperre aufhebt. Der Passwortwechsel hat pro Sitzung
+eine eigene Bremse (5 falsche aktuelle Passwörter, 15 Minuten); eine von aussen gesperrte Anmeldung hindert dich also nie daran, angemeldet
+dein Passwort zu wechseln. Unter «Mein Profil», «Sicherheit: Anmeldungen» siehst du die letzten Schritte (Anmeldungen, auch die
+misslungenen, Einrichtung, Passwortwechsel, Abmeldungen, Sperren) mit Zeit, Adresse, Gerät und Browser; sie bleiben 180 Tage gespeichert,
+ohne Passwort und ohne Cookie. Versuche, die während einer Sperre abgewiesen werden, stehen nicht einzeln darin.
 Die API liefert unter `http://127.0.0.1:5080/` auch die Weboberfläche aus, sobald sie gebaut ist: Ihr Build liegt im Ordner
 `Klacks.Distill.Api\wwwroot` (anderer Ordner: Einstellung `Ui:RootPath`; ohne `index.html` darin gibt es nur die API; ein Ordner, der den
 Programmordner ist oder einschliesst oder Konfigurationsdateien `appsettings*.json` enthält, wird nie ausgeliefert). Die Dateien der Oberfläche
@@ -209,15 +217,16 @@ Distill keine Mail, und alle Mails dieser fünf Dienste sind normale Notizen. Wi
 
 Das Skript entfernt das Distill-Konto direkt in der Datenbank `distill` (es fragt vorher nach). Danach legst du im Browser oder mit
 `smoke-setup.ps1` ein neues Passwort fest. Postfächer, Notizen, abgelegte Mails, KI-Schlüssel und Einstellungen bleiben unverändert;
-wer gerade angemeldet ist, ist sofort abgemeldet. Wer auf die Datenbank dieses Rechners zugreifen kann, kann Distill also übernehmen:
+wer gerade angemeldet ist, ist sofort abgemeldet, und alle Sperren nach falschen Passwörtern sind aufgehoben (das Anmeldeprotokoll
+bekommt dazu einen Eintrag und bleibt sonst stehen). Wer auf die Datenbank dieses Rechners zugreifen kann, kann Distill also übernehmen:
 schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verbindung und ändert nichts.
 
 ## Betrieb im Internet (in Vorbereitung)
 
 Standard ist der lokale Modus: Distill läuft auf deinem Rechner unter `http://127.0.0.1:5080`, daran ändert sich nichts. Für einen
 eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Er ist noch nicht für die Öffentlichkeit freigegeben:
-Bis zu den Lieferungen L3 und L4 und dem Abschluss L7 meldest du dich nur mit dem Passwort an, und die Sperre nach falschen
-Passwörtern gilt für alle gemeinsam; jemand Fremdes könnte dich also aussperren. **Stell den Internet-Modus bis dahin nicht
+Bis zur Lieferung L4 und dem Abschluss L7 meldest du dich nur mit dem Passwort an, und jemand Fremdes kann die Anmeldung mit
+Passwort sperren, solange es noch keinen Passkey gibt, mit dem du an der Sperre vorbeikommst. **Stell den Internet-Modus bis dahin nicht
 öffentlich ins Netz:** Der Proxy lässt nur deine eigene Adresse durch, und Distill schreibt das beim Start als Warnung ins Log.
 Passkeys, der Code aus einer Authenticator-App und die Wiederherstellungscodes folgen. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
 

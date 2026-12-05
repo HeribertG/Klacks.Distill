@@ -3,26 +3,34 @@
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Replaces the owner password after checking the current one under the login throttle (a wrong current password counts like a
-/// wrong sign-in). The new hash is stored and every other session is revoked in one transaction; the session of the request stays
-/// signed in with its cookie unchanged.
+/// Replaces the owner password after checking the current one under the brake of this session's password change
+/// (<see cref="AuthThrottleCounters.ForPasswordChange"/>): its own counter, so a password way locked from the internet never keeps the
+/// signed-in owner from changing the password, and a stolen session cannot lock the sign-in of the owner. A locked attempt is refused
+/// before the password is looked at. A wrong current password and a success are written to the sign-in log. The new hash is stored and
+/// every other session is revoked in one transaction; the session of the request stays signed in with its cookie unchanged.
 /// </summary>
 /// <param name="repository">Reads the owner row and stores the new hash, ending the other sessions</param>
 /// <param name="hasher">Checks the current and hashes the new password</param>
-/// <param name="throttle">Brute-force brake shared with the sign-in</param>
+/// <param name="throttle">The persistent brake</param>
+/// <param name="time">The moment of the attempt</param>
 /// <param name="clock">Time of the change</param>
+/// <param name="events">Writes the sign-in log</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class ChangeOwnerPasswordCommandHandler(
     IOwnerAccountRepository repository,
     IOwnerPasswordHasher hasher,
-    ILoginThrottle throttle,
+    IAuthThrottleRepository throttle,
+    TimeProvider time,
     IDistillClock clock,
+    SignInEventRecorder events,
     ILogger<ChangeOwnerPasswordCommandHandler> logger) : IRequestHandler<ChangeOwnerPasswordCommand, ChangeOwnerPasswordOutcome>
 {
     public async Task<ChangeOwnerPasswordOutcome> Handle(ChangeOwnerPasswordCommand request, CancellationToken cancellationToken)
@@ -33,7 +41,9 @@ public sealed class ChangeOwnerPasswordCommandHandler(
             return new ChangeOwnerPasswordOutcome(ChangeOwnerPasswordResult.SetupRequired, null);
         }
 
-        if (throttle.TryReserve() is { } retryAfter)
+        var counters = AuthThrottleCounters.ForPasswordChange(request.CurrentSessionId);
+        var reservation = await throttle.ReserveAsync(counters, time.GetUtcNow().UtcDateTime, cancellationToken);
+        if (reservation.RetryAfter is { } retryAfter)
         {
             logger.LogWarning("Owner password change refused: locked after too many wrong passwords");
             return new ChangeOwnerPasswordOutcome(ChangeOwnerPasswordResult.Locked, retryAfter);
@@ -42,10 +52,12 @@ public sealed class ChangeOwnerPasswordCommandHandler(
         if (hasher.Verify(owner.PasswordHash, request.CurrentPassword) == OwnerPasswordCheck.Wrong)
         {
             logger.LogWarning("Owner password change refused: wrong current password");
+            await events.RecordFailureAsync(
+                SignInEventKind.PasswordChange, OwnerAuthMethod.Password, request.Device, request.CurrentSessionId, reservation);
             return new ChangeOwnerPasswordOutcome(ChangeOwnerPasswordResult.WrongPassword, null);
         }
 
-        throttle.Succeeded();
+        await throttle.ClearAsync(counters, cancellationToken);
         if (!await repository.SavePasswordAsync(
                 hasher.Hash(request.NewPassword), clock.UtcNow, request.CurrentSessionId, cancellationToken))
         {
@@ -53,6 +65,8 @@ public sealed class ChangeOwnerPasswordCommandHandler(
         }
 
         logger.LogInformation("Owner password changed, other sessions ended");
+        await events.RecordAsync(
+            SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, OwnerAuthMethod.Password, request.Device, request.CurrentSessionId);
         return new ChangeOwnerPasswordOutcome(ChangeOwnerPasswordResult.Changed, null);
     }
 }

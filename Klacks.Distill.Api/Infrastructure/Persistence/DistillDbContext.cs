@@ -36,6 +36,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<OwnerSession> OwnerSessions => Set<OwnerSession>();
 
+    public DbSet<AuthThrottleEntry> AuthThrottles => Set<AuthThrottleEntry>();
+
+    public DbSet<SignInEvent> SignInEvents => Set<SignInEvent>();
+
     public DbSet<DistillSetting> DistillSettings => Set<DistillSetting>();
 
     public DbSet<LinkedDeviceKeyRow> LinkedDeviceKeys => Set<LinkedDeviceKeyRow>();
@@ -213,6 +217,27 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 .WithMany()
                 .HasForeignKey(session => session.OwnerId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AuthThrottleEntry>(entity =>
+        {
+            entity.ToTable(SignInSecurityTables.ThrottleTable, table =>
+                table.HasCheckConstraint(SignInSecurityTables.ThrottleCountsName, SignInSecurityTables.ThrottleCounts));
+            entity.HasKey(entry => entry.Key);
+        });
+
+        modelBuilder.Entity<SignInEvent>(entity =>
+        {
+            entity.ToTable(SignInSecurityTables.EventTable, table =>
+            {
+                table.HasCheckConstraint(SignInSecurityTables.EventKindName, SignInSecurityTables.EventKind);
+                table.HasCheckConstraint(SignInSecurityTables.EventOutcomeName, SignInSecurityTables.EventOutcome);
+                table.HasCheckConstraint(SignInSecurityTables.EventMethodName, SignInSecurityTables.EventMethod);
+                table.HasCheckConstraint(SignInSecurityTables.EventDevicePlatformName, SignInSecurityTables.EventDevicePlatform);
+                table.HasCheckConstraint(SignInSecurityTables.EventDeviceBrowserName, SignInSecurityTables.EventDeviceBrowser);
+            });
+            entity.Property(entry => entry.Id).ValueGeneratedNever();
+            entity.HasIndex(entry => entry.OccurredUtc).HasDatabaseName(SignInSecurityTables.EventOccurredIndexName);
         });
 
         modelBuilder.Entity<DistillSetting>(entity =>

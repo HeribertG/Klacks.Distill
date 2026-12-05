@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Tests.Api;
 using Klacks.Distill.Tests.Infrastructure;
@@ -29,6 +30,7 @@ public class OwnerSessionHandlerTests
 
     private static readonly DateTimeOffset Start = new(2026, 11, 26, 8, 0, 0, TimeSpan.Zero);
     private static readonly SignInDevice Device = new(DevicePlatform.IPhone, DeviceBrowser.Safari, "203.0.113.7");
+    private static readonly SignInDevice OtherDevice = new(DevicePlatform.Linux, DeviceBrowser.Firefox, "192.0.2.80");
     private static readonly DateTime PictureSaved = new DateTime(2026, 11, 29, 10, 15, 30, DateTimeKind.Utc).AddTicks(1_234_560);
 
     private InMemoryOwnerAccountRepository _repository = null!;
@@ -37,7 +39,8 @@ public class OwnerSessionHandlerTests
     private AspNetOwnerPasswordHasher _hasher = null!;
     private CountingOwnerPasswordHasher _counting = null!;
     private AdjustableTimeProvider _time = null!;
-    private InMemoryLoginThrottle _throttle = null!;
+    private InMemoryAuthThrottleRepository _throttle = null!;
+    private InMemorySignInEventRepository _events = null!;
     private FixedClock _clock = null!;
     private LogCapture _logs = null!;
 
@@ -51,7 +54,8 @@ public class OwnerSessionHandlerTests
         _hasher = new AspNetOwnerPasswordHasher();
         _counting = new CountingOwnerPasswordHasher(_hasher);
         _time = new AdjustableTimeProvider(Start);
-        _throttle = new InMemoryLoginThrottle(_time);
+        _throttle = new InMemoryAuthThrottleRepository();
+        _events = new InMemorySignInEventRepository();
         _clock = new FixedClock(Start.UtcDateTime);
         _logs = new LogCapture();
     }
@@ -163,7 +167,8 @@ public class OwnerSessionHandlerTests
             var gate = new SetupCodeGate(true, file, _time, new CapturingLogger<SetupCodeGate>(_logs));
             gate.Issue();
             var code = File.ReadAllText(file).Trim();
-            var handler = new SetupOwnerCommandHandler(_repository, _hasher, _clock, gate, NewIssuer(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+            var handler = new SetupOwnerCommandHandler(
+                _repository, _hasher, _clock, gate, NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
             var state = new GetSessionStateQueryHandler(_repository, _pictures, gate);
 
             (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeTrue();
@@ -204,15 +209,13 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
-    public async Task A_login_before_the_setup_asks_for_the_setup_and_counts_nothing()
+    public async Task A_login_before_the_setup_asks_for_the_setup_and_counts_and_logs_nothing()
     {
         var outcome = await LoginAsync(Password);
 
         outcome.Result.ShouldBe(OwnerLoginResult.SetupRequired);
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
-        {
-            _throttle.TryReserve().ShouldBeNull();
-        }
+        _throttle.Rows.ShouldBeEmpty();
+        _events.Rows.ShouldBeEmpty();
     }
 
     [Test]
@@ -233,70 +236,205 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
-    public async Task After_five_wrong_passwords_even_the_right_one_is_locked_until_the_lockout_ends()
+    public async Task After_five_wrong_passwords_from_one_address_even_the_right_one_is_locked_until_the_lockout_ends()
     {
         await SetupAsync();
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
         {
             (await LoginAsync(WrongPassword)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
         }
 
         var locked = await LoginAsync(Password);
         locked.Result.ShouldBe(OwnerLoginResult.Locked);
-        locked.RetryAfter.ShouldBe(TimeSpan.FromMinutes(LoginThrottleDefaults.LockoutMinutes));
+        locked.RetryAfter.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.AddressLockMinutes));
 
-        _time.Advance(TimeSpan.FromMinutes(LoginThrottleDefaults.LockoutMinutes));
+        _time.Advance(TimeSpan.FromMinutes(AuthThrottleDefaults.AddressLockMinutes));
         (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _throttle.Rows.ShouldBeEmpty();
     }
 
     [Test]
-    public async Task A_locked_sign_in_never_reaches_the_password_check()
+    public async Task A_locked_address_does_not_lock_another_address()
     {
         await SetupAsync();
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
         {
             await LoginAsync(WrongPassword);
         }
 
         (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.Locked);
+        (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+    }
 
-        _counting.VerifyCount.ShouldBe(LoginThrottleDefaults.MaxFailedAttempts);
+    [Test]
+    public async Task A_locked_sign_in_never_reaches_the_password_check_and_is_neither_counted_nor_logged()
+    {
+        await SetupAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
+        {
+            await LoginAsync(WrongPassword);
+        }
+
+        var rowsBefore = _events.Rows.Count;
+        var globalBefore = _throttle.Rows[AuthThrottleCounters.PasswordPathKey].Failures;
+        for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordPathMaxFailures; attempt++)
+        {
+            (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.Locked);
+        }
+
+        _counting.VerifyCount.ShouldBe(AuthThrottleDefaults.AddressMaxFailures);
+        _events.Rows.Count.ShouldBe(rowsBefore);
+        _throttle.Rows[AuthThrottleCounters.PasswordPathKey].Failures.ShouldBe(globalBefore);
     }
 
     [Test]
     public async Task A_locked_password_change_never_reaches_the_password_check()
     {
         await SetupAsync();
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordChangeMaxFailures; attempt++)
+        {
+            await ChangeAsync(WrongPassword, NewPassword);
+        }
+
+        var locked = await ChangeAsync(Password, NewPassword);
+
+        locked.Result.ShouldBe(ChangeOwnerPasswordResult.Locked);
+        locked.RetryAfter.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordChangeLockMinutes));
+        _counting.VerifyCount.ShouldBe(AuthThrottleDefaults.PasswordChangeMaxFailures);
+    }
+
+    [Test]
+    public async Task Wrong_current_passwords_lock_only_the_change_of_this_session_never_the_sign_in()
+    {
+        await SetupAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordChangeMaxFailures; attempt++)
         {
             await ChangeAsync(WrongPassword, NewPassword);
         }
 
         (await ChangeAsync(Password, NewPassword)).Result.ShouldBe(ChangeOwnerPasswordResult.Locked);
-
-        _counting.VerifyCount.ShouldBe(LoginThrottleDefaults.MaxFailedAttempts);
+        (await ChangeAsync(Password, NewPassword, Guid.NewGuid())).Result.ShouldBe(ChangeOwnerPasswordResult.Changed);
+        (await LoginAsync(NewPassword)).Result.ShouldBe(OwnerLoginResult.SignedIn);
     }
 
     [Test]
-    public async Task Sign_in_and_password_change_share_one_counter_of_password_checks()
+    public async Task A_password_way_locked_from_many_addresses_never_blocks_the_password_change_of_a_signed_in_session()
     {
         await SetupAsync();
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
+        await LockPasswordPathAsync();
+
+        (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.Locked);
+        (await ChangeAsync(Password, NewPassword)).Result.ShouldBe(ChangeOwnerPasswordResult.Changed);
+    }
+
+    [Test]
+    public async Task The_password_way_locks_after_ten_failures_from_many_addresses_and_every_later_failure_locks_again_twice_as_long()
+    {
+        await SetupAsync();
+        await LockPasswordPathAsync();
+
+        var first = await LoginAsync(Password, OtherDevice);
+        first.Result.ShouldBe(OwnerLoginResult.Locked);
+        first.RetryAfter.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordPathFirstLockMinutes));
+        _events.Rows.Count(row => row.Kind == SignInEventKind.PasswordPathLocked).ShouldBe(1);
+
+        _time.Advance(TimeSpan.FromMinutes(AuthThrottleDefaults.PasswordPathFirstLockMinutes));
+        (await LoginAsync(WrongPassword, OtherDevice)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        var second = await LoginAsync(Password, OtherDevice);
+        second.Result.ShouldBe(OwnerLoginResult.Locked);
+        second.RetryAfter.ShouldBe(TimeSpan.FromMinutes(2 * AuthThrottleDefaults.PasswordPathFirstLockMinutes));
+        _events.Rows.Count(row => row.Kind == SignInEventKind.PasswordPathLocked).ShouldBe(2);
+
+        _time.Advance(TimeSpan.FromMinutes(2 * AuthThrottleDefaults.PasswordPathFirstLockMinutes));
+        (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        (await LoginAsync(WrongPassword, OtherDevice)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        (await LoginAsync(Password, OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+    }
+
+    [Test]
+    public async Task Setup_sign_in_and_password_change_write_the_closed_vocabulary_with_device_address_and_session()
+    {
+        await SetupAsync();
+        (await LoginAsync(WrongPassword)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        var current = _sessions.Rows[1].Id;
+        await ChangeAsync(WrongPassword, NewPassword, current);
+        await ChangeAsync(Password, NewPassword, current);
+
+        _events.Rows.Select(row => (row.Kind, row.Outcome)).ShouldBe(
+        [
+            (SignInEventKind.Setup, SignInEventOutcome.Succeeded),
+            (SignInEventKind.SignIn, SignInEventOutcome.Failed),
+            (SignInEventKind.SignIn, SignInEventOutcome.Succeeded),
+            (SignInEventKind.PasswordChange, SignInEventOutcome.Failed),
+            (SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded),
+        ]);
+        _events.Rows.ShouldAllBe(row => row.Method == OwnerAuthMethod.Password);
+        _events.Rows.ShouldAllBe(row => row.Ip == Device.Ip && row.DevicePlatform == Device.Platform && row.DeviceBrowser == Device.Browser);
+        _events.Rows.ShouldAllBe(row => row.OccurredUtc == Start.UtcDateTime);
+        _events.Rows[0].SessionId.ShouldBe(_sessions.Rows[0].Id);
+        _events.Rows[1].SessionId.ShouldBeNull();
+        _events.Rows[2].SessionId.ShouldBe(current);
+        _events.Rows[3].SessionId.ShouldBe(current);
+        _events.Rows[4].SessionId.ShouldBe(current);
+    }
+
+    [Test]
+    public async Task The_failure_that_locks_an_address_adds_exactly_one_lock_row()
+    {
+        await SetupAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
         {
-            if (attempt % 2 == 0)
-            {
-                await LoginAsync(WrongPassword);
-            }
-            else
-            {
-                await ChangeAsync(WrongPassword, NewPassword);
-            }
+            await LoginAsync(WrongPassword);
         }
 
-        (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.Locked);
-        (await ChangeAsync(Password, NewPassword)).Result.ShouldBe(ChangeOwnerPasswordResult.Locked);
+        _events.Rows.Count(row => row.Kind == SignInEventKind.SignIn && row.Outcome == SignInEventOutcome.Failed)
+            .ShouldBe(AuthThrottleDefaults.AddressMaxFailures);
+        var locks = _events.Rows.Where(row => row.Kind == SignInEventKind.AddressLocked).ToList();
+        locks.ShouldHaveSingleItem().Outcome.ShouldBe(SignInEventOutcome.Failed);
+        locks[0].Ip.ShouldBe(Device.Ip);
+        _events.Rows.ShouldNotContain(row => row.Kind == SignInEventKind.PasswordPathLocked);
+    }
 
-        _counting.VerifyCount.ShouldBe(LoginThrottleDefaults.MaxFailedAttempts);
+    [Test]
+    public async Task A_wrong_setup_code_is_logged_as_a_failed_setup_without_a_method()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"distill-setup-log-{Guid.NewGuid():N}");
+        try
+        {
+            var gate = new SetupCodeGate(true, Path.Combine(folder, SetupCodeRules.FileName), _time, new CapturingLogger<SetupCodeGate>(_logs));
+            gate.Issue();
+            var handler = new SetupOwnerCommandHandler(
+                _repository, _hasher, _clock, gate, NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+
+            await handler.Handle(new SetupOwnerCommand(Password, Device, "AAAA-AAAA-AAAA-AAAA"), CancellationToken.None);
+
+            var row = _events.Rows.ShouldHaveSingleItem();
+            row.Kind.ShouldBe(SignInEventKind.Setup);
+            row.Outcome.ShouldBe(SignInEventOutcome.Failed);
+            row.Method.ShouldBeNull();
+            row.SessionId.ShouldBeNull();
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task A_failing_log_write_never_fails_the_sign_in_and_is_logged_by_exception_type_only()
+    {
+        await SetupAsync();
+        _events.FailWrites = true;
+
+        (await LoginAsync(WrongPassword)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+
+        _logs.Messages.ShouldContain(message => message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+        _logs.AllText.ShouldNotContain(text => text.Contains("unavailable in this test", StringComparison.Ordinal));
     }
 
     [Test]
@@ -362,19 +500,6 @@ public class OwnerSessionHandlerTests
     }
 
     [Test]
-    public async Task Wrong_current_passwords_share_the_lock_with_the_sign_in()
-    {
-        await SetupAsync();
-        for (var attempt = 0; attempt < LoginThrottleDefaults.MaxFailedAttempts; attempt++)
-        {
-            await ChangeAsync(WrongPassword, NewPassword);
-        }
-
-        (await LoginAsync(Password)).Result.ShouldBe(OwnerLoginResult.Locked);
-        (await ChangeAsync(Password, NewPassword)).Result.ShouldBe(ChangeOwnerPasswordResult.Locked);
-    }
-
-    [Test]
     public async Task No_password_appears_in_any_log_line()
     {
         await SetupAsync();
@@ -399,7 +524,9 @@ public class OwnerSessionHandlerTests
     private GetSessionStateQueryHandler NewStateHandler() => new(_repository, _pictures, LocalSetupCode());
 
     private SetupOwnerCommandHandler NewSetupHandler() =>
-        new(_repository, _hasher, _clock, LocalSetupCode(), NewIssuer(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+        new(_repository, _hasher, _clock, LocalSetupCode(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+
+    private SignInEventRecorder NewRecorder() => new(_events, _time, new CapturingLogger<SignInEventRecorder>(_logs));
 
     private OwnerSessionIssuer NewIssuer() => new(_sessions, _time);
 
@@ -407,11 +534,22 @@ public class OwnerSessionHandlerTests
 
     private Task<SetupOwnerOutcome> SetupAsync() => NewSetupHandler().Handle(new SetupOwnerCommand(Password, Device), CancellationToken.None);
 
-    private Task<OwnerLoginOutcome> LoginAsync(string password) =>
-        new LoginOwnerCommandHandler(_repository, _counting, _throttle, NewIssuer(), new CapturingLogger<LoginOwnerCommandHandler>(_logs))
-            .Handle(new LoginOwnerCommand(password, Device), CancellationToken.None);
+    private Task<OwnerLoginOutcome> LoginAsync(string password, SignInDevice? device = null) =>
+        new LoginOwnerCommandHandler(
+                _repository, _counting, _throttle, _time, NewIssuer(), NewRecorder(), new CapturingLogger<LoginOwnerCommandHandler>(_logs))
+            .Handle(new LoginOwnerCommand(password, device ?? Device), CancellationToken.None);
+
+    private async Task LockPasswordPathAsync()
+    {
+        for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordPathMaxFailures; attempt++)
+        {
+            var device = new SignInDevice(DevicePlatform.Windows, DeviceBrowser.Edge, $"198.51.100.{attempt + 1}");
+            (await LoginAsync(WrongPassword, device)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        }
+    }
 
     private Task<ChangeOwnerPasswordOutcome> ChangeAsync(string current, string next, Guid? currentSession = null) =>
-        new ChangeOwnerPasswordCommandHandler(_repository, _counting, _throttle, _clock, new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
-            .Handle(new ChangeOwnerPasswordCommand(current, next, currentSession ?? Guid.Empty), CancellationToken.None);
+        new ChangeOwnerPasswordCommandHandler(
+                _repository, _counting, _throttle, _time, _clock, NewRecorder(), new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
+            .Handle(new ChangeOwnerPasswordCommand(current, next, currentSession ?? Guid.Empty, Device), CancellationToken.None);
 }

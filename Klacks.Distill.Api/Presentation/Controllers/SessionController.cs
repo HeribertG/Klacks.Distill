@@ -20,7 +20,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <summary>
 /// The owner session: state (anonymous), first-start setup (anonymous, only while no owner exists), sign-in (anonymous, throttled),
 /// sign-out of this device (anonymous, always 204; with a valid session it also revokes that session on the server) and password change
-/// (signed in; ends every other session, this one stays). Setup and sign-in open a new server-side session for the device and put only its
+/// (signed in; ends every other session, this one stays; its own brake per session). Setup and sign-in open a new server-side session for the device and put only its
 /// random id into the cookie. No answer carries a password, a session id or a reason text; 401 on sign-in means "wrong password", 429 means "locked, try later" with
 /// <c>Retry-After</c> in seconds. A body over <see cref="SessionRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The setup answers 409 when an owner exists in the local mode and 404 in the internet mode (the route then does not exist for a
@@ -90,7 +90,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     {
         if (OwnerSessionFeature.Of(HttpContext) is { } session)
         {
-            await mediator.Send(new SignOutOwnerCommand(session.Id), cancellationToken);
+            await mediator.Send(new SignOutOwnerCommand(session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
         }
 
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -107,7 +107,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         }
 
         var outcome = await mediator.Send(
-            new ChangeOwnerPasswordCommand(input.CurrentPassword, input.NewPassword, session.Id), cancellationToken);
+            new ChangeOwnerPasswordCommand(input.CurrentPassword, input.NewPassword, session.Id, SignInDeviceReader.Read(HttpContext)),
+            cancellationToken);
         switch (outcome.Result)
         {
             case ChangeOwnerPasswordResult.Changed:

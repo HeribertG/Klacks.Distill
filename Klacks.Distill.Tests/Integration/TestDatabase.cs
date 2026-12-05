@@ -40,25 +40,30 @@ internal static class TestDatabase
         await UsageTableRefusal.AcceptWritesAsync();
 
         await context.Database.ExecuteSqlRawAsync(
-            "TRUNCATE assistant_message, assistant_action_log, chat_cursor, message_note,message_ref, source_account, llm_usage_day, llm_model_sync_log, llm_model_setting, llm_provider_setting, distill_setting, linked_device_key, profile_picture, speech_setting, owner_notification_event, owner_notification_setting, mcp_call_log, mcp_access_token, mcp_setting CASCADE");
+            "TRUNCATE assistant_message, assistant_action_log, chat_cursor, message_note,message_ref, source_account, llm_usage_day, llm_model_sync_log, llm_model_setting, llm_provider_setting, distill_setting, linked_device_key, profile_picture, speech_setting, owner_notification_event, owner_notification_setting, mcp_call_log, mcp_access_token, mcp_setting, sign_in_event, auth_throttle CASCADE");
     }
 
     /// <summary>
-    /// Deletes every owner session, so a test starts with none: the owner stays across fixtures and the limit of active sessions counts
-    /// them all, also the sessions of other factories and of earlier runs, whatever clock each factory runs on.
+    /// Deletes every owner session and every counter of the sign-in brake, so a test starts with no session and no lock: the owner and
+    /// the brake stay across fixtures, the limit of active sessions counts them all, and a lock stored by another factory (also one on
+    /// another clock, which may look days long here) or by an earlier run would refuse this test's sign-in.
     /// </summary>
     internal static async Task EndSessionsAsync()
     {
         await using var context = CreateContext();
         await EnsureMigratedAsync(context);
-        await context.Database.ExecuteSqlRawAsync("DELETE FROM owner_session");
+        await context.Database.ExecuteSqlRawAsync("DELETE FROM owner_session; DELETE FROM auth_throttle");
     }
 
+    /// <summary>
+    /// Removes the owner (with its sessions) and every counter of the sign-in brake, so the failures a test provoked never lock the
+    /// sign-in of the next fixture.
+    /// </summary>
     internal static async Task RemoveOwnerAsync()
     {
         await using var context = CreateContext();
         await EnsureMigratedAsync(context);
-        await context.Database.ExecuteSqlRawAsync("DELETE FROM owner_account");
+        await context.Database.ExecuteSqlRawAsync("DELETE FROM owner_account; DELETE FROM auth_throttle");
     }
 
     private static async Task EnsureMigratedAsync(DistillDbContext context)

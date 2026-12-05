@@ -5,27 +5,34 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Checks the owner password under the login throttle and opens a new server-side session for this device. A locked attempt is refused
-/// before the password is looked at. The session is opened only while the hash the password was checked against is still stored: a
-/// password change that committed in between wins, and the sign-in answers "wrong password". A correct password in an old hash format
-/// is re-hashed and saved afterwards, but only over the hash it was checked against. A sign-in that came with a still valid cookie ends
-/// that cookie's session, so it takes no second slot.
+/// Checks the owner password under the persistent brake of the password way (the whole way and the client address,
+/// <see cref="AuthThrottleCounters.ForPassword"/>) and opens a new server-side session for this device. A locked attempt is refused
+/// before the password is looked at, and nothing is counted or logged for it. A wrong password is written to the sign-in log, with one
+/// more row for every counter it locked; a success removes the counters of the way and is logged with its new session. The session is
+/// opened only while the hash the password was checked against is still stored: a password change that committed in between wins, and
+/// the sign-in answers "wrong password". A correct password in an old hash format is re-hashed and saved afterwards, but only over the
+/// hash it was checked against. A sign-in that came with a still valid cookie ends that cookie's session, so it takes no second slot.
 /// </summary>
 /// <param name="repository">Reads the owner row, saves a re-hash</param>
 /// <param name="hasher">Checks the password</param>
-/// <param name="throttle">Brute-force brake shared with the password change</param>
+/// <param name="throttle">The persistent brake</param>
+/// <param name="time">The moment of the attempt</param>
 /// <param name="sessions">Opens the session</param>
+/// <param name="events">Writes the sign-in log</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class LoginOwnerCommandHandler(
     IOwnerAccountRepository repository,
     IOwnerPasswordHasher hasher,
-    ILoginThrottle throttle,
+    IAuthThrottleRepository throttle,
+    TimeProvider time,
     OwnerSessionIssuer sessions,
+    SignInEventRecorder events,
     ILogger<LoginOwnerCommandHandler> logger) : IRequestHandler<LoginOwnerCommand, OwnerLoginOutcome>
 {
     public async Task<OwnerLoginOutcome> Handle(LoginOwnerCommand request, CancellationToken cancellationToken)
@@ -36,7 +43,9 @@ public sealed class LoginOwnerCommandHandler(
             return new OwnerLoginOutcome(OwnerLoginResult.SetupRequired, null, null);
         }
 
-        if (throttle.TryReserve() is { } retryAfter)
+        var counters = AuthThrottleCounters.ForPassword(request.Device.Ip);
+        var reservation = await throttle.ReserveAsync(counters, time.GetUtcNow().UtcDateTime, cancellationToken);
+        if (reservation.RetryAfter is { } retryAfter)
         {
             logger.LogWarning("Owner sign-in refused: locked after too many wrong passwords");
             return new OwnerLoginOutcome(OwnerLoginResult.Locked, null, retryAfter);
@@ -46,14 +55,16 @@ public sealed class LoginOwnerCommandHandler(
         if (check == OwnerPasswordCheck.Wrong)
         {
             logger.LogWarning("Owner sign-in refused: wrong password");
+            await events.RecordFailureAsync(SignInEventKind.SignIn, OwnerAuthMethod.Password, request.Device, null, reservation);
             return new OwnerLoginOutcome(OwnerLoginResult.WrongPassword, null, null);
         }
 
-        throttle.Succeeded();
-        var sessionToken = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, request.ReplacedSessionId, cancellationToken);
-        if (sessionToken is null)
+        await throttle.ClearAsync(counters, cancellationToken);
+        var opened = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, request.ReplacedSessionId, cancellationToken);
+        if (opened is null)
         {
             logger.LogWarning("Owner sign-in refused: the password was changed meanwhile");
+            await events.RecordAsync(SignInEventKind.SignIn, SignInEventOutcome.Failed, OwnerAuthMethod.Password, request.Device, null);
             return new OwnerLoginOutcome(OwnerLoginResult.WrongPassword, null, null);
         }
 
@@ -64,6 +75,7 @@ public sealed class LoginOwnerCommandHandler(
         }
 
         logger.LogInformation("Owner signed in");
-        return new OwnerLoginOutcome(OwnerLoginResult.SignedIn, sessionToken, null);
+        await events.RecordAsync(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Password, request.Device, opened.Id);
+        return new OwnerLoginOutcome(OwnerLoginResult.SignedIn, opened.PlainToken, null);
     }
 }

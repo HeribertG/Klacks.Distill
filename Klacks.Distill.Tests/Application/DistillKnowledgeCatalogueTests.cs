@@ -376,6 +376,16 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("Sign out everywhere");
         text.ShouldContain("A password change ends every other session");
         text.ShouldNotContain("a list of signed-in devices");
+        text.ShouldContain("the brake survives a restart");
+        text.ShouldContain("after 5 wrong passwords from one address, that address is refused for 15 minutes");
+        text.ShouldContain("After 10 wrong passwords within 24 hours");
+        text.ShouldContain("twice as long, at most 24 hours");
+        text.ShouldContain("its own brake per signed-in device");
+        text.ShouldContain("\"Security: sign-ins\"");
+        text.ShouldContain("kept 180 days");
+        text.ShouldContain("The assistant cannot read this log");
+        text.ShouldNotContain("refused for 5 minutes");
+        text.ShouldNotContain("a sign-in log and");
     }
 
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();

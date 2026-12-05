@@ -1,0 +1,74 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Domain;
+
+/// <summary>
+/// Which counters a way counts on, and the address key: IPv4 as it is, an IPv4-mapped IPv6 address as IPv4, IPv6 cut to its /64
+/// network, and an unknown or unreadable address in one shared bucket. The password way and the recovery-code way share the address
+/// counter but not the whole-way counter; the password change counts on its session alone.
+/// </summary>
+[TestFixture]
+public class AuthThrottleCountersTests
+{
+    [TestCase("203.0.113.7", "pw:ip:203.0.113.7")]
+    [TestCase("::ffff:203.0.113.7", "pw:ip:203.0.113.7")]
+    [TestCase("2001:db8:1:2:aaaa:bbbb:cccc:dddd", "pw:ip:2001:db8:1:2::/64")]
+    [TestCase("2001:db8:1:2::1", "pw:ip:2001:db8:1:2::/64")]
+    [TestCase("fe80::1%3", "pw:ip:fe80::/64")]
+    [TestCase(null, "pw:ip:unknown")]
+    [TestCase("", "pw:ip:unknown")]
+    [TestCase("not-an-address", "pw:ip:unknown")]
+    public void The_address_key_names_the_address_or_its_network(string? ip, string expected)
+    {
+        var key = AuthThrottleCounters.AddressKey(ip);
+
+        key.ShouldBe(expected);
+        key.Length.ShouldBeLessThanOrEqualTo(AuthThrottleDefaults.KeyLength);
+    }
+
+    [Test]
+    public void Two_addresses_of_one_ipv6_network_share_a_counter_and_two_networks_do_not()
+    {
+        AuthThrottleCounters.AddressKey("2001:db8:0:1::5").ShouldBe(AuthThrottleCounters.AddressKey("2001:db8:0:1:ffff::9"));
+        AuthThrottleCounters.AddressKey("2001:db8:0:1::5").ShouldNotBe(AuthThrottleCounters.AddressKey("2001:db8:0:2::5"));
+    }
+
+    [Test]
+    public void The_password_and_the_recovery_code_way_share_the_address_counter_but_not_the_whole_way_counter()
+    {
+        var password = AuthThrottleCounters.ForPassword("203.0.113.7");
+        var recovery = AuthThrottleCounters.ForRecoveryCode("203.0.113.7");
+
+        password.Select(counter => counter.Scope).ShouldBe([AuthThrottleScope.PasswordPath, AuthThrottleScope.Address]);
+        recovery.Select(counter => counter.Scope).ShouldBe([AuthThrottleScope.RecoveryPath, AuthThrottleScope.Address]);
+        password[0].Key.ShouldBe(AuthThrottleCounters.PasswordPathKey);
+        recovery[0].Key.ShouldBe(AuthThrottleCounters.RecoveryPathKey);
+        password[1].Key.ShouldBe(recovery[1].Key);
+        password[0].Policy.Escalates.ShouldBeTrue();
+        recovery[0].Policy.Escalates.ShouldBeFalse();
+    }
+
+    [Test]
+    public void The_password_change_counts_on_its_session_alone()
+    {
+        var session = Guid.NewGuid();
+
+        var counter = AuthThrottleCounters.ForPasswordChange(session).ShouldHaveSingleItem();
+
+        counter.Scope.ShouldBe(AuthThrottleScope.PasswordChange);
+        counter.Key.ShouldBe(AuthThrottleCounters.PasswordChangeKeyPrefix + session.ToString("N"));
+        counter.Key.Length.ShouldBeLessThanOrEqualTo(AuthThrottleDefaults.KeyLength);
+        AuthThrottleCounters.ForPasswordChange(Guid.NewGuid())[0].Key.ShouldNotBe(counter.Key);
+    }
+
+    [Test]
+    public void The_longest_window_is_the_one_of_the_whole_way_counters()
+    {
+        AuthThrottleCounters.LongestWindow.ShouldBe(TimeSpan.FromHours(AuthThrottleDefaults.PasswordPathWindowHours));
+    }
+}

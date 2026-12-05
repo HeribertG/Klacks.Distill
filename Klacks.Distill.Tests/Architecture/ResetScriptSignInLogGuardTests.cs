@@ -1,0 +1,31 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Enums;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Architecture;
+
+/// <summary>
+/// The server script <c>reset-password.ps1</c> writes its row of the sign-in log in SQL, with the numbers of the closed lists spelled
+/// out; they must stay the numbers of the enums, and the script must lift every lock of the brake in the same statement that removes
+/// the owner.
+/// </summary>
+[TestFixture]
+public class ResetScriptSignInLogGuardTests
+{
+    private const string ScriptsFolder = "scripts";
+    private const string ScriptName = "reset-password.ps1";
+
+    [Test]
+    public void The_reset_script_writes_the_enum_numbers_and_lifts_the_locks_with_the_owner()
+    {
+        var script = File.ReadAllText(Path.Combine(Path.GetDirectoryName(RepositoryPaths.ApiRoot())!, ScriptsFolder, ScriptName));
+
+        script.ShouldContain($"$signInResetKind = {(short)SignInEventKind.SignInReset}");
+        script.ShouldContain($"$succeededOutcome = {(short)SignInEventOutcome.Succeeded}");
+        script.ShouldContain($"$unknownPlatform = {(short)DevicePlatform.Unknown}");
+        script.ShouldContain($"$otherBrowser = {(short)DeviceBrowser.Other}");
+        script.ShouldContain("WITH removed AS (DELETE FROM owner_account RETURNING 1), unlocked AS (DELETE FROM auth_throttle RETURNING 1)");
+        script.ShouldContain("INSERT INTO sign_in_event (id, occurred_utc, kind, outcome, device_platform, device_browser)");
+    }
+}

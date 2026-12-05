@@ -33,6 +33,7 @@ public class OwnerSessionRulesTests
     private InMemoryOwnerSessionRepository _sessions = null!;
     private AdjustableTimeProvider _time = null!;
     private LogCapture _logs = null!;
+    private InMemorySignInEventRepository _events = null!;
 
     [SetUp]
     public void SetUp()
@@ -40,6 +41,7 @@ public class OwnerSessionRulesTests
         _sessions = new InMemoryOwnerSessionRepository { StoredPasswordHash = () => PasswordHash };
         _time = new AdjustableTimeProvider(Start);
         _logs = new LogCapture();
+        _events = new InMemorySignInEventRepository();
     }
 
     [Test]
@@ -69,10 +71,31 @@ public class OwnerSessionRulesTests
     {
         var token = await OpenAsync();
 
-        await new RevokeOwnerSessionCommandHandler(_sessions, _time, new CapturingLogger<RevokeOwnerSessionCommandHandler>(_logs))
-            .Handle(new RevokeOwnerSessionCommand(_sessions.Rows.Single().Id), CancellationToken.None);
+        await new RevokeOwnerSessionCommandHandler(_sessions, _time, NewRecorder(), new CapturingLogger<RevokeOwnerSessionCommandHandler>(_logs))
+            .Handle(new RevokeOwnerSessionCommand(_sessions.Rows.Single().Id, Device), CancellationToken.None);
 
         (await ValidateAsync(token)).ShouldBeNull();
+        var row = _events.Rows.ShouldHaveSingleItem();
+        row.Kind.ShouldBe(SignInEventKind.DeviceSignOut);
+        row.Outcome.ShouldBe(SignInEventOutcome.Succeeded);
+        row.Method.ShouldBeNull();
+        row.SessionId.ShouldBe(_sessions.Rows.Single().Id);
+    }
+
+    [Test]
+    public async Task Ending_a_session_that_is_not_active_writes_no_log_row()
+    {
+        await OpenAsync();
+        var id = _sessions.Rows.Single().Id;
+        var revoke = new RevokeOwnerSessionCommandHandler(_sessions, _time, NewRecorder(), new CapturingLogger<RevokeOwnerSessionCommandHandler>(_logs));
+        await revoke.Handle(new RevokeOwnerSessionCommand(id, Device), CancellationToken.None);
+
+        (await revoke.Handle(new RevokeOwnerSessionCommand(id, Device), CancellationToken.None)).ShouldBeFalse();
+        (await revoke.Handle(new RevokeOwnerSessionCommand(Guid.NewGuid(), Device), CancellationToken.None)).ShouldBeFalse();
+        await new SignOutOwnerCommandHandler(_sessions, _time, NewRecorder(), new CapturingLogger<SignOutOwnerCommandHandler>(_logs))
+            .Handle(new SignOutOwnerCommand(id, Device), CancellationToken.None);
+
+        _events.Rows.Count.ShouldBe(1);
     }
 
     [Test]
@@ -176,17 +199,24 @@ public class OwnerSessionRulesTests
         await OpenAsync();
         await OpenAsync();
 
-        await new SignOutOwnerCommandHandler(_sessions, _time, new CapturingLogger<SignOutOwnerCommandHandler>(_logs))
-            .Handle(new SignOutOwnerCommand(_sessions.Rows[0].Id), CancellationToken.None);
+        await new SignOutOwnerCommandHandler(_sessions, _time, NewRecorder(), new CapturingLogger<SignOutOwnerCommandHandler>(_logs))
+            .Handle(new SignOutOwnerCommand(_sessions.Rows[0].Id, Device), CancellationToken.None);
         _sessions.Rows.Count(row => row.RevokedUtc is null).ShouldBe(2);
 
-        await new SignOutEverywhereCommandHandler(_sessions, _time, new CapturingLogger<SignOutEverywhereCommandHandler>(_logs))
-            .Handle(new SignOutEverywhereCommand(), CancellationToken.None);
+        await new SignOutEverywhereCommandHandler(_sessions, _time, NewRecorder(), new CapturingLogger<SignOutEverywhereCommandHandler>(_logs))
+            .Handle(new SignOutEverywhereCommand(_sessions.Rows[1].Id, Device), CancellationToken.None);
         _sessions.Rows.ShouldAllBe(row => row.RevokedUtc != null);
+        _events.Rows.Select(row => (row.Kind, row.SessionId)).ShouldBe(
+            [(SignInEventKind.SignOut, _sessions.Rows[0].Id), (SignInEventKind.SignOutEverywhere, _sessions.Rows[1].Id)]);
+        _events.Rows.ShouldAllBe(row => row.Outcome == SignInEventOutcome.Succeeded && row.Ip == Device.Ip
+            && row.DevicePlatform == Device.Platform && row.DeviceBrowser == Device.Browser);
     }
 
     private async Task<string> OpenAsync() =>
-        (await new OwnerSessionIssuer(_sessions, _time).OpenAsync(PasswordHash, OwnerAuthMethod.Password, Device, null, CancellationToken.None))!;
+        (await new OwnerSessionIssuer(_sessions, _time).OpenAsync(PasswordHash, OwnerAuthMethod.Password, Device, null, CancellationToken.None))!
+            .PlainToken;
+
+    private SignInEventRecorder NewRecorder() => new(_events, _time, new CapturingLogger<SignInEventRecorder>(_logs));
 
     private Task<ValidatedOwnerSession?> ValidateAsync(string? token) =>
         new OwnerSessionValidator(_sessions, _time).ValidateAsync(token, CancellationToken.None);

@@ -14,13 +14,15 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Creates the owner on first start, only while none exists. In the internet mode the request must name the one-time setup code,
 /// checked after the owner check and before anything is stored; the code is retired once the owner exists; too many wrong codes block the setup for a while. The password is hashed
-/// before it reaches the repository. The new owner is signed in on this device with the first server-side session.
+/// before it reaches the repository. The new owner is signed in on this device with the first server-side session. A wrong setup code
+/// and the finished setup are written to the sign-in log; a blocked code and a setup refused because an owner exists write nothing.
 /// </summary>
 /// <param name="repository">Stores the owner row</param>
 /// <param name="hasher">Hashes the password</param>
 /// <param name="clock">Creation time</param>
 /// <param name="setupCode">Checks and retires the setup code of the internet mode</param>
 /// <param name="sessions">Opens the first session</param>
+/// <param name="events">Writes the sign-in log</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class SetupOwnerCommandHandler(
     IOwnerAccountRepository repository,
@@ -28,6 +30,7 @@ public sealed class SetupOwnerCommandHandler(
     IDistillClock clock,
     ISetupCodeGate setupCode,
     OwnerSessionIssuer sessions,
+    SignInEventRecorder events,
     ILogger<SetupOwnerCommandHandler> logger) : IRequestHandler<SetupOwnerCommand, SetupOwnerOutcome>
 {
     public async Task<SetupOwnerOutcome> Handle(SetupOwnerCommand request, CancellationToken cancellationToken)
@@ -48,6 +51,7 @@ public sealed class SetupOwnerCommandHandler(
 
             if (verdict.Result != SetupCodeCheck.Accepted)
             {
+                await events.RecordAsync(SignInEventKind.Setup, SignInEventOutcome.Failed, null, request.Device, null);
                 return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeRefused, null);
             }
         }
@@ -69,7 +73,8 @@ public sealed class SetupOwnerCommandHandler(
 
         setupCode.Retire();
         logger.LogInformation("Owner account created");
-        var sessionToken = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, null, cancellationToken);
-        return new SetupOwnerOutcome(SetupOwnerResult.Created, sessionToken);
+        var opened = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, null, cancellationToken);
+        await events.RecordAsync(SignInEventKind.Setup, SignInEventOutcome.Succeeded, OwnerAuthMethod.Password, request.Device, opened?.Id);
+        return new SetupOwnerOutcome(SetupOwnerResult.Created, opened?.PlainToken);
     }
 }

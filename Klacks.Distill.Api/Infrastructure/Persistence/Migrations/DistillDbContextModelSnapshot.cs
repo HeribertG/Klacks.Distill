@@ -108,6 +108,38 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.AuthThrottleEntry", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("key");
+
+                    b.Property<int>("Failures")
+                        .HasColumnType("integer")
+                        .HasColumnName("failures");
+
+                    b.Property<int>("LockLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("lock_level");
+
+                    b.Property<DateTime?>("LockedUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until_utc");
+
+                    b.Property<DateTime>("WindowStartUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("window_start_utc");
+
+                    b.HasKey("Key")
+                        .HasName("pk_auth_throttle");
+
+                    b.ToTable("auth_throttle", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_auth_throttle_counts", "failures >= 0 AND lock_level >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChatCursor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1104,6 +1136,65 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("profile_picture", null, t =>
                         {
                             t.HasCheckConstraint("ck_profile_picture_single_row", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SignInEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<short>("DeviceBrowser")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_browser");
+
+                    b.Property<short>("DevicePlatform")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_platform");
+
+                    b.Property<string>("Ip")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("ip");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<short?>("Method")
+                        .HasColumnType("smallint")
+                        .HasColumnName("method");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_utc");
+
+                    b.Property<short>("Outcome")
+                        .HasColumnType("smallint")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sign_in_event");
+
+                    b.HasIndex("OccurredUtc")
+                        .HasDatabaseName("ix_sign_in_event_occurred_utc");
+
+                    b.ToTable("sign_in_event", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sign_in_event_device_browser", "device_browser IN (0, 1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("ck_sign_in_event_device_platform", "device_platform IN (0, 1, 2, 3, 4, 5, 6)");
+
+                            t.HasCheckConstraint("ck_sign_in_event_kind", "kind IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)");
+
+                            t.HasCheckConstraint("ck_sign_in_event_method", "method IS NULL OR method IN (0)");
+
+                            t.HasCheckConstraint("ck_sign_in_event_outcome", "outcome IN (0, 1)");
                         });
                 });
 
