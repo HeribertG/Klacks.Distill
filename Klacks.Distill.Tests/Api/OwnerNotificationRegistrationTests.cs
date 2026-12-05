@@ -9,7 +9,7 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The application's own registrations can build everything the notification service resolves in a tick: the detector, the ledger
+/// The application's own registrations can build everything the notification service resolves in a tick: both detectors (situations and security alerts), the ledger
 /// and the dispatcher in a scope, one cooldown gate for the process and the one channel. The service itself is not started here
 /// (the factory removes it, and it would swallow a failed resolution by design).
 /// </summary>
@@ -20,13 +20,15 @@ public class OwnerNotificationRegistrationTests
     public async Task SetUp() => await TestDatabase.ResetAsync();
 
     [Test]
-    public async Task The_scope_of_a_tick_resolves_detector_ledger_dispatcher_and_channel_and_the_gate_is_shared()
+    public async Task The_scope_of_a_tick_resolves_detectors_ledger_dispatcher_and_channel_and_the_gate_is_shared()
     {
         await using var factory = new DistillApiFactory();
 
         using var scope = factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<OwnerNotificationDetector>().ShouldNotBeNull();
         scope.ServiceProvider.GetRequiredService<OwnerNotificationLedger>().ShouldNotBeNull();
+        scope.ServiceProvider.GetRequiredService<SecurityAlertDetector>().ShouldNotBeNull();
+        scope.ServiceProvider.GetRequiredService<ISecurityAlertRepository>().ShouldNotBeNull();
         scope.ServiceProvider.GetRequiredService<OwnerNotificationDispatcher>().ShouldNotBeNull();
         scope.ServiceProvider.GetRequiredService<IOwnerNotificationChannel>().ShouldNotBeNull();
         using var other = factory.Services.CreateScope();

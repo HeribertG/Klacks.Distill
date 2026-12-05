@@ -133,6 +133,7 @@ internal static class OwnerNotificationTestKit
         {
             var conditions = await scope.ServiceProvider.GetRequiredService<OwnerNotificationDetector>().DetectAsync(CancellationToken.None);
             await scope.ServiceProvider.GetRequiredService<OwnerNotificationLedger>().ReconcileAsync(conditions, at, CancellationToken.None);
+            await scope.ServiceProvider.GetRequiredService<SecurityAlertDetector>().DetectAsync(CancellationToken.None);
         }
 
         await DispatchAsync(services, clock, at);

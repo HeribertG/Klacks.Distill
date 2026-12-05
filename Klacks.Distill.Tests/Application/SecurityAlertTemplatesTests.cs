@@ -119,6 +119,15 @@ public class SecurityAlertTemplatesTests
             + "Qualcuno sta provando delle password. Dettagli in «Il mio profilo», «Sicurezza: accessi».");
     }
 
+    [Test]
+    public void A_lock_of_the_recovery_way_says_that_the_password_is_known()
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.RecoveryPathLocked, OwnerAuthMethod.PasswordRecoveryCode, DevicePlatform.Windows, DeviceBrowser.Edge, "203.0.113.9", At), "en");
+
+        text.Split('\n')[1].ShouldBe("Somebody knows your password and tried wrong recovery codes. Change your password at once in \"My Profile\".");
+    }
+
     [TestCase("de", "Distill: 7 weitere Sicherheitsereignisse.")]
     [TestCase("en", "Distill: 7 more security events.")]
     [TestCase("fr", "Distill : 7 autres événements de sécurité.")]

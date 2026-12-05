@@ -69,6 +69,7 @@ public static class SecurityAlertTemplateTexts
                 UnknownPlatform: "unbekanntes Gerät",
                 Advice: "Nicht du? In Distill unter «Mein Profil», «Angemeldete Geräte» überall abmelden und das Passwort ändern.",
                 LockAdvice: "Jemand probiert Passwörter aus. Details unter «Mein Profil», «Sicherheit: Anmeldungen».",
+                RecoveryLockAdvice: "Jemand kennt dein Passwort und hat falsche Wiederherstellungscodes probiert. Ändere sofort dein Passwort unter «Mein Profil».",
                 Summary: "Distill: {0} weitere Sicherheitsereignisse. Details unter «Mein Profil», «Sicherheit: Anmeldungen»."),
             [OwnerNotificationLanguages.En] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -98,6 +99,7 @@ public static class SecurityAlertTemplateTexts
                 UnknownPlatform: "unknown device",
                 Advice: "Not you? In Distill, \"My Profile\", \"Signed-in devices\": sign out everywhere and change the password.",
                 LockAdvice: "Somebody is trying passwords. Details in \"My Profile\", \"Security: sign-ins\".",
+                RecoveryLockAdvice: "Somebody knows your password and tried wrong recovery codes. Change your password at once in \"My Profile\".",
                 Summary: "Distill: {0} more security events. Details in \"My Profile\", \"Security: sign-ins\"."),
             [OwnerNotificationLanguages.Fr] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -127,6 +129,7 @@ public static class SecurityAlertTemplateTexts
                 UnknownPlatform: "appareil inconnu",
                 Advice: "Ce n'est pas vous ? Dans Distill, « Mon profil », « Appareils connectés » : déconnectez-vous partout et changez le mot de passe.",
                 LockAdvice: "Quelqu'un essaie des mots de passe. Détails dans « Mon profil », « Sécurité : connexions ».",
+                RecoveryLockAdvice: "Quelqu'un connaît votre mot de passe et a essayé de faux codes de récupération. Changez tout de suite votre mot de passe dans « Mon profil ».",
                 Summary: "Distill : {0} autres événements de sécurité. Détails dans « Mon profil », « Sécurité : connexions »."),
             [OwnerNotificationLanguages.It] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -156,6 +159,7 @@ public static class SecurityAlertTemplateTexts
                 UnknownPlatform: "dispositivo sconosciuto",
                 Advice: "Non sei tu? In Distill, «Il mio profilo», «Dispositivi connessi»: esci ovunque e cambia la password.",
                 LockAdvice: "Qualcuno sta provando delle password. Dettagli in «Il mio profilo», «Sicurezza: accessi».",
+                RecoveryLockAdvice: "Qualcuno conosce la tua password e ha provato codici di recupero sbagliati. Cambia subito la password in «Il mio profilo».",
                 Summary: "Distill: altri {0} eventi di sicurezza. Dettagli in «Il mio profilo», «Sicurezza: accessi»."),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 }

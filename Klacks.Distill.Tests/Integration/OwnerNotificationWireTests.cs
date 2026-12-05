@@ -3,7 +3,9 @@
 using System.Net;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.OwnerNotifications;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 using Klacks.Distill.Tests.Api;
@@ -119,6 +121,42 @@ public class OwnerNotificationWireTests
         var rows = await context.OwnerNotificationEvents.AsNoTracking().ToListAsync();
         rows.Count.ShouldBe(Enum.GetValues<OwnerNotificationKind>().Count(kind => !OwnerNotificationKindRules.IsSecurityAlert(kind)));
         rows.ShouldAllBe(row => row.ReportedUtc != null && row.ResolvedUtc == null);
+    }
+
+    [Test]
+    public async Task A_sign_in_at_night_gives_one_security_message_at_once_and_leaves_the_schedule_alone()
+    {
+        var occurred = Midnight.AddHours(FirstTickHour);
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            seed.SignInEvents.Add(new SignInEvent
+            {
+                Id = Guid.NewGuid(),
+                OccurredUtc = occurred,
+                Kind = SignInEventKind.SignIn,
+                Outcome = SignInEventOutcome.Succeeded,
+                Method = OwnerAuthMethod.PasswordRecoveryCode,
+                Ip = "203.0.113.9",
+                DevicePlatform = DevicePlatform.Windows,
+                DeviceBrowser = DeviceBrowser.Edge,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await TickAsync(_factory.Services, _clock, occurred.AddMinutes(NextMinute));
+        await TickAsync(_factory.Services, _clock, Midnight.AddHours(FirstTickHour).AddMinutes(FirstTickMinute));
+
+        _bot.Uris.Count.ShouldBe(1);
+        _bot.Uris.Single().AbsolutePath.ShouldBe("/bot" + Token + "/" + SendMethod);
+        var decoded = JsonDocument.Parse(_bot.Bodies.Single()).RootElement;
+        decoded.GetProperty(ChatIdMember).GetInt64().ShouldBe(ChatId);
+        decoded.GetProperty(TextMember).GetString().ShouldBe(OwnerNotificationTemplates.RenderSecurity(
+            new SecurityAlertFacts(
+                SignInEventKind.SignIn, OwnerAuthMethod.PasswordRecoveryCode, DevicePlatform.Windows, DeviceBrowser.Edge, "203.0.113.9",
+                TimeOnly.FromDateTime(_clock.GetLocalTime(occurred))),
+            TextLanguage).Value);
+        await using var context = TestDatabase.CreateContext();
+        (await context.OwnerNotificationSettings.AsNoTracking().SingleAsync()).LastSentUtc.ShouldBeNull();
     }
 
     [Test]

@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <param name="Methods">The name of each sign-in method</param>
 /// <param name="UnknownPlatform">The word for a platform that is not known</param>
 /// <param name="Advice">The last line of a sign-in or a change: what to do when it was not the owner</param>
-/// <param name="LockAdvice">The last line of a lock: somebody tries passwords, what still works and where the log is</param>
+/// <param name="LockAdvice">The last line of a lock of the password way: somebody tries passwords, and where the log is</param>
+/// <param name="RecoveryLockAdvice">The last line of a lock of the recovery-code way, which counts only attempts with the right password</param>
 /// <param name="Summary">The message that sums up the events past the limit, with their count</param>
 public sealed record SecurityAlertTemplateSet(
     IReadOnlyDictionary<SignInEventKind, string> Titles,
@@ -22,6 +23,7 @@ public sealed record SecurityAlertTemplateSet(
     string UnknownPlatform,
     string Advice,
     string LockAdvice,
+    string RecoveryLockAdvice,
     string Summary)
 {
     public override string ToString() => nameof(SecurityAlertTemplateSet);

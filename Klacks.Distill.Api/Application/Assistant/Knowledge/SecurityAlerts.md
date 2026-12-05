@@ -22,6 +22,6 @@ Rules:
 - in the internet mode the switch "Notify over Telegram" cannot silence security alerts; only removing the bot or the chat stops them. In the local mode the switch stops them too;
 - an alert older than 6 hours is never sent.
 
-What to do with an alert the owner did not cause: sign out everywhere ("My Profile", "Signed-in devices"), change the password, check the passkeys and renew the recovery codes. A lock alert means somebody tries passwords; the passkeys still work in the internet mode.
+What to do with an alert the owner did not cause: sign out everywhere ("My Profile", "Signed-in devices"), change the password, check the passkeys and renew the recovery codes. A lock of the password sign-in means somebody tries passwords. A lock of the recovery-code sign-in counts only attempts with the right password: somebody knows the password, so change it at once.
 
 The assistant cannot read the sign-in log or the security alerts and cannot send, mute or change them.

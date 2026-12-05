@@ -19,7 +19,7 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// A security alert (delivery L10) is one fixed title per kind of the sign-in log, then the sign-in method (for a sign-in and the setup
 /// only), the device in the closed vocabulary, the client address only when it parses as an address (printed in its canonical form,
 /// without a zone, so a stored string can never reach the text as it is) and the time on the installation's wall clock, and one fixed
-/// line of advice (a lock has its own). The summary of the events past the limit is one fixed line with their count.
+/// line of advice (a lock of the password way and one of the recovery-code way, which needs the right password, have their own). The summary of the events past the limit is one fixed line with their count.
 /// </summary>
 public static class OwnerNotificationTemplates
 {
@@ -77,7 +77,7 @@ public static class OwnerNotificationTemplates
         details.Add(facts.LocalTime.ToString(SecurityAlertRules.TimeFormat, CultureInfo.InvariantCulture));
         var first = title + SecurityAlertTemplateTexts.TitleSeparator
             + string.Join(SecurityAlertTemplateTexts.DetailSeparator, details) + SecurityAlertTemplateTexts.SentenceEnd;
-        return Text([first, SecurityAlertTriggers.IsLock(facts.Kind) ? set.LockAdvice : set.Advice]);
+        return Text([first, Advice(set, facts.Kind)]);
     }
 
     /// <param name="count">How many security events the summary stands for</param>
@@ -89,6 +89,13 @@ public static class OwnerNotificationTemplates
         SecurityAlertTemplateTexts.ByLanguage.TryGetValue(language ?? string.Empty, out var set)
             ? set
             : SecurityAlertTemplateTexts.ByLanguage[OwnerNotificationLanguages.Default];
+
+    private static string Advice(SecurityAlertTemplateSet set, SignInEventKind kind) => kind switch
+    {
+        SignInEventKind.RecoveryPathLocked => set.RecoveryLockAdvice,
+        _ when SecurityAlertTriggers.IsLock(kind) => set.LockAdvice,
+        _ => set.Advice,
+    };
 
     private static bool ShowsMethod(SignInEventKind kind) => kind is SignInEventKind.SignIn or SignInEventKind.Setup;
 

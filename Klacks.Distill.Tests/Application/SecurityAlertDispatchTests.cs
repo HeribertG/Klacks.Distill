@@ -311,6 +311,28 @@ public class SecurityAlertDispatchTests
     }
 
     [Test]
+    public async Task A_flood_wait_longer_than_the_retry_delay_is_kept()
+    {
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.NotSent, 600));
+        Log(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null, Utc(8, 0));
+
+        await TickAsync();
+
+        _store.Rows.Single().DueUtc.ShouldBe(Utc(8, 10));
+    }
+
+    [Test]
+    public async Task A_refused_message_waits_an_hour()
+    {
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Refused, null));
+        Log(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null, Utc(8, 0));
+
+        await TickAsync();
+
+        _store.Rows.Single().DueUtc.ShouldBe(Utc(9, 0));
+    }
+
+    [Test]
     public async Task An_ambiguous_message_is_not_sent_again()
     {
         _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Ambiguous, null));

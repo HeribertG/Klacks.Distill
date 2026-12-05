@@ -12,7 +12,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// sign-in method when one applies, the client address and the device as <see cref="SignInDevice"/> carries them, and the session the
 /// step concerns. Nothing else reaches a row, so no password, code, token or User-Agent can. A failed attempt that locked a counter adds
 /// one lock row per locked scope. The write does not depend on the caller's cancellation, and a failing write is logged by the type of
-/// its exception and never fails the step it records. A later security message (delivery L10) hooks in here.
+/// its exception and never fails the step it records. The security alerts (delivery L10) read the log itself, not this class, so a row the reset
+/// script writes straight into the database is reported too.
 /// </summary>
 /// <param name="repository">Stores the rows</param>
 /// <param name="time">The moment of a row</param>

@@ -34,8 +34,9 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// dropped unsent, never kept for later. Locks and the other alerts have a limit each per <see cref="SecurityAlertRules.WindowMinutes"/>
 /// minutes, counted from the ledger (so a restart does not reset it); each alert is its own message, and the last message a limit
 /// allows sums up every alert of its group that waits. An alert is claimed (reported and resolved) before its delivery: a delivered or
-/// ambiguous message keeps the claim, one that certainly did not leave or was refused is released and tried after
-/// <see cref="SecurityAlertRules.RetryMinutes"/> minutes, a rejected token or chat drops it and saves the channel state.
+/// ambiguous message keeps the claim, one that certainly did not leave is released and tried after
+/// <see cref="SecurityAlertRules.RetryMinutes"/> minutes (or the longer flood wait of the service, at most an hour), a refused one after an
+/// hour (both only while the alert is younger than the age limit), a rejected token or chat drops it and saves the channel state.
 /// </summary>
 /// <param name="settings">The owner's notification settings: switch, token, chat, language, link, channel state, dispatch times</param>
 /// <param name="events">The event ledger with the reservation and its revert</param>
@@ -194,8 +195,12 @@ public sealed class OwnerNotificationDispatcher(
         switch (delivery.Outcome)
         {
             case OwnerNotificationDeliveryOutcome.NotSent:
+                var floodWait = TimeSpan.FromSeconds(Math.Min(delivery.RetryAfterSeconds ?? 0, OwnerNotificationRules.MaxRetryAfterSeconds));
+                await alerts.ReleaseAsync(
+                    ids, clock.UtcNow + (floodWait > SecurityRetryDelay ? floodWait : SecurityRetryDelay), CancellationToken.None);
+                return false;
             case OwnerNotificationDeliveryOutcome.Refused:
-                await alerts.ReleaseAsync(ids, clock.UtcNow + SecurityRetryDelay, CancellationToken.None);
+                await alerts.ReleaseAsync(ids, clock.UtcNow + RefusedDelay, CancellationToken.None);
                 return false;
             case OwnerNotificationDeliveryOutcome.TokenRejected:
             case OwnerNotificationDeliveryOutcome.RecipientUnreachable:
