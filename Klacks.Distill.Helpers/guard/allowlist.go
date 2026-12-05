@@ -12,24 +12,34 @@
 // an increment, an op-assignment, an address-of, a keyed literal) must match AllowedFields by text and AllowedFieldValues by
 // meaning (static type, and the constant value for a constant), so a shadowed "false" or a local "filter" of another type fails;
 // a chain that starts at a library package variable (store.DeviceProps.X.Y) needs the entry "importpath.Var.X.Y" even when the
-// fields in the chain are data. Writing a whole library struct value through a pointer, reading a library package variable or a
-// field reached from it as a pointer, map, slice, channel or function value of its own (a copy that shares state), a type
-// assertion on such a chain, and calling a method on it (web.SignalHTTPClient.Get) are findings; an interface value read from a
-// chain (the previous Transport) and a plain field read are not.
+// fields in the chain are data. Writing a whole library struct value through a pointer is a finding. A value reached through the
+// library's state, a library package variable chain or a field that a library struct declares (cli.GRPC.AuthConn,
+// cli.WebSocketHeaders, also through an embedded field), is followed further (checkLibraryHeld in fields.go): a write to a field
+// of it needs its entry; a method on a package variable chain (web.SignalHTTPClient.Get) and a method of a package outside the
+// library on a field chain (grpc.ClientConn.Invoke, http.Header.Set) are findings, except a value-receiver method of a value that
+// shares no state (uuid.UUID.String) and Error on an error; a type assertion on it is a finding; reading it as a value of its own
+// (copy, argument, return) is a finding when it shares state (pointer, map, slice, channel, function or interface, also inside a
+// struct or array) and its type is not a library type outside the data packages, which the call and field checks follow by type.
+// So the previous Transport (an interface) may be read from web.SignalHTTPClient only as the Base value in a literal of
+// sm/netfilter.Filter (BaseReadOnlyIn); a copy of a whole library value that shares state through a dereference (st := *cli) is
+// a finding. Plain reads of data (device.ACI, a string, an error, a time.Time), comparisons, len and cap pass.
 //
 // Interfaces: converting a value whose method set holds a library method to an interface not declared in a library package
 // (assignment, argument, return, literal, send, explicit conversion; sites from golang.org/x/tools/refactor/satisfy), a type
 // assertion or type switch case to such an interface with methods, and a type argument with library methods for a constraint with
 // methods are findings; interfaces of the data packages count as foreign for conversions and are allowed as assertion targets
 // (event switches). The interface test (InterfaceFindings with OwnInterfaces and OwnSignalInterfaces) also lists every own
-// interface, anonymous ones and constraints included, and proves no library type satisfies a listed one.
+// interface, anonymous ones and constraints with methods included (interface{} and type-set constraints such as interface{ ~string }
+// have no method to call and are not listed), and proves no library type satisfies a listed one.
 //
 // reflect, unsafe, plugin, go:linkname, dot imports of a library, os.Create and the other file writers, os/exec and
 // os.StartProcess are refused outright. Separate tests keep the surface closed: the closed lists of imports (AllowedImports,
 // AllowedSignalImports; no key and no own import outside the scanned roots or in an excluded or hidden directory), no cgo and no assembly or C files in the root tree, only release
 // build constraints (windows, linux, amd64, arm64, cgo, Go versions; no // +build, every file built by some release target), no
-// testdata, "." or "_" directory outside the guards' testdata, only test files in sm/guard, no replace of a library module, no
-// vendor folder and no go.work up to the repository root. The loads keep only -buildvcs=false of the caller's GOFLAGS, add
+// testdata, "." or "_" directory outside the guards' testdata, only test files in sm/guard, no replace directive but the Signal
+// helper's own-module replace, no package that imports a library package outside the data packages together with a reflective
+// decoder (ReflectiveImports; core/logsink is excused for its own log lines), no vendor folder and no go.work up to the
+// repository root. The loads keep only -buildvcs=false of the caller's GOFLAGS, add
 // -mod=readonly and set GOWORK=off and GOPACKAGESDRIVER=off.
 //
 // What the guard cannot see (the limits are repeated in the README): a library value passed as an empty interface (any) to code
@@ -37,7 +47,10 @@
 // to an interface without methods; an assertion back to a method interface in the helper's code is a finding); a library value
 // that the library itself hands out inside an interface (an error, an any) and the helper asserts only to a library interface; a
 // function value of an allow-listed library method stored and called elsewhere; the content of an allowed field value of the right
-// type (which name &name points to, how the helper's own Filter and eventBuffer behave: their own tests cover that); and everything
+// type (which name &name points to, how the helper's own Filter and eventBuffer behave: their own tests cover that); library state
+// read as plain data, such as the credentials in instance fields (cli.Store.Password, the DeviceData keys), which own code holding
+// net/http could use to build authenticated requests past the library (the review of sm/netfilter and sm/adapter must check that
+// no own package does); a library value handed as any to a reflective decoder in a package without a library import; and everything
 // the library does internally or by itself, such as receipts, retry requests, peer messages, the active signal, pre-key uploads,
 // the unified session report and app-state fetches. Code reached through cgo is not scanned: the helper's own tree has no cgo (a
 // test keeps it that way), and the C and Rust code under the Signal library (libsignalgo, libsignal_ffi) is library code like any

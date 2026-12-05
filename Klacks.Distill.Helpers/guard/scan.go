@@ -136,7 +136,6 @@ func inspectFile(info *types.Info, fset *token.FileSet, file *ast.File, name str
 			switch v := n.(type) {
 			case *ast.SelectorExpr:
 				checkSelector(info, v, enclosing, report)
-				checkPackageVarMethod(info, v, report)
 			case *ast.AssignStmt:
 				for i, lhs := range v.Lhs {
 					full := writtenName(info, lhs)
@@ -170,7 +169,7 @@ func inspectFile(info *types.Info, fset *token.FileSet, file *ast.File, name str
 			}
 			return true
 		})
-		checkPackageVarCopies(info, decl, report)
+		checkLibraryHeld(info, decl, report)
 		conversionFindings(info, decl, report)
 	}
 	return out

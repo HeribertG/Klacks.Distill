@@ -34,3 +34,26 @@ func TestTheImportsAreAClosedList(t *testing.T) {
 		t.Fatalf("imports differ from guard/imports.go (a new import needs a reviewed entry, a stale entry must go):\n%s", strings.Join(f, "\n"))
 	}
 }
+
+func TestNoPackageImportsALibraryAndAReflectiveDecoder(t *testing.T) {
+	if f := ReflectiveImportFindings([]map[string][]string{AllowedImports, AllowedSignalImports}, ReflectiveImportExcuses); len(f) > 0 {
+		t.Fatalf("a package that imports the library may not decode reflectively (json.Unmarshal(b, cli) writes the client's fields):\n%s", strings.Join(f, "\n"))
+	}
+}
+
+func TestReflectiveImportFindingsSeesEveryDecoderAndAStaleExcuse(t *testing.T) {
+	lists := []map[string][]string{
+		{"sm/adapter": {"encoding/json", "go.mau.fi/mautrix-signal/pkg/signalmeow"}, "core/contract": {"encoding/json"}},
+		{"wa/x": {"go.mau.fi/whatsmeow/types", "encoding/gob"}, "wa/y": {"go.mau.fi/whatsmeow", "reflect", "unsafe"}},
+		{"sm/z": {"go.mau.fi/util/dbutil", "encoding/xml", "encoding/asn1"}},
+	}
+	want := []string{
+		"gone: stale entry in ReflectiveImportExcuses",
+		"sm/adapter: imports a library package and encoding/json",
+		"sm/z: imports a library package and encoding/xml, encoding/asn1",
+		"wa/y: imports a library package and reflect, unsafe",
+	}
+	if got := ReflectiveImportFindings(lists, map[string]string{"gone": "reason"}); !slices.Equal(got, want) {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

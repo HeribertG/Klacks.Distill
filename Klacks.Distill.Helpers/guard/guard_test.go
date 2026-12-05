@@ -188,28 +188,35 @@ func TestAnInterfaceConversionOfALibraryValueIsCaught(t *testing.T) {
 	}
 }
 
+// TestNoReplaceOfALibraryModule refuses every replace directive (decision 1: no fork, also not of grpc, coder/websocket or any other
+// dependency) except the Signal helper's replace of the own module by the parent directory; the guards' sample modules need none.
 func TestNoReplaceOfALibraryModule(t *testing.T) {
-	for _, path := range []string{filepath.Join("..", "go.mod"), filepath.Join("..", "sm", "go.mod")} {
+	ownReplace := map[string]bool{filepath.Join("..", "sm", "go.mod"): true}
+	for _, path := range []string{
+		filepath.Join("..", "go.mod"), filepath.Join("..", "sm", "go.mod"),
+		filepath.Join("testdata", "bad", "go.mod"), filepath.Join("..", "sm", "guard", "testdata", "bad", "go.mod"),
+	} {
 		raw, err := os.ReadFile(path)
-		if os.IsNotExist(err) {
-			continue
+		if err != nil {
+			t.Fatal(err)
 		}
 		mf, err := modfile.Parse(path, raw, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, r := range mf.Replace {
-			if strings.HasPrefix(r.Old.Path, "go.mau.fi/") || strings.HasPrefix(r.Old.Path, "maunium.net/") {
-				t.Errorf("%s replaces %s (decision 1: no fork)", path, r.Old.Path)
+			own := r.Old.Path == ownModule && r.Old.Version == "" && r.New.Path == "../" && r.New.Version == ""
+			if !own || !ownReplace[path] {
+				t.Errorf("%s replaces %s %s => %s %s (decision 1: no fork)", path, r.Old.Path, r.Old.Version, r.New.Path, r.New.Version)
 			}
 		}
 	}
-
 }
 
 // TestEveryBypassIsCaught holds the ways around the first version of the guard that a review found (interface calls, field writes
-// through parentheses, range clauses, increments, shadowed values, whole values, copies of a package variable): each line of the
-// sample is exactly one finding.
+// through parentheses, range clauses, increments, shadowed values, whole values, copies of a package variable, calls and copies
+// through a library instance field): each line of the sample is exactly one finding, and the plain reads at its end (an event
+// field, a string field, a comparison, len, a data method) are none.
 func TestEveryBypassIsCaught(t *testing.T) {
 	const wa = "go.mau.fi/whatsmeow"
 	got := Findings(t, "testdata/bad", "./bypass")
@@ -229,6 +236,11 @@ func TestEveryBypassIsCaught(t *testing.T) {
 		"bypass/bypass.go:48: library value *" + wa + ".Client converted to bad/bypass.presence",
 		"bypass/bypass.go:51: type assertion to interface bad/bypass.presence",
 		"bypass/bypass.go:52: library type *" + wa + ".Client as type argument of generic",
+		"bypass/bypass.go:56: method Set on library field " + wa + ".Client.WebSocketHeaders",
+		"bypass/bypass.go:57: copy of library field " + wa + ".Client.WebSocketHeaders",
+		"bypass/bypass.go:59: copy of a whole " + wa + ".Client value",
+		"bypass/bypass.go:61: field " + wa + ".Client.WebSocketHeaders[]",
+		"bypass/bypass.go:62: method Set on library field " + wa + ".Client.WebSocketHeaders",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

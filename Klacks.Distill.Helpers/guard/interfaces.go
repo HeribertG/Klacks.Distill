@@ -95,7 +95,9 @@ func InterfaceFindings(dir string, opt Options, patterns, libraryPatterns []stri
 				continue
 			}
 			if d.name == "" {
-				add("anonymous interface at " + d.where)
+				if d.iface.NumMethods() > 0 {
+					add("anonymous interface at " + d.where)
+				}
 			} else {
 				declaredAnywhere[d.name] = true
 				if !allowed[d.name] {

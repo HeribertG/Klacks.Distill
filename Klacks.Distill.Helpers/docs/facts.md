@@ -522,3 +522,35 @@ reaches the `RoundTripper` as `GET https://<host><path>` (coder `dial.go:194-204
 | windows-arm64 | `72b90a26de5c66df0adc7c131f4bc3c742131c0da8f2ddb17ba5ca520992d59b` | `84cf42297973d838f34d047ae96d5e79950fa095745bfb96b4975e09282e7366` | `6ed3aafb3a002d24aed1658082ff083befe980f3a40572ea5543b15f3e62272e` |
 | linux-amd64 | `71812adb7c782d9a1130fc2682346de0876351663c47835ae7d36c9b08236b53` | `d7955d4f6503d67634c6ad548fcc1b281c97f3f5c449ce39291634f5bfb7542b` | `6eb82246250ac5e267d80bac63c22c503e3380ccabf01cc3d0741a641d9d67aa` |
 | linux-arm64 | `b035140ef93ca0e50b8b4874ef85e59178cf30280aaaa933fdf7ea51aa9ed4ff` | `77cbbf25e5cfc6d4499e3e04ab3a7108c376b4c09e5504def8e0674767ed8bc2` | `11eb62248fe37de05d1004cc7e1b761ca020e32e96dadea13655f34a4e6292d2` |
+
+### gRPC connection (read, not run; guard fix round 2, 2026-12-05)
+
+Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grpc v1.85.0. Nothing was run against the network.
+
+- **Where it is made:** `StartReceiveLoops` → `startWebsocketsInternal` (`receiving.go:87`) calls `web.NewGRPCClient(cli.Store.BasicAuthCreds())`
+  (`web/grpc.go:119-163`) before the two sockets. Two `grpc.NewClient` channels to `GRPCTarget = "dns:///grpc.chat.signal.org:443"`
+  (`web/grpc.go:117`): `AuthConn` with `WithUserAgent(UserAgent)`, `WithTransportCredentials(credentials.NewTLS(SignalTLSConfig))` and
+  `WithPerRPCCredentials` (basic auth `"<ACI>.<deviceID>"` and the device password, `store/device.go:69-73`); `UnauthConn` the same without the
+  per-RPC credentials. Neither goes through `SignalHTTPClient`, so the HTTP filter of Task 6 (E6) does not cover it.
+- **Lazy:** `grpc.NewClient` (`clientconn.go:183-258`) only parses the target, applies the options and enters idle
+  (`initIdleStateLocked`); the resolver is built and DNS, TCP and TLS happen only in `exitIdleMode`, on the first RPC (or an explicit
+  `Connect()`). The library calls no `Connect()`. `ResetConnectBackoff` (`receiving.go:298`, from `ForceReconnect`) loops over `cc.conns`,
+  which is empty while idle, and only resets backoff (`clientconn.go:1179-1186,1662-1668`); `Close` (`receiving.go:309`) does not connect.
+- **Who uses it:** in `pkg/signalmeow` only `ReportSpam` (`sending.go:1210-1218`, `Messages.ReportMessage`), `ResolveUsernameLink` and
+  `ResolveUsername` (`username.go:45,82`, `AccountsAnonymous`), all three in `RefusedSignal`; `ForceReconnect` (also refused) has no caller
+  inside signalmeow. The other callers are in `pkg/connector` (the Matrix bridge), which the helper does not import. So the channels stay
+  idle and never dial as long as the guard holds: they are reachable only through refused functions, or through `cli.GRPC.AuthConn` /
+  `cli.GRPC.*` from own code, which the guard now refuses (method of a non-library package on a library field, the generated clients as
+  not allow-listed library methods).
+- **Hooks the helper could use at runtime (none is used; each would need a reviewed `AllowedFields` entry or import):**
+  - `web.SignalTLSConfig` (`web/web.go:67-70`) is an exported package variable; `credentials.NewTLS` clones it at `NewGRPCClient` time
+    (`credentials/tls.go:222-238`, `CloneTLSConfig` keeps function fields), so a `VerifyConnection` set before `StartReceiveLoops` would run
+    on the gRPC handshake and could refuse `ServerName == "grpc.chat.signal.org"` (the HTTP hosts differ). It runs after the TCP connect
+    and the ClientHello (the SNI is already on the wire), before any request. The same config serves the HTTP transport (`web/web.go:73`).
+  - `resolver.Register` (public, `resolver/resolver.go:47-54`, init time only, last one wins) could replace the `dns` scheme for every
+    channel of the process.
+  - The `HTTPS_PROXY` environment is honoured through the delegating resolver (`internal/resolver/delegatingresolver/delegatingresolver.go:41-42`).
+  - `net.DefaultResolver` is what the grpc DNS resolver uses (`internal/resolver/dns/dns_resolver.go:92-94`); it is shared with all of `net`.
+  - Not available: global dial options (`internal.AddGlobalDialOptions`, `dialoptions.go:45-48`) are in `grpc/internal`, not importable;
+    the dialer is `internal.NetDialerWithTCPKeepalive()` (`internal/transport/http2_client.go:200`) unless a `WithContextDialer` is passed,
+    which only the library's own call could do.

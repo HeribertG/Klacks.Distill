@@ -52,3 +52,15 @@ func TestNoOwnInterfaceIsSatisfiedByALibraryType(t *testing.T) {
 		t.Fatalf("interface findings:\n%s", strings.Join(f, "\n"))
 	}
 }
+
+func TestAMethodlessAnonymousInterfaceIsNoFinding(t *testing.T) {
+	got := map[string]bool{}
+	for _, f := range interfaceFindings(t, "testdata/bad", []string{"."}, map[string]bool{"bad.presenceSender": true, "bad.harmless": true}) {
+		if where, ok := strings.CutPrefix(f, "anonymous interface at methodless.go:"); ok {
+			got[strings.SplitN(where, " ", 2)[0]] = true
+		}
+	}
+	if len(got) != 1 || !got["10"] {
+		t.Fatalf("only the interface with an embedded method set (line 10) is a finding, not interface{} (9) or ~string (7): %v", got)
+	}
+}

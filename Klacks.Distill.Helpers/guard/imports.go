@@ -2,6 +2,12 @@
 
 package guard
 
+import (
+	"slices"
+	"sort"
+	"strings"
+)
+
 // ownModule is the module path of the helpers; imports of it are written "./relative/path" in AllowedImports.
 const ownModule = "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers"
 
@@ -62,4 +68,47 @@ var AllowedSignalImports = map[string][]string{
 		"go.mau.fi/mautrix-signal/pkg/signalmeow/store", "go.mau.fi/util/dbutil", "time",
 	},
 	"sm/membuffer": {"sync", "time"},
+}
+
+// ReflectiveImports are the packages that can write a value's fields without naming them (json.Unmarshal(b, cli) sets the
+// client's exported fields); the call guard sees only the call, not the fields it writes.
+var ReflectiveImports = []string{"encoding/json", "encoding/gob", "encoding/xml", "encoding/asn1", "reflect", "unsafe"}
+
+// ReflectiveImportExcuses are the helper packages that may import a reflective package beside a library package outside the
+// data packages, each with its reason; shrink-only (a stale excuse fails TestNoPackageImportsALibraryAndAReflectiveDecoder).
+var ReflectiveImportExcuses = map[string]string{
+	"core/logsink": "encoding/json marshals the sink's own line struct; the library imports are the logger interfaces it implements",
+}
+
+// ReflectiveImportFindings returns every package of lists (AllowedImports, AllowedSignalImports) that imports a library package
+// outside the data packages together with a reflective package and has no excuse, and every excuse that matches no such package.
+func ReflectiveImportFindings(lists []map[string][]string, excuses map[string]string) []string {
+	var out []string
+	matched := map[string]bool{}
+	for _, list := range lists {
+		for pkg, imports := range list {
+			library := slices.ContainsFunc(imports, func(p string) bool { return isLibrary(p) && !isData(p) })
+			var reflective []string
+			for _, p := range imports {
+				if slices.Contains(ReflectiveImports, p) {
+					reflective = append(reflective, p)
+				}
+			}
+			if !library || len(reflective) == 0 {
+				continue
+			}
+			if excuses[pkg] != "" {
+				matched[pkg] = true
+				continue
+			}
+			out = append(out, pkg+": imports a library package and "+strings.Join(reflective, ", "))
+		}
+	}
+	for pkg := range excuses {
+		if !matched[pkg] {
+			out = append(out, pkg+": stale entry in ReflectiveImportExcuses")
+		}
+	}
+	sort.Strings(out)
+	return out
 }

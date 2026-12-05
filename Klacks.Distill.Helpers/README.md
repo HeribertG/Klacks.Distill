@@ -24,18 +24,27 @@ The library is `go.mau.fi/whatsmeow`, `go.mau.fi/libsignal` and `go.mau.fi/util`
   them, so the library cannot be reached through an own interface;
 - no `import "C"`, assembly, C or `.syso` file anywhere in the repository (read from the disk, because with `CGO_ENABLED=0` a
   cgo file never reaches the type checker);
-- no `replace` of a library module and no `vendor` folder.
+- no `replace` directive except the Signal helper's replace of the own module, and no `vendor` folder;
+- no package that imports a library package (outside the data packages) together with `encoding/json`, `encoding/gob`,
+  `encoding/xml`, `encoding/asn1`, `reflect` or `unsafe`, which could write a library value's fields without naming them
+  (`json.Unmarshal(b, cli)`); `core/logsink` is excused, it encodes only its own log lines.
 
 The guard also refuses the ways around those checks that a review found: a library value converted to an interface that is not
 the library's own (also as a type argument for a constraint with methods, or by a type assertion to such an interface), field
 writes in parentheses, through a dereference, in a range clause or as an increment, a value with the right text but another type
 or constant value (a local `false`), a copy of a library package variable that shares state, a method called on one
-(`web.SignalHTTPClient.Get`), build constraints outside the release platforms, directories the go tool leaves out of `./...`,
-and a `go.work` or `vendor` folder.
+(`web.SignalHTTPClient.Get`), the same through a field of a library object (`cli.GRPC.AuthConn.Invoke`,
+`cli.WebSocketHeaders.Set`, a copy of either, a type assertion on it, a copy of a whole client through `*cli`), a read of the
+previous HTTP transport anywhere but as the `Base` of the helper's own filter, build constraints outside the release platforms,
+directories the go tool leaves out of `./...`, and a `go.work` or `vendor` folder.
 
 The guard cannot see a library value passed as `any` to code that calls its methods by itself (`fmt` calling `String`), a value
 the library itself hands out inside an interface, a function value of an allowed library method stored and called elsewhere, nor
-what an allowed field value does (the helper's own HTTP filter and event buffer have their own tests). It cannot see what the
+what an allowed field value does (the helper's own HTTP filter and event buffer have their own tests). It lets the helper read
+library data as plain values, credentials included (`cli.Store.Password`, the keys of the device data): own code with `net/http`
+could build authenticated requests from them past the library, so the review of the HTTP filter and the Signal adapter checks that
+no own package does. A library value handed as `any` to a reflective decoder in a package without a library import is not seen
+either. It cannot see what the
 library does internally or by itself (receipts, retry requests, peer messages, the active signal, pre-key uploads, the daily
 report, app-data requests, the group query below), nor code reached through cgo, which the helper does not use. The Signal
 helper is type-checked on each build runner for that runner's platform only. The supervised run covers the library's own sends.

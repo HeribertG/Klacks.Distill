@@ -6,7 +6,10 @@ package bypass
 
 import (
 	"context"
+	"errors"
 	"net/http"
+
+	"github.com/rs/zerolog"
 
 	"go.mau.fi/mautrix-signal/pkg/libsignalgo"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow"
@@ -50,4 +53,31 @@ func fields(cli *signalmeow.Client, device *store.Device, buffer store.EventBuff
 
 func literal(plaintext []byte) *store.BufferedEvent {
 	return &store.BufferedEvent{Plaintext: plaintext}
+}
+
+// filterStandIn stands in for sm/netfilter.Filter (TestEverySignalBypassIsCaught points BaseReadOnlyIn at its Base field);
+// otherStandIn has a field of the same name that is not the allowed place.
+type filterStandIn struct{ Base http.RoundTripper }
+
+type otherStandIn struct{ Base http.RoundTripper }
+
+func instanceFields(ctx context.Context, cli *signalmeow.Client, device *store.Device, status signalmeow.SignalConnectionStatus) {
+	_ = cli.GRPC.AuthConn.Invoke(ctx, "/org.signal.chat.account.Accounts/DeleteAccount", nil, nil)
+	_, _ = cli.GRPC.AuthConn.NewStream(ctx, nil, "/org.signal.chat.account.Accounts/DeleteAccount")
+	conn := cli.GRPC.AuthConn
+	_, _ = cli.GRPC.Messages.ReportMessage(ctx, nil)
+	whole := *cli
+	recipients := cli.Store.RecipientStore
+	_, _ = cli.Store.RecipientStore.(any)
+	prev := web.SignalHTTPClient.Transport
+	_ = otherStandIn{Base: web.SignalHTTPClient.Transport}
+	_, _ = conn, whole
+	_, _ = recipients, prev
+	_ = &filterStandIn{Base: web.SignalHTTPClient.Transport}
+	key := device.ACI.String() + device.Number
+	if errors.Is(status.Err, context.Canceled) || status.Err != nil {
+		key += status.Err.Error()
+	}
+	zerolog.Ctx(ctx).Info().Str("key", key).Msg("probe")
+	_ = cli.Store.MasterKey == nil && len(cli.Store.MasterKey) == 0
 }

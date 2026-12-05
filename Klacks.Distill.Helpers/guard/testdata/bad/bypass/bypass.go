@@ -51,3 +51,21 @@ func interfaces(ctx context.Context, cli *whatsmeow.Client) {
 	_ = a.(presence).SendPresence(ctx, types.PresenceAvailable)
 	generic(ctx, cli)
 }
+
+func instanceFields(cli *whatsmeow.Client, info *types.MessageInfo) types.JID {
+	cli.WebSocketHeaders.Set("X", "y")
+	headers := cli.WebSocketHeaders
+	headers["X"] = nil
+	whole := *cli
+	_ = whole
+	cli.WebSocketHeaders["X"] = nil
+	set := cli.WebSocketHeaders.Set
+	set("X", "y")
+	sender := info.Sender
+	_ = cli.Store.PushName
+	_ = len(cli.WebSocketHeaders)
+	if cli.Store.ID == nil {
+		return sender
+	}
+	return cli.Store.ID.ToNonAD()
+}
