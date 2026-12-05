@@ -8,7 +8,10 @@ using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Shouldly;
 
@@ -114,6 +117,17 @@ public class InternetModeOperationsApiTests
         (await RawHttpClient.SendAsync(port, "POST", LoginPath, ProxyHeaders(FirstClient))).Status.ShouldBe((int)HttpStatusCode.TooManyRequests);
         (await RawHttpClient.SendAsync(port, "POST", LoginPath, ProxyHeaders(SecondClient))).Status
             .ShouldNotBe((int)HttpStatusCode.TooManyRequests);
+    }
+
+    [Test]
+    public void A_proxy_on_this_computer_is_trusted_on_both_loopback_addresses()
+    {
+        _factory = new DistillApiFactory(settings: InternetModeApiTests.InternetSettings(_codeFile, LoopbackProxyNetwork));
+        using var client = _factory.CreateClient();
+
+        _factory.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value.KnownIPNetworks.ShouldBe(
+            [System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv4), System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv6)],
+            ignoreOrder: true);
     }
 
     [Test]

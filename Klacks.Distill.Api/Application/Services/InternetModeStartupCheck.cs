@@ -20,9 +20,6 @@ namespace Klacks.Distill.Api.Application.Services;
 /// </summary>
 public static class InternetModeStartupCheck
 {
-    private const int IPv4HostPrefixLength = 32;
-    private const int IPv6HostPrefixLength = 128;
-
     public const string UnknownModeProblem = "Distill:Deployment:Mode must be Local or Internet.";
     public const string PublicOriginProblem =
         "Distill:Deployment:PublicOrigin must be an https address with a host name and nothing else (no path, query, fragment or user info).";
@@ -101,8 +98,8 @@ public static class InternetModeStartupCheck
     /// <summary>True for exactly <c>127.0.0.1/32</c> or <c>::1/128</c>, the address a proxy on the same server connects from.</summary>
     /// <param name="network">The parsed trusted proxy network</param>
     public static bool IsLoopbackProxy(IPNetwork network) =>
-        (network.BaseAddress.Equals(IPAddress.Loopback) && network.PrefixLength == IPv4HostPrefixLength)
-        || (network.BaseAddress.Equals(IPAddress.IPv6Loopback) && network.PrefixLength == IPv6HostPrefixLength);
+        network.Equals(IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv4))
+        || network.Equals(IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv6));
 
     private static bool IsPrivate(IPNetwork network) =>
         DeploymentDefaults.PrivateNetworks

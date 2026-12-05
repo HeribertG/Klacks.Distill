@@ -16,7 +16,8 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// problem when <see cref="InternetModeStartupCheck"/> finds one (fail closed); a mode name the configuration cannot read stops it too.
 /// In the internet mode the allowed host is exactly the host of the public origin (a request without a host is refused as well),
 /// forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>) are trusted only from the trusted proxy network and only one
-/// hop deep, HSTS is sent for one year with subdomains and without preload, and the session cookie is named
+/// hop deep (a proxy on this computer is trusted on both loopback addresses, 127.0.0.1 and ::1, because the API then listens on
+/// loopback alone and the proxy may connect over either), HSTS is sent for one year with subdomains and without preload, and the session cookie is named
 /// <c>__Host-distill_session</c> and is always <c>Secure</c> (whatever scheme the request names), with <c>Path=/</c> and no domain, as the
 /// prefix demands. The local mode keeps all of this as it was: no
 /// forwarded headers, no HSTS, the hosts of <c>AllowedHosts</c>.
@@ -25,6 +26,7 @@ public static class DeploymentSetup
 {
     private const string StartRefusedPrefix = "Distill does not start in the internet mode: ";
     private const string ProblemSeparator = " ";
+
 
     /// <param name="builder">The application builder; its configuration supplies the section</param>
     public static WebApplicationBuilder AddDistillDeployment(this WebApplicationBuilder builder)
@@ -58,6 +60,12 @@ public static class DeploymentSetup
             forwarded.KnownProxies.Clear();
             forwarded.KnownIPNetworks.Clear();
             forwarded.KnownIPNetworks.Add(network);
+            if (InternetModeStartupCheck.IsLoopbackProxy(network))
+            {
+                forwarded.KnownIPNetworks.Clear();
+                forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv4));
+                forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv6));
+            }
         });
         builder.Services.PostConfigure<CookieAuthenticationOptions>(
             CookieAuthenticationDefaults.AuthenticationScheme,

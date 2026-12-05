@@ -78,7 +78,7 @@ public static class KeyRingProtectionCheck
             certificate.Dispose();
             return null;
         }
-        catch (Exception exception) when (exception is CryptographicException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is CryptographicException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             return null;
         }

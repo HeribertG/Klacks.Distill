@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Security;
+using Npgsql;
 
 namespace Klacks.Distill.Api.Presentation.Hosting;
 
@@ -11,7 +12,8 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// <c>Klacks.Distill.Api --reset-owner</c> only tells whether an owner exists, <c>--reset-owner --confirm</c> runs <see cref="OwnerReset"/>.
 /// It runs only when the first argument is exactly <see cref="ResetSwitch"/>; it reads the same configuration as the API (so the same
 /// database), but never migrates, starts a background service or listens on a port. Access to the server is the proof of ownership.
-/// Nothing it prints names a password or a code; it names the file the next start writes the setup code to.
+/// It first names the database and its host (never a password); nothing it prints names a password or a code; it names the file the
+/// next start writes the setup code to.
 /// </summary>
 public static class OwnerResetCommandLine
 {
@@ -26,14 +28,13 @@ public static class OwnerResetCommandLine
     /// <param name="args">The command line arguments</param>
     public static bool IsRequested(string[] args) => args.Length > 0 && string.Equals(args[0], ResetSwitch, StringComparison.Ordinal);
 
-    /// <summary>True when <see cref="ConfirmSwitch"/> follows the reset switch.</summary>
+    /// <summary>True when <see cref="ConfirmSwitch"/> is the second argument, right after the reset switch.</summary>
     /// <param name="args">The command line arguments</param>
-    public static bool IsConfirmed(string[] args) => args.Skip(1).Contains(ConfirmSwitch, StringComparer.Ordinal);
+    public static bool IsConfirmed(string[] args) => args.Length > 1 && string.Equals(args[1], ConfirmSwitch, StringComparison.Ordinal);
 
-    /// <summary>The arguments the configuration reads: all but the two switches.</summary>
+    /// <summary>The arguments the configuration reads: all after the reset switch and its confirmation.</summary>
     /// <param name="args">The command line arguments</param>
-    public static string[] ConfigurationArguments(string[] args) =>
-        args.Skip(1).Where(argument => !string.Equals(argument, ConfirmSwitch, StringComparison.Ordinal)).ToArray();
+    public static string[] ConfigurationArguments(string[] args) => args.Skip(IsConfirmed(args) ? 2 : 1).ToArray();
 
     /// <param name="args">The command line arguments, the reset switch first</param>
     /// <returns>The exit code of the process</returns>
@@ -46,6 +47,7 @@ public static class OwnerResetCommandLine
         await using var app = builder.Build();
         await using var scope = app.Services.CreateAsyncScope();
         var reset = scope.ServiceProvider.GetRequiredService<OwnerReset>();
+        Console.WriteLine($"Database: {DatabaseName(builder.Configuration)}");
         try
         {
             if (!IsConfirmed(args))
@@ -67,6 +69,12 @@ public static class OwnerResetCommandLine
             Console.Error.WriteLine($"The reset failed ({exception.GetType().Name}); nothing was changed.");
             return FailedExitCode;
         }
+    }
+
+    private static string DatabaseName(IConfiguration configuration)
+    {
+        var connection = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString(DistillDatabaseSetup.ConnectionStringName));
+        return $"{connection.Database} on {connection.Host}";
     }
 
     private static string SetupCodePath(IConfiguration configuration) =>

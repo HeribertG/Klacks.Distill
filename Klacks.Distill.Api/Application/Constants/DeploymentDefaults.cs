@@ -24,5 +24,7 @@ public static class DeploymentDefaults
     public const char ListSeparator = ';';
     public const string AnyHost = "*";
     public const string WarningsCategory = "Klacks.Distill.Api.Deployment";
+    public const string LoopbackProxyNetworkIPv4 = "127.0.0.1/32";
+    public const string LoopbackProxyNetworkIPv6 = "::1/128";
     public static readonly string[] PrivateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
 }

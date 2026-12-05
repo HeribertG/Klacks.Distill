@@ -89,6 +89,7 @@ public class OwnerResetTests
     [TestCase(new[] { "--reset-owner", "--confirm" }, true, true)]
     [TestCase(new[] { "--urls", "http://127.0.0.1:5080", "--reset-owner" }, false, false)]
     [TestCase(new[] { "--Reset-Owner", "--confirm" }, false, true)]
+    [TestCase(new[] { "--reset-owner", "--environment", "Production", "--confirm" }, true, false)]
     [TestCase(new[] { "--confirm" }, false, false)]
     [TestCase(new string[0], false, false)]
     public void The_reset_runs_only_with_the_switch_first(string[] args, bool requested, bool confirmed)
