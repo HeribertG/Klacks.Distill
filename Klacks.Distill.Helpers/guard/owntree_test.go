@@ -62,8 +62,8 @@ func ownTreeFindings(root string) []string {
 
 func TestTheGuardLooksAtAllFourTargets(t *testing.T) {
 	var got []string
-	for _, tg := range targets {
-		got = append(got, tg.goos+"/"+tg.goarch)
+	for _, tg := range AllTargets {
+		got = append(got, tg.GOOS+"/"+tg.GOARCH)
 	}
 	slices.Sort(got)
 	want := []string{"linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"}

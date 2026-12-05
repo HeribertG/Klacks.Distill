@@ -30,10 +30,10 @@ func TestRefusedFunctionsAreNotAllowListed(t *testing.T) {
 			t.Errorf("store.%s writes to the store and must never be allow-listed", name)
 		}
 	}
-	if Allowed["go.mau.fi/whatsmeow/store.Device.Delete"] != PurposeForget || ForgetOnlyIn != adapterType+".forgetDevice" {
+	if Allowed["go.mau.fi/whatsmeow/store.Device.Delete"] != PurposeForget || !onlyAdapters(ForgetOnlyIn, "forgetDevice") {
 		t.Error("Device.Delete (local device delete, no network) only for forget, and only inside the adapter's forgetDevice")
 	}
-	if UnlinkOnlyIn != adapterType+".unlinkDevice" || LinkOnlyIn != adapterType+".linkDevice" {
+	if !onlyAdapters(UnlinkOnlyIn, "unlinkDevice") || !onlyAdapters(LinkOnlyIn, "linkDevice") {
 		t.Error("unlink and link functions only inside the adapter's unlinkDevice and linkDevice (package and receiver count)")
 	}
 	if Allowed["go.mau.fi/whatsmeow.Client.PairPhone"] != PurposeLink || Allowed["go.mau.fi/whatsmeow.Client.Logout"] != PurposeUnlink {
@@ -41,6 +41,47 @@ func TestRefusedFunctionsAreNotAllowListed(t *testing.T) {
 	}
 	if Allowed["go.mau.fi/whatsmeow.Client.WaitForConnection"] != PurposeUnlink {
 		t.Error("WaitForConnection only for unlink")
+	}
+}
+
+// onlyAdapters tells whether places holds exactly the named method of the WhatsApp and of the Signal adapter.
+func onlyAdapters(places map[string]bool, method string) bool {
+	return len(places) == 2 && places[adapterType+"."+method] && places[signalAdapterType+"."+method]
+}
+
+func TestRefusedSignalFunctionsAreNotAllowListed(t *testing.T) {
+	if len(RefusedSignal) == 0 {
+		t.Fatal("the list of refused Signal functions is empty")
+	}
+	seen := map[string]bool{}
+	for _, name := range RefusedSignal {
+		if seen[name] {
+			t.Errorf("%s is listed twice", name)
+		}
+		seen[name] = true
+		if _, ok := Allowed[name]; ok {
+			t.Errorf("%s must never be allow-listed", name)
+		}
+		if !isLibrary(name) {
+			t.Errorf("%s is outside every library prefix", name)
+		}
+	}
+	const sm = "go.mau.fi/mautrix-signal/pkg/signalmeow"
+	if Allowed[sm+".PerformProvisioning"] != PurposeLink || Allowed[sm+".Client.Unlink"] != PurposeUnlink {
+		t.Error("PerformProvisioning only for link, Unlink only for unlink")
+	}
+	if Allowed[sm+".Client.ClearKeysAndDisconnect"] != PurposeForget || Allowed[sm+"/store.Container.DeleteDevice"] != PurposeForget {
+		t.Error("ClearKeysAndDisconnect and DeleteDevice (local only) only for forget")
+	}
+	for field, value := range map[string]string{
+		sm + ".Client.SyncContactsOnConnect":         "false",
+		sm + "/store.Device.EventBuffer":             "buffer",
+		sm + "/web.SignalHTTPClient.Transport":       "filter",
+		sm + "/web.SignalUploadHTTPClient.Transport": "filter",
+	} {
+		if AllowedFields[field] != value {
+			t.Errorf("%s may be set to %q only, the entry says %q", field, value, AllowedFields[field])
+		}
 	}
 }
 

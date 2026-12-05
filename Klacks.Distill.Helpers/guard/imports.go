@@ -50,3 +50,9 @@ var AllowedImports = map[string][]string{
 	},
 	"wa/mapper": {"./core/contract", "./core/ids", "./core/preview", "regexp", "time"},
 }
+
+// AllowedSignalImports is the closed list of imports of the non-test files of the Signal helper's own packages in ./sm (every
+// package of the sm module except sm/guard and the build probe sm/cmd/sm-probe), per package ("sm/adapter"), for the platform of
+// the runner that checks it (sm/guard, with cgo). Same rules as AllowedImports: a new import needs a reviewed entry, a stale entry
+// fails. The task that creates a package of ./sm adds its entry here in the same change; sm/guard finds the package by itself.
+var AllowedSignalImports = map[string][]string{}

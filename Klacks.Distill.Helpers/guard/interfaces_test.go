@@ -6,7 +6,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -44,10 +43,10 @@ func InterfaceFindings(t *testing.T, dir string, patterns []string, allowed map[
 		}
 	}
 	declaredAnywhere := map[string]bool{}
-	for _, tg := range targets {
+	for _, tg := range AllTargets {
 		cfg := &packages.Config{
 			Dir:  absDir,
-			Env:  append(os.Environ(), "GOOS="+tg.goos, "GOARCH="+tg.goarch, "CGO_ENABLED=0", "GOFLAGS=-mod=readonly"),
+			Env:  env(Options{}, tg),
 			Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports,
 		}
 		pkgs, err := packages.Load(cfg, append(append([]string{}, patterns...), libraryTypePatterns...)...)
@@ -57,7 +56,7 @@ func InterfaceFindings(t *testing.T, dir string, patterns []string, allowed map[
 		var own, library []*packages.Package
 		for _, pkg := range pkgs {
 			for _, e := range pkg.Errors {
-				t.Fatalf("%s (%s/%s): %v", pkg.PkgPath, tg.goos, tg.goarch, e)
+				t.Fatalf("%s (%s/%s): %v", pkg.PkgPath, tg.GOOS, tg.GOARCH, e)
 			}
 			if isLibrary(pkg.PkgPath) {
 				library = append(library, pkg)
