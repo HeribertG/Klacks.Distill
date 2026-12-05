@@ -34,6 +34,7 @@ public class NoteStateApiTests
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
+        await TestDatabase.EndSessionsAsync();
         _clock = new AdjustableTimeProvider(Start);
         _factory = new DistillApiFactory(services => services.AddSingleton<TimeProvider>(_clock));
         _client = await _factory.CreateSignedInClientAsync();

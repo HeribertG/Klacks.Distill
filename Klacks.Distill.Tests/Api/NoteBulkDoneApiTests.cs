@@ -77,7 +77,12 @@ public class NoteBulkDoneApiTests
     }
 
     [SetUp]
-    public Task SetUp() => TestDatabase.ResetAsync();
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        await TestDatabase.EndSessionsAsync();
+        await DistillApiFactory.SignInAsync(_client);
+    }
 
     [Test]
     public async Task Marking_all_shown_answers_200_with_the_number_and_empties_the_open_tab()

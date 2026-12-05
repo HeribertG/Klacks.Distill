@@ -70,6 +70,8 @@ public class LocalApiTests
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
+        await TestDatabase.EndSessionsAsync();
+        await DistillApiFactory.SignInAsync(_client);
         await using var scope = _factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
         _factory.Logs.Clear();
