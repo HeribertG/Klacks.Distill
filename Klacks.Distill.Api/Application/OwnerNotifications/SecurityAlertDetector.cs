@@ -26,9 +26,7 @@ public sealed class SecurityAlertDetector(
     public async Task<int> DetectAsync(CancellationToken cancellationToken)
     {
         var sinceUtc = clock.UtcNow.AddHours(-SecurityAlertRules.MaxAgeHours);
-        var rows = (await signIns.ListSinceAsync(sinceUtc, cancellationToken))
-            .Where(row => SecurityAlertTriggers.IsAlert(row.Kind, row.Outcome))
-            .ToList();
+        var rows = await signIns.ListAlertsSinceAsync(sinceUtc, cancellationToken);
         if (rows.Count == 0)
         {
             return 0;

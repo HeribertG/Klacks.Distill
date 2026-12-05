@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Tests.Application;
 
@@ -33,9 +34,9 @@ internal sealed class InMemorySignInEventRepository : ISignInEventRepository
         return Task.FromResult(new PagedList<SignInEvent>(ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList(), ordered.Count, page, pageSize));
     }
 
-    public Task<IReadOnlyList<SignInEvent>> ListSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<SignInEvent>> ListAlertsSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<SignInEvent>>(
-            Rows.Where(entry => entry.OccurredUtc >= sinceUtc).OrderBy(entry => entry.OccurredUtc).ThenBy(entry => entry.Id).ToList());
+            Rows.Where(entry => entry.OccurredUtc >= sinceUtc && SecurityAlertTriggers.IsAlert(entry.Kind, entry.Outcome)).OrderBy(entry => entry.OccurredUtc).ThenBy(entry => entry.Id).ToList());
 
     public Task<IReadOnlyList<SignInEvent>> ListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<SignInEvent>>(Rows.Where(entry => ids.Contains(entry.Id)).ToList());

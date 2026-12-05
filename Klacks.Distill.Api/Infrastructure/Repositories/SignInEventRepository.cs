@@ -2,7 +2,9 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,12 +43,18 @@ public sealed class SignInEventRepository(DistillDbContext context) : ISignInEve
         return new PagedList<SignInEvent>(items, total, page, pageSize);
     }
 
-    public async Task<IReadOnlyList<SignInEvent>> ListSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
-        await context.SignInEvents.AsNoTracking()
-            .Where(entry => entry.OccurredUtc >= sinceUtc)
+    public async Task<IReadOnlyList<SignInEvent>> ListAlertsSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken)
+    {
+        var whenSucceeded = SecurityAlertTriggers.AlertWhenSucceeded.ToList();
+        var always = SecurityAlertTriggers.AlertAlways.ToList();
+        return await context.SignInEvents.AsNoTracking()
+            .Where(entry => entry.OccurredUtc >= sinceUtc
+                && (always.Contains(entry.Kind)
+                    || (entry.Outcome == SignInEventOutcome.Succeeded && whenSucceeded.Contains(entry.Kind))))
             .OrderBy(entry => entry.OccurredUtc)
             .ThenBy(entry => entry.Id)
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<SignInEvent>> ListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {

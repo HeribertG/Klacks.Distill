@@ -38,7 +38,10 @@ public partial class OwnerNotificationPairingHandlersTests
     private IBotPairingReader _reader = null!;
     private ISecretProtector _protector = null!;
     private InMemoryPendingBotPairingStore _store = null!;
+    private IRecipientChangeWarning _warning = null!;
     private MovableClock _clock = null!;
+
+    private static readonly SignInDevice Device = new(DevicePlatform.Windows, DeviceBrowser.Edge, "203.0.113.5");
 
     [SetUp]
     public void SetUp()
@@ -56,6 +59,7 @@ public partial class OwnerNotificationPairingHandlersTests
         _protector = Substitute.For<ISecretProtector>();
         _protector.Unprotect(ProtectedToken).Returns(Token);
         _store = new InMemoryPendingBotPairingStore();
+        _warning = Substitute.For<IRecipientChangeWarning>();
         _clock = new MovableClock(Start);
     }
 
@@ -219,20 +223,25 @@ public partial class OwnerNotificationPairingHandlersTests
         await CheckHandler().Handle(new CheckBotPairingCommand(), CancellationToken.None);
         _clock.UtcNow = Start.AddMinutes(2);
 
-        var result = await ConfirmHandler().Handle(new ConfirmBotPairingCommand(), CancellationToken.None);
+        var result = await ConfirmHandler().Handle(new ConfirmBotPairingCommand(Device), CancellationToken.None);
 
         result.ShouldBe(ConfirmBotPairingResult.Confirmed);
         await _settings.Received(1).SavePairedChatAsync(ChatId, Start.AddMinutes(2), Arg.Any<CancellationToken>());
         await _events.Received(1).SaveNextAttemptAsync(null, Arg.Any<CancellationToken>());
         _store.Find().ShouldBeNull();
+        Received.InOrder(() =>
+        {
+            _warning.WarnAsync(SignInEventKind.NotificationRecipientChanged, Device, Arg.Any<CancellationToken>());
+            _settings.SavePairedChatAsync(ChatId, Start.AddMinutes(2), Arg.Any<CancellationToken>());
+        });
     }
 
     [Test]
     public async Task Confirm_without_a_received_message_or_a_pairing_stores_nothing()
     {
-        (await ConfirmHandler().Handle(new ConfirmBotPairingCommand(), CancellationToken.None)).ShouldBe(ConfirmBotPairingResult.NothingReceived);
+        (await ConfirmHandler().Handle(new ConfirmBotPairingCommand(Device), CancellationToken.None)).ShouldBe(ConfirmBotPairingResult.NothingReceived);
         await StartHandler().Handle(new StartBotPairingCommand(), CancellationToken.None);
-        (await ConfirmHandler().Handle(new ConfirmBotPairingCommand(), CancellationToken.None)).ShouldBe(ConfirmBotPairingResult.NothingReceived);
+        (await ConfirmHandler().Handle(new ConfirmBotPairingCommand(Device), CancellationToken.None)).ShouldBe(ConfirmBotPairingResult.NothingReceived);
 
         await _settings.DidNotReceiveWithAnyArgs().SavePairedChatAsync(default, default, default);
     }
@@ -246,7 +255,7 @@ public partial class OwnerNotificationPairingHandlersTests
         await CheckHandler().Handle(new CheckBotPairingCommand(), CancellationToken.None);
         _clock.UtcNow = Start.AddMinutes(PairingMinutes);
 
-        (await ConfirmHandler().Handle(new ConfirmBotPairingCommand(), CancellationToken.None)).ShouldBe(ConfirmBotPairingResult.NothingReceived);
+        (await ConfirmHandler().Handle(new ConfirmBotPairingCommand(Device), CancellationToken.None)).ShouldBe(ConfirmBotPairingResult.NothingReceived);
 
         await _settings.DidNotReceiveWithAnyArgs().SavePairedChatAsync(default, default, default);
     }
@@ -262,11 +271,17 @@ public partial class OwnerNotificationPairingHandlersTests
     }
 
     [Test]
-    public async Task Removing_the_recipient_clears_the_chat_the_retry_time_and_the_pairing()
+    public async Task Removing_the_recipient_warns_it_first_then_clears_the_chat_the_retry_time_and_the_pairing()
     {
         await StartHandler().Handle(new StartBotPairingCommand(), CancellationToken.None);
 
-        await new RemoveBotRecipientCommandHandler(_settings, _events, _store).Handle(new RemoveBotRecipientCommand(), CancellationToken.None);
+        await new RemoveBotRecipientCommandHandler(_settings, _events, _store, _warning).Handle(new RemoveBotRecipientCommand(Device), CancellationToken.None);
+
+        Received.InOrder(() =>
+        {
+            _warning.WarnAsync(SignInEventKind.NotificationRecipientRemoved, Device, Arg.Any<CancellationToken>());
+            _settings.RemovePairedChatAsync(Arg.Any<CancellationToken>());
+        });
 
         await _settings.Received(1).RemovePairedChatAsync(Arg.Any<CancellationToken>());
         await _events.Received(1).SaveNextAttemptAsync(null, Arg.Any<CancellationToken>());
@@ -276,16 +291,19 @@ public partial class OwnerNotificationPairingHandlersTests
     [Test]
     public void The_confirmation_command_has_no_member_that_could_carry_a_chat()
     {
-        typeof(ConfirmBotPairingCommand).GetConstructors().Single().GetParameters().ShouldBeEmpty();
+        typeof(ConfirmBotPairingCommand).GetConstructors().Single().GetParameters().Select(parameter => parameter.ParameterType)
+            .ShouldBe([typeof(SignInDevice)]);
         typeof(ConfirmBotPairingCommand).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
-            .Where(property => property.Name != "EqualityContract").ShouldBeEmpty();
+            .Where(property => property.Name != "EqualityContract").Select(property => property.PropertyType).ShouldBe([typeof(SignInDevice)]);
+        typeof(SignInDevice).GetProperties().Select(property => property.PropertyType)
+            .ShouldNotContain(type => type == typeof(long) || type == typeof(long?));
     }
 
     private StartBotPairingCommandHandler StartHandler() => new(_settings, _store, _clock);
 
     private CheckBotPairingCommandHandler CheckHandler() => new(_store, _settings, _reader, _protector, _clock);
 
-    private ConfirmBotPairingCommandHandler ConfirmHandler() => new(_store, _settings, _events, _clock);
+    private ConfirmBotPairingCommandHandler ConfirmHandler() => new(_store, _settings, _events, _clock, _warning);
 
     [GeneratedRegex(@"\Ahttps://t\.me/(?<bot>[A-Za-z0-9_]+)\?start=(?<code>[A-Za-z0-9_-]{22})\z")]
     private static partial Regex DeepLink();

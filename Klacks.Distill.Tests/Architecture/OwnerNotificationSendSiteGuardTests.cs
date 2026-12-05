@@ -242,7 +242,7 @@ public partial class OwnerNotificationSendSiteGuardTests
 
         if (command is not null)
         {
-            CarriesValue(command).ShouldBeFalse("The chat id must come from the server's own pairing candidate, never from the client.");
+            CarriesValue(command).ShouldBeFalse("The chat id must come from the server's own pairing candidate, never from the client (only the device the server read itself may ride along).");
         }
     }
 
@@ -383,9 +383,13 @@ public partial class OwnerNotificationSendSiteGuardTests
         || path == PipelineStarterFile;
 
     private static bool CarriesValue(Type command) =>
-        command.GetConstructors().Any(constructor => constructor.GetParameters().Length > 0)
-        || command.GetProperties(BindingFlags.Instance | BindingFlags.Public).Length > 0
+        command.GetConstructors().Any(constructor => constructor.GetParameters().Any(parameter => !IsServerReadDevice(parameter.ParameterType)))
+        || command.GetProperties(BindingFlags.Instance | BindingFlags.Public).Any(property => !IsServerReadDevice(property.PropertyType))
         || command.GetFields(BindingFlags.Instance | BindingFlags.Public).Length > 0;
+
+    private static bool IsServerReadDevice(Type type) =>
+        type == typeof(SignInDevice)
+        && !type.GetProperties().Any(property => property.PropertyType == typeof(long) || property.PropertyType == typeof(long?));
 
     private static IReadOnlyList<string> SignatureOffenders(IEnumerable<Type> types)
     {

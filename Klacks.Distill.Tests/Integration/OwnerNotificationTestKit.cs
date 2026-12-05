@@ -143,6 +143,8 @@ internal static class OwnerNotificationTestKit
     {
         clock.UtcNow = at;
         using var scope = services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<OwnerNotificationDispatcher>().DispatchAsync(CancellationToken.None);
+        var dispatcher = scope.ServiceProvider.GetRequiredService<OwnerNotificationDispatcher>();
+        await dispatcher.DispatchSecurityAsync(CancellationToken.None);
+        await dispatcher.DispatchAsync(CancellationToken.None);
     }
 }

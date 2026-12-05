@@ -153,9 +153,12 @@ internal sealed class InMemoryOwnerNotificationDispatchStore
             .ToHashSet(StringComparer.Ordinal));
 
     public Task<int> CountReportedSinceAsync(string keyPrefix, DateTime sinceUtc, CancellationToken cancellationToken) =>
-        Task.FromResult(Rows.Count(row => row.Kind == OwnerNotificationKind.Security
-            && row.ReportedUtc >= sinceUtc
-            && row.SubjectKey.StartsWith(keyPrefix, StringComparison.Ordinal)));
+        Task.FromResult(Rows.Where(row => row.Kind == OwnerNotificationKind.Security
+                && row.ReportedUtc >= sinceUtc
+                && row.SubjectKey.StartsWith(keyPrefix, StringComparison.Ordinal))
+            .Select(row => row.ReportedUtc)
+            .Distinct()
+            .Count());
 
     public Task<int> ClaimAsync(IReadOnlyList<Guid> ids, DateTime nowUtc, CancellationToken cancellationToken)
     {

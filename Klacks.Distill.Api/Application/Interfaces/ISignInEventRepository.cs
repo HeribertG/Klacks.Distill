@@ -18,9 +18,12 @@ public interface ISignInEventRepository
     /// <param name="pageSize">Rows per page</param>
     Task<PagedList<SignInEvent>> ListAsync(int page, int pageSize, CancellationToken cancellationToken);
 
-    /// <summary>The rows that occurred at or after <paramref name="sinceUtc"/>, the oldest first.</summary>
+    /// <summary>
+    /// The rows that occurred at or after <paramref name="sinceUtc"/> and are a security alert (filtered in the database by
+    /// <see cref="Domain.Services.SecurityAlertTriggers"/>), the oldest first.
+    /// </summary>
     /// <param name="sinceUtc">The earliest moment of a row</param>
-    Task<IReadOnlyList<SignInEvent>> ListSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken);
+    Task<IReadOnlyList<SignInEvent>> ListAlertsSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken);
 
     /// <summary>The rows with these ids that still exist.</summary>
     /// <param name="ids">The ids of the rows</param>

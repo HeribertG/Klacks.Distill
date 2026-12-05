@@ -44,6 +44,7 @@ public class OwnerNotificationServiceTests
     private LogCapture _logs = null!;
     private SemaphoreSlim _detected = null!;
     private Func<IDistillClock> _clockFactory = null!;
+    private ISignInEventRepository _signIns = null!;
 
     [SetUp]
     public void SetUp()
@@ -61,6 +62,7 @@ public class OwnerNotificationServiceTests
         _store = new InMemoryOwnerNotificationDispatchStore(Token, ChatId);
         _channel = new ScriptedOwnerNotificationChannel();
         _logs = new LogCapture();
+        _signIns = new InMemorySignInEventRepository();
         _clockFactory = () => new DistillClock(_time, Options.Create(new DistillOptions { TimeZoneId = "Europe/Zurich" }));
     }
 
@@ -158,6 +160,37 @@ public class OwnerNotificationServiceTests
 
         service.ExecuteTask!.IsFaulted.ShouldBeFalse();
         _logs.Messages.ShouldContain(message => message.Contains("Dispatch", StringComparison.Ordinal) && message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+        _logs.AllText.ShouldNotContain(text => text.Contains(FailureMarker, StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_throwing_security_dispatch_does_not_stop_the_scheduled_dispatch()
+    {
+        AccountNeedsSignIn();
+        var log = new SignInEvent
+        {
+            Id = Guid.NewGuid(),
+            OccurredUtc = Start.UtcDateTime.AddMinutes(-1),
+            Kind = SignInEventKind.SignIn,
+            Outcome = SignInEventOutcome.Succeeded,
+            Method = OwnerAuthMethod.Passkey,
+        };
+        _signIns = Substitute.For<ISignInEventRepository>();
+        _signIns.ListAlertsSinceAsync(default, default).ReturnsForAnyArgs(Task.FromResult<IReadOnlyList<SignInEvent>>([log]));
+        _signIns.ListByIdsAsync(default!, default).ReturnsForAnyArgs(
+            Task.FromException<IReadOnlyList<SignInEvent>>(new InvalidOperationException(FailureMarker)));
+        await using var provider = Provider();
+        using var service = Service(provider);
+
+        await service.StartAsync(CancellationToken.None);
+        await Ticked();
+        await WaitForAsync(() => _channel.Texts.Count == 1);
+        await service.StopAsync(CancellationToken.None);
+
+        _store.Rows.Single(row => row.Kind == OwnerNotificationKind.SignInLost).ReportedUtc.ShouldNotBeNull();
+        _store.Rows.Single(row => row.Kind == OwnerNotificationKind.Security).ReportedUtc.ShouldBeNull();
+        _logs.Messages.ShouldContain(message => message.Contains("SecurityDispatch", StringComparison.Ordinal)
+            && message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
         _logs.AllText.ShouldNotContain(text => text.Contains(FailureMarker, StringComparison.Ordinal));
     }
 
@@ -370,7 +403,7 @@ public class OwnerNotificationServiceTests
         services.AddSingleton<IOwnerNotificationSettingsRepository>(_store);
         services.AddSingleton<IOwnerNotificationChannel>(_channel);
         services.AddSingleton<ISecurityAlertRepository>(_store);
-        services.AddSingleton<ISignInEventRepository>(new InMemorySignInEventRepository());
+        services.AddSingleton(_signIns);
         services.AddSingleton(Options.Create(new DeploymentOptions()));
         services.AddSingleton<IDistillClock>(_ => _clockFactory());
         services.AddSingleton(PollingOff());

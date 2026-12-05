@@ -39,7 +39,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
     [RequestSizeLimit(OwnerNotificationRequestLimits.SettingsBodyBytes)]
     public async Task<IActionResult> UpdateSettings([FromBody] OwnerNotificationSettingsInput input, CancellationToken cancellationToken)
     {
-        var result = await mediator.Send(new UpdateOwnerNotificationSettingsCommand(input), cancellationToken);
+        var result = await mediator.Send(new UpdateOwnerNotificationSettingsCommand(input, SignInDeviceReader.Read(HttpContext)), cancellationToken);
         return result switch
         {
             UpdateOwnerNotificationSettingsResult.Updated => NoContent(),
@@ -81,7 +81,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
     [HttpPost("pairing/confirm")]
     public async Task<IActionResult> ConfirmPairing(CancellationToken cancellationToken)
     {
-        var result = await mediator.Send(new ConfirmBotPairingCommand(), cancellationToken);
+        var result = await mediator.Send(new ConfirmBotPairingCommand(SignInDeviceReader.Read(HttpContext)), cancellationToken);
         return result == ConfirmBotPairingResult.Confirmed
             ? NoContent()
             : Conflict(new OwnerNotificationFailure(OwnerNotificationErrorTexts.NothingReceived));
@@ -99,7 +99,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
     [HttpDelete("recipient")]
     public async Task<IActionResult> RemoveRecipient(CancellationToken cancellationToken)
     {
-        await mediator.Send(new RemoveBotRecipientCommand(), cancellationToken);
+        await mediator.Send(new RemoveBotRecipientCommand(SignInDeviceReader.Read(HttpContext)), cancellationToken);
         return NoContent();
     }
 

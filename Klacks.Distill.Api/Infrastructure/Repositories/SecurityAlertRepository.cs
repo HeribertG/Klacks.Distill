@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <summary>
 /// Reads and claims the security alerts of the event ledger. The claim is one conditional update (only open, unreported rows), so a row
 /// is never claimed twice; the release touches only rows that are claimed (the dispatcher passes <see cref="CancellationToken.None"/>
-/// to it after a delivery, so a release is never cut off).
+/// to it after a delivery, so a release is never cut off). The rows of one message share one claim time and two messages never do (the
+/// dispatcher sees to it), so the count of distinct claim times is the count of messages.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class SecurityAlertRepository(DistillDbContext context) : ISecurityAlertRepository
@@ -28,6 +29,8 @@ public sealed class SecurityAlertRepository(DistillDbContext context) : ISecurit
                 && row.ReportedUtc != null
                 && row.ReportedUtc >= sinceUtc
                 && row.SubjectKey.StartsWith(keyPrefix))
+            .Select(row => row.ReportedUtc)
+            .Distinct()
             .CountAsync(cancellationToken);
 
     public Task<int> ClaimAsync(IReadOnlyList<Guid> ids, DateTime nowUtc, CancellationToken cancellationToken)

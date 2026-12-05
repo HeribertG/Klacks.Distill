@@ -8,11 +8,11 @@ namespace Klacks.Distill.Api.Infrastructure.Background;
 /// <summary>
 /// Drives the owner notifications on its own, apart from the pipeline: one tick when the service starts and then one every
 /// <see cref="OwnerNotificationRules.TickSeconds"/> seconds on the injected clock (so a security alert leaves within about a minute).
-/// Each tick opens a new scope and runs four steps, detect, reconcile, the detection of security alerts in the sign-in log and dispatch,
-/// each in its own try, so a failing step is logged by step name and exception type only and neither
+/// Each tick opens a new scope and runs five steps, detect, reconcile, the detection of security alerts in the sign-in log, their
+/// dispatch and the scheduled dispatch, each in its own try (a failing security dispatch never skips the scheduled one), so a failing step is logged by step name and exception type only and neither
 /// the next step nor the next tick is stopped; a failed detect skips the reconcile (a failed read must not look like "all clear").
-/// The security step runs even when the detect step failed (it reads the sign-in log only) and has a time budget of its own, so a slow
-/// detect never starves it. Detect and reconcile share one time budget of <see cref="OwnerNotificationRules.TickTimeLimitSeconds"/> seconds; the dispatch step
+/// The two security steps run even when the detect step failed (they read the sign-in log only) and share a time budget of their own,
+/// so a slow detect never starves them. Detect and reconcile share one time budget of <see cref="OwnerNotificationRules.TickTimeLimitSeconds"/> seconds; the dispatch step
 /// has a budget of its own of the same length (a slow detect never takes time from it), and each budget is linked to the stop of the
 /// application only, so a hanging call cannot hold the loop and a stop reaches every step.
 /// The whole tick, scope creation and scope disposal included, runs in one more try: a failure there is logged by exception type only.
@@ -27,6 +27,7 @@ public sealed class OwnerNotificationService(
     private const string DetectStep = "Detect";
     private const string ReconcileStep = "Reconcile";
     private const string SecurityStep = "SecurityDetect";
+    private const string SecurityDispatchStep = "SecurityDispatch";
     private const string DispatchStep = "Dispatch";
 
     private static readonly TimeSpan TickTimeLimit = TimeSpan.FromSeconds(OwnerNotificationRules.TickTimeLimitSeconds);
@@ -101,6 +102,14 @@ public sealed class OwnerNotificationService(
         {
             await StepAsync(
                 SecurityStep, () => services.GetRequiredService<SecurityAlertDetector>().DetectAsync(securityLinked.Token), stoppingToken);
+            await StepAsync(
+                SecurityDispatchStep,
+                async () =>
+                {
+                    await services.GetRequiredService<OwnerNotificationDispatcher>().DispatchSecurityAsync(securityLinked.Token);
+                    return true;
+                },
+                stoppingToken);
         }
 
         if (stoppingToken.IsCancellationRequested)

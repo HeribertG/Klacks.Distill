@@ -21,12 +21,14 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="reader">Asks the bot service whose token it is</param>
 /// <param name="secretProtector">Encrypts the token for storage</param>
 /// <param name="pairings">The pairing in progress, dropped when the bot changes</param>
+/// <param name="warning">Warns the recipient before its bot is replaced or removed</param>
 public sealed class UpdateOwnerNotificationSettingsCommandHandler(
     IOwnerNotificationSettingsRepository settings,
     IOwnerNotificationEventRepository events,
     IBotPairingReader reader,
     ISecretProtector secretProtector,
-    IPendingBotPairingStore pairings)
+    IPendingBotPairingStore pairings,
+    IRecipientChangeWarning warning)
     : IRequestHandler<UpdateOwnerNotificationSettingsCommand, UpdateOwnerNotificationSettingsResult>
 {
     public async Task<UpdateOwnerNotificationSettingsResult> Handle(
@@ -65,6 +67,14 @@ public sealed class UpdateOwnerNotificationSettingsCommandHandler(
                 default:
                     return UpdateOwnerNotificationSettingsResult.BotUnreachable;
             }
+        }
+
+        if (botToken is not null || removeBot)
+        {
+            await warning.WarnAsync(
+                removeBot ? SignInEventKind.NotificationRecipientRemoved : SignInEventKind.NotificationRecipientChanged,
+                request.Device,
+                cancellationToken);
         }
 
         await settings.SaveOwnerChoicesAsync(input.TelegramEnabled!.Value, input.Language!, linkBaseUrl, cancellationToken);

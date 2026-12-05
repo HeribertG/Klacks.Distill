@@ -55,20 +55,43 @@ public class SecurityAlertRepositoryTests
     }
 
     [Test]
-    public async Task The_sign_in_log_is_read_since_a_moment_and_by_id()
+    public async Task The_budget_counts_messages_not_rows()
+    {
+        var summed = Enumerable.Range(0, 6).Select(_ => Alert(SecurityAlertKey.ChangePrefix + Guid.NewGuid().ToString("N"))).ToList();
+        var single = Alert(SecurityAlertKey.ChangePrefix + Guid.NewGuid().ToString("N"));
+        await using (var context = TestDatabase.CreateContext())
+        {
+            context.OwnerNotificationEvents.AddRange([.. summed, single]);
+            await context.SaveChangesAsync();
+        }
+
+        await using var claim = TestDatabase.CreateContext();
+        var alerts = new SecurityAlertRepository(claim);
+        await alerts.ClaimAsync(summed.Select(row => row.Id).ToList(), Now, CancellationToken.None);
+        await alerts.ClaimAsync([single.Id], Now.AddMicroseconds(1), CancellationToken.None);
+
+        (await alerts.CountReportedSinceAsync(SecurityAlertKey.ChangePrefix, Now.AddMinutes(-1), CancellationToken.None)).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task The_sign_in_log_gives_only_alert_rows_since_a_moment_and_reads_by_id()
     {
         var old = LogRow(Now.AddHours(-7));
         var recent = LogRow(Now.AddMinutes(-5));
+        var failed = LogRow(Now.AddMinutes(-4), SignInEventKind.SignIn, SignInEventOutcome.Failed);
+        var stepUp = LogRow(Now.AddMinutes(-3), SignInEventKind.StepUp);
+        var addressLock = LogRow(Now.AddMinutes(-2), SignInEventKind.AddressLocked, SignInEventOutcome.Failed);
+        var pathLock = LogRow(Now.AddMinutes(-1), SignInEventKind.PasswordPathLocked, SignInEventOutcome.Failed);
         await using (var context = TestDatabase.CreateContext())
         {
-            context.SignInEvents.AddRange(old, recent);
+            context.SignInEvents.AddRange(old, recent, failed, stepUp, addressLock, pathLock);
             await context.SaveChangesAsync();
         }
 
         await using var read = TestDatabase.CreateContext();
         var signIns = new SignInEventRepository(read);
 
-        (await signIns.ListSinceAsync(Now.AddHours(-6), CancellationToken.None)).Select(row => row.Id).ShouldBe([recent.Id]);
+        (await signIns.ListAlertsSinceAsync(Now.AddHours(-6), CancellationToken.None)).Select(row => row.Id).ShouldBe([recent.Id, pathLock.Id]);
         (await signIns.ListByIdsAsync([old.Id, Guid.NewGuid()], CancellationToken.None)).Select(row => row.Id).ShouldBe([old.Id]);
     }
 
@@ -81,12 +104,13 @@ public class SecurityAlertRepositoryTests
         DueUtc = Now,
     };
 
-    private static SignInEvent LogRow(DateTime occurredUtc) => new()
+    private static SignInEvent LogRow(
+        DateTime occurredUtc, SignInEventKind kind = SignInEventKind.SignIn, SignInEventOutcome outcome = SignInEventOutcome.Succeeded) => new()
     {
         Id = Guid.NewGuid(),
         OccurredUtc = occurredUtc,
-        Kind = SignInEventKind.SignIn,
-        Outcome = SignInEventOutcome.Succeeded,
+        Kind = kind,
+        Outcome = outcome,
         Method = OwnerAuthMethod.Passkey,
         Ip = "203.0.113.7",
         DevicePlatform = DevicePlatform.IPhone,

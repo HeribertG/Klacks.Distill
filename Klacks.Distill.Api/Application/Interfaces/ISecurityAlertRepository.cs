@@ -13,7 +13,10 @@ public interface ISecurityAlertRepository
     /// <param name="sinceUtc">The earliest moment of the log row</param>
     Task<IReadOnlySet<string>> ListKeysSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken);
 
-    /// <summary>How many security alerts whose key starts with <paramref name="keyPrefix"/> were reported at or after <paramref name="sinceUtc"/>.</summary>
+    /// <summary>
+    /// How many messages carried security alerts whose key starts with <paramref name="keyPrefix"/> at or after <paramref name="sinceUtc"/>:
+    /// the distinct claim times (a summary of many alerts is one message).
+    /// </summary>
     /// <param name="keyPrefix">The prefix of the group of alerts</param>
     /// <param name="sinceUtc">The start of the window</param>
     Task<int> CountReportedSinceAsync(string keyPrefix, DateTime sinceUtc, CancellationToken cancellationToken);

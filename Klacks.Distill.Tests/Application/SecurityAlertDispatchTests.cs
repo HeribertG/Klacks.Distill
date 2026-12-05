@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -32,6 +33,8 @@ public class SecurityAlertDispatchTests
     private const long ChatId = 4711004711;
     private const int ZurichOffsetHours = 1;
     private const string Address = "203.0.113.7";
+
+    private static readonly SignInDevice Device = new(DevicePlatform.IPhone, DeviceBrowser.Safari, Address);
 
     private static readonly DateTimeOffset StartOfDay = new(2026, 12, 2, 0, 0, 0, TimeSpan.Zero);
 
@@ -124,6 +127,7 @@ public class SecurityAlertDispatchTests
                 SignInEventKind.PasswordPathLocked, SignInEventKind.RecoveryPathLocked, SignInEventKind.SignInReset,
                 SignInEventKind.TotpEnabled, SignInEventKind.TotpDisabled, SignInEventKind.RecoveryCodesRenewed,
                 SignInEventKind.PasskeyAdded, SignInEventKind.PasskeyRemoved, SignInEventKind.LocksLifted,
+                SignInEventKind.NotificationRecipientChanged, SignInEventKind.NotificationRecipientRemoved,
             ],
             ignoreOrder: true);
     }
@@ -227,7 +231,7 @@ public class SecurityAlertDispatchTests
     [TestCase("no-token")]
     [TestCase("no-chat")]
     [TestCase("token-rejected")]
-    public async Task Without_a_recipient_nothing_is_sent_and_nothing_is_kept_for_later(string reason)
+    public async Task Without_a_recipient_nothing_is_sent_and_the_alert_waits_for_the_next_recipient(string reason)
     {
         switch (reason)
         {
@@ -237,11 +241,11 @@ public class SecurityAlertDispatchTests
             default: _store.Setting.ChannelState = OwnerNotificationChannelState.TokenRejected; break;
         }
 
-        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+        var row = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
         await TickAsync();
 
         _channel.Texts.ShouldBeEmpty();
-        _store.Rows.ShouldAllBe(row => row.ResolvedUtc != null && row.ReportedUtc == null);
+        _store.Rows.ShouldAllBe(alert => alert.ResolvedUtc == null && alert.ReportedUtc == null);
 
         _store.Setting.TelegramEnabled = true;
         _store.Setting.ProtectedBotToken = Token;
@@ -250,7 +254,102 @@ public class SecurityAlertDispatchTests
         GoTo(8, 5);
         await TickAsync();
 
+        _channel.Texts.ShouldBe([Expected(row)]);
+    }
+
+    [Test]
+    public async Task Alerts_that_waited_longer_than_the_age_limit_go_in_one_summary()
+    {
+        _store.Setting.ChatId = null;
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+        Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 1));
+        GoTo(8, 2);
+        await TickAsync();
+        _store.Setting.ChatId = ChatId;
+        GoTo(8 + SecurityAlertRules.MaxAgeHours, 30);
+
+        await TickAsync();
+
+        _channel.Texts.ShouldBe([OwnerNotificationTemplates.RenderSecuritySummary(2, "de").Value]);
+        _store.Rows.ShouldAllBe(alert => alert.ReportedUtc != null);
+    }
+
+    [Test]
+    public async Task A_summary_uses_one_message_of_the_budget()
+    {
+        var summedAt = Utc(7, 50);
+        for (var index = 0; index <= SecurityAlertRules.MaxChangeAlertsPerWindow; index++)
+        {
+            _store.Rows.Add(new OwnerNotificationEvent
+            {
+                Id = Guid.NewGuid(),
+                Kind = OwnerNotificationKind.Security,
+                SubjectKey = SecurityAlertKey.ChangePrefix + Guid.NewGuid().ToString("N"),
+                ConditionSinceUtc = summedAt,
+                DueUtc = summedAt,
+                ReportedUtc = summedAt,
+                ResolvedUtc = summedAt,
+            });
+        }
+
+        var row = Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+        await TickAsync();
+
+        _channel.Texts.ShouldBe([Expected(row)]);
+        (await _store.CountReportedSinceAsync(SecurityAlertKey.ChangePrefix, Utc(7, 0), CancellationToken.None)).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task A_recipient_change_warns_the_old_recipient_with_every_waiting_alert_first()
+    {
+        var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+
+        await Warning().WarnAsync(SignInEventKind.NotificationRecipientRemoved, Device, CancellationToken.None);
+
+        var change = _signIns.Rows.Single(row => row.Kind == SignInEventKind.NotificationRecipientRemoved);
+        change.Outcome.ShouldBe(SignInEventOutcome.Succeeded);
+        change.Ip.ShouldBe(Address);
+        _channel.Texts.ShouldBe([Expected(signIn), Expected(change)], ignoreOrder: true);
+        _store.Rows.ShouldAllBe(alert => alert.ReportedUtc != null);
+    }
+
+    [Test]
+    public async Task A_warning_that_cannot_be_delivered_keeps_the_alerts_open_and_does_not_throw()
+    {
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.NotSent, null));
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+
+        await Warning().WarnAsync(SignInEventKind.NotificationRecipientChanged, Device, CancellationToken.None);
+        _store.Setting.ChatId = null;
+        GoTo(9, 0);
+        await TickAsync();
+
+        _store.Rows.Count.ShouldBe(2);
+        _store.Rows.ShouldAllBe(alert => alert.ReportedUtc == null && alert.ResolvedUtc == null);
+    }
+
+    [Test]
+    public async Task Without_a_recipient_a_change_writes_nothing()
+    {
+        _store.Setting.ChatId = null;
+
+        await Warning().WarnAsync(SignInEventKind.NotificationRecipientChanged, Device, CancellationToken.None);
+
+        _signIns.Rows.ShouldBeEmpty();
         _channel.Texts.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_cancellation_during_the_delivery_releases_the_claim()
+    {
+        _channel.Answer = _ => throw new OperationCanceledException();
+        Log(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null, Utc(8, 0));
+        await new SecurityAlertDetector(_signIns, _store, _store, _clock).DetectAsync(CancellationToken.None);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => Dispatcher().DispatchSecurityAsync(CancellationToken.None));
+
+        _store.Rows.Single().ReportedUtc.ShouldBeNull();
+        _store.Rows.Single().ResolvedUtc.ShouldBeNull();
     }
 
     [Test]
@@ -346,7 +445,7 @@ public class SecurityAlertDispatchTests
     }
 
     [Test]
-    public async Task A_rejected_token_drops_the_alert_and_saves_the_channel_state()
+    public async Task A_rejected_token_keeps_the_alert_open_and_saves_the_channel_state()
     {
         _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.TokenRejected, null));
         Log(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null, Utc(8, 0));
@@ -355,7 +454,7 @@ public class SecurityAlertDispatchTests
 
         _channel.Texts.Count.ShouldBe(1);
         _store.Setting.ChannelState.ShouldBe(OwnerNotificationChannelState.TokenRejected);
-        _store.Rows.Single().ResolvedUtc.ShouldNotBeNull();
+        _store.Rows.Single().ResolvedUtc.ShouldBeNull();
         _store.Rows.Single().ReportedUtc.ShouldBeNull();
     }
 
@@ -409,7 +508,9 @@ public class SecurityAlertDispatchTests
     private async Task TickAsync()
     {
         await new SecurityAlertDetector(_signIns, _store, _store, _clock).DetectAsync(CancellationToken.None);
-        await Dispatcher().DispatchAsync(CancellationToken.None);
+        var dispatcher = Dispatcher();
+        await dispatcher.DispatchSecurityAsync(CancellationToken.None);
+        await dispatcher.DispatchAsync(CancellationToken.None);
     }
 
     private SignInEvent Log(SignInEventKind kind, SignInEventOutcome outcome, OwnerAuthMethod? method, DateTime occurredUtc)
@@ -456,6 +557,14 @@ public class SecurityAlertDispatchTests
             _time.Advance(by);
         }
     }
+
+    private RecipientChangeWarning Warning() =>
+        new(
+            _store,
+            new SignInEventRecorder(_signIns, _time, new CapturingLogger<SignInEventRecorder>(_logs)),
+            new SecurityAlertDetector(_signIns, _store, _store, _clock),
+            Dispatcher(),
+            new CapturingLogger<RecipientChangeWarning>(_logs));
 
     private OwnerNotificationDispatcher Dispatcher() =>
         new(

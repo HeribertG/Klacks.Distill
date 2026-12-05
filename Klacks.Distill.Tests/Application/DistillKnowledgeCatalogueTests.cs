@@ -456,8 +456,9 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("every successful sign-in");
         text.ShouldContain("A single wrong password");
         text.ShouldContain("also at night");
-        text.ShouldContain("at most 5 sign-ins and changes and at most 2 locks per hour");
-        text.ShouldContain("nothing is sent later either");
+        text.ShouldContain("at most 5 messages about sign-ins and changes and at most 2 about locks per hour");
+        text.ShouldContain("the alerts wait and go once a chat is paired again");
+        text.ShouldContain("goes to the old chat before the change");
         text.ShouldContain("cannot silence security alerts");
         text.ShouldContain("older than 6 hours");
         text.ShouldContain("cannot read the sign-in log");

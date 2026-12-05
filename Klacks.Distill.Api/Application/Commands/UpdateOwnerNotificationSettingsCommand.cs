@@ -10,4 +10,5 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// Changes the owner's notification settings, the bot token included.
 /// </summary>
 /// <param name="Input">The validated settings; its string form shows no token</param>
-public sealed record UpdateOwnerNotificationSettingsCommand(OwnerNotificationSettingsInput Input) : IRequest<UpdateOwnerNotificationSettingsResult>;
+/// <param name="Device">The device and address of the request, for the sign-in log and the alert to a replaced recipient</param>
+public sealed record UpdateOwnerNotificationSettingsCommand(OwnerNotificationSettingsInput Input, SignInDevice Device) : IRequest<UpdateOwnerNotificationSettingsResult>;
