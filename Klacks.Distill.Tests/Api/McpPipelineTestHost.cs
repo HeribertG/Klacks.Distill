@@ -128,6 +128,7 @@ internal sealed class McpPipelineTestHost : IAsyncDisposable
 
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Services.AddSingleton(Substitute.For<IOwnerAccountRepository>());
+        builder.Services.AddSingleton(Substitute.For<IOwnerSessionRepository>());
         builder.Services.AddDistillSession();
         builder.Services.AddDistillMcpServer();
 
