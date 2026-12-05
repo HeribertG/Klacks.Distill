@@ -308,3 +308,188 @@ any of them. The things the library does send by itself are listed under H9.
 - `govulncheck` is not in CI: it reads its vulnerability database from `vuln.go.dev`, not from the Go module proxy, and `golang.org/x/vuln` is not a module of `go.mod`. A run needs a decision of the owner (one more download source, one more tool dependency).
 - Group info query, checked in the module cache at `3fe87b2`: `Client.GetGroupInfo` sends an `iq` (`sendGroupIQ`, namespace `w:g2`, type `get`, child `query request=interactive`) to the group JID and writes the LID mappings of the members into the local store. `Client.lastUnifiedSessionSend` is a plain struct field (zero at start), so the daily unified session report is sent at the first `Connected` of every process (`connectionevents.go`, `sendUnifiedSession(true)`).
 - Linux: `lifetime.Prepare` also sets `RLIMIT_CORE` 0/0 and `PR_SET_DUMPABLE` 0. Contract section 1 names only `setpgid`, `getppid`, signals to the process group and the kill; nothing reads `/proc/<pid>` of a helper. Red proof: the cross-compiled test binary (`GOOS=linux GOARCH=arm64`) run in WSL Ubuntu (aarch64) failed with `RLIMIT_CORE is 0/18446744073709551615` before the change and passed after it.
+
+## Signal (mautrix-signal febc9a6, read 2026-12-05)
+
+Date 2026-12-05. Source: `go.mau.fi/mautrix-signal@v0.2611.1-0.20261127142423-febc9a661a62` (pin `febc9a6`) in the module cache
+(`C:\Users\hgasp\go\pkg\mod\...`, identical module version in WSL `~/dsm/gomod`), `go.mau.fi/util@v0.11.2-0.20261123232031-42f343a1bef8`,
+`github.com/coder/websocket@v1.8.15`. Read only; nothing was run against the network. Paths are relative to `pkg/signalmeow/` unless
+prefixed. Plan: `docs/superpowers/plans/2026-12-05-klacks-distill-sm-helper.md` (super repository). Every file:line below was opened in this
+reading unless it says "from the research copy, not re-read". The completeness of the lists in F5 (ack exceptions) and F7 (automatic sends)
+rests on the cited reads plus the greps named there; it is not a proof that no other path exists.
+
+### F1-F15
+
+- **F1 store.** `store.NewStore(db *dbutil.Database, log dbutil.DatabaseLogger) *Container` (`store/container.go:32`); `Upgrade(ctx)` (`:48`);
+  `GetAllDevices` (`:136`); `DeviceByACI(ctx, uuid.UUID) (*Device, error)` returns `nil, nil` on `sql.ErrNoRows` (`:155-161`);
+  `DeleteDevice(ctx, *DeviceData)` (`:242`). `dbutil.NewWithDB(*sql.DB, rawDialect string)` (`util dbutil/database.go:184`).
+  Every account table has `FOREIGN KEY (account_id) REFERENCES signalmeow_device (aci_uuid) ON DELETE CASCADE` (`store/upgrades/00-latest.sql:32,43,53`, …),
+  so the cascade needs `foreign_keys=ON` on SQLite. Migrations run multi-statement `Exec` (two `ALTER TABLE` in one `db.Exec`, `store/upgrades/20-fix-backup-chat-columns.go:28-31`).
+  **Corrected:** the plan says "no mattn import in signalmeow/libsignalgo". `libsignalgo/storeutil.go:28` imports `github.com/mattn/go-pointer`
+  (a cgo pointer registry, not a database driver). True claim: no `mattn/go-sqlite3` import in `signalmeow` or `libsignalgo`.
+- **F2 event buffer.** Interface `GetBufferedEvent`, `PutBufferedEvent`, `ClearBufferedEventPlaintext`, `DeleteBufferedEventsOlderThan`
+  (`store/event_buffer.go:26-37`). Every use dereferences `cli.Store.EventBuffer` at call time: `receiving_decrypt.go:124,151`,
+  `receiving.go:136,439` (no other reference). `scanDevice` sets it back to the SQL store (`store/container.go:129`). Put runs inside
+  `DoDecryptionTxn` (`receiving_decrypt.go:145-160`). A row with nil plaintext returns `EventAlreadyProcessed` (`:128-136`), which
+  `handleDecryptedResult` acks (`receiving.go:483-491`). Clear runs in the defer only when `handlerSuccess` (`receiving.go:434-452`).
+- **F3 provisioning.** `PerformProvisioning(ctx, store.DeviceStore, deviceName string, allowBackup bool) chan ProvisioningResponse` (`provisioning.go:88`);
+  URL first (`:116`), then `StateProvisioningError` or `StateProvisioningDataReceived` (`:126-132`). `allowBackup=false` drops `backup5`
+  (`:319-322`). Linking writes the device row (`:244`) and reloads it (`:249`). **Refined:** the 2-minute timeout (`:95`) covers only the
+  provisioning socket and the wait for the phone; `finishProvisioning`, which includes `confirmDevice` (`PUT /v1/devices/link`), runs on
+  the outer ctx (`:126`).
+- **F4 client.** `NewClient(device *store.Device, log zerolog.Logger, evtHandler func(events.SignalEvent) bool) *Client` (`client.go:88`);
+  `EventHandler` (`:65`); `SyncContactsOnConnect bool` (`:53`, zero value false); `StartReceiveLoops(ctx) (chan SignalConnectionStatus, error)`
+  (`receiving.go:108`, channel buffered 128); `StopReceiveLoops() error` (`receiving.go:301`) closes both sockets and gRPC, cancels the loops,
+  waits for them and sets `AuthedWS`, `UnauthedWS`, `GRPC` to nil (`:302-306`), so a later `StartReceiveLoops` on the same client passes the
+  "already connected" checks (`client.go:121-123,137-139`). Idle primary: `func (s *SignalWebsocket) PrimaryDeviceIdle() bool`
+  (`web/signalwebsocket.go:115`); guard name `go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalWebsocket.PrimaryDeviceIdle` (pointer receiver,
+  reached as `cli.AuthedWS.PrimaryDeviceIdle()`).
+- **F5 ack.** One request goroutine per socket handles requests strictly in order (`web/signalwebsocket.go:226-266`): handler error → no
+  response at all (`:250-251`); response → queued (`:252-258`), written by `writeLoop` (`:607-620`). `incomingAPIMessageHandler` returns the
+  200 only after `handleDecryptedResult` returned (`receiving.go:394-405`); the handler runs inside it, before. Handler false →
+  `ErrHandlerFailed` (`:434-437`), plaintext kept (`:449-451`). Acked whatever the handler says: no sender address (`:456-463`), non-ACI sender
+  (`:470-476`), already processed (`:483-491`), decryption error not urgent, implicit hint or "old counter" (`:502-509`), sync transcripts
+  (return values of `incomingDataMessage`/`incomingEditMessage` discarded, `:801,803`), sync from a non-self sender (`:633-636`), typing
+  (`:662-672`), DecryptionErrorMessage content (`:557-565`), NullMessage/StoryMessage/unknown (`:690-696`), blocked DM (`:1083-1085`),
+  `QueueEmpty` (`:343-345`), `PrimaryDeviceSeen` (`:554`), `IdentityChange` (`client.go:103-105`), `ProfileKeyChanged` (`profile.go:162`). A `DecryptionError` answered false is
+  never acked (`receiving.go:505-509,519-521`).
+- **F6 connection.** Events `receiving.go:44-52`. `LoggedOut` on 403, or 401 with basic auth; the connect loop returns
+  (`web/signalwebsocket.go:312-315`). 5xx/429 → `Disconnected` + retry (`:309-311`); any other non-101, 499 included → `Error` + retry
+  (`:316-318`). Backoff 10 s, +5 s, max 60 s (`:217-219,284-291`). `events.LoggedOut` also from a PNI pre-key 422 (`keys.go:636-643`).
+  **Corrected:** "FatalError (>500 errors)" counts only drops of an established connection: `errorCount++` is at `:441`, while every
+  handshake failure (`:305-330`) `continue`s before it. A permanent 499 therefore retries forever and never becomes `FatalError`.
+  **Corrected:** the 499 → `DeprecatedVersionError` mapping (`groups.go:1485`) exists only in group **writes** (`patchGroup` `:1543`,
+  `createGroupOnServer` `:1767`); the group read answers 499 with a plain `unexpected response status: 499` (`groups.go:671-672`).
+  The status channel forwards a status only when its event type differs from the last one sent (`receiving.go:252`).
+- **F7 automatic sends.** Capabilities PUT on connect (`receiving.go:273`, `provisioning.go:384-391`); pre-key check at once, then every
+  36-60 h, 5-30 min after an error (`keys.go:604-657`); contact sync request only if `SyncContactsOnConnect` (`receiving.go:283-285`);
+  storage-key request if `MasterKey == nil` (`:286-288`); storage sync on sync `Keys` (`:750`) or `FetchLatest STORAGE_MANIFEST` (`:756`);
+  delivery receipt after handled data/edit messages when the handler succeeded (`:698-703`, `sendDeliveryReceipts` `:1117-1127` →
+  `SendMessage`), skipped for probable message requests (`sending.go:786`) and blocked DMs; retry receipt on every **retriable** decryption
+  error (`receiving.go:511-517`, `retry.go:44`); reply to an incoming retry receipt (`receiving.go:557-565`, `retry.go:103-240`); PNI
+  identity fetch (`receiving.go:965`); contacts blob download (`:806-845`); pings every 30 s (`web/signalwebsocket.go:42-44,389-418`).
+  Profile and group fetches are never automatic: `RetrieveGroupByID` is called only by `UpdateGroup` (`groups.go:1575,1599`) and
+  `SendGroupMessage` (`sending.go:594`); `RetrieveProfileByID` only by `fetchContactThenTryAndUpdateWithProfile` (`contact.go:82`), whose callers
+  are `ContactByACI`, `ContactByACIWithRefreshAfter`, `ContactByE164` (`contact.go:100,104,117`). The send path (`sendContent`, `sending.go:894`)
+  reads profile keys locally (`ProfileKeyForSignalID`, `:913,939`) and uses the group id only for sealed-sender content (`:202-204,271`).
+- **F8 routes.** (1) WS requests: `SendRequest` (`web/signalwebsocket.go:628`) → `sendRequestInternal` (`:659`, sets `RequestTime` `:671`) →
+  `writeLoop` logs `"Sending WS request"` at Debug (Warn if older than 10 s) with `request_verb`, `request_path` **before** `wspb.Write`
+  (`:576-600`). `pushOutgoing` has exactly two callers: requests (`:668`) and responses (`:254`), so every request carries a `RequestTime`
+  and is logged. A request older than 1 min is not written and not logged: `writeLoop` returns an error (`:581-583`), which ends that connection. (2) HTTP: `web.SendHTTPRequest` (`web/web.go:109-166`) and
+  `web.GetAttachment` (`:226-275`) over `web.SignalHTTPClient`/`SignalUploadHTTPClient` (`:71-80`); every WS handshake goes through
+  `web.OpenWebsocket` → `SignalHTTPClient` (`web/signalwebsocket.go:701-713`; coder `dial.go:88` copies the client per dial, so a
+  `Transport` set before the dial is used). (3) Raw writes: provisioning (`provisioning.go:335,361,480`), CDSI (`contactdiscovery.go:116-140`).
+  (4) gRPC `grpc.chat.signal.org:443` (`web/grpc.go:117`), own TLS credentials, not `SignalHTTPClient`; the client is created at connect
+  (`receiving.go:87`). Whether it dials before its first RPC was not determined here.
+- **F9 keepalive.** See E4 below; `log.Trace().Msg("Sent keepalive")` at `web/signalwebsocket.go:416`.
+- **F10 log hazards.** `"Raw event data"` with `raw_data` at Trace (`receiving.go:532-536`); `sender_e164` added to the decrypt logger
+  (`receiving_decrypt.go:380-388`); provisioning message with private keys at Trace (`provisioning.go:192`); unknown WS request logged whole at
+  Warn (`receiving.go:347`). Response-body and dbutil query-arg hazards: from the research copy (`web/signalwebsocket.go:524-530`,
+  `web/web.go:189-214`, `util dbutil/log.go:128-135`), not re-read.
+- **F11 unlink.** `Unlink(ctx)` = `DELETE /v1/devices/<id>` on the authed WS (`provisioning.go:393-399`); `ClearKeysAndDisconnect`
+  (`receiving.go:321-331`); `Container.DeleteDevice` (`store/container.go:242`).
+- **F12 names.** `RecipientStore.LoadAndUpdateRecipient(ctx, aci, pni, updater)` (interface `store/recipient_store.go:40`, impl `:214`): a nil
+  updater becomes a no-op (`:218-222`); **refined:** when no row exists it **does** insert one (`:264-268`, write when
+  `changed || len(entries) == 0`, `:297`). `ContactByACI` (`contact.go:99`) refreshes the profile over the network. `RetrieveGroupByID(ctx, gid, 0)`
+  (`groups.go:739-754`): in-memory `GroupCache`, else `fetchGroupByID` (`:634`) → group credentials over the WS (`groups.go:334-335`) +
+  `GET https://storage.signal.org/v2/groups` (`:660`).
+- **F13 events.** `events/message.go:27-125` (`MessageInfo` `:47-55`, `ChatEvent` `:57-60`, `DecryptionError` `:62-66`, `LoggedOut` `:117`);
+  `ChatEventContent` = `*DataMessage | *TypingMessage | *EditMessage` (`protobuf/signalpb/extra.go:5-11`). `ChatID` = `groupOrUserID`
+  (`receiving.go:709`). Protobuf field line numbers (`SignalService.pb.go`): from the research copy, not re-read.
+- **F14 logging.** `signalmeow.SetLogger(zerolog.Logger)` (`misc.go:33-41`), once per process, fixed level Info, events carry
+  `component=libsignal` (`misc.go:47-68`). `dbutil.NoopLogger` (`util dbutil/log.go:24`). Where Rust logs go without `SetLogger`: not determined.
+- **F15 cgo.** `pkg/libsignalgo/libsignal-ffi.h` is in the module; `libsignalgo/cflags.go` holds only `#cgo LDFLAGS: -lsignal_ffi -ldl -lm -lz -lstdc++`.
+  That type checking needs no `libsignal_ffi.a` follows from LDFLAGS being link-only; **not run in this task**.
+
+### E5: sender of every decrypted envelope (Task 0 Step 2)
+
+- **Found, not `[none]`.** Two lines on the receive-context logger carry the sender ACI before any send for that envelope is started, and neither
+  depends on the handler:
+  - `"Decrypted message"` (Debug, `receiving.go:548`), context field **`sender_name`** (set at `:537-541` as `Stringer(theirServiceID)`; despite
+    the name it is the service id, for an ACI the bare UUID text, `libsignalgo/serviceid.go:107-111`). Logged for every envelope that passed
+    the ACI check (`:470-476`) and has non-nil content, before the primary-device check, the retry-receipt branch (`:557-565`), the content
+    switch and the delivery receipt (`:698-703`).
+  - `"Decryption error with known sender"` (Error, `receiving.go:493-499`), field **`sender`**. Logged before the `DecryptionError` event
+    (`:502-509`) and before the retry receipt goroutine (`:511-517`).
+- **Retry-receipt gap: closable.** An incoming retry receipt arrives as `PLAINTEXT_CONTENT` (`receiving_decrypt.go:94-108`) or as sealed-sender
+  plaintext (`:412-423`, `SenderAddress` set at `:369`). Both carry content, so `"Decrypted message"` with `sender_name` is logged first; the reply
+  goes to that same sender (`retry.go:117,235`) in a goroutine started afterwards (`receiving.go:564`). `retry.go:225-234` also logs
+  `"Responding to decryption error message"` (Debug, `sender_service_id`) right before the send.
+- **A second gap the plan did not name:** our own retry receipt goes out for every **retriable** error (`receiving.go:511`), while the
+  `DecryptionError` event fires only for urgent ones (`:502-504`). Its destination never appears in an event; it does appear in
+  `"Decryption error with known sender"`.
+- Consequence for E5: the recent-destination set must be fed from these two log lines (fields `sender_name` and `sender`), not from handler
+  events. Then every legitimate `PUT /v1/messages/<dest>` of F7 has a preceding line with `<dest>` (own ACI for the sync requests). Sends go
+  over **both** sockets: sealed sender uses the unauthed WS (`sending.go:981-983`), so the tripwire reads `"Sending WS request"` lines of both
+  `websocket_type` values. The path is `/v1/messages/<ServiceID.String()>` with no query (`sending.go:975`); a PNI destination is `PNI:<uuid>`.
+
+### E6: HTTP allow-list (Task 0 Step 3)
+
+Hosts from `web/web.go:45-51`: `chat.signal.org`, `storage.signal.org`, `cdn.signal.org`, `cdn2.signal.org`, `cdn3.signal.org`. A WS handshake
+reaches the `RoundTripper` as `GET https://<host><path>` (coder `dial.go:194-204`).
+
+| Call site (reachable without a refused function) | Host | Method | Path |
+|---|---|---|---|
+| Provisioning socket, `PerformProvisioning` (`provisioning.go:97-101`) | `chat.signal.org` | GET | `/v1/websocket/provisioning/` exact |
+| Link confirm socket, `confirmDevice` (`provisioning.go:423-427`) | `chat.signal.org` | GET | `/v1/websocket/` exact |
+| Authed and unauthed chat sockets (`web/signalwebsocket.go:274-279,304`) | `chat.signal.org` | GET | `/v1/websocket/` exact (authed carries basic auth in the URL) |
+| Storage manifest (`storageservice.go:303-309`, reached by sync messages) | `storage.signal.org` | GET | `/v1/storage/manifest` and `/v1/storage/manifest/version/<n>` |
+| Storage records (`storageservice.go:415`), a read despite the verb | `storage.signal.org` | PUT | `/v1/storage/read` exact |
+| Group read, `RetrieveGroupByID` → `fetchGroupWithMasterKey` (`groups.go:660`) | `storage.signal.org` | GET | `/v2/groups` **exact** |
+| Contacts blob, sync `Contacts` (`receiving.go:810` → `attachments.go:87` → `web.GetAttachment`) | `cdn.signal.org`, `cdn2.signal.org`, `cdn3.signal.org` (by `cdnNumber`, `web/web.go:232-251`) | GET | `/attachments/<id or key>` (`attachments.go:49-57`) |
+
+- **Changes Task 6's `Rule`:** a prefix match on `/v2/groups` would also pass `GET /v2/groups/logs/…` (`GetGroupHistoryPage`, `groups.go:1820-1821`)
+  and `GET /v2/groups/avatar/form` (`UploadGroupAvatar`, `attachments.go:419-421`). The group read and the three socket paths need an exact match.
+- The CDN rule cannot tell the contacts blob from a message attachment (same `GetAttachment`); message attachments are reached only through the
+  refused `DownloadAttachment*` and `FetchAndProcessTransfer` (`backup.go:243`).
+- **`SignalUploadHTTPClient` has no allowed call site:** it is used only when `HTTPReqOpt.Upload` is set (`web/web.go:153-156`); grep finds
+  `Upload: true` only in `attachments.go:347,372` (`UploadAttachment`, refused).
+  Its filter refuses everything.
+- Refused (not on the list): CDSI socket `cdsi.signal.org` (`contactdiscovery.go:45,110-116`, only from `LookupPhone`), all other
+  `SendHTTPRequest` callers (`attachments.go:326,341,367,421,453`, `groups.go:719,1521,1751,1821`, `profile.go:352`, `sticker.go:70,152`).
+- WS (not HTTP) paths the allowed functions use, for Task 6's WS rules: `GET /v1/storage/auth` (`serviceauth.go:44,61`); `GET
+  /v1/certificate/auth/group?…` (`groups.go:334-335`, group read); `GET /v1/profile/<aci>…` on the unauthed socket (`profile.go:266,284`,
+  `ContactByACI`); `GET /v1/certificate/delivery…` (`sending.go:83`); `GET /v2/keys/<serviceid>/<device>?pq=true` (`keys.go:435`); `GET`/`PUT
+  /v2/keys?identity=aci|pni` (`keys.go:547-548,372,560`). The plan's `GET /v1/config` does not exist; the library has `GET /v2/config` only in
+  `GetRemoteConfig` (`client.go:157`), with no internal caller.
+- `StorageSync` logs through `cli.Log`, not the receive context (`storageservice.go:63-64`).
+
+### E10: outdated (HTTP 499) on the chat socket (Task 0 Step 4)
+
+- Type: `web.HTTPStatusError{StatusCode int; Status string}` (`web/web.go:169-176`, **value** receiver `Error()`), built at
+  `web/signalwebsocket.go:308` and wrapped with `%w` (`:318`), passed unchanged into `SignalConnectionStatus.Err` (`receiving.go:237-241`).
+  Test: `var se web.HTTPStatusError; errors.As(status.Err, &se) && se.StatusCode == 499`. A `*web.HTTPStatusError` target does not match.
+- `resp` is non-nil on a non-101 answer (coder `dial.go:165-167`), so the status reaches `:306-318`.
+- Limits: the status does not say which socket (authed or unauthed) failed; both connect to the same URL and both map 499 the same way.
+  The channel drops a status whose event equals the last one sent (`receiving.go:252`): a 499 after an earlier `Error` (e.g. a dial error once the backoff reached its maximum,
+  `web/signalwebsocket.go:325-333`) is not forwarded. With no `FatalError` for handshake failures (F6), the adapter's own 499 check is the only stop.
+
+### E4: keepalive (Task 0 Step 5)
+
+- Confirmed. Line `web/signalwebsocket.go:416`: `log.Trace().Msg("Sent keepalive")`, level **trace**. `log` is
+  `zerolog.Ctx(ctx).With().Str("loop", "signal_websocket_connect_loop")` (`:196-198`) of the ctx given to `Connect` (`:142`), which
+  `connectAuthedWS`/`connectUnauthedWS` built from the ctx of `StartReceiveLoops` (`receiving.go:109,113` → `:89-99` → `client.go:125-131,141-146`).
+  `cli.Log` is not involved.
+- Distinguishing field: **`websocket_type`**, value `"authed"` (`client.go:127`, plus `username` = `<aci>.<device>`) or `"unauthed"` (`client.go:143`).
+  The CDSI socket uses `"contact"` (`contactdiscovery.go:104`) but has no ping loop of its own on this path.
+- Logged only when `pingTimeoutCount == 0`; the first good ping after a failure logs `"Recovered from ping error"` at Debug instead (`:412-414`).
+
+### Step 5b: redelivery in stay mode
+
+- Read in this worktree; `Klacks.Distill.Api/Infrastructure/LinkedDevices/` is identical to the local tracking ref `origin/main` `e19511d1`
+  (`git diff --quiet`; not fetched in this task).
+- **Distill does not reconnect after a nack or an ack timeout.** `HelperSession.HandleMessageAsync` only writes `ack` or `nack`
+  (`HelperSession.cs:427-428`). The ack timeout lives in the helper (`core/session/delivery.go:101-108`, warn code `ackTimeout`); Distill only
+  logs the stderr code (`HelperStderrSink.cs:26-31`). The supervisor sends `disconnect` + `connect` only when server traffic is stale
+  (`HelperSupervisor.cs:827-841`, `HelperWatchdog.TrafficStale`, 10 min, `LinkedDeviceDefaults.SignalTrafficStaleMinutes`), which the
+  keepalive of E4 prevents.
+- Consequence (plan, Step 5b "if no"): the adapter schedules one `StopReceiveLoops` + `StartReceiveLoops` after a failed delivery, at most once per
+  5 minutes (`RedeliveryReconnectMinutes = 5`); Task 9 tests it. `StopReceiveLoops` clears the sockets (F4), so the restart on the same client works.
+  Each restart repeats the connect-time requests once both sockets are up (`receiving.go:265-288`): `PUT /v1/devices/capabilities`, an
+  immediate pre-key check (`GET /v2/keys?identity=…`, uploads if low), and the storage-key request while `MasterKey == nil`.
+
+### Step 5c: guard placement lists
+
+- Current state: `UnlinkOnlyIn`, `ForgetOnlyIn`, `LinkOnlyIn` are single strings bound to `wa/adapter.Adapter` (`guard/allowlist.go:125,130,134,137`),
+  compared with `!=` in `guard/guard_test.go:155-160`, swapped in `guard/guard_test.go:353-356` and pinned in `guard/refused_test.go:33,36`.
+  Task 2 turns each into a set (`map[string]bool`) holding the WhatsApp and the Signal function and adapts those three places.
