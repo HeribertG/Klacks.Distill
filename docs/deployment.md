@@ -15,15 +15,18 @@ services on one Ubuntu 26.04 server; the server never builds anything (no SDK, n
 | Speech models | `/var/lib/distill-stt/models` | `distill-stt`, 0700 |
 | Settings and secrets | `/etc/distill/distill.env` (root:distill 0640), `/etc/distill/stt.env` (root:distill-stt 0640) | root |
 | Key ring certificate | `/etc/distill/keyring-certificate.pfx` (root:distill 0640), password in `distill.env` | root |
-| Backups | `/srv/distill/backups/distill-<kind>-<time>.dump.age` | root, 0700 |
+| Backups | `/srv/distill/backups/distill-<kind>-<time>.dump.age` and `.keyring.tar.age` | root, group `distill-fetch` read-only (0750/0640) |
+| Backup fetch (SSH, read-only) | user `distill-fetch`, `/var/lib/distill-fetch/.ssh/authorized_keys` (root-owned), forced command `/usr/local/sbin/distill-fetch-serve` | root |
 | Backup public key | `/etc/distill/backup-recipient.txt` | root |
-| Caddy | `/etc/caddy/Caddyfile`, allowlist `/etc/caddy/distill-allowlist.caddy` | root |
+| Caddy | `/etc/caddy/Caddyfile`, allowlist `/etc/caddy/distill-allowlist.caddy`, admin socket `/var/lib/caddy/admin.sock` (caddy, 0600) | root |
 
 Services: `distill-api` (user `distill`, `127.0.0.1:5080` only, `ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges`,
-`PrivateTmp`, writes only `/var/lib/distill`, `MemoryMax=2G`), `distill-stt` (user `distill-stt`, `127.0.0.1:5095` only, with its key,
-4 threads, `MemoryMax=3G`), `postgresql@19-main` (local socket and `localhost` only; Distill connects over the socket with peer
-authentication, there is no database password), `caddy` (80/443, the only public ports), `distill-backup.timer` (nightly). Docker is
-installed on the server but stopped and disabled; it is not used.
+`PrivateTmp`, `SystemCallFilter=@system-service`, `ProtectProc=invisible`, writes only `/var/lib/distill`, `MemoryMax=2G`),
+`distill-stt` (user `distill-stt`, `127.0.0.1:5095` only, with its key, 4 threads, the same sandbox, `MemoryMax=3G`),
+`postgresql@19-main` (unix socket only: `listen_addresses = ''`, no TCP port at all; Distill connects over the socket with peer
+authentication, there is no database password), `caddy` (80/443 TCP, the only public ports; HTTP/3 is off and UDP 443 is closed in
+UFW; its admin API is a unix socket only the caddy user can open, so no other process on the server can change the proxy),
+`distill-backup.timer` (nightly). Docker is installed on the server but stopped and disabled; it is not used.
 
 Distill runs in the internet mode: `Distill__Deployment__Mode=Internet`, `PublicOrigin=https://<host>`,
 `TrustedProxyNetwork=127.0.0.1/32` (Caddy on the same server; accepted only because the API listens on loopback alone, see
@@ -32,17 +35,22 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
 
 ## First installation
 
-1. DNS: A and AAAA of the host name point to the server. UFW allows 22, 80, 443.
+1. DNS: A and AAAA of the host name point to the server. UFW allows 22/tcp, 80/tcp and 443/tcp (no 443/udp: HTTP/3 is off).
 2. Copy the `deploy` folder to the server and run, as root:
    `bash deploy/server-setup.sh distill.klacks-software.ch 19`
    It adds the PGDG and Caddy package sources (unattended-upgrades covers them too), installs PostgreSQL 19, Caddy,
    `aspnetcore-runtime-10.0` and `age`, creates users, folders, the database, the settings with a generated speech key, the key ring
    certificate and the backup key pair, installs the units and the Caddyfile with an **empty** allowlist, and disables Docker. It never
    overwrites an existing secret.
-3. Store in the password manager, then delete from the server: `/root/distill-backup-identity.txt` (the private backup key). Store
+3. Store in the password manager: `/root/distill-backup-identity.txt` (the private backup key); **only after it is stored**, delete it
+   on the server with `shred -u /root/distill-backup-identity.txt` (until then the server can open its own backups). Store
    also a copy of `/etc/distill/keyring-certificate.pfx` and the line `Security__KeyRingCertificatePassword` of
    `/etc/distill/distill.env` (never in the same place as the backups).
 4. Deploy a release from the development PC (next section).
+   Authorise the backup fetch key of the owner's PC (made there once with
+   `ssh-keygen -t ed25519 -N "" -C distill-fetch -f C:\SourceCode\Hetzner\distill_fetch_ed25519`, then
+   `icacls <key> /inheritance:r /grant:r "%USERNAME%:F"`): copy only the `.pub` file to the server and write, as root,
+   `printf 'restrict,command="/usr/local/sbin/distill-fetch-serve" %s\n' "$(cat fetch.pub)" > /var/lib/distill-fetch/.ssh/authorized_keys`.
 5. Install the speech models once (Supertonic is under the BigScience OpenRAIL-M licence; the owner accepts it by installing):
    ```
    key=$(sed -n 's/^Stt__ApiKey=//p' /etc/distill/stt.env)
@@ -76,6 +84,15 @@ answers 400). A failed check switches back to the previous release. The three ne
 Rollback by hand: `distill-install-release --rollback` (the newest other release). A database migration is not rolled back; restore
 the pre-deploy dump for that (see "Restore").
 
+## Supply chain of a release
+
+- Klacks.Stt: the tag `v<deploy/stt-version>` must be exactly the commit in `deploy/stt-commit`; a moved tag stops the build.
+- UI: `npm ci --ignore-scripts` from the lock file (no install script of a dependency runs on the runner).
+- Go: the toolchain pinned in `go.mod` is checked against the SHA-256 that go.dev lists for it at download time; this trusts go.dev
+  (TLS), it is not a hash pinned in the repository.
+- `deploy.ps1` accepts only a release file name `distill-<date>-<time>-<commit10>.tar.gz` of the commit it sent, checks the SHA-256
+  after the copy and that `RELEASE` in the archive names that commit.
+
 ## Allowing the owner's address (until gate L7)
 
 Edit `/etc/caddy/distill-allowlist.caddy` (format: `deploy/caddy-allowlist.caddy.example`): one `remote_ip` line with the owner's
@@ -84,6 +101,9 @@ IPv4 address as `/32` and his IPv6 prefix (`/64` or the prefix of his provider),
 ```
 caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ```
+
+`systemctl reload caddy` runs `caddy reload` as the caddy user over the admin socket. When the admin address itself changes (as
+with the move from `localhost:2019` to the socket), use `systemctl restart caddy` once instead.
 
 An empty file (comments only) means every client gets 403. Use `remote_ip`, never `client_ip`. **Opening Distill for everybody**
 (removing the allowlist so that every address reaches the `handle` with the upstream) happens only after gate L7 and the owner's
@@ -102,10 +122,12 @@ It runs the API's own command `--reset-owner` as the service user with the servi
 ## Backups and restore
 
 - Nightly at about 02:30 UTC (`distill-backup.timer`) and before every deployment: `pg_dump` (custom format) encrypted with `age` to
-  the public key in `/etc/distill/backup-recipient.txt`, written to a temporary name and renamed when complete, 14 days kept. The
-  server cannot open its own dumps. The key ring certificate and `setup-code.txt` are files, never part of a dump.
-- Fetch daily to the owner's PC: `deploy/fetch-backup.ps1` (newest dump only, size checked, 60 days kept locally in
-  `%USERPROFILE%\Klacks.Distill.Backups`). Register it as a scheduled task (not done automatically):
+  the public key in `/etc/distill/backup-recipient.txt`, written to a temporary name and renamed when complete, 14 days kept. Next
+  to each dump the key ring folder goes into `<name>.keyring.tar.age` (same key). Once the private key is gone from the server, the
+  server cannot open its own backups. The key ring certificate, its password and `setup-code.txt` are never part of a backup.
+- Fetch daily to the owner's PC: `deploy/fetch-backup.ps1` as the server user `distill-fetch` (its key can only run
+  `distill-fetch-serve`: `newest`, `dump <name>`, `keyring <name>`; no shell, no forwarding, no write access), newest backup only,
+  sizes checked, 60 days kept locally in `%USERPROFILE%\Klacks.Distill.Backups`. Register it as a scheduled task (not done automatically):
   ```
   $action  = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument '-NoProfile -File "C:\SourceCode\Klacks.Distill\deploy\fetch-backup.ps1"'
   $trigger = New-ScheduledTaskTrigger -Daily -At 09:00
@@ -114,12 +136,16 @@ It runs the API's own command `--reset-owner` as the service user with the servi
 - Restore (on the server, as root, with the private key brought from the password manager into a temporary file):
   ```
   systemctl stop distill-api
-  age --decrypt --identity /root/identity.txt /srv/distill/backups/<file>.dump.age > /root/restore.dump
+  age --decrypt --identity /root/identity.txt /srv/distill/backups/<name>.dump.age > /root/restore.dump
   runuser -u postgres -- pg_restore --clean --if-exists --no-owner --role=distill --dbname=distill /root/restore.dump
+  rm -rf /var/lib/distill/keyring
+  age --decrypt --identity /root/identity.txt /srv/distill/backups/<name>.keyring.tar.age | tar -xf - -C /var/lib/distill
+  chown -R distill:distill /var/lib/distill/keyring
   shred -u /root/identity.txt /root/restore.dump
   systemctl start distill-api
   ```
-  The stored secrets of a restored database open only with the same key ring folder and certificate.
+  The stored secrets of a restored database open only with the key ring of the same backup and the certificate (on a new server from
+  the password manager: `/etc/distill/keyring-certificate.pfx` and its password line in `distill.env`).
 
 ## Certificate of the key ring
 
@@ -146,4 +172,5 @@ The first call after a start or after `Stt:IdleUnloadSeconds` (300 s) also loads
 
 From any computer that is not on the allowlist: `curl -sS -o /dev/null -w '%{http_code}\n' https://<host>/` gives 403 (also with
 `-4`, `-6` and against the bare addresses, where no certificate matches). On the server `ss -tlnp` shows only 22, 80 and 443 on
-public addresses; 5080, 5095, 5432 and 2019 (Caddy admin) listen on loopback only.
+public addresses (TCP; no UDP 443); 5080 and 5095 listen on loopback only; PostgreSQL and the Caddy admin API listen on unix
+sockets only.

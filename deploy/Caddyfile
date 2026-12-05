@@ -6,14 +6,22 @@
 # - TLS from Let's Encrypt (automatic), HTTP is redirected to HTTPS. HSTS is sent by Distill itself (internet mode), not here.
 # - Nothing reaches Distill unless the client address is in /etc/caddy/distill-allowlist.caddy. That file is EMPTY at first: then the
 #   only route is the 403 below and every client is refused. Opening Distill for everybody happens only after gate L7.
-# - The proxy overwrites X-Forwarded-For with the address it saw (Distill trusts exactly one hop from 127.0.0.1) and talks to
-#   127.0.0.1 literally (with "localhost" the source could be ::1, which Distill does not trust).
-# - Request bodies above 16 MB are refused here (the largest body Distill accepts is a 10 MB speech recording).
+# - The proxy overwrites X-Forwarded-For with the address it saw (Distill trusts exactly one hop, from 127.0.0.1 or ::1) and talks
+#   to 127.0.0.1 literally, so the source address of the hop is always the same.
+# - Request bodies above 16 MB are refused here (the largest body Distill accepts is a 10 MB speech recording); slow clients are cut
+#   off by the timeouts (headers 10 s, body 60 s, idle connection 2 min). HTTP/3 is off (only h1 and h2), so UDP 443 stays closed.
+# - The admin API listens on a unix socket that only the caddy user (and root) can open, never on a TCP port: no other process on
+#   the server, the Distill services included, can change the configuration. "systemctl reload caddy" uses that socket.
 
 {
-	admin localhost:2019
+	admin "unix//var/lib/caddy/admin.sock|0600"
 	servers {
 		protocols h1 h2
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
 	}
 }
 

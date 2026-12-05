@@ -6,7 +6,9 @@
 # (Go, linux/amd64, the flags of Klacks.Distill.Helpers/scripts/build-release.ps1, with the toolchain pinned in go.mod, downloaded
 # into the work folder and checked against go.dev's SHA-256), and Klacks.Stt at the tag of deploy/stt-version. The result is
 # <work>/out/distill-<version>.tar.gz plus a .sha256 file; RELEASE inside names the commit, the versions and the SHA-256 of the
-# helper. Called by deploy/deploy.ps1 under the runner's heavy lock; the source comes from a git bundle (the branch is never pushed).
+# helper. Klacks.Stt must be exactly the commit of deploy/stt-commit (a moved tag stops the build). The UI packages install with
+# --ignore-scripts (no install script of a dependency runs on the runner). The Go archive is checked against the SHA-256 that go.dev
+# lists (trust in go.dev, not a pinned hash). Called by deploy/deploy.ps1 under the runner's heavy lock; the source comes from a git bundle (the branch is never pushed).
 #
 # Usage: build-release.sh <work-folder> <bundle-file> <commit>
 
@@ -30,6 +32,8 @@ git -C "$src" -c advice.detachedHead=false checkout --quiet "$commit"
 
 stt_version="$(tr -d '[:space:]' < "$src/deploy/stt-version")"
 [[ "$stt_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "deploy/stt-version is not X.Y.Z." >&2; exit 1; }
+stt_commit="$(tr -d '[:space:]' < "$src/deploy/stt-commit")"
+[[ "$stt_commit" =~ ^[0-9a-f]{40}$ ]] || { echo "deploy/stt-commit is not a full commit hash." >&2; exit 1; }
 version="$(git -C "$src" show -s --format=%cd --date=format-local:%Y%m%d-%H%M%S "$commit")-$(git -C "$src" rev-parse --short=10 "$commit")"
 stage="$out/distill-$version"
 mkdir -p "$stage/api" "$stage/helpers" "$stage/stt"
@@ -51,7 +55,7 @@ if [[ ! -x "$go_root/bin/go" ]]; then
 fi
 
 echo "== UI"
-( cd "$src/Klacks.Distill.Ui" && npm ci --no-audit --no-fund --loglevel=error && npm run build --silent )
+( cd "$src/Klacks.Distill.Ui" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error && npm run build --silent )
 [[ -s "$src/Klacks.Distill.Api/wwwroot/index.html" ]] || { echo "The UI build left no index.html." >&2; exit 1; }
 
 echo "== API"
@@ -68,6 +72,7 @@ helper_sha="$(sha256sum "$stage/helpers/distill-wa" | cut -d' ' -f1)"
 
 echo "== Klacks.Stt $stt_version"
 git clone --quiet --depth 1 --branch "v$stt_version" "$stt_repository" "$work/stt-src"
+[[ "$(git -C "$work/stt-src" rev-parse HEAD)" == "$stt_commit" ]]   || { echo "Klacks.Stt v$stt_version is not the pinned commit of deploy/stt-commit." >&2; exit 1; }
 dotnet publish "$work/stt-src/Klacks.Stt/Klacks.Stt.csproj" -c Release -r linux-x64 --self-contained false \
   -p:UseAppHost=false -o "$stage/stt" -v quiet -nologo
 rm -f "$stage/stt/appsettings.Development.json"
@@ -76,6 +81,7 @@ cat > "$stage/RELEASE" <<EOF
 version $version
 commit $(git -C "$src" rev-parse "$commit")
 stt $stt_version
+stt-commit $stt_commit
 go $go_version
 distill-wa-sha256 $helper_sha
 EOF

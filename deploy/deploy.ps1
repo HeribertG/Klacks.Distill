@@ -42,7 +42,7 @@ function Invoke-Remote([string]$Target, [string]$Key, [string]$Command) {
 
 # scp is always called inside $LocalReleases with bare file names: a Windows path with a drive letter would be read as a host name.
 function Copy-ToRemote([string]$Target, [string]$Key, [string[]]$FileNames, [string]$Folder) {
-    & $scp @sshOptions -q -i $Key @FileNames "${Target}:$Folder/"
+    & $scp @sshOptions -q -i $Key -- @FileNames "${Target}:$Folder/"
 }
 
 $commit = (& git -C $RepositoryPath rev-parse --verify "$Ref^{commit}").Trim()
@@ -74,11 +74,20 @@ try {
     if (-not $remoteArchive) { throw 'The runner reported no release file.' }
 
     $archiveName = Split-Path $remoteArchive -Leaf
-    & $scp @sshOptions -q -i $RunnerKey "${RunnerHost}:$remoteArchive" "${RunnerHost}:$remoteArchive.sha256" .
+    if ($archiveName -cnotmatch '^distill-\d{8}-\d{6}-[0-9a-f]{10}\.tar\.gz$' -or $remoteArchive -cne "$RunnerWork/out/$archiveName") {
+        throw 'The runner reported an unexpected release file name.'
+    }
+    if (-not $archiveName.EndsWith("-$($commit.Substring(0, 10)).tar.gz", [StringComparison]::Ordinal)) {
+        throw 'The release file of the runner names another commit.'
+    }
+    & $scp @sshOptions -q -i $RunnerKey -- "${RunnerHost}:$remoteArchive" "${RunnerHost}:$remoteArchive.sha256" .
     $localArchive = Join-Path $LocalReleases $archiveName
     $expected = ((Get-Content "$localArchive.sha256" -Raw).Trim() -split '\s+')[0]
     $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $localArchive).Hash.ToLowerInvariant()
     if ($expected -ne $actual) { throw "SHA-256 of $archiveName differs after the download from the runner." }
+    $releaseFacts = & (Join-Path $env:SystemRoot 'System32\tar.exe') -xOzf $archiveName "$($archiveName -replace '\.tar\.gz$', '')/RELEASE"
+    $builtCommit = ($releaseFacts | Where-Object { $_ -match '^commit ' } | Select-Object -First 1) -replace '^commit ', ''
+    if ($builtCommit -cne $commit) { throw 'RELEASE in the archive names another commit than the one that was sent to the runner.' }
     Remove-Item -LiteralPath $bundle, (Join-Path $LocalReleases 'build-release.sh') -Force
     Write-Host "Release archive: $localArchive"
 

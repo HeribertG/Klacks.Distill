@@ -9,11 +9,13 @@
 #  2. Packages: postgresql-<major>, caddy, aspnetcore-runtime-10.0 (framework-dependent, Distill never bundles .NET), age.
 #  3. Users and folders: distill (API), distill-stt (speech), /opt/distill/releases (root, read-only for the services),
 #     /var/lib/distill and /var/lib/distill-stt (data), /etc/distill (settings), /srv/distill/backups (root only).
-#  4. PostgreSQL: role and database "distill", peer authentication over the local socket only (no password, no TCP).
+#  4. PostgreSQL: role and database "distill", peer authentication over the local socket only (no password; listen_addresses is
+#     empty, so PostgreSQL opens no TCP port at all).
 #  5. Settings: /etc/distill/distill.env and /etc/distill/stt.env with a generated speech key (0640, group of the service).
 #  6. Key ring certificate (create-keyring-certificate.sh) and the age key pair of the backups: the PUBLIC key stays on the server,
 #     the private key is written once to /root/distill-backup-identity.txt for the owner to move into his password manager.
 #  7. systemd units, the backup timer, the reset command, the Caddyfile with an EMPTY allowlist (every client gets 403).
+#     The user distill-fetch (group distill-fetch) may only run distill-fetch-serve over SSH: read the encrypted backups.
 #  8. Docker (not used by the native installation) is stopped and disabled, not removed.
 #
 # Usage (as root): server-setup.sh <public-host> [postgres-major]
@@ -53,7 +55,12 @@ install -d -o root -g root -m 0755 /opt/distill /opt/distill/releases
 install -d -o distill -g distill -m 0700 /var/lib/distill
 install -d -o distill-stt -g distill-stt -m 0700 /var/lib/distill-stt /var/lib/distill-stt/models
 install -d -o root -g root -m 0755 /etc/distill
-install -d -o root -g root -m 0700 /srv/distill /srv/distill/backups
+getent group distill-fetch >/dev/null || groupadd --system distill-fetch
+id distill-fetch >/dev/null 2>&1 || useradd --system --gid distill-fetch --home-dir /var/lib/distill-fetch --create-home   --shell /bin/sh distill-fetch
+install -d -o root -g distill-fetch -m 0750 /srv/distill /srv/distill/backups
+install -d -o root -g distill-fetch -m 0750 /var/lib/distill-fetch/.ssh
+touch /var/lib/distill-fetch/.ssh/authorized_keys
+chown root:distill-fetch /var/lib/distill-fetch/.ssh/authorized_keys && chmod 0640 /var/lib/distill-fetch/.ssh/authorized_keys
 
 echo "== 4. PostgreSQL"
 systemctl enable --now "postgresql@${pg_major}-main" >/dev/null 2>&1 || systemctl enable --now postgresql >/dev/null
@@ -64,7 +71,10 @@ fi
 if ! runuser -u postgres -- psql -tAqc "SELECT 1 FROM pg_database WHERE datname = 'distill'" | grep -q 1; then
   runuser -u postgres -- psql -qc "CREATE DATABASE distill OWNER distill ENCODING 'UTF8' TEMPLATE template0"
 fi
-runuser -u postgres -- psql -tAqc "SHOW listen_addresses"
+if [[ "$(runuser -u postgres -- psql -tAqc "SHOW listen_addresses")" != "" ]]; then
+  runuser -u postgres -- psql -qc "ALTER SYSTEM SET listen_addresses = ''"
+  systemctl restart "postgresql@${pg_major}-main"
+fi
 
 echo "== 5. Settings"
 if [[ ! -f /etc/distill/distill.env ]]; then
@@ -91,13 +101,14 @@ if [[ ! -s /etc/distill/backup-recipient.txt ]]; then
   ( umask 077; age-keygen -o /root/distill-backup-identity.txt 2>/dev/null )
   age-keygen -y /root/distill-backup-identity.txt > /etc/distill/backup-recipient.txt
   chmod 0644 /etc/distill/backup-recipient.txt
-  echo "Backup private key written to /root/distill-backup-identity.txt: move it into the password manager, then delete it here."
+  echo "Backup private key written to /root/distill-backup-identity.txt: store it in the password manager, then: shred -u /root/distill-backup-identity.txt"
 fi
 
 echo "== 7. Units, commands, Caddy"
 install -m 0755 "$here/backup.sh" /usr/local/sbin/distill-backup
 install -m 0755 "$here/distill-reset-owner" /usr/local/sbin/distill-reset-owner
 install -m 0755 "$here/install-release.sh" /usr/local/sbin/distill-install-release
+install -m 0755 "$here/fetch-serve.sh" /usr/local/sbin/distill-fetch-serve
 install -m 0644 "$here/systemd/distill-api.service" "$here/systemd/distill-stt.service" \
   "$here/systemd/distill-backup.service" "$here/systemd/distill-backup.timer" /etc/systemd/system/
 sed "s/^DISTILL_HOST {/$host {/" "$here/Caddyfile" > /etc/caddy/Caddyfile
@@ -110,7 +121,7 @@ caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 systemctl daemon-reload
 systemctl enable distill-api distill-stt >/dev/null 2>&1
 systemctl enable --now distill-backup.timer caddy >/dev/null 2>&1
-systemctl reload caddy
+systemctl restart caddy
 
 echo "== 8. Docker off"
 for unit in docker.service docker.socket containerd.service; do
