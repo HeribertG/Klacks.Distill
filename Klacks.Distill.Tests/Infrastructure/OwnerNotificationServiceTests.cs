@@ -369,6 +369,9 @@ public class OwnerNotificationServiceTests
         services.AddSingleton<IOwnerNotificationEventRepository>(_store);
         services.AddSingleton<IOwnerNotificationSettingsRepository>(_store);
         services.AddSingleton<IOwnerNotificationChannel>(_channel);
+        services.AddSingleton<ISecurityAlertRepository>(_store);
+        services.AddSingleton<ISignInEventRepository>(new InMemorySignInEventRepository());
+        services.AddSingleton(Options.Create(new DeploymentOptions()));
         services.AddSingleton<IDistillClock>(_ => _clockFactory());
         services.AddSingleton(PollingOff());
         services.AddSingleton(Substitute.For<ILlmUsageReader>());
@@ -381,6 +384,7 @@ public class OwnerNotificationServiceTests
         services.AddScoped<OwnerNotificationDetector>();
         services.AddScoped<OwnerNotificationLedger>();
         services.AddScoped<OwnerNotificationDispatcher>();
+        services.AddScoped<SecurityAlertDetector>();
         return services.BuildServiceProvider();
     }
 

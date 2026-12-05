@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Klacks.Distill.Api.Application.OwnerNotifications;
@@ -12,7 +13,8 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// an open row of the same kind and key written meanwhile is dropped by the store, not an error). A condition without an open row starts one (first seen now, due after
 /// the condition's delay); an open row without its condition is resolved now, whether or not it was ever sent; an open row with its
 /// condition stays as it is, so its first-seen time is the "since" of a fetch failure and a reported row is not reported again. A
-/// condition that returns after its row was resolved starts a new row. Resolved rows older than the retention are deleted.
+/// condition that returns after its row was resolved starts a new row. A security alert is no condition: the ledger leaves it to the
+/// security alert detector and the dispatcher. Resolved rows older than the retention are deleted.
 /// </summary>
 /// <param name="events">The event ledger</param>
 /// <param name="logger">Receives the counts of a reconcile at debug level</param>
@@ -40,7 +42,10 @@ public sealed class OwnerNotificationLedger(IOwnerNotificationEventRepository ev
                 DueUtc = nowUtc + entry.Value.DueAfter,
             })
             .ToList();
-        var gone = open.Where(row => !wanted.ContainsKey((row.Kind, row.SubjectKey))).Select(row => row.Id).ToList();
+        var gone = open
+            .Where(row => !OwnerNotificationKindRules.IsSecurityAlert(row.Kind) && !wanted.ContainsKey((row.Kind, row.SubjectKey)))
+            .Select(row => row.Id)
+            .ToList();
 
         if (gone.Count > 0)
         {

@@ -35,7 +35,7 @@ public class ListOwnerNotificationsSkillTests
     {
         _overview.Handle(Arg.Any<ListOpenOwnerNotificationsQuery>(), Arg.Any<CancellationToken>()).Returns(new OwnerNotificationOverview(
             [new OwnerNotificationGroup(OwnerNotificationKind.DeadlineSoon, 2, FirstDue, false)],
-            OwnerNotificationChannelState.Ready, true, false, NextAllowed));
+            OwnerNotificationChannelState.Ready, true, true, false, NextAllowed));
 
         var result = await new ListOwnerNotificationsSkill(_overview).ExecuteAsync(Call(), CancellationToken.None);
 
@@ -64,7 +64,7 @@ public class ListOwnerNotificationsSkillTests
     public async Task An_empty_overview_gives_an_empty_group_list_and_a_free_schedule()
     {
         _overview.Handle(Arg.Any<ListOpenOwnerNotificationsQuery>(), Arg.Any<CancellationToken>()).Returns(new OwnerNotificationOverview(
-            [], OwnerNotificationChannelState.NotConfigured, false, true, null));
+            [], OwnerNotificationChannelState.NotConfigured, false, false, true, null));
 
         var result = await new ListOwnerNotificationsSkill(_overview).ExecuteAsync(Call(), CancellationToken.None);
 

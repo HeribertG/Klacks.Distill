@@ -1,0 +1,449 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Handlers;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.OwnerNotifications;
+using Klacks.Distill.Api.Application.Queries;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Time;
+using Klacks.Distill.Tests.Infrastructure;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// The security alerts of delivery L10 from the row in the sign-in log to the message: detector, ledger and dispatcher with in-memory
+/// stores, a scripted channel and a manual clock in the Europe/Zurich zone (winter time, UTC+1). Each trigger makes exactly one message,
+/// a failed attempt none; the quiet hours and the cap of the other notifications do not hold an alert and an alert does not move them;
+/// the limits of changes and of locks are apart and end in one summary; without a recipient nothing is sent and nothing is kept for
+/// later; in the internet mode the switch cannot silence an alert; the message follows the language of the settings.
+/// </summary>
+[TestFixture]
+public class SecurityAlertDispatchTests
+{
+    private const string ZurichZone = "Europe/Zurich";
+    private const string Token = "protected-token-blob";
+    private const long ChatId = 4711004711;
+    private const int ZurichOffsetHours = 1;
+    private const string Address = "203.0.113.7";
+
+    private static readonly DateTimeOffset StartOfDay = new(2026, 12, 2, 0, 0, 0, TimeSpan.Zero);
+
+    private InMemoryOwnerNotificationDispatchStore _store = null!;
+    private InMemorySignInEventRepository _signIns = null!;
+    private ScriptedOwnerNotificationChannel _channel = null!;
+    private ManualTimeProvider _time = null!;
+    private DistillClock _clock = null!;
+    private LogCapture _logs = null!;
+    private DeploymentMode _mode;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _store = new InMemoryOwnerNotificationDispatchStore(Token, ChatId);
+        _signIns = new InMemorySignInEventRepository();
+        _channel = new ScriptedOwnerNotificationChannel();
+        _time = new ManualTimeProvider(StartOfDay);
+        _clock = new DistillClock(_time, Options.Create(new DistillOptions { TimeZoneId = ZurichZone }));
+        _logs = new LogCapture();
+        _mode = DeploymentMode.Local;
+        GoTo(8, 0);
+    }
+
+    private static IEnumerable<TestCaseData> Triggers()
+    {
+        yield return new TestCaseData(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey);
+        yield return new TestCaseData(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.PasswordRecoveryCode);
+        yield return new TestCaseData(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.PasswordTotp);
+        yield return new TestCaseData(SignInEventKind.Setup, SignInEventOutcome.Succeeded, OwnerAuthMethod.Password);
+        yield return new TestCaseData(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null);
+        yield return new TestCaseData(SignInEventKind.SignOutEverywhere, SignInEventOutcome.Succeeded, null);
+        yield return new TestCaseData(SignInEventKind.SignInReset, SignInEventOutcome.Succeeded, null);
+        yield return new TestCaseData(SignInEventKind.TotpEnabled, SignInEventOutcome.Succeeded, OwnerAuthMethod.PasswordTotp);
+        yield return new TestCaseData(SignInEventKind.TotpDisabled, SignInEventOutcome.Succeeded, null);
+        yield return new TestCaseData(SignInEventKind.RecoveryCodesRenewed, SignInEventOutcome.Succeeded, null);
+        yield return new TestCaseData(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey);
+        yield return new TestCaseData(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Succeeded, null);
+        yield return new TestCaseData(SignInEventKind.LocksLifted, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey);
+        yield return new TestCaseData(SignInEventKind.PasswordPathLocked, SignInEventOutcome.Failed, OwnerAuthMethod.Password);
+        yield return new TestCaseData(SignInEventKind.RecoveryPathLocked, SignInEventOutcome.Failed, OwnerAuthMethod.PasswordRecoveryCode);
+    }
+
+    [TestCaseSource(nameof(Triggers))]
+    public async Task Every_trigger_makes_exactly_one_message(SignInEventKind kind, SignInEventOutcome outcome, OwnerAuthMethod? method)
+    {
+        var row = Log(kind, outcome, method, Utc(8, 0));
+
+        await TickAsync();
+        await TickAsync();
+        GoTo(9, 0);
+        await TickAsync();
+
+        _channel.Texts.ShouldBe([Expected(row)]);
+    }
+
+    [TestCase(SignInEventKind.SignIn, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.SecondFactorRefused, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.PasskeyAdded, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.PasswordChange, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.TotpEnabled, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.Setup, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.StepUp, SignInEventOutcome.Succeeded)]
+    [TestCase(SignInEventKind.StepUp, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.SignOut, SignInEventOutcome.Succeeded)]
+    [TestCase(SignInEventKind.DeviceSignOut, SignInEventOutcome.Succeeded)]
+    [TestCase(SignInEventKind.AddressLocked, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.PasswordChangeLocked, SignInEventOutcome.Failed)]
+    [TestCase(SignInEventKind.StepUpLocked, SignInEventOutcome.Failed)]
+    public async Task A_failed_attempt_and_a_step_of_one_session_make_no_message(SignInEventKind kind, SignInEventOutcome outcome)
+    {
+        Log(kind, outcome, OwnerAuthMethod.Password, Utc(8, 0));
+
+        await TickAsync();
+
+        _channel.Texts.ShouldBeEmpty();
+        _store.Rows.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void The_trigger_list_names_every_kind_of_the_log_on_purpose()
+    {
+        var alerts = Enum.GetValues<SignInEventKind>()
+            .Where(kind => SecurityAlertTriggers.IsAlert(kind, SignInEventOutcome.Succeeded) || SecurityAlertTriggers.IsAlert(kind, SignInEventOutcome.Failed))
+            .ToList();
+
+        alerts.ShouldBe(
+            [
+                SignInEventKind.SignIn, SignInEventKind.Setup, SignInEventKind.PasswordChange, SignInEventKind.SignOutEverywhere,
+                SignInEventKind.PasswordPathLocked, SignInEventKind.RecoveryPathLocked, SignInEventKind.SignInReset,
+                SignInEventKind.TotpEnabled, SignInEventKind.TotpDisabled, SignInEventKind.RecoveryCodesRenewed,
+                SignInEventKind.PasskeyAdded, SignInEventKind.PasskeyRemoved, SignInEventKind.LocksLifted,
+            ],
+            ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task An_alert_at_night_goes_at_once_and_leaves_the_schedule_of_the_other_notifications_alone()
+    {
+        GoTo(27, 0);
+        _store.Setting.LastSentUtc = Utc(26, 30);
+        _store.Rows.Add(Situation(OwnerNotificationKind.DeadlineSoon, Utc(27, 0)));
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(27, 0));
+
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(1);
+        _channel.Texts[0].ShouldStartWith("Neue Anmeldung bei Distill");
+        _store.Setting.LastSentUtc.ShouldBe(Utc(26, 30));
+        _store.Setting.NextAttemptUtc.ShouldBeNull();
+        _store.Rows.Single(row => row.Kind == OwnerNotificationKind.DeadlineSoon).ReportedUtc.ShouldBeNull();
+
+        GoTo(31, 0);
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(2);
+        _channel.Texts[1].ShouldStartWith("Distill: Es gibt etwas zu tun.");
+    }
+
+    [Test]
+    public async Task The_cap_of_two_hours_does_not_hold_an_alert()
+    {
+        _store.Setting.LastSentUtc = Utc(7, 59);
+        Log(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Succeeded, null, Utc(8, 0));
+
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(1);
+        _store.Setting.LastSentUtc.ShouldBe(Utc(7, 59));
+    }
+
+    [Test]
+    public async Task A_flood_of_changes_gives_four_alerts_and_one_summary_per_hour()
+    {
+        for (var minute = 0; minute < 8; minute++)
+        {
+            Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0).AddSeconds(-minute));
+        }
+
+        await TickAsync();
+        GoTo(8, 30);
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 30));
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(SecurityAlertRules.MaxChangeAlertsPerWindow);
+        _channel.Texts.Take(SecurityAlertRules.MaxChangeAlertsPerWindow - 1).ShouldAllBe(text => text.StartsWith("Neue Anmeldung bei Distill"));
+        _channel.Texts.Last().ShouldBe(OwnerNotificationTemplates.RenderSecuritySummary(4, "de").Value);
+
+        GoTo(9, 1);
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(SecurityAlertRules.MaxChangeAlertsPerWindow + 1);
+        _channel.Texts.Last().ShouldStartWith("Neue Anmeldung bei Distill");
+    }
+
+    [Test]
+    public async Task Locks_have_their_own_limit_and_cannot_hide_a_new_sign_in()
+    {
+        for (var second = 0; second < 20; second++)
+        {
+            Log(SignInEventKind.PasswordPathLocked, SignInEventOutcome.Failed, OwnerAuthMethod.Password, Utc(8, 0).AddSeconds(-second));
+        }
+
+        await TickAsync();
+        GoTo(8, 5);
+        var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.PasswordRecoveryCode, Utc(8, 5));
+        Log(SignInEventKind.PasswordPathLocked, SignInEventOutcome.Failed, OwnerAuthMethod.Password, Utc(8, 5));
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(SecurityAlertRules.MaxLockAlertsPerWindow + 1);
+        _channel.Texts[0].ShouldStartWith("Distill hat die Anmeldung mit Passwort");
+        _channel.Texts[1].ShouldBe(OwnerNotificationTemplates.RenderSecuritySummary(19, "de").Value);
+        _channel.Texts[2].ShouldBe(Expected(signIn));
+    }
+
+    [Test]
+    public async Task The_limit_survives_a_restart_because_it_is_counted_from_the_ledger()
+    {
+        for (var second = 0; second < 6; second++)
+        {
+            Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0).AddSeconds(-second));
+        }
+
+        await TickAsync();
+        GoTo(8, 10);
+        Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 10));
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(SecurityAlertRules.MaxChangeAlertsPerWindow);
+    }
+
+    [TestCase("disabled")]
+    [TestCase("no-token")]
+    [TestCase("no-chat")]
+    [TestCase("token-rejected")]
+    public async Task Without_a_recipient_nothing_is_sent_and_nothing_is_kept_for_later(string reason)
+    {
+        switch (reason)
+        {
+            case "disabled": _store.Setting.TelegramEnabled = false; break;
+            case "no-token": _store.Setting.ProtectedBotToken = null; break;
+            case "no-chat": _store.Setting.ChatId = null; break;
+            default: _store.Setting.ChannelState = OwnerNotificationChannelState.TokenRejected; break;
+        }
+
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+        await TickAsync();
+
+        _channel.Texts.ShouldBeEmpty();
+        _store.Rows.ShouldAllBe(row => row.ResolvedUtc != null && row.ReportedUtc == null);
+
+        _store.Setting.TelegramEnabled = true;
+        _store.Setting.ProtectedBotToken = Token;
+        _store.Setting.ChatId = ChatId;
+        _store.Setting.ChannelState = OwnerNotificationChannelState.Ready;
+        GoTo(8, 5);
+        await TickAsync();
+
+        _channel.Texts.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task In_the_internet_mode_the_switch_cannot_silence_an_alert()
+    {
+        _mode = DeploymentMode.Internet;
+        _store.Setting.TelegramEnabled = false;
+        _store.Rows.Add(Situation(OwnerNotificationKind.SignInLost, Utc(7, 0)));
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(1);
+        _channel.Texts[0].ShouldStartWith("Neue Anmeldung bei Distill");
+    }
+
+    [TestCase("en", "New sign-in to Distill")]
+    [TestCase("fr", "Nouvelle connexion à Distill")]
+    [TestCase("it", "Nuovo accesso a Distill")]
+    [TestCase("de", "Neue Anmeldung bei Distill")]
+    public async Task The_message_follows_the_language_of_the_profile(string language, string start)
+    {
+        _store.Setting.Language = language;
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+
+        await TickAsync();
+
+        _channel.Texts.Single().ShouldStartWith(start);
+    }
+
+    [Test]
+    public async Task An_alert_older_than_the_window_of_the_log_is_never_sent()
+    {
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0).AddHours(-SecurityAlertRules.MaxAgeHours).AddMinutes(-1));
+
+        await TickAsync();
+
+        _channel.Texts.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_message_that_certainly_did_not_leave_is_tried_again_and_a_delivered_one_never()
+    {
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.NotSent, null));
+        var row = Log(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null, Utc(8, 0));
+
+        await TickAsync();
+        GoTo(8, 1);
+        await TickAsync();
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Delivered, null));
+        GoTo(8, SecurityAlertRules.RetryMinutes);
+        await TickAsync();
+        GoTo(8, 30);
+        await TickAsync();
+
+        _channel.Texts.ShouldBe([Expected(row), Expected(row)]);
+        _store.Rows.Single().ReportedUtc.ShouldBe(Utc(8, SecurityAlertRules.RetryMinutes));
+    }
+
+    [Test]
+    public async Task An_ambiguous_message_is_not_sent_again()
+    {
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Ambiguous, null));
+        Log(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null, Utc(8, 0));
+
+        await TickAsync();
+        GoTo(8, 30);
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_rejected_token_drops_the_alert_and_saves_the_channel_state()
+    {
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.TokenRejected, null));
+        Log(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null, Utc(8, 0));
+
+        await TickAsync();
+
+        _channel.Texts.Count.ShouldBe(1);
+        _store.Setting.ChannelState.ShouldBe(OwnerNotificationChannelState.TokenRejected);
+        _store.Rows.Single().ResolvedUtc.ShouldNotBeNull();
+        _store.Rows.Single().ReportedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_ledger_leaves_an_open_alert_alone()
+    {
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.NotSent, null));
+        Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+        await TickAsync();
+
+        await new OwnerNotificationLedger(_store, NullLogger<OwnerNotificationLedger>.Instance).ReconcileAsync([], Utc(8, 1), CancellationToken.None);
+
+        _store.Rows.Single().ResolvedUtc.ShouldBeNull();
+    }
+
+    [TestCase(DeploymentMode.Local, true, true)]
+    [TestCase(DeploymentMode.Local, false, false)]
+    [TestCase(DeploymentMode.Internet, false, true)]
+    public async Task The_overview_hides_alerts_and_says_whether_an_alert_would_arrive(DeploymentMode mode, bool switchOn, bool ready)
+    {
+        _store.Setting.TelegramEnabled = switchOn;
+        _store.Rows.Add(new OwnerNotificationEvent
+        {
+            Id = Guid.NewGuid(),
+            Kind = OwnerNotificationKind.Security,
+            SubjectKey = $"security:change:{Guid.NewGuid():N}",
+            ConditionSinceUtc = Utc(7, 0),
+            DueUtc = Utc(7, 0),
+        });
+        var handler = new ListOpenOwnerNotificationsQueryHandler(_store, _store, _clock, Options.Create(new DeploymentOptions { Mode = mode }));
+
+        var overview = await handler.Handle(new ListOpenOwnerNotificationsQuery(), CancellationToken.None);
+
+        overview.Groups.ShouldBeEmpty();
+        overview.SecurityAlertsReady.ShouldBe(ready);
+    }
+
+    [Test]
+    public async Task The_log_names_outcome_and_count_only()
+    {
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+
+        await TickAsync();
+
+        var logged = string.Join("\n", _logs.AllText);
+        logged.ShouldNotContain(Address);
+        logged.ShouldNotContain(_store.Rows.Single().SubjectKey);
+        logged.ShouldNotContain("Anmeldung");
+    }
+
+    private async Task TickAsync()
+    {
+        await new SecurityAlertDetector(_signIns, _store, _store, _clock).DetectAsync(CancellationToken.None);
+        await Dispatcher().DispatchAsync(CancellationToken.None);
+    }
+
+    private SignInEvent Log(SignInEventKind kind, SignInEventOutcome outcome, OwnerAuthMethod? method, DateTime occurredUtc)
+    {
+        var row = new SignInEvent
+        {
+            Id = Guid.NewGuid(),
+            OccurredUtc = occurredUtc,
+            Kind = kind,
+            Outcome = outcome,
+            Method = method,
+            Ip = Address,
+            DevicePlatform = DevicePlatform.IPhone,
+            DeviceBrowser = DeviceBrowser.Safari,
+        };
+        _signIns.Rows.Add(row);
+        return row;
+    }
+
+    private string Expected(SignInEvent row) =>
+        OwnerNotificationTemplates.RenderSecurity(
+            new SecurityAlertFacts(
+                row.Kind, row.Method, row.DevicePlatform, row.DeviceBrowser, row.Ip, TimeOnly.FromDateTime(_clock.GetLocalTime(row.OccurredUtc))),
+            "de").Value;
+
+    private static OwnerNotificationEvent Situation(OwnerNotificationKind kind, DateTime dueUtc) => new()
+    {
+        Id = Guid.NewGuid(),
+        Kind = kind,
+        SubjectKey = $"deadline:{Guid.NewGuid():N}",
+        ConditionSinceUtc = dueUtc,
+        DueUtc = dueUtc,
+    };
+
+    private static DateTime Utc(int localHour, int minute) =>
+        StartOfDay.UtcDateTime.AddHours(localHour - ZurichOffsetHours).AddMinutes(minute);
+
+    private void GoTo(int localHour, int minute)
+    {
+        var target = new DateTimeOffset(Utc(localHour, minute), TimeSpan.Zero);
+        var by = target - _time.GetUtcNow();
+        if (by > TimeSpan.Zero)
+        {
+            _time.Advance(by);
+        }
+    }
+
+    private OwnerNotificationDispatcher Dispatcher() =>
+        new(
+            _store,
+            _store,
+            _store,
+            _signIns,
+            Options.Create(new DeploymentOptions { Mode = _mode }),
+            _channel,
+            _clock,
+            new OwnerNotificationTestGate(_time),
+            new CapturingLogger<OwnerNotificationDispatcher>(_logs));
+}

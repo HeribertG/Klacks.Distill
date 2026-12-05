@@ -33,6 +33,13 @@ internal sealed class InMemorySignInEventRepository : ISignInEventRepository
         return Task.FromResult(new PagedList<SignInEvent>(ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList(), ordered.Count, page, pageSize));
     }
 
+    public Task<IReadOnlyList<SignInEvent>> ListSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SignInEvent>>(
+            Rows.Where(entry => entry.OccurredUtc >= sinceUtc).OrderBy(entry => entry.OccurredUtc).ThenBy(entry => entry.Id).ToList());
+
+    public Task<IReadOnlyList<SignInEvent>> ListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SignInEvent>>(Rows.Where(entry => ids.Contains(entry.Id)).ToList());
+
     public Task<int> DeleteOlderThanAsync(DateTime cutoffUtc, CancellationToken cancellationToken) =>
         Task.FromResult(Rows.RemoveAll(entry => entry.OccurredUtc < cutoffUtc));
 }

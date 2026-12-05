@@ -13,9 +13,11 @@ namespace Klacks.Distill.Tests.Application;
 /// claims the due, unreported rows of the kinds that follow the schedule while the cap allows it, the revert puts the previous
 /// last-sent time back only while the reservation's time still stands, and the channel state is saved only for the token and chat the
 /// delivery used. Every write refuses a cancelled token, so a test proves that a write after the reservation does not depend on the
-/// tick's token. The settings are handed out as copies.
+/// tick's token. The settings are handed out as copies. The security alerts are claimed (reported and resolved) and released with the
+/// conditions of the database repository.
 /// </summary>
-internal sealed class InMemoryOwnerNotificationDispatchStore : IOwnerNotificationEventRepository, IOwnerNotificationSettingsRepository
+internal sealed class InMemoryOwnerNotificationDispatchStore
+    : IOwnerNotificationEventRepository, IOwnerNotificationSettingsRepository, ISecurityAlertRepository
 {
     public InMemoryOwnerNotificationDispatchStore(string protectedToken, long chatId)
     {
@@ -142,6 +144,45 @@ internal sealed class InMemoryOwnerNotificationDispatchStore : IOwnerNotificatio
         Setting.ChannelState = state;
         ChannelStateWrites.Add(state);
         return Task.FromResult(true);
+    }
+
+    public Task<IReadOnlySet<string>> ListKeysSinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<string>>(Rows
+            .Where(row => row.Kind == OwnerNotificationKind.Security && row.ConditionSinceUtc >= sinceUtc)
+            .Select(row => row.SubjectKey)
+            .ToHashSet(StringComparer.Ordinal));
+
+    public Task<int> CountReportedSinceAsync(string keyPrefix, DateTime sinceUtc, CancellationToken cancellationToken) =>
+        Task.FromResult(Rows.Count(row => row.Kind == OwnerNotificationKind.Security
+            && row.ReportedUtc >= sinceUtc
+            && row.SubjectKey.StartsWith(keyPrefix, StringComparison.Ordinal)));
+
+    public Task<int> ClaimAsync(IReadOnlyList<Guid> ids, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var claimed = Rows
+            .Where(row => ids.Contains(row.Id) && row.Kind == OwnerNotificationKind.Security && row.ReportedUtc is null && row.ResolvedUtc is null)
+            .ToList();
+        foreach (var row in claimed)
+        {
+            row.ReportedUtc = nowUtc;
+            row.ResolvedUtc = nowUtc;
+        }
+
+        return Task.FromResult(claimed.Count);
+    }
+
+    public Task ReleaseAsync(IReadOnlyList<Guid> ids, DateTime dueUtc, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var row in Rows.Where(row => ids.Contains(row.Id) && row.Kind == OwnerNotificationKind.Security && row.ReportedUtc is not null))
+        {
+            row.ReportedUtc = null;
+            row.ResolvedUtc = null;
+            row.DueUtc = dueUtc;
+        }
+
+        return Task.CompletedTask;
     }
 
     public Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, string? linkBaseUrl, CancellationToken cancellationToken) =>

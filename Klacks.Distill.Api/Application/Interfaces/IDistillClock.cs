@@ -15,4 +15,8 @@ public interface IDistillClock
     DateTime GetStartOfDayUtc(DateOnly day);
 
     DateTime LocalNow { get; }
+
+    /// <summary>The installation's wall-clock time of a moment.</summary>
+    /// <param name="utc">The moment in UTC</param>
+    DateTime GetLocalTime(DateTime utc);
 }

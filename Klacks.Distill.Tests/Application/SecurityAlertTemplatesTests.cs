@@ -1,0 +1,141 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.OwnerNotifications;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// The texts of the security alerts (delivery L10): the exact message of the design, a title for every trigger in every language, the
+/// address only in its parsed, canonical form, no foreign text for a hostile stored address or for numbers outside the closed lists,
+/// the method on a sign-in only, the lock advice on a lock, and the summary.
+/// </summary>
+[TestFixture]
+public class SecurityAlertTemplatesTests
+{
+    private static readonly TimeOnly At = new(14, 3);
+
+    [Test]
+    public void A_passkey_sign_in_reads_like_the_design()
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.SignIn, OwnerAuthMethod.Passkey, DevicePlatform.IPhone, DeviceBrowser.Safari, "203.0.113.7", At));
+
+        text.ShouldBe(
+            "Neue Anmeldung bei Distill: Passkey, iPhone Safari, IP 203.0.113.7, 14:03.\n"
+            + "Nicht du? In Distill unter «Mein Profil», «Angemeldete Geräte» überall abmelden und das Passwort ändern.");
+    }
+
+    [Test]
+    public void A_sign_in_with_a_recovery_code_names_the_code()
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.SignIn, OwnerAuthMethod.PasswordRecoveryCode, DevicePlatform.Windows, DeviceBrowser.Edge, "198.51.100.4", At), "en");
+
+        text.ShouldStartWith("New sign-in to Distill: password and recovery code, Windows Edge, IP 198.51.100.4, 14:03.");
+    }
+
+    [Test]
+    public void Every_trigger_has_a_title_in_every_language()
+    {
+        var triggers = Enum.GetValues<SignInEventKind>()
+            .Where(kind => SecurityAlertTriggers.IsAlert(kind, SignInEventOutcome.Succeeded)
+                || SecurityAlertTriggers.IsAlert(kind, SignInEventOutcome.Failed))
+            .ToList();
+
+        foreach (var language in OwnerNotificationLanguages.All)
+        {
+            var set = SecurityAlertTemplateTexts.ByLanguage[language];
+            triggers.Where(kind => !set.Titles.ContainsKey(kind)).ShouldBeEmpty(language);
+            Enum.GetValues<OwnerAuthMethod>().Where(method => !set.Methods.ContainsKey(method)).ShouldBeEmpty(language);
+        }
+    }
+
+    [TestCase("203.0.113.7\nhttps://evil.example click", "")]
+    [TestCase("<b>hi</b>", "")]
+    [TestCase("fe80::1%4", "IP fe80::1, ")]
+    [TestCase("::ffff:203.0.113.7", "IP 203.0.113.7, ")]
+    [TestCase("2001:0db8:0000:0000:0000:0000:0000:0001", "IP 2001:db8::1, ")]
+    public void The_address_is_printed_only_parsed_and_in_canonical_form(string stored, string expectedPart)
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.PasskeyRemoved, null, DevicePlatform.Linux, DeviceBrowser.Firefox, stored, At));
+
+        text.ShouldStartWith($"Bei Distill wurde ein Passkey entfernt: Linux Firefox, {expectedPart}14:03.");
+        text.ShouldNotContain("evil");
+        text.ShouldNotContain("<b>");
+    }
+
+    [Test]
+    public void Numbers_outside_the_closed_lists_never_reach_the_text()
+    {
+        var text = Render(new SecurityAlertFacts(
+            (SignInEventKind)999, (OwnerAuthMethod)77, (DevicePlatform)55, (DeviceBrowser)66, null, At));
+
+        text.ShouldBe(
+            "Sicherheitsereignis bei Distill: 14:03.\n"
+            + "Nicht du? In Distill unter «Mein Profil», «Angemeldete Geräte» überall abmelden und das Passwort ändern.");
+    }
+
+    [Test]
+    public void A_sign_in_from_an_unknown_device_says_so()
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.SignIn, OwnerAuthMethod.PasswordTotp, DevicePlatform.Unknown, DeviceBrowser.Other, "203.0.113.7", At));
+
+        text.ShouldStartWith("Neue Anmeldung bei Distill: Passwort und App-Code, unbekanntes Gerät, IP 203.0.113.7, 14:03.");
+    }
+
+    [Test]
+    public void The_reset_on_the_server_has_no_device_and_no_address()
+    {
+        var text = Render(new SecurityAlertFacts(SignInEventKind.SignInReset, null, DevicePlatform.Unknown, DeviceBrowser.Other, null, At));
+
+        text.ShouldStartWith("Die Anmeldung von Distill wurde auf dem Server zurückgesetzt: 14:03.");
+    }
+
+    [Test]
+    public void Only_a_sign_in_and_the_setup_name_the_method()
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.TotpEnabled, OwnerAuthMethod.PasswordTotp, DevicePlatform.MacOs, DeviceBrowser.Chrome, null, At));
+
+        text.ShouldStartWith("Bei Distill wurde eine Authenticator-App verbunden: macOS Chrome, 14:03.");
+    }
+
+    [Test]
+    public void A_lock_has_its_own_advice()
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.PasswordPathLocked, OwnerAuthMethod.Password, DevicePlatform.Android, DeviceBrowser.Chrome, "203.0.113.9", At), "it");
+
+        text.ShouldBe(
+            "Distill ha bloccato l'accesso con password dopo molti tentativi falliti: Android Chrome, IP 203.0.113.9, 14:03.\n"
+            + "Qualcuno sta provando delle password. Dettagli in «Il mio profilo», «Sicurezza: accessi».");
+    }
+
+    [TestCase("de", "Distill: 7 weitere Sicherheitsereignisse.")]
+    [TestCase("en", "Distill: 7 more security events.")]
+    [TestCase("fr", "Distill : 7 autres événements de sécurité.")]
+    [TestCase("it", "Distill: altri 7 eventi di sicurezza.")]
+    [TestCase("xx", "Distill: 7 weitere Sicherheitsereignisse.")]
+    public void The_summary_holds_the_count_only(string language, string start)
+    {
+        OwnerNotificationTemplates.RenderSecuritySummary(7, language).Value.ShouldStartWith(start);
+    }
+
+    [Test]
+    public void The_facts_print_no_address()
+    {
+        new SecurityAlertFacts(SignInEventKind.SignIn, null, DevicePlatform.IPhone, DeviceBrowser.Safari, "203.0.113.7", At)
+            .ToString().ShouldNotContain("203");
+    }
+
+    private static string Render(SecurityAlertFacts facts, string language = OwnerNotificationLanguages.De) =>
+        OwnerNotificationTemplates.RenderSecurity(facts, language).Value;
+}

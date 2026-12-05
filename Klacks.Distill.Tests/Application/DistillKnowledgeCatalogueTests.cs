@@ -127,11 +127,10 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("once until it is resolved");
         text.ShouldContain("new token and a new pairing");
         text.ShouldContain("cannot send");
-        text.ShouldContain("planned");
+        text.ShouldContain("security_alerts");
         text.ShouldContain("/newbot");
         text.ShouldContain("never into the chat");
         text.ShouldContain("profile language");
-        text.ShouldContain("not part of this version");
     }
 
     [Test]
@@ -370,8 +369,8 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldNotContain("a new one is made");
         text.ShouldContain("switched off in the internet mode");
         text.ShouldContain("not opened to the public");
-        text.ShouldContain("Planned, not there yet: a message to the owner");
-        text.ShouldContain("Do not describe the message as available");
+        text.ShouldContain("(security_alerts)");
+        text.ShouldNotContain("Planned, not there yet");
         text.ShouldContain("(passkeys)");
         text.ShouldContain("never repeat one");
         text.ShouldContain("48 hours without use");
@@ -445,6 +444,25 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("never added automatically");
         text.ShouldContain("switched off and without a key");
         _knowledge.Read(DistillKnowledgeTopic.TokenBudget).ShouldContain("provider discovery");
+    }
+
+    [Test]
+    public void The_security_alert_nugget_names_the_rules_of_delivery_l10()
+    {
+        _knowledge.TryParse("security_alerts", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.SecurityAlerts);
+        var text = _knowledge.Read(DistillKnowledgeTopic.SecurityAlerts);
+
+        text.ShouldContain("every successful sign-in");
+        text.ShouldContain("A single wrong password");
+        text.ShouldContain("also at night");
+        text.ShouldContain("at most 5 sign-ins and changes and at most 2 locks per hour");
+        text.ShouldContain("nothing is sent later either");
+        text.ShouldContain("cannot silence security alerts");
+        text.ShouldContain("older than 6 hours");
+        text.ShouldContain("cannot read the sign-in log");
+        _knowledge.Read(DistillKnowledgeTopic.Passkeys).ShouldNotContain("planned");
+        _knowledge.Read(DistillKnowledgeTopic.DistillNeverSends).ShouldNotContain("security events at sign-in are planned");
     }
 
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();

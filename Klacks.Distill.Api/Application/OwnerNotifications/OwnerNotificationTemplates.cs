@@ -1,9 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Api.Application.OwnerNotifications;
 
@@ -12,6 +16,10 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// the order sign-in lost, fetch failing, budget used up, deadline soon), and one closing line: the link into Distill when a valid
 /// link base is set, else a fixed "details are in Distill". Counts are numbers; the link is the owner's own validated address; nothing
 /// else flows into the text. An unknown language falls back to German.
+/// A security alert (delivery L10) is one fixed title per kind of the sign-in log, then the sign-in method (for a sign-in and the setup
+/// only), the device in the closed vocabulary, the client address only when it parses as an address (printed in its canonical form,
+/// without a zone, so a stored string can never reach the text as it is) and the time on the installation's wall clock, and one fixed
+/// line of advice (a lock has its own). The summary of the events past the limit is one fixed line with their count.
 /// </summary>
 public static class OwnerNotificationTemplates
 {
@@ -42,6 +50,73 @@ public static class OwnerNotificationTemplates
         }
 
         return Text(lines);
+    }
+
+    /// <param name="facts">The closed facts of one row of the sign-in log</param>
+    /// <param name="language">One of the four template languages</param>
+    public static OwnerNotificationText RenderSecurity(SecurityAlertFacts facts, string language)
+    {
+        var set = SecuritySetFor(language);
+        var title = set.Titles.TryGetValue(facts.Kind, out var known) ? known : set.FallbackTitle;
+        var details = new List<string>();
+        if (ShowsMethod(facts.Kind) && facts.Method is { } method && set.Methods.TryGetValue(method, out var methodName))
+        {
+            details.Add(methodName);
+        }
+
+        if (Device(set, facts) is { } device)
+        {
+            details.Add(device);
+        }
+
+        if (CanonicalAddress(facts.Ip) is { } address)
+        {
+            details.Add(string.Format(CultureInfo.InvariantCulture, SecurityAlertTemplateTexts.AddressFormat, address));
+        }
+
+        details.Add(facts.LocalTime.ToString(SecurityAlertRules.TimeFormat, CultureInfo.InvariantCulture));
+        var first = title + SecurityAlertTemplateTexts.TitleSeparator
+            + string.Join(SecurityAlertTemplateTexts.DetailSeparator, details) + SecurityAlertTemplateTexts.SentenceEnd;
+        return Text([first, SecurityAlertTriggers.IsLock(facts.Kind) ? set.LockAdvice : set.Advice]);
+    }
+
+    /// <param name="count">How many security events the summary stands for</param>
+    /// <param name="language">One of the four template languages</param>
+    public static OwnerNotificationText RenderSecuritySummary(int count, string language) =>
+        Text([string.Format(CultureInfo.InvariantCulture, SecuritySetFor(language).Summary, count)]);
+
+    private static SecurityAlertTemplateSet SecuritySetFor(string language) =>
+        SecurityAlertTemplateTexts.ByLanguage.TryGetValue(language ?? string.Empty, out var set)
+            ? set
+            : SecurityAlertTemplateTexts.ByLanguage[OwnerNotificationLanguages.Default];
+
+    private static bool ShowsMethod(SignInEventKind kind) => kind is SignInEventKind.SignIn or SignInEventKind.Setup;
+
+    private static string? Device(SecurityAlertTemplateSet set, SecurityAlertFacts facts)
+    {
+        var browser = SecurityAlertTemplateTexts.Browsers.TryGetValue(facts.Browser, out var browserName) ? browserName : null;
+        if (SecurityAlertTemplateTexts.Platforms.TryGetValue(facts.Platform, out var platformName))
+        {
+            return browser is null ? platformName : platformName + SecurityAlertTemplateTexts.DeviceSeparator + browser;
+        }
+
+        if (browser is null && facts.Ip is null)
+        {
+            return null;
+        }
+
+        return browser is null ? set.UnknownPlatform : set.UnknownPlatform + SecurityAlertTemplateTexts.DeviceSeparator + browser;
+    }
+
+    private static string? CanonicalAddress(string? stored)
+    {
+        if (stored is null || !IPAddress.TryParse(stored, out var parsed))
+        {
+            return null;
+        }
+
+        var withoutZone = parsed.AddressFamily == AddressFamily.InterNetworkV6 ? new IPAddress(parsed.GetAddressBytes()) : parsed;
+        return withoutZone.IsIPv4MappedToIPv6 ? withoutZone.MapToIPv4().ToString() : withoutZone.ToString();
     }
 
     private static OwnerNotificationTemplateSet SetFor(string language) =>

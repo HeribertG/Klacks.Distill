@@ -15,8 +15,8 @@ namespace Klacks.Distill.Tests.Architecture;
 /// plan). Source scans run over every API file with comments and XML documentation removed (string literals are kept, so a type name
 /// spelled in a string still counts); each rule is proven by a deliberately bad sample.
 /// <list type="bullet">
-/// <item>The delivery method is named only by the channel interface, its one implementation and the dispatcher (two calls: the
-/// scheduled message and the owner's test message); its signature is exactly (text, cancellation) and the interface has no other
+/// <item>The delivery method is named only by the channel interface, its one implementation and the dispatcher (three calls: the
+/// scheduled message, the security alert and the owner's test message); its signature is exactly (text, cancellation) and the interface has no other
 /// member.</item>
 /// <item>The message text is created only by the templates: in the source the type name appears only in its own file, the templates,
 /// the interface and the channel (so a target-typed <c>new(...)</c> elsewhere has nowhere to take its type from), no alias import of
@@ -51,7 +51,7 @@ public partial class OwnerNotificationSendSiteGuardTests
     private const string DeliverMethod = "DeliverAsync";
     private const string TextType = "OwnerNotificationText";
     private const string PairedChatWriter = "SavePairedChatAsync";
-    private const int DispatcherDeliveries = 2;
+    private const int DispatcherDeliveries = 3;
     private const int MinimumAssistantFiles = 40;
     private const int MinimumPipelineFiles = 80;
 
@@ -421,7 +421,7 @@ public partial class OwnerNotificationSendSiteGuardTests
     [
         (ChannelInterfaceFile, "Task<OwnerNotificationDelivery> DeliverAsync(OwnerNotificationText text, CancellationToken cancellationToken);"),
         (ChannelFile, "public async Task<OwnerNotificationDelivery> DeliverAsync(OwnerNotificationText text, CancellationToken cancellationToken)"),
-        (DispatcherFile, "await channel.DeliverAsync(text, token);\nawait channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(language, link), token);"),
+        (DispatcherFile, "await channel.DeliverAsync(text, token);\nawait channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(language, link), token);\nawait channel.DeliverAsync(text, cancellationToken);"),
     ];
 
     private static List<(string Path, string Source)> KnownTextSites() =>

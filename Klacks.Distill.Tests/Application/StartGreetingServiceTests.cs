@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
@@ -14,6 +15,7 @@ using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -639,7 +641,7 @@ public class StartGreetingServiceTests
 
     private StartGreetingService Create() => new(
         _resolver,
-        new StartGreetingFactsReader(_notes, new ListOpenOwnerNotificationsQueryHandler(_situations, _situations, _clock), _clock),
+        new StartGreetingFactsReader(_notes, new ListOpenOwnerNotificationsQueryHandler(_situations, _situations, _clock, Options.Create(new DeploymentOptions())), _clock),
         _ledger,
         _settings,
         _usage,

@@ -536,7 +536,7 @@ public partial class OwnerNotificationsApiTests
 
         var overview = JsonDocument.Parse(body).RootElement;
         overview.EnumerateObject().Select(property => property.Name)
-            .ShouldBe(["groups", "channelState", "telegramConfigured", "quietNow", "nextAllowedUtc"], ignoreOrder: true);
+            .ShouldBe(["groups", "channelState", "telegramConfigured", "securityAlertsReady", "quietNow", "nextAllowedUtc"], ignoreOrder: true);
         var groups = overview.GetProperty("groups").EnumerateArray().ToList();
         groups.Count.ShouldBe(1);
         groups[0].EnumerateObject().Select(property => property.Name).ShouldBe(["kind", "count", "firstDueUtc", "reported"], ignoreOrder: true);

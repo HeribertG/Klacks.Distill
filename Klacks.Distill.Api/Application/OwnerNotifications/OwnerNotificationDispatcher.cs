@@ -2,11 +2,13 @@
 
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.OwnerNotifications;
 
@@ -26,9 +28,20 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// every write after the reservation ignores the cancellation, so no revert is left half done. The test message
 /// goes through the same delivery but ignores the schedule, touches no row and no dispatch time, and is limited by its cooldown
 /// (it answers not ready, or cooldown with the seconds to wait, without sending anything).
+/// Security alerts (delivery L10) go first and apart from the schedule: no quiet hours, no cap, and the last-sent and next-attempt times
+/// stay untouched. They need a recipient (<see cref="OwnerNotificationReadiness.CanCarrySecurityAlert"/>: in the internet mode the
+/// switch cannot silence them); without one, and once older than <see cref="SecurityAlertRules.MaxAgeHours"/> hours, an alert is
+/// dropped unsent, never kept for later. Locks and the other alerts have a limit each per <see cref="SecurityAlertRules.WindowMinutes"/>
+/// minutes, counted from the ledger (so a restart does not reset it); each alert is its own message, and the last message a limit
+/// allows sums up every alert of its group that waits. An alert is claimed (reported and resolved) before its delivery: a delivered or
+/// ambiguous message keeps the claim, one that certainly did not leave or was refused is released and tried after
+/// <see cref="SecurityAlertRules.RetryMinutes"/> minutes, a rejected token or chat drops it and saves the channel state.
 /// </summary>
 /// <param name="settings">The owner's notification settings: switch, token, chat, language, link, channel state, dispatch times</param>
 /// <param name="events">The event ledger with the reservation and its revert</param>
+/// <param name="alerts">The claim, release and count of the security alerts</param>
+/// <param name="signIns">The rows of the sign-in log a security alert names</param>
+/// <param name="deployment">Whether the installation runs in the internet mode</param>
 /// <param name="channel">The one way a message reaches the owner</param>
 /// <param name="clock">The current instant and the installation's wall-clock time</param>
 /// <param name="testGate">The cooldown of the test message</param>
@@ -36,6 +49,9 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 public sealed class OwnerNotificationDispatcher(
     IOwnerNotificationSettingsRepository settings,
     IOwnerNotificationEventRepository events,
+    ISecurityAlertRepository alerts,
+    ISignInEventRepository signIns,
+    IOptions<DeploymentOptions> deployment,
     IOwnerNotificationChannel channel,
     IDistillClock clock,
     OwnerNotificationTestGate testGate,
@@ -43,10 +59,13 @@ public sealed class OwnerNotificationDispatcher(
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(OwnerNotificationRules.RetryMinutes);
     private static readonly TimeSpan RefusedDelay = TimeSpan.FromMinutes(OwnerNotificationRules.RefusedRetryMinutes);
+    private static readonly TimeSpan SecurityRetryDelay = TimeSpan.FromMinutes(SecurityAlertRules.RetryMinutes);
+    private static readonly TimeSpan SecurityWindow = TimeSpan.FromMinutes(SecurityAlertRules.WindowMinutes);
 
     public async Task DispatchAsync(CancellationToken cancellationToken)
     {
         var setting = await settings.GetAsync(cancellationToken);
+        await DispatchSecurityAsync(setting, cancellationToken);
         if (!OwnerNotificationReadiness.IsReady(setting))
         {
             return;
@@ -107,6 +126,92 @@ public sealed class OwnerNotificationDispatcher(
         await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!, setting.ChatId!.Value);
         return new SendTestNotificationResult(SendTestNotificationState.Sent, delivery.Outcome, null);
     }
+
+    private async Task DispatchSecurityAsync(OwnerNotificationSetting setting, CancellationToken cancellationToken)
+    {
+        var open = (await events.ListOpenAsync(cancellationToken)).Where(row => OwnerNotificationKindRules.IsSecurityAlert(row.Kind)).ToList();
+        if (open.Count == 0)
+        {
+            return;
+        }
+
+        var nowUtc = clock.UtcNow;
+        var oldestUtc = nowUtc.AddHours(-SecurityAlertRules.MaxAgeHours);
+        var ready = OwnerNotificationReadiness.CanCarrySecurityAlert(setting, deployment.Value.IsInternet);
+        var due = ready
+            ? open.Where(row => row.ConditionSinceUtc >= oldestUtc && row.ReportedUtc is null && row.DueUtc <= nowUtc).ToList()
+            : [];
+        var rowsById = due.Count == 0
+            ? new Dictionary<Guid, SignInEvent>()
+            : (await signIns.ListByIdsAsync(due.Select(LogRowId).ToList(), cancellationToken)).ToDictionary(row => row.Id);
+        var sendable = due.Where(row => rowsById.ContainsKey(LogRowId(row))).ToList();
+        var dropped = open
+            .Where(row => !ready || row.ConditionSinceUtc < oldestUtc || (due.Contains(row) && !sendable.Contains(row)))
+            .Select(row => row.Id)
+            .ToList();
+        if (dropped.Count > 0)
+        {
+            await events.ResolveAsync(dropped, nowUtc, cancellationToken);
+        }
+
+        foreach (var group in sendable.GroupBy(row => SecurityAlertKey.IsLock(row.SubjectKey)))
+        {
+            var limit = group.Key ? SecurityAlertRules.MaxLockAlertsPerWindow : SecurityAlertRules.MaxChangeAlertsPerWindow;
+            var prefix = group.Key ? SecurityAlertKey.LockPrefix : SecurityAlertKey.ChangePrefix;
+            var left = limit - await alerts.CountReportedSinceAsync(prefix, nowUtc - SecurityWindow, cancellationToken);
+            var pending = group.OrderBy(row => row.ConditionSinceUtc).ThenBy(row => row.Id).ToList();
+            while (pending.Count > 0 && left > 0)
+            {
+                var batch = left == 1 && pending.Count > 1 ? pending.ToList() : [pending[0]];
+                if (!await SendSecurityAsync(batch, rowsById, setting, cancellationToken))
+                {
+                    return;
+                }
+
+                pending.RemoveRange(0, batch.Count);
+                left--;
+            }
+        }
+    }
+
+    private async Task<bool> SendSecurityAsync(
+        List<OwnerNotificationEvent> batch,
+        IReadOnlyDictionary<Guid, SignInEvent> rowsById,
+        OwnerNotificationSetting setting,
+        CancellationToken cancellationToken)
+    {
+        var text = batch.Count == 1
+            ? OwnerNotificationTemplates.RenderSecurity(Facts(rowsById[LogRowId(batch[0])]), setting.Language)
+            : OwnerNotificationTemplates.RenderSecuritySummary(batch.Count, setting.Language);
+        var ids = batch.Select(row => row.Id).ToList();
+        if (await alerts.ClaimAsync(ids, clock.UtcNow, cancellationToken) == 0)
+        {
+            return true;
+        }
+
+        var delivery = await channel.DeliverAsync(text, cancellationToken);
+        logger.LogInformation("Owner security alert ended ({Outcome}, {Rows} rows)", delivery.Outcome, ids.Count);
+        switch (delivery.Outcome)
+        {
+            case OwnerNotificationDeliveryOutcome.NotSent:
+            case OwnerNotificationDeliveryOutcome.Refused:
+                await alerts.ReleaseAsync(ids, clock.UtcNow + SecurityRetryDelay, CancellationToken.None);
+                return false;
+            case OwnerNotificationDeliveryOutcome.TokenRejected:
+            case OwnerNotificationDeliveryOutcome.RecipientUnreachable:
+                await alerts.ReleaseAsync(ids, clock.UtcNow, CancellationToken.None);
+                await events.ResolveAsync(ids, clock.UtcNow, CancellationToken.None);
+                await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!, setting.ChatId!.Value);
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    private SecurityAlertFacts Facts(SignInEvent row) =>
+        new(row.Kind, row.Method, row.DevicePlatform, row.DeviceBrowser, row.Ip, TimeOnly.FromDateTime(clock.GetLocalTime(row.OccurredUtc)));
+
+    private static Guid LogRowId(OwnerNotificationEvent row) => SecurityAlertKey.TryReadId(row.SubjectKey, out var id) ? id : Guid.Empty;
 
     private static bool IsDue(OwnerNotificationEvent row, DateTime nowUtc) =>
         row.ReportedUtc is null && row.DueUtc <= nowUtc && OwnerNotificationKindRules.FollowsSchedule(row.Kind);

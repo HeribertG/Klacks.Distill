@@ -966,7 +966,7 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("owner_notification_event", null, t =>
                         {
-                            t.HasCheckConstraint("ck_owner_notification_event_kind", "kind IN (0, 1, 2, 3)");
+                            t.HasCheckConstraint("ck_owner_notification_event_kind", "kind IN (0, 1, 2, 3, 4)");
 
                             t.HasCheckConstraint("ck_owner_notification_event_subject_key", "subject_key ~ '^[a-z0-9:-]{1,64}$'");
                         });

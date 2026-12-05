@@ -8,18 +8,22 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Security;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 
 /// <summary>
 /// The owner's notification bot over plain HTTPS: the one implementation of <see cref="IOwnerNotificationChannel"/> and of
 /// <see cref="IBotPairingReader"/>. Delivery takes no recipient; it reads the encrypted token and the paired chat from the stored
-/// settings itself and sends only when the channel is ready. Every address is built from <see cref="TelegramBotApiContract"/> and a
+/// settings itself and sends only when the channel can carry a security alert (<see cref="OwnerNotificationReadiness.CanCarrySecurityAlert"/>:
+/// in the local mode the switch must be on too; in the internet mode a working recipient is enough, because the switch cannot silence a
+/// security alert there, and the dispatcher keeps the switch for every other message). Every address is built from <see cref="TelegramBotApiContract"/> and a
 /// token that passed <see cref="BotTokenRule"/>. A call ends as an outcome, never as an exception, except a cancellation by the
 /// caller; a network or body problem never escapes. A send whose fate is unknown is <c>Ambiguous</c>, never <c>NotSent</c>: only a
 /// failure to resolve the host or to set up TLS, the private-network refusal, or a socket failure raised by the connect step itself
@@ -31,11 +35,13 @@ namespace Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 /// <param name="httpClientFactory">Creates the named bot client</param>
 /// <param name="settings">Holds the encrypted token, the paired chat and the channel state</param>
 /// <param name="secretProtector">Decrypts the stored token</param>
+/// <param name="deployment">Whether the installation runs in the internet mode</param>
 /// <param name="logger">Receives the outcome of each call</param>
 public sealed class TelegramBotNotificationChannel(
     IHttpClientFactory httpClientFactory,
     IOwnerNotificationSettingsRepository settings,
     ISecretProtector secretProtector,
+    IOptions<DeploymentOptions> deployment,
     ILogger<TelegramBotNotificationChannel> logger) : IOwnerNotificationChannel, IBotPairingReader
 {
     private const int ReadChunkBytes = 8192;
@@ -132,7 +138,7 @@ public sealed class TelegramBotNotificationChannel(
         try
         {
             var setting = await settings.GetAsync(cancellationToken);
-            if (!OwnerNotificationReadiness.IsReady(setting))
+            if (!OwnerNotificationReadiness.CanCarrySecurityAlert(setting, deployment.Value.IsInternet))
             {
                 return PreparedSend.Stop(OwnerNotificationDeliveryOutcome.Refused);
             }

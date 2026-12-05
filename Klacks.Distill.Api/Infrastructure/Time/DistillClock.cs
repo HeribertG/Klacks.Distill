@@ -25,6 +25,8 @@ public sealed class DistillClock(TimeProvider timeProvider, IOptions<DistillOpti
 
     public DateTime LocalNow => TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), _zone).DateTime;
 
+    public DateTime GetLocalTime(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _zone);
+
     public DateTime GetStartOfDayUtc(DateOnly day)
     {
         var local = DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);

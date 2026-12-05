@@ -1,6 +1,6 @@
 # Notifications to the owner
 
-Distill tells the owner about four urgent situations, and only about these:
+Distill tells the owner about four urgent situations, and only about these (security alerts at sign-in are a topic of their own, security_alerts):
 - a note with a deadline today or tomorrow (once per note);
 - an account that needs a new sign-in (also when the stored mailbox password was rejected or can no longer be read);
 - the daily token budget is used up (once a day; a budget of 0 means the owner switched the AI off and is never reported);
@@ -32,5 +32,3 @@ Rules of delivery:
 - the owner can send a test message from the settings (not in the assistant), at most once a minute; it ignores the quiet hours.
 
 The assistant can list and explain these notifications (list_owner_notifications: kinds, counts, whether the channel works, whether it is quiet now, when the next message may go). It cannot send them, and it cannot send any message; it cannot set up, change or switch off the channel.
-
-Notifications for security events at sign-in to Distill are planned for the login that is built for use over the internet; they are not part of this version.

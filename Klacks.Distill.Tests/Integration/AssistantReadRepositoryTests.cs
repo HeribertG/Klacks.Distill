@@ -787,7 +787,7 @@ public class AssistantReadRepositoryTests
         await using (context)
         {
             var facts = await new Klacks.Distill.Api.Application.Assistant.Greeting.StartGreetingFactsReader(
-                    repository, new Klacks.Distill.Api.Application.Handlers.ListOpenOwnerNotificationsQueryHandler(events, events, new FixedClock(Start)), new FixedClock(Start))
+                    repository, new Klacks.Distill.Api.Application.Handlers.ListOpenOwnerNotificationsQueryHandler(events, events, new FixedClock(Start), Options.Create(new DeploymentOptions())), new FixedClock(Start))
                 .ReadAsync(Start.AddHours(-12), CancellationToken.None);
 
             facts.NewNotes.ShouldBe(3);

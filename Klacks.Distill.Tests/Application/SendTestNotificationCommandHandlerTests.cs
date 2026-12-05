@@ -38,7 +38,7 @@ public class SendTestNotificationCommandHandlerTests
         _time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 2, 8, 0, 0, TimeSpan.Zero));
         var clock = new DistillClock(_time, Options.Create(new DistillOptions { TimeZoneId = "Europe/Zurich" }));
         var dispatcher = new OwnerNotificationDispatcher(
-            _store, _store, _channel, clock, new OwnerNotificationTestGate(_time), NullLogger<OwnerNotificationDispatcher>.Instance);
+            _store, _store, _store, new InMemorySignInEventRepository(), Options.Create(new DeploymentOptions()), _channel, clock, new OwnerNotificationTestGate(_time), NullLogger<OwnerNotificationDispatcher>.Instance);
         _handler = new SendTestNotificationCommandHandler(dispatcher);
     }
 

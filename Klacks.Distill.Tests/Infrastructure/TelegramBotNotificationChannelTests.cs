@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
@@ -14,6 +15,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -501,6 +503,20 @@ public class TelegramBotNotificationChannelTests
     }
 
     [Test]
+    public async Task In_the_internet_mode_the_switch_does_not_stop_a_delivery_but_a_rejected_channel_does()
+    {
+        _setting.TelegramEnabled = false;
+
+        var delivered = await Channel(DeploymentMode.Internet).DeliverAsync(Text(), CancellationToken.None);
+        _setting.ChannelState = OwnerNotificationChannelState.TokenRejected;
+        var refused = await Channel(DeploymentMode.Internet).DeliverAsync(Text(), CancellationToken.None);
+
+        delivered.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Delivered);
+        refused.Outcome.ShouldBe(OwnerNotificationDeliveryOutcome.Refused);
+        _network.Requests.Count.ShouldBe(1);
+    }
+
+    [Test]
     public async Task A_redirect_is_not_followed_and_not_trusted()
     {
         _respond = (_, _) =>
@@ -900,12 +916,16 @@ public class TelegramBotNotificationChannelTests
 
     private static string? Offset(HttpRequestMessage request) => System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query)["offset"];
 
-    private TelegramBotNotificationChannel Channel()
+    private TelegramBotNotificationChannel Channel(DeploymentMode mode = DeploymentMode.Local)
     {
         var settings = Substitute.For<IOwnerNotificationSettingsRepository>();
         settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_readSetting()));
         return new TelegramBotNotificationChannel(
-            _provider.GetRequiredService<IHttpClientFactory>(), settings, _protector, new CapturingLogger<TelegramBotNotificationChannel>(_logs));
+            _provider.GetRequiredService<IHttpClientFactory>(),
+            settings,
+            _protector,
+            Options.Create(new DeploymentOptions { Mode = mode }),
+            new CapturingLogger<TelegramBotNotificationChannel>(_logs));
     }
 
     private static OwnerNotificationText Text() => OwnerNotificationTemplates.RenderTest("de", null);

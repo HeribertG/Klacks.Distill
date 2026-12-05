@@ -647,5 +647,14 @@ public class OwnerNotificationDispatcherTests
     }
 
     private OwnerNotificationDispatcher Dispatcher() =>
-        new(_store, _store, _channel, _clock, _gate, new CapturingLogger<OwnerNotificationDispatcher>(_logs));
+        new(
+            _store,
+            _store,
+            _store,
+            new InMemorySignInEventRepository(),
+            Options.Create(new DeploymentOptions()),
+            _channel,
+            _clock,
+            _gate,
+            new CapturingLogger<OwnerNotificationDispatcher>(_logs));
 }

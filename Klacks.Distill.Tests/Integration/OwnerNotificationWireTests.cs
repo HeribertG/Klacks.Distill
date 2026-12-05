@@ -4,6 +4,7 @@ using System.Net;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.OwnerNotifications;
 using Klacks.Distill.Tests.Api;
 using Klacks.Distill.Tests.Infrastructure;
@@ -116,7 +117,7 @@ public class OwnerNotificationWireTests
         _bot.Uris.Count.ShouldBe(1);
         await using var context = TestDatabase.CreateContext();
         var rows = await context.OwnerNotificationEvents.AsNoTracking().ToListAsync();
-        rows.Count.ShouldBe(Enum.GetValues<OwnerNotificationKind>().Length);
+        rows.Count.ShouldBe(Enum.GetValues<OwnerNotificationKind>().Count(kind => !OwnerNotificationKindRules.IsSecurityAlert(kind)));
         rows.ShouldAllBe(row => row.ReportedUtc != null && row.ResolvedUtc == null);
     }
 
