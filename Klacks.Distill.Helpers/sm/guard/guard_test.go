@@ -28,8 +28,8 @@ func options() guard.Options {
 	return guard.Options{CGO: true, Targets: []guard.Target{{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}}}
 }
 
-// helperPatterns returns "./dir" for every directory of the sm module (relative to "..") that holds a non-test Go file, except
-// the excluded ones and every testdata or hidden directory.
+// helperPatterns returns "./dir" for every directory of the sm module (relative to "..") that holds a non-test Go file, the module
+// root included as ".", except the excluded ones and every testdata or hidden directory.
 func helperPatterns(t *testing.T) []string {
 	t.Helper()
 	var out []string
@@ -48,11 +48,14 @@ func helperPatterns(t *testing.T) []string {
 			}
 			return nil
 		}
-		dir := filepath.ToSlash(filepath.Dir(rel))
-		if dir == "." || !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
+		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
 			return nil
 		}
-		if pattern := "./" + dir; !slices.Contains(out, pattern) {
+		pattern := "./" + filepath.ToSlash(filepath.Dir(rel))
+		if pattern == "./." {
+			pattern = "."
+		}
+		if !slices.Contains(out, pattern) {
 			out = append(out, pattern)
 		}
 		return nil
