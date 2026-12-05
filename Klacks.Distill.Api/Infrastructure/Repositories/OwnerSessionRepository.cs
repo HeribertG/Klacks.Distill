@@ -11,14 +11,16 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// Stores the server-side owner sessions. A new session is added in one transaction that first locks the owner row
 /// (<see cref="OwnerSessionCheckConstraints.OwnerRowLockSql"/>) and re-reads the password hash: a password change holds the same row lock
 /// while it stores the new hash and revokes the other sessions, so a sign-in checked against the old hash either commits before the
-/// change (and is revoked by it) or sees the new hash and adds nothing. Over the limit, the longest unused sessions are revoked in the
+/// change (and is revoked by it) or sees the new hash and adds nothing. The session of the cookie a sign-in came with is revoked first in
+/// the same transaction. Over the limit, the longest unused sessions are revoked in the
 /// same transaction. A lookup by hash returns only a session active by <see cref="OwnerSession.ActiveAt"/>. Revocations write the time
 /// once; only <see cref="DeleteEndedBeforeAsync"/> deletes rows.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class OwnerSessionRepository(DistillDbContext context) : IOwnerSessionRepository
 {
-    public async Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, CancellationToken cancellationToken)
+    public async Task<bool> AddAsync(
+        OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var storedHashes = await context.Database
@@ -30,6 +32,14 @@ public sealed class OwnerSessionRepository(DistillDbContext context) : IOwnerSes
         }
 
         var now = session.CreatedUtc;
+        if (replacedSessionId is { } replaced)
+        {
+            await context.OwnerSessions
+                .Where(OwnerSession.ActiveAt(now))
+                .Where(active => active.Id == replaced)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(active => active.RevokedUtc, now), cancellationToken);
+        }
+
         var activeIds = await context.OwnerSessions
             .Where(OwnerSession.ActiveAt(now))
             .OrderBy(active => active.LastSeenUtc)

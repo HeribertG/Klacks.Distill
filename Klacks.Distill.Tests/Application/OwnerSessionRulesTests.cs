@@ -186,7 +186,7 @@ public class OwnerSessionRulesTests
     }
 
     private async Task<string> OpenAsync() =>
-        (await new OwnerSessionIssuer(_sessions, _time).OpenAsync(PasswordHash, OwnerAuthMethod.Password, Device, CancellationToken.None))!;
+        (await new OwnerSessionIssuer(_sessions, _time).OpenAsync(PasswordHash, OwnerAuthMethod.Password, Device, null, CancellationToken.None))!;
 
     private Task<ValidatedOwnerSession?> ValidateAsync(string? token) =>
         new OwnerSessionValidator(_sessions, _time).ValidateAsync(token, CancellationToken.None);

@@ -17,11 +17,17 @@ internal sealed class InMemoryOwnerSessionRepository : IOwnerSessionRepository
 
     internal int Touches { get; private set; }
 
-    public Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, CancellationToken cancellationToken)
+    public Task<bool> AddAsync(
+        OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId, CancellationToken cancellationToken)
     {
         if (StoredPasswordHash() != verifiedPasswordHash)
         {
             return Task.FromResult(false);
+        }
+
+        foreach (var replaced in Rows.Where(row => row.Id == replacedSessionId && row.IsActiveAt(session.CreatedUtc)))
+        {
+            replaced.RevokedUtc = session.CreatedUtc;
         }
 
         var active = Rows.Where(row => row.IsActiveAt(session.CreatedUtc)).OrderBy(row => row.LastSeenUtc).ThenBy(row => row.CreatedUtc).ToList();

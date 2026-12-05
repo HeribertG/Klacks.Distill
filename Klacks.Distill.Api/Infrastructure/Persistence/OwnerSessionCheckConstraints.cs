@@ -1,12 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Infrastructure.Persistence;
 
 /// <summary>
 /// The table <c>owner_session</c> and the rules the database keeps on it: the sign-in method and the device names are known values, the
-/// idle and the absolute end lie after the sign-in, and the token hash is 64 lower-case hex characters. Also the statement that locks
+/// idle and the absolute end lie after the sign-in, and the token hash is FieldLimits.SessionTokenHashLength lower-case hex characters. Also the statement that locks
 /// the owner row for the rest of a transaction, so a new session and a password change run one after the other.
 /// </summary>
 public static class OwnerSessionCheckConstraints
@@ -31,7 +32,7 @@ public static class OwnerSessionCheckConstraints
 
     public static string Expiry { get; } = "idle_expires_utc > created_utc AND absolute_expires_utc > created_utc";
 
-    public static string TokenHash { get; } = "token_hash ~ '^[0-9a-f]{64}$'";
+    public static string TokenHash { get; } = "token_hash ~ '^[0-9a-f]{" + FieldLimits.SessionTokenHashLength + "}$'";
 
     private static string InRange<TEnum>(string column) where TEnum : struct, Enum =>
         $"{column} IN ({string.Join(", ", Enum.GetValues<TEnum>().Select(value => Convert.ToInt16(value)))})";

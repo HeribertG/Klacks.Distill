@@ -13,13 +13,17 @@ public interface IOwnerSessionRepository
     /// <summary>
     /// Adds the session in one transaction that locks the owner row: only while the stored password hash is still
     /// <paramref name="verifiedPasswordHash"/> (a password change that committed meanwhile wins and nothing is added), and when
-    /// <paramref name="maxActive"/> sessions would be exceeded, the longest unused ones are revoked first.
+    /// <paramref name="maxActive"/> sessions would be exceeded, the longest unused ones are revoked first. The session the sign-in replaces
+    /// (the still valid cookie of the same browser) is revoked in the same transaction before the count, so a sign-in again from the same
+    /// browser never takes a second slot.
     /// </summary>
     /// <param name="session">The new session; its creation time is the moment the active sessions are counted at</param>
     /// <param name="verifiedPasswordHash">The stored hash the password of this sign-in was checked against</param>
     /// <param name="maxActive">How many sessions may be active together, the new one included</param>
-    /// <returns>False when no owner exists or the password hash changed meanwhile</returns>
-    Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, CancellationToken cancellationToken);
+    /// <param name="replacedSessionId">The session of the cookie this sign-in came with; null when it came without a valid one</param>
+    /// <returns>False when no owner exists or the password hash changed meanwhile; then nothing is revoked either</returns>
+    Task<bool> AddAsync(
+        OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId, CancellationToken cancellationToken);
 
     /// <summary>The session with this hash that is active at <paramref name="nowUtc"/> (<see cref="OwnerSession.ActiveAt"/>), or null.</summary>
     /// <param name="tokenHash">Lower-case hex SHA-256 of the session id in the cookie</param>

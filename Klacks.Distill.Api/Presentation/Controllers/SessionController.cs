@@ -67,7 +67,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] OwnerLoginInput input, CancellationToken cancellationToken)
     {
-        var outcome = await mediator.Send(new LoginOwnerCommand(input.Password, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+        var outcome = await mediator.Send(new LoginOwnerCommand(input.Password, SignInDeviceReader.Read(HttpContext), OwnerSessionFeature.Of(HttpContext)?.Id), cancellationToken);
         switch (outcome.Result)
         {
             case OwnerLoginResult.SignedIn:

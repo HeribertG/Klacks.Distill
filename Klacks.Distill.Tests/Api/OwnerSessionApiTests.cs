@@ -227,6 +227,50 @@ public class OwnerSessionApiTests
         response.Headers.GetValues(SetCookieHeader).ShouldContain(value => value.StartsWith(CookieName + "=;", StringComparison.Ordinal));
     }
 
+    [Test]
+    public async Task Signing_in_again_with_a_valid_cookie_ends_its_session_and_takes_no_second_slot()
+    {
+        using var client = await SignedInClientAsync(WindowsEdge);
+        var firstId = await DeviceIdAsync(client, current: true);
+
+        (await client.PostAsJsonAsync(LoginPath, new { password = DistillApiFactory.TestOwnerPassword })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        await using var context = TestDatabase.CreateContext();
+        var active = await context.OwnerSessions.Where(session => session.RevokedUtc == null).ToListAsync();
+        active.Count.ShouldBe(1);
+        active[0].Id.ShouldNotBe(firstId);
+        (await context.OwnerSessions.SingleAsync(session => session.Id == firstId)).RevokedUtc.ShouldNotBeNull();
+        (await StateAsync(client)).ShouldBe(SignedIn);
+    }
+
+    [Test]
+    public async Task A_sign_in_with_an_old_cookie_works_and_the_last_session_cookie_of_the_answer_is_the_new_valid_one()
+    {
+        using (await SignedInClientAsync(WindowsEdge))
+        {
+        }
+
+        using var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        using var request = new HttpRequestMessage(HttpMethod.Post, LoginPath)
+        {
+            Content = JsonContent.Create(new { password = DistillApiFactory.TestOwnerPassword }),
+        };
+        request.Headers.Add(CookieHeader, $"{CookieName}={ProtectOldStampCookie()}");
+        request.Headers.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var last = response.Headers.GetValues(SetCookieHeader).Last(value => value.StartsWith(CookieName + "=", StringComparison.Ordinal));
+        var value = last.Split(';')[0][(CookieName.Length + 1)..];
+        value.ShouldNotBeEmpty();
+        using var check = new HttpRequestMessage(HttpMethod.Get, StatePath);
+        check.Headers.Add(CookieHeader, $"{CookieName}={value}");
+        JsonDocument.Parse(await (await client.SendAsync(check)).Content.ReadAsStringAsync()).RootElement
+            .GetProperty("state").GetString().ShouldBe(SignedIn);
+    }
+
     private string ProtectOldStampCookie()
     {
         var options = _factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()

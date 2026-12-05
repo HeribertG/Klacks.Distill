@@ -49,7 +49,7 @@ public class OwnerSessionRepositoryTests
         var token = OwnerSessionTokens.New();
         await using (var context = TestDatabase.CreateContext())
         {
-            (await new OwnerSessionRepository(context).AddAsync(NewSession(token.Hash, Now), FirstHash, OwnerSessionDefaults.MaxActive, CancellationToken.None))
+            (await new OwnerSessionRepository(context).AddAsync(NewSession(token.Hash, Now), FirstHash, OwnerSessionDefaults.MaxActive, null, CancellationToken.None))
                 .ShouldBeTrue();
         }
 
@@ -70,7 +70,7 @@ public class OwnerSessionRepositoryTests
 
         await using var signer = TestDatabase.CreateContext();
         var adding = new OwnerSessionRepository(signer)
-            .AddAsync(NewSession(OwnerSessionTokens.New().Hash, Now), FirstHash, OwnerSessionDefaults.MaxActive, CancellationToken.None);
+            .AddAsync(NewSession(OwnerSessionTokens.New().Hash, Now), FirstHash, OwnerSessionDefaults.MaxActive, null, CancellationToken.None);
         await Task.Delay(WaitForLockMilliseconds);
         adding.IsCompleted.ShouldBeFalse();
         await transaction.CommitAsync();
@@ -174,7 +174,7 @@ public class OwnerSessionRepositoryTests
     private static async Task AddAsync(OwnerSession session)
     {
         await using var context = TestDatabase.CreateContext();
-        (await new OwnerSessionRepository(context).AddAsync(session, FirstHash, OwnerSessionDefaults.MaxActive, CancellationToken.None))
+        (await new OwnerSessionRepository(context).AddAsync(session, FirstHash, OwnerSessionDefaults.MaxActive, null, CancellationToken.None))
             .ShouldBeTrue();
     }
 

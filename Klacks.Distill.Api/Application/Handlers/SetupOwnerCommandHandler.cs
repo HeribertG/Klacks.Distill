@@ -69,7 +69,7 @@ public sealed class SetupOwnerCommandHandler(
 
         setupCode.Retire();
         logger.LogInformation("Owner account created");
-        var sessionToken = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, cancellationToken);
+        var sessionToken = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, null, cancellationToken);
         return new SetupOwnerOutcome(SetupOwnerResult.Created, sessionToken);
     }
 }

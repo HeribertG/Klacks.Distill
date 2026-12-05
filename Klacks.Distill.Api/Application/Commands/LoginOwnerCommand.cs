@@ -10,9 +10,12 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// </summary>
 /// <param name="password">The password typed at the sign-in</param>
 /// <param name="device">The device and address the sign-in came from, stored with the new session</param>
-public sealed class LoginOwnerCommand(string password, SignInDevice device) : IRequest<OwnerLoginOutcome>
+/// <param name="replacedSessionId">The session of the still valid cookie the sign-in came with; it ends with this sign-in</param>
+public sealed class LoginOwnerCommand(string password, SignInDevice device, Guid? replacedSessionId = null) : IRequest<OwnerLoginOutcome>
 {
     public string Password { get; } = password;
 
     public SignInDevice Device { get; } = device;
+
+    public Guid? ReplacedSessionId { get; } = replacedSessionId;
 }

@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Checks the owner password under the login throttle and opens a new server-side session for this device. A locked attempt is refused
 /// before the password is looked at. The session is opened only while the hash the password was checked against is still stored: a
 /// password change that committed in between wins, and the sign-in answers "wrong password". A correct password in an old hash format
-/// is re-hashed and saved afterwards, but only over the hash it was checked against.
+/// is re-hashed and saved afterwards, but only over the hash it was checked against. A sign-in that came with a still valid cookie ends
+/// that cookie's session, so it takes no second slot.
 /// </summary>
 /// <param name="repository">Reads the owner row, saves a re-hash</param>
 /// <param name="hasher">Checks the password</param>
@@ -49,7 +50,7 @@ public sealed class LoginOwnerCommandHandler(
         }
 
         throttle.Succeeded();
-        var sessionToken = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, cancellationToken);
+        var sessionToken = await sessions.OpenAsync(owner.PasswordHash, OwnerAuthMethod.Password, request.Device, request.ReplacedSessionId, cancellationToken);
         if (sessionToken is null)
         {
             logger.LogWarning("Owner sign-in refused: the password was changed meanwhile");
