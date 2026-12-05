@@ -203,7 +203,8 @@ public sealed class OwnerNotificationDispatcher(
     /// Tells the recipient still stored, right before its bot or chat is replaced or removed (or, in the local mode, the switch is turned
     /// off), about the change and every alert still open: apart from the flood limit and from the due time (an alert released into the
     /// future goes too), but at most <see cref="SecurityAlertRules.MaxRecipientAlertsPerWindow"/> recipient-change messages per window
-    /// (counted apart from the other changes; above that the alerts wait for the normal dispatch and its limits). The change itself goes
+    /// (counted apart from the other changes; above that the change alerts wait for the normal dispatch and its limits, while the other
+    /// open alerts still go to the old recipient; older open recipient changes are never mixed into the summary). The change itself goes
     /// first as its own message and, after a failure that certainly did not leave, is tried once more (after the flood wait the service
     /// names, when it is at most <see cref="SecurityAlertRules.MaxRecipientRetryWaitSeconds"/> seconds and fits the budget; a refused
     /// message is not retried); the rest follows as one message (one alert in full, several as one summary), so the chat's rate limit is not hit.
@@ -220,17 +221,14 @@ public sealed class OwnerNotificationDispatcher(
         }
 
         var sentRecently = await alerts.CountReportedSinceAsync(SecurityAlertKey.RecipientPrefix, clock.UtcNow - SecurityWindow, cancellationToken);
-        if (sentRecently >= SecurityAlertRules.MaxRecipientAlertsPerWindow)
-        {
-            return false;
-        }
+        var capped = sentRecently >= SecurityAlertRules.MaxRecipientAlertsPerWindow;
 
         var waiting = (await events.ListOpenAsync(cancellationToken))
             .Where(row => OwnerNotificationKindRules.IsSecurityAlert(row.Kind) && row.ReportedUtc is null)
             .ToList();
         var rowsById = (await signIns.ListByIdsAsync(waiting.Select(LogRowId).ToList(), cancellationToken)).ToDictionary(row => row.Id);
         var known = waiting.Where(row => rowsById.ContainsKey(LogRowId(row))).OrderBy(row => row.ConditionSinceUtc).ThenBy(row => row.Id).ToList();
-        var change = known.LastOrDefault(row => SecurityAlertTriggers.IsRecipientChange(rowsById[LogRowId(row)].Kind));
+        var change = capped ? null : known.LastOrDefault(row => SecurityAlertTriggers.IsRecipientChange(rowsById[LogRowId(row)].Kind));
         var told = false;
         if (change is not null)
         {
@@ -256,7 +254,7 @@ public sealed class OwnerNotificationDispatcher(
             told = true;
         }
 
-        var rest = known.Where(row => row.Id != change?.Id).ToList();
+        var rest = known.Where(row => !SecurityAlertTriggers.IsRecipientChange(rowsById[LogRowId(row)].Kind)).ToList();
         if (rest.Count > 0)
         {
             await SendSecurityAsync(rest, rowsById, setting, cancellationToken);

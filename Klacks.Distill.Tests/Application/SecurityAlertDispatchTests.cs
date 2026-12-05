@@ -425,6 +425,25 @@ public class SecurityAlertDispatchTests
     }
 
     [Test]
+    public async Task Above_the_recipient_cap_the_other_open_alerts_still_reach_the_old_recipient_before_the_change()
+    {
+        for (var round = 0; round < SecurityAlertRules.MaxRecipientAlertsPerWindow; round++)
+        {
+            await Warning().WarnAsync(SignInEventKind.NotificationRecipientRemoved, Device, CancellationToken.None);
+            _time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        _channel.Texts.Clear();
+        var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+
+        await Warning().WarnAsync(SignInEventKind.NotificationRecipientChanged, Device, CancellationToken.None);
+
+        _channel.Texts.ShouldBe([Expected(signIn)]);
+        _store.Rows.Where(alert => alert.SubjectKey.StartsWith(SecurityAlertKey.RecipientPrefix, StringComparison.Ordinal))
+            .Count(alert => alert.ReportedUtc == null).ShouldBe(1);
+    }
+
+    [Test]
     public async Task A_failed_detection_still_sends_the_open_alerts_and_logs_the_untold_change()
     {
         var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
