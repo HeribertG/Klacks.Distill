@@ -15,7 +15,8 @@
 #  6. Key ring certificate (create-keyring-certificate.sh) and the age key pair of the backups: the PUBLIC key stays on the server,
 #     the private key is written once to /root/distill-backup-identity.txt for the owner to move into his password manager.
 #  7. systemd units, the backup timer, the reset command, the Caddyfile with an EMPTY allowlist (every client gets 403). Caddy reaches
-#     the API over the unix socket /run/distill/api.sock: the group distill-proxy owns its folder and caddy is its only member.
+#     the API over the unix socket /run/distill/api.sock: distill-proxy is the primary group of distill-api and caddy its only other
+#     member.
 #     An older distill.env that still trusts a loopback proxy (TrustedProxyNetwork=127.0.0.1/32) loses that line.
 #     The user distill-fetch (group distill-fetch) may only run distill-fetch-serve over SSH: read the encrypted backups.
 #  8. Docker (not used by the native installation) is stopped and disabled, not removed.

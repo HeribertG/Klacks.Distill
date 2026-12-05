@@ -2,8 +2,9 @@
 #
 # Klacks.Distill API (native installation, docs/deployment.md). Runs the release /opt/distill/current (root-owned, read-only for the
 # service) as the system user "distill", listens on the unix socket /run/distill/api.sock only and on no TCP port (Caddy is the only
-# way in: the folder belongs to the group distill-proxy, whose only member is caddy, and Distill gives the socket 0660 once it
-# listens; no other process of the server can open it and set the forwarded client address), keeps its data in /var/lib/distill
+# way in: the service's primary group is distill-proxy, whose only other member is caddy, so /run/distill (0750) and the socket
+# belong to that group, and Distill gives the socket 0660 once it listens; no other process of the server can open it and set the
+# forwarded client address; the group distill stays a supplementary group for the key ring certificate), keeps its data in /var/lib/distill
 # (key ring, setup code, helper stores). Secrets and settings: /etc/distill/distill.env (root:distill 0640); release facts (helper
 # path and SHA-256): /opt/distill/current/release.env. The WhatsApp/Signal helpers are child processes and share this sandbox.
 
@@ -15,7 +16,8 @@ After=network-online.target postgresql.service distill-stt.service
 [Service]
 Type=simple
 User=distill
-Group=distill
+Group=distill-proxy
+SupplementaryGroups=distill
 WorkingDirectory=/opt/distill/current/api
 EnvironmentFile=/etc/distill/distill.env
 EnvironmentFile=/opt/distill/current/release.env
@@ -26,8 +28,6 @@ Environment=HOME=/var/lib/distill
 Environment=Urls=http://unix:/run/distill/api.sock
 RuntimeDirectory=distill
 RuntimeDirectoryMode=0750
-ExecStartPre=+/usr/bin/chgrp distill-proxy /run/distill
-ExecStartPre=+/usr/bin/chmod 2750 /run/distill
 ExecStart=/usr/bin/dotnet /opt/distill/current/api/Klacks.Distill.Api.dll --Logging:LogLevel:Microsoft.EntityFrameworkCore=Warning
 Restart=on-failure
 RestartSec=5

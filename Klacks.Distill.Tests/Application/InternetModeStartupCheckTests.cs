@@ -140,7 +140,7 @@ public class InternetModeStartupCheckTests
 
     [TestCase("http://unix:/run/distill/api.sock", null)]
     [TestCase("http://unix:/run/distill/api.sock", "")]
-    [TestCase("http://unix:/run/distill/api.sock;https://UNIX:/run/distill/other.sock", "  ")]
+    [TestCase("http://unix:/run/distill/api.sock;https://unix:/run/distill/other.sock", "  ")]
     public void A_proxy_on_a_unix_socket_is_accepted_when_every_listener_is_a_socket_and_no_network_is_set(string urls, string? network)
     {
         var options = Internet();
@@ -193,6 +193,7 @@ public class InternetModeStartupCheckTests
     [TestCase("https://unix:/run/distill/api.sock:/base", "/run/distill/api.sock")]
     [TestCase("http://unix:/", null)]
     [TestCase("http://unix:run/distill/api.sock", null)]
+    [TestCase("http://UNIX:/run/distill/api.sock", null)]
     [TestCase("http://127.0.0.1:5080", null)]
     [TestCase("unix:/run/distill/api.sock", null)]
     public void A_unix_socket_url_is_read_the_way_kestrel_reads_it(string url, string? expected)

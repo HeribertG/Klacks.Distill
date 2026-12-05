@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>) are trusted only one hop deep and only from the trusted proxy:
 /// a proxy on this computer is trusted by its unix domain socket (every listener is a socket, the headers count only on a connection
 /// without an IP address, which is the socket), a proxy elsewhere by its private network over TCP; loopback is never trusted. The
-/// socket file gets the mode 0660 once the server listens (the group of its folder is the proxy's, see deploy/systemd). HSTS is sent for one year with subdomains and without preload, and the session cookie is named
+/// socket file gets the mode 0660 once the server listens (its group is the service's primary group, shared with the proxy alone, see
+/// deploy/systemd). HSTS is sent for one year with subdomains and without preload, and the session cookie is named
 /// <c>__Host-distill_session</c> and is always <c>Secure</c> (whatever scheme the request names), with <c>Path=/</c> and no domain, as the
 /// prefix demands. The local mode keeps all of this as it was: no
 /// forwarded headers, no HSTS, the hosts of <c>AllowedHosts</c>.

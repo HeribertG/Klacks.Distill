@@ -20,9 +20,9 @@ services on one Ubuntu 26.04 server; the server never builds anything (no SDK, n
 | Backup public key | `/etc/distill/backup-recipient.txt` | root |
 | Caddy | `/etc/caddy/Caddyfile`, allowlist `/etc/caddy/distill-allowlist.caddy`, admin socket `/var/lib/caddy/admin.sock` (caddy, 0600) | root |
 
-Services: `distill-api` (user `distill`, the unix socket `/run/distill/api.sock` only and no TCP port; the folder belongs to the
-group `distill-proxy` (setgid, `2750`, set by `ExecStartPre`), whose only member is `caddy`, and Distill gives the socket `0660` once it
-listens, so only Caddy, Distill and root can open it; `ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges`,
+Services: `distill-api` (user `distill`, the unix socket `/run/distill/api.sock` only and no TCP port; the primary group of the
+service is `distill-proxy` (`distill` stays a supplementary group), whose only other member is `caddy`, so `/run/distill` (`0750`) and
+the socket belong to it, and Distill gives the socket `0660` once it listens: only Caddy, Distill and root can open it; `ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges`,
 `PrivateTmp`, `SystemCallFilter=@system-service`, `ProtectProc=invisible`, writes only `/var/lib/distill`, `MemoryMax=2G`),
 `distill-stt` (user `distill-stt`, `127.0.0.1:5095` only, with its key, 4 threads, the same sandbox, `MemoryMax=3G`),
 `postgresql@19-main` (unix socket only: `listen_addresses = ''`, no TCP port at all; Distill connects over the socket with peer
@@ -81,8 +81,8 @@ SHA-256, Klacks.Stt at the tag in `deploy/stt-version`), copies the archive to t
 last 3 are kept) and from there to the server. The runner never gets the server's key. The runner is still a trust boundary: the checksum and the commit line in `RELEASE` come from it too, so they catch
 mistakes, not a compromised runner (whoever controls the runner can ship code that runs on the server). On the server `distill-install-release`
 checks the SHA-256, **writes an encrypted dump first**, unpacks into a new release folder, writes `release.env`, switches `current`,
-restarts `distill-stt` and `distill-api` and checks both (Stt on 127.0.0.1, the API with `curl --unix-socket /run/distill/api.sock`
-and the public `Host` header, otherwise the host filter answers 400). A failed check switches back to the previous release. The three newest releases stay.
+restarts `distill-stt` and `distill-api` and checks both (Stt on 127.0.0.1, the API as the user `caddy` with `curl --unix-socket
+/run/distill/api.sock` and the public `Host` header, otherwise the host filter answers 400). A failed check switches back to the previous release. The three newest releases stay.
 
 Rollback by hand: `distill-install-release --rollback` (the newest other release). A release from before the unix socket (2026-12-05) does not start with the later settings, and a later one not with the earlier: switching across that change
 needs the unit `/etc/systemd/system/distill-api.service`, `/etc/distill/distill.env` (`TrustedProxyNetwork=127.0.0.1/32`), the

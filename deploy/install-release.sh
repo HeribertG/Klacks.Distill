@@ -5,7 +5,8 @@
 # checks the archive against its .sha256, writes an encrypted dump first (distill-backup pre-deploy), unpacks into
 # /opt/distill/releases/<version> (root-owned, read-only for the services), writes release.env (path and SHA-256 of the WhatsApp
 # helper, which Distill checks before it starts the helper), switches the symlink /opt/distill/current in one rename, restarts
-# distill-stt and distill-api and checks both (Stt on 127.0.0.1, the API on its unix socket with the public Host header). A failed
+# distill-stt and distill-api and checks both (Stt on 127.0.0.1, the API on its unix socket as the user caddy, so a socket Caddy
+# cannot open fails the check, with the public Host header). A failed
 # check switches back to the previous release and restarts it. A release from before the unix socket does not start with the settings
 # of a later one (systemd unit, distill.env, Caddyfile); switching back across that change needs those files restored first. The three newest releases are kept for a manual rollback (distill-install-release --rollback).
 #
@@ -34,7 +35,7 @@ switch_to() {
 healthy() {
   for _ in $(seq "$health_attempts"); do
     if curl -fs -o /dev/null --max-time 3 "$stt_health" \
-       && curl -fs -o /dev/null --max-time 3 --unix-socket "$api_socket" -H "Host: $public_host" "$api_health"; then
+       && runuser -u caddy -- curl -fs -o /dev/null --max-time 3 --unix-socket "$api_socket" -H "Host: $public_host" "$api_health"; then
       return 0
     fi
     sleep 2

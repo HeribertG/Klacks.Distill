@@ -61,7 +61,7 @@ public sealed record DeploymentListeners(string? Urls, string? HttpPorts, string
         }
 
         var rest = url[(schemeEnd + DeploymentDefaults.SchemeDelimiter.Length)..];
-        if (!rest.StartsWith(DeploymentDefaults.UnixSocketHostPrefix, StringComparison.OrdinalIgnoreCase))
+        if (!rest.StartsWith(DeploymentDefaults.UnixSocketHostPrefix, StringComparison.Ordinal))
         {
             return null;
         }

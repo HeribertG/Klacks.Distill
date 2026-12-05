@@ -8,7 +8,7 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// accepted prefix of the trusted proxy network per address family (a Docker network is a /16 or narrower), the private ranges a proxy network must lie in (RFC 1918
 /// and the IPv6 unique local range), the configuration keys the startup warnings read, how a unix domain socket
 /// listener is written (<c>http://unix:/path</c>, the form Kestrel reads) and the file mode its socket gets (0660: the service user and
-/// the group of the socket folder, which holds the reverse proxy alone).
+/// its group, the primary group of the service, which the reverse proxy alone shares).
 /// </summary>
 public static class DeploymentDefaults
 {
