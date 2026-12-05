@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Installs one release on the Distill server (installed as /usr/local/sbin/distill-install-release, run as root by deploy/deploy.ps1):
+# checks the archive against its .sha256, writes an encrypted dump first (distill-backup pre-deploy), unpacks into
+# /opt/distill/releases/<version> (root-owned, read-only for the services), writes release.env (path and SHA-256 of the WhatsApp
+# helper, which Distill checks before it starts the helper), switches the symlink /opt/distill/current in one rename, restarts
+# distill-stt and distill-api and checks both on 127.0.0.1 (the API with the public Host header). A failed check switches back to the
+# previous release and restarts it. The three newest releases are kept for a manual rollback (distill-install-release --rollback).
+#
+# Usage (as root): distill-install-release <archive.tar.gz> | --rollback
+
+set -euo pipefail
+umask 022
+
+readonly releases="/opt/distill/releases"
+readonly current="/opt/distill/current"
+readonly keep=3
+readonly api_health="http://127.0.0.1:5080/api/session"
+readonly stt_health="http://127.0.0.1:5095/health"
+readonly health_attempts=60
+
+[[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
+public_host="$(sed -n 's|^Distill__Deployment__PublicOrigin=https://||p' /etc/distill/distill.env | cut -d/ -f1 | cut -d: -f1)"
+[[ -n "$public_host" ]] || { echo "No public origin in /etc/distill/distill.env." >&2; exit 1; }
+
+switch_to() {
+  ln -sfn "$1" "$current.next"
+  mv -T "$current.next" "$current"
+}
+
+healthy() {
+  for _ in $(seq "$health_attempts"); do
+    if curl -fsS -o /dev/null --max-time 3 "$stt_health" \
+       && curl -fsS -o /dev/null --max-time 3 -H "Host: $public_host" "$api_health"; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+restart_services() {
+  systemctl restart distill-stt
+  systemctl restart distill-api
+}
+
+previous="$(readlink -f "$current" 2>/dev/null || true)"
+
+if [[ "${1:-}" == "--rollback" ]]; then
+  target="$(ls -1dt "$releases"/distill-* | grep -v -x "$previous" | head -n1 || true)"
+  [[ -n "$target" ]] || { echo "No other release to roll back to." >&2; exit 1; }
+  switch_to "$target"
+  restart_services
+  healthy || { echo "Rolled back to $(basename "$target"), but the health check fails." >&2; exit 1; }
+  echo "Rolled back to $(basename "$target")."
+  exit 0
+fi
+
+archive="${1:?archive}"
+[[ -f "$archive" && -f "$archive.sha256" ]] || { echo "Archive or its .sha256 is missing." >&2; exit 1; }
+( cd "$(dirname "$archive")" && sha256sum --check --quiet "$(basename "$archive").sha256" )
+name="$(basename "$archive" .tar.gz)"
+[[ "$name" =~ ^distill-[0-9]{8}-[0-9]{6}-[0-9a-f]{10}$ ]] || { echo "Unexpected archive name $name." >&2; exit 1; }
+target="$releases/$name"
+[[ ! -e "$target" ]] || { echo "$name is installed already." >&2; exit 1; }
+
+if runuser -u postgres -- psql -tAqc "SELECT 1 FROM pg_database WHERE datname = 'distill'" 2>/dev/null | grep -q 1; then
+  /usr/local/sbin/distill-backup pre-deploy
+fi
+
+tar -xzf "$archive" -C "$releases" --no-same-owner
+chown -R root:root "$target"
+chmod -R go-w "$target"
+helper_sha="$(awk '/^distill-wa-sha256 /{print $2}' "$target/RELEASE")"
+[[ "$(sha256sum "$target/helpers/distill-wa" | cut -d' ' -f1)" == "$helper_sha" ]] || { echo "Helper hash differs from RELEASE." >&2; exit 1; }
+cat > "$target/release.env" <<EOF
+Helpers__WhatsApp__Path=$target/helpers/distill-wa
+Helpers__WhatsApp__Sha256=$helper_sha
+EOF
+chmod 0644 "$target/release.env"
+
+switch_to "$target"
+restart_services
+if ! healthy; then
+  echo "Health check failed for $name." >&2
+  if [[ -n "$previous" && -d "$previous" ]]; then
+    switch_to "$previous"
+    restart_services
+    echo "Switched back to $(basename "$previous")." >&2
+  fi
+  exit 1
+fi
+
+ls -1dt "$releases"/distill-* | tail -n +"$((keep + 1))" | grep -v -x "$target" | xargs -r rm -rf
+rm -f "$archive" "$archive.sha256"
+echo "Installed $name."

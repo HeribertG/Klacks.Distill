@@ -1,0 +1,53 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Klacks.Distill API (native installation, docs/deployment.md). Runs the release /opt/distill/current (root-owned, read-only for the
+# service) as the system user "distill", listens on 127.0.0.1:5080 only (Caddy is the only way in), keeps its data in /var/lib/distill
+# (key ring, setup code, helper stores). Secrets and settings: /etc/distill/distill.env (root:distill 0640); release facts (helper
+# path and SHA-256): /opt/distill/current/release.env. The WhatsApp/Signal helpers are child processes and share this sandbox.
+
+[Unit]
+Description=Klacks Distill API
+Wants=network-online.target postgresql.service distill-stt.service
+After=network-online.target postgresql.service distill-stt.service
+
+[Service]
+Type=simple
+User=distill
+Group=distill
+WorkingDirectory=/opt/distill/current/api
+EnvironmentFile=/etc/distill/distill.env
+EnvironmentFile=/opt/distill/current/release.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+Environment=DOTNET_NOLOGO=1
+Environment=HOME=/var/lib/distill
+ExecStart=/usr/bin/dotnet /opt/distill/current/api/Klacks.Distill.Api.dll
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+ReadWritePaths=/var/lib/distill
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

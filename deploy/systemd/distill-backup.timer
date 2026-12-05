@@ -1,0 +1,14 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Nightly encrypted dump of the Distill database at about 02:30 server time (UTC on this server); a missed run is made up after boot.
+
+[Unit]
+Description=Nightly encrypted dump of the Distill database
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

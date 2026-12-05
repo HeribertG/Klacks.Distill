@@ -1,0 +1,12 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Example of /etc/caddy/distill-allowlist.caddy: the client addresses that reach Distill until gate L7. On the server the file starts
+# with comments only, so every client gets 403. To let the owner through, write his IPv4 address (/32) and his IPv6 prefix (/64 or
+# /56 from the provider) into ONE remote_ip line, keep the handle block as it is, then run:
+#   caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+# Never use client_ip here (it would believe forwarded headers); remote_ip is the address of the connection.
+
+@distill_owner remote_ip 203.0.113.9/32 2001:db8:1234:5600::/56
+handle @distill_owner {
+	import distill_upstream
+}

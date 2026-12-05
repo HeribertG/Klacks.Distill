@@ -1,0 +1,15 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# One encrypted dump of the Distill database (deploy/backup.sh, installed as /usr/local/sbin/distill-backup). Started nightly by
+# distill-backup.timer and by every deployment before the switch.
+
+[Unit]
+Description=Encrypted dump of the Distill database
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/distill-backup nightly
+Nice=10
+IOSchedulingClass=idle

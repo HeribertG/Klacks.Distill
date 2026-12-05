@@ -1,0 +1,41 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Caddy in front of Klacks.Distill on the same server (native installation, docs/deployment.md). Installed as /etc/caddy/Caddyfile
+# by deploy/server-setup.sh, with DISTILL_HOST replaced by the public host name.
+#
+# - TLS from Let's Encrypt (automatic), HTTP is redirected to HTTPS. HSTS is sent by Distill itself (internet mode), not here.
+# - Nothing reaches Distill unless the client address is in /etc/caddy/distill-allowlist.caddy. That file is EMPTY at first: then the
+#   only route is the 403 below and every client is refused. Opening Distill for everybody happens only after gate L7.
+# - The proxy overwrites X-Forwarded-For with the address it saw (Distill trusts exactly one hop from 127.0.0.1) and talks to
+#   127.0.0.1 literally (with "localhost" the source could be ::1, which Distill does not trust).
+# - Request bodies above 16 MB are refused here (the largest body Distill accepts is a 10 MB speech recording).
+
+{
+	admin localhost:2019
+	servers {
+		protocols h1 h2
+	}
+}
+
+(distill_upstream) {
+	reverse_proxy 127.0.0.1:5080 {
+		header_up X-Forwarded-For {remote_host}
+		header_up -Forwarded
+	}
+}
+
+DISTILL_HOST {
+	request_body {
+		max_size 16MB
+	}
+
+	header -Server
+
+	import /etc/caddy/distill-allowlist.caddy
+
+	handle {
+		respond 403 {
+			close
+		}
+	}
+}
