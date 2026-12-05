@@ -151,8 +151,8 @@ public sealed class Fido2PasskeyRelyingParty(IOptions<DeploymentOptions> deploym
             ?? throw new InvalidOperationException("Passkeys need the internet mode with a valid public origin.");
         return new Fido2(new Fido2Configuration
         {
-            ServerDomain = new Uri(origin).Host,
-            ServerName = PasskeyDefaults.RelyingPartyName,
+            RPID = new Uri(origin).Host,
+            RPName = PasskeyDefaults.RelyingPartyName,
             Origins = new HashSet<string>(StringComparer.Ordinal) { origin },
             Timeout = (uint)TimeSpan.FromMinutes(PasskeyDefaults.CeremonyMinutes).TotalMilliseconds,
         });
