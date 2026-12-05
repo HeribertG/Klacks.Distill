@@ -1,3 +1,4 @@
 *.ps1 text eol=crlf
 docs/helper-contract/**/*.json text eol=lf
 docs/helper-contract/**/*.jsonl text eol=lf
+*.cs text eol=lf
