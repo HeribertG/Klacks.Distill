@@ -533,8 +533,10 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   `WithPerRPCCredentials` (basic auth `"<ACI>.<deviceID>"` and the device password, `store/device.go:69-73`); `UnauthConn` the same without the
   per-RPC credentials. Neither goes through `SignalHTTPClient`, so the HTTP filter of Task 6 (E6) does not cover it.
 - **Lazy:** `grpc.NewClient` (`clientconn.go:183-258`) only parses the target, applies the options and enters idle
-  (`initIdleStateLocked`); the resolver is built and DNS, TCP and TLS happen only in `exitIdleMode`, on the first RPC (or an explicit
-  `Connect()`). The library calls no `Connect()`. `ResetConnectBackoff` (`receiving.go:298`, from `ForceReconnect`) loops over `cc.conns`,
+  (`initIdleStateLocked`); the resolver is built and DNS, TCP and TLS happen only in `exitIdleMode`. Its callers: the idleness
+  manager's `ExitIdleMode`, reached from `OnCallBegin` when a stream or unary RPC starts (`stream.go:303`, `internal/idle/idle.go:193-232`),
+  an explicit `ClientConn.Connect()` (`clientconn.go:736-737`), the deprecated `DialContext` (`clientconn.go:302`, not used here) and a
+  testing hook (`clientconn.go:789-790`). The library calls no `Connect()`. `ResetConnectBackoff` (`receiving.go:298`, from `ForceReconnect`) loops over `cc.conns`,
   which is empty while idle, and only resets backoff (`clientconn.go:1179-1186,1662-1668`); `Close` (`receiving.go:309`) does not connect.
 - **Who uses it:** in `pkg/signalmeow` only `ReportSpam` (`sending.go:1210-1218`, `Messages.ReportMessage`), `ResolveUsernameLink` and
   `ResolveUsername` (`username.go:45,82`, `AccountsAnonymous`), all three in `RefusedSignal`; `ForceReconnect` (also refused) has no caller
@@ -552,5 +554,5 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   - The `HTTPS_PROXY` environment is honoured through the delegating resolver (`internal/resolver/delegatingresolver/delegatingresolver.go:41-42`).
   - `net.DefaultResolver` is what the grpc DNS resolver uses (`internal/resolver/dns/dns_resolver.go:92-94`); it is shared with all of `net`.
   - Not available: global dial options (`internal.AddGlobalDialOptions`, `dialoptions.go:45-48`) are in `grpc/internal`, not importable;
-    the dialer is `internal.NetDialerWithTCPKeepalive()` (`internal/transport/http2_client.go:200`) unless a `WithContextDialer` is passed,
+    the dialer is `internal.NetDialerWithTCPKeepalive()` (`internal/transport/http2_client.go:201`) unless a `WithContextDialer` is passed,
     which only the library's own call could do.

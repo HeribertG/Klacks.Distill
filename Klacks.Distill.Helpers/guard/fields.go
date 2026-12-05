@@ -136,8 +136,9 @@ func libraryStepOnPath(recv types.Type, path []int, steps int) string {
 //     package outside the library (grpc.ClientConn.Invoke, http.Header.Set), except a value-receiver method of a value that shares
 //     no state (uuid.UUID.String) and the Error method of an error; library methods are the call guard's;
 //   - a read of it as a value of its own (copied into a local, passed, returned, ranged over) when the value shares state (a
-//     pointer, map, slice, channel, function or interface, also inside a struct or array) and its type is not a library type
-//     outside the data packages (http.Header, *grpc.ClientConn, http.RoundTripper, a data package's pointer); allowed are a further selection, the writes and address-ofs the field checks report, a comparison with
+//     pointer, map, slice, channel, function or interface, also inside a struct or array) and it is not a library struct or
+//     library-only interface (libraryTyped; refused: http.Header, *grpc.ClientConn, http.RoundTripper, a data package's
+//     pointer); allowed are a further selection, the writes and address-ofs the field checks report, a comparison with
 //     == or !=, len and cap, an assignment to _, an error value, and on a package variable chain the value of the field BaseReadOnlyIn names;
 //   - a type assertion on it;
 //   - a copy of a whole library value that shares state through a dereference (st := *cli).
@@ -328,9 +329,11 @@ func sharesStateDeep(t types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// libraryTyped tells whether t is a type of a library package outside the data packages, or a pointer to one: a copy of such a
-// value stays under the guard wherever it goes, because its methods are the call guard's and its fields are checked by the type
-// that declares them (dbutil.NoopLogger passed to store.NewStore, cli.Store passed on).
+// libraryTyped tells whether a copy of a value of type t stays under the guard wherever it goes: a struct type of a library
+// package outside the data packages (or a pointer to one), whose fields are checked by the type that declares them and whose
+// methods, also promoted ones, are the call guard's, or such a library interface whose methods are all declared in the library
+// (dbutil.NoopLogger passed to store.NewStore, cli.Store passed on). A library map, slice, channel or function type, and a library
+// interface that embeds a foreign method (io.Writer), are not: indexing or calling a local copy has no check of its own.
 func libraryTyped(t types.Type) bool {
 	if p, ok := t.(*types.Pointer); ok {
 		t = p.Elem()
@@ -340,7 +343,21 @@ func libraryTyped(t types.Type) bool {
 		return false
 	}
 	path := named.Obj().Pkg().Path()
-	return isLibrary(path) && !isData(path)
+	if !isLibrary(path) || isData(path) {
+		return false
+	}
+	switch u := named.Underlying().(type) {
+	case *types.Struct:
+		return true
+	case *types.Interface:
+		for m := range u.Methods() {
+			if m.Pkg() == nil || !isLibrary(m.Pkg().Path()) || isData(m.Pkg().Path()) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func isErrorType(t types.Type) bool {

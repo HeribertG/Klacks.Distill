@@ -11,6 +11,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 )
 
 type presence interface {
@@ -68,4 +69,14 @@ func instanceFields(cli *whatsmeow.Client, info *types.MessageInfo) types.JID {
 		return sender
 	}
 	return cli.Store.ID.ToNonAD()
+}
+
+func plainUses(cli *whatsmeow.Client, evt any) {
+	switch e := evt.(type) {
+	case *events.Message:
+		_ = e.Info.Sender
+	case *events.Receipt:
+		_ = e.MessageIDs
+	}
+	cli.Store.ID.User = ""
 }

@@ -14,12 +14,13 @@
 // a chain that starts at a library package variable (store.DeviceProps.X.Y) needs the entry "importpath.Var.X.Y" even when the
 // fields in the chain are data. Writing a whole library struct value through a pointer is a finding. A value reached through the
 // library's state, a library package variable chain or a field that a library struct declares (cli.GRPC.AuthConn,
-// cli.WebSocketHeaders, also through an embedded field), is followed further (checkLibraryHeld in fields.go): a write to a field
+// cli.WebSocketHeaders), is followed further (checkLibraryHeld in fields.go): a write to a field
 // of it needs its entry; a method on a package variable chain (web.SignalHTTPClient.Get) and a method of a package outside the
 // library on a field chain (grpc.ClientConn.Invoke, http.Header.Set) are findings, except a value-receiver method of a value that
 // shares no state (uuid.UUID.String) and Error on an error; a type assertion on it is a finding; reading it as a value of its own
 // (copy, argument, return) is a finding when it shares state (pointer, map, slice, channel, function or interface, also inside a
-// struct or array) and its type is not a library type outside the data packages, which the call and field checks follow by type.
+// struct or array) and it is not a library struct (or pointer to one) or a library interface with only library methods, which the
+// call and field checks follow by type.
 // So the previous Transport (an interface) may be read from web.SignalHTTPClient only as the Base value in a literal of
 // sm/netfilter.Filter (BaseReadOnlyIn); a copy of a whole library value that shares state through a dereference (st := *cli) is
 // a finding. Plain reads of data (device.ACI, a string, an error, a time.Time), comparisons, len and cap pass.
@@ -50,7 +51,9 @@
 // type (which name &name points to, how the helper's own Filter and eventBuffer behave: their own tests cover that); library state
 // read as plain data, such as the credentials in instance fields (cli.Store.Password, the DeviceData keys), which own code holding
 // net/http could use to build authenticated requests past the library (the review of sm/netfilter and sm/adapter must check that
-// no own package does); a library value handed as any to a reflective decoder in a package without a library import; and everything
+// no own package does); a library value handed as any to a reflective decoder in a package without a library import; a
+// pointer-receiver method of a data package called on library state (a protobuf Reset); a slice of a library array field
+// (x[:]), which shares its memory; and everything
 // the library does internally or by itself, such as receipts, retry requests, peer messages, the active signal, pre-key uploads,
 // the unified session report and app-state fetches. Code reached through cgo is not scanned: the helper's own tree has no cgo (a
 // test keeps it that way), and the C and Rust code under the Signal library (libsignalgo, libsignal_ffi) is library code like any

@@ -284,29 +284,29 @@ func TestEverySignalBypassIsCaught(t *testing.T) {
 	t.Cleanup(func() { guard.BaseReadOnlyIn = old })
 	got := scan(t, sampleDir, "./bypass")
 	want := []string{
-		"bypass/bypass.go:30: library value *" + sm + ".Client converted to interface{SendMessage(context.Context, " +
+		"bypass/bypass.go:31: library value *" + sm + ".Client converted to interface{SendMessage(context.Context, " +
 			"go.mau.fi/mautrix-signal/pkg/libsignalgo.ServiceID, *" + sm + "/protobuf/signalpb.Content) " + sm + ".SendMessageResult}",
-		"bypass/bypass.go:32: library type *" + sm + ".Client as type argument of generic",
-		"bypass/bypass.go:36: field " + sm + ".Client.SyncContactsOnConnect",
+		"bypass/bypass.go:33: library type *" + sm + ".Client as type argument of generic",
 		"bypass/bypass.go:37: field " + sm + ".Client.SyncContactsOnConnect",
-		"bypass/bypass.go:40: field " + sm + ".Client.SyncContactsOnConnect",
-		"bypass/bypass.go:41: field " + sm + "/web.SignalHTTPClient",
-		"bypass/bypass.go:43: field " + sm + "/web.SignalHTTPClient.Transport",
-		"bypass/bypass.go:44: field " + sm + "/store.Device.EventBuffer",
-		"bypass/bypass.go:45: address of field " + sm + ".Client.SyncContactsOnConnect",
-		"bypass/bypass.go:46: copy of library package variable " + sm + "/web.SignalHTTPClient",
-		"bypass/bypass.go:48: method Get on library package variable " + sm + "/web.SignalHTTPClient",
-		"bypass/bypass.go:49: type assertion on library package variable " + sm + "/web.SignalHTTPClient.Transport",
-		"bypass/bypass.go:50: copy of library package variable " + sm + "/web.SignalHTTPClient.Transport",
-		"bypass/bypass.go:55: field " + sm + "/store.BufferedEvent.Plaintext",
-		"bypass/bypass.go:65: method Invoke on library field " + sm + "/web.GRPCClient.AuthConn",
-		"bypass/bypass.go:66: method NewStream on library field " + sm + "/web.GRPCClient.AuthConn",
-		"bypass/bypass.go:67: copy of library field " + sm + "/web.GRPCClient.AuthConn",
-		"bypass/bypass.go:68: not allow-listed " + sm + "/protobuf/rpc/messages.MessagesClient.ReportMessage",
-		"bypass/bypass.go:69: copy of a whole " + sm + ".Client value",
-		"bypass/bypass.go:71: type assertion on library field " + sm + "/store.Device.RecipientStore",
-		"bypass/bypass.go:72: copy of library package variable " + sm + "/web.SignalHTTPClient.Transport",
+		"bypass/bypass.go:38: field " + sm + ".Client.SyncContactsOnConnect",
+		"bypass/bypass.go:41: field " + sm + ".Client.SyncContactsOnConnect",
+		"bypass/bypass.go:42: field " + sm + "/web.SignalHTTPClient",
+		"bypass/bypass.go:44: field " + sm + "/web.SignalHTTPClient.Transport",
+		"bypass/bypass.go:45: field " + sm + "/store.Device.EventBuffer",
+		"bypass/bypass.go:46: address of field " + sm + ".Client.SyncContactsOnConnect",
+		"bypass/bypass.go:47: copy of library package variable " + sm + "/web.SignalHTTPClient",
+		"bypass/bypass.go:49: method Get on library package variable " + sm + "/web.SignalHTTPClient",
+		"bypass/bypass.go:50: type assertion on library package variable " + sm + "/web.SignalHTTPClient.Transport",
+		"bypass/bypass.go:51: copy of library package variable " + sm + "/web.SignalHTTPClient.Transport",
+		"bypass/bypass.go:56: field " + sm + "/store.BufferedEvent.Plaintext",
+		"bypass/bypass.go:66: method Invoke on library field " + sm + "/web.GRPCClient.AuthConn",
+		"bypass/bypass.go:67: method NewStream on library field " + sm + "/web.GRPCClient.AuthConn",
+		"bypass/bypass.go:68: copy of library field " + sm + "/web.GRPCClient.AuthConn",
+		"bypass/bypass.go:69: not allow-listed " + sm + "/protobuf/rpc/messages.MessagesClient.ReportMessage",
+		"bypass/bypass.go:70: copy of a whole " + sm + ".Client value",
+		"bypass/bypass.go:72: type assertion on library field " + sm + "/store.Device.RecipientStore",
 		"bypass/bypass.go:73: copy of library package variable " + sm + "/web.SignalHTTPClient.Transport",
+		"bypass/bypass.go:74: copy of library package variable " + sm + "/web.SignalHTTPClient.Transport",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -314,13 +314,13 @@ func TestEverySignalBypassIsCaught(t *testing.T) {
 }
 
 // TestTheTransportIsReadOnlyAsTheFiltersBase proves the place rule of BaseReadOnlyIn: the real rule names sm/netfilter.Filter.Base
-// only, and without the sample's stand-in in the rule the same read (bypass.go:76) is a finding.
+// only, and without the sample's stand-in in the rule the same read (bypass.go:77) is a finding.
 func TestTheTransportIsReadOnlyAsTheFiltersBase(t *testing.T) {
 	const filterBase = "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/sm/netfilter.Filter.Base"
 	if len(guard.BaseReadOnlyIn) != 1 || !guard.BaseReadOnlyIn[filterBase] {
 		t.Fatalf("BaseReadOnlyIn must name exactly %s: %v", filterBase, guard.BaseReadOnlyIn)
 	}
-	const want = "bypass/bypass.go:76: copy of library package variable go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalHTTPClient.Transport"
+	const want = "bypass/bypass.go:77: copy of library package variable go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalHTTPClient.Transport"
 	if got := scan(t, sampleDir, "./bypass"); !slices.Contains(got, want) {
 		t.Fatalf("missing %q in:\n%s", want, strings.Join(got, "\n"))
 	}
@@ -348,10 +348,10 @@ func TestNoOwnSignalInterfaceIsSatisfiedByALibraryType(t *testing.T) {
 func TestTheSignalInterfaceTestSeesAnonymousInterfacesAndConstraints(t *testing.T) {
 	joined := strings.Join(interfaceFindings(t, sampleDir, []string{"./bypass"}, map[string]bool{}), "\n")
 	for _, want := range []string{
-		"anonymous interface at bypass/bypass.go:21",
-		"anonymous interface at bypass/bypass.go:28",
-		"anonymous interface at bypass/bypass.go:28 is satisfied by go.mau.fi/mautrix-signal/pkg/signalmeow.Client",
-		"anonymous interface at bypass/bypass.go:21 is satisfied by go.mau.fi/mautrix-signal/pkg/signalmeow.Client",
+		"anonymous interface at bypass/bypass.go:22",
+		"anonymous interface at bypass/bypass.go:29",
+		"anonymous interface at bypass/bypass.go:29 is satisfied by go.mau.fi/mautrix-signal/pkg/signalmeow.Client",
+		"anonymous interface at bypass/bypass.go:22 is satisfied by go.mau.fi/mautrix-signal/pkg/signalmeow.Client",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing finding %q in:\n%s", want, joined)

@@ -13,6 +13,7 @@ import (
 
 	"go.mau.fi/mautrix-signal/pkg/libsignalgo"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow"
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/events"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/protobuf/signalpb"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/store"
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/web"
@@ -80,4 +81,14 @@ func instanceFields(ctx context.Context, cli *signalmeow.Client, device *store.D
 	}
 	zerolog.Ctx(ctx).Info().Str("key", key).Msg("probe")
 	_ = cli.Store.MasterKey == nil && len(cli.Store.MasterKey) == 0
+}
+
+func plainUses(evt events.SignalEvent) bool {
+	switch e := evt.(type) {
+	case *events.ChatEvent:
+		return e.Info.Sender.String() != ""
+	case *events.DecryptionError:
+		return true
+	}
+	return false
 }

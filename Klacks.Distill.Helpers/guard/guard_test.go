@@ -3,6 +3,7 @@
 package guard
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -200,47 +201,68 @@ func TestNoReplaceOfALibraryModule(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mf, err := modfile.Parse(path, raw, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, r := range mf.Replace {
-			own := r.Old.Path == ownModule && r.Old.Version == "" && r.New.Path == "../" && r.New.Version == ""
-			if !own || !ownReplace[path] {
-				t.Errorf("%s replaces %s %s => %s %s (decision 1: no fork)", path, r.Old.Path, r.Old.Version, r.New.Path, r.New.Version)
-			}
+		for _, f := range replaceFindings(t, path, raw, ownReplace[path]) {
+			t.Error(f)
 		}
 	}
 }
 
+func TestEveryForeignReplaceIsRefused(t *testing.T) {
+	raw := []byte("module x\n\nreplace (\n\t" + ownModule + " => ../\n\tgoogle.golang.org/grpc => ../grpc\n\t" +
+		"github.com/coder/websocket v1.8.15 => example.invalid/websocket v1.8.15\n)\n")
+	if got := replaceFindings(t, "go.mod", raw, true); len(got) != 2 {
+		t.Fatalf("grpc and coder/websocket must be refused, the own module kept: %v", got)
+	}
+	if got := replaceFindings(t, "go.mod", raw, false); len(got) != 3 {
+		t.Fatalf("outside sm/go.mod the own replace is refused too: %v", got)
+	}
+}
+
+func replaceFindings(t *testing.T, path string, raw []byte, ownAllowed bool) []string {
+	t.Helper()
+	mf, err := modfile.Parse(path, raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, r := range mf.Replace {
+		own := r.Old.Path == ownModule && r.Old.Version == "" && r.New.Path == "../" && r.New.Version == ""
+		if !own || !ownAllowed {
+			out = append(out, fmt.Sprintf("%s replaces %s %s => %s %s (decision 1: no fork)", path, r.Old.Path, r.Old.Version, r.New.Path, r.New.Version))
+		}
+	}
+	return out
+}
+
 // TestEveryBypassIsCaught holds the ways around the first version of the guard that a review found (interface calls, field writes
 // through parentheses, range clauses, increments, shadowed values, whole values, copies of a package variable, calls and copies
-// through a library instance field): each line of the sample is exactly one finding, and the plain reads at its end (an event
-// field, a string field, a comparison, len, a data method) are none.
+// through a library instance field, a write through one into a data field): each line of the sample is exactly one finding, and the
+// plain reads (an event field, a string field, a comparison, len, a data method, an event type switch) are none.
 func TestEveryBypassIsCaught(t *testing.T) {
 	const wa = "go.mau.fi/whatsmeow"
 	got := Findings(t, "testdata/bad", "./bypass")
 	want := []string{
-		"bypass/bypass.go:27: field " + wa + ".Client.EnableAutoReconnect",
 		"bypass/bypass.go:28: field " + wa + ".Client.EnableAutoReconnect",
-		"bypass/bypass.go:31: field " + wa + ".Client.EnableAutoReconnect",
-		"bypass/bypass.go:33: field " + wa + ".Client.UnifiedSessionInterval",
+		"bypass/bypass.go:29: field " + wa + ".Client.EnableAutoReconnect",
+		"bypass/bypass.go:32: field " + wa + ".Client.EnableAutoReconnect",
 		"bypass/bypass.go:34: field " + wa + ".Client.UnifiedSessionInterval",
-		"bypass/bypass.go:35: field " + wa + ".KeepAliveIntervalMin",
-		"bypass/bypass.go:36: address of field " + wa + ".Client.EnableAutoReconnect",
-		"bypass/bypass.go:37: field " + wa + "/store.DeviceProps",
-		"bypass/bypass.go:39: field a whole " + wa + ".Client value",
-		"bypass/bypass.go:40: copy of library package variable " + wa + "/store.DeviceProps",
-		"bypass/bypass.go:42: method GetOs on library package variable " + wa + "/store.DeviceProps",
-		"bypass/bypass.go:43: copy of library package variable " + wa + "/store.DeviceProps.HistorySyncConfig",
-		"bypass/bypass.go:48: library value *" + wa + ".Client converted to bad/bypass.presence",
-		"bypass/bypass.go:51: type assertion to interface bad/bypass.presence",
-		"bypass/bypass.go:52: library type *" + wa + ".Client as type argument of generic",
-		"bypass/bypass.go:56: method Set on library field " + wa + ".Client.WebSocketHeaders",
-		"bypass/bypass.go:57: copy of library field " + wa + ".Client.WebSocketHeaders",
-		"bypass/bypass.go:59: copy of a whole " + wa + ".Client value",
-		"bypass/bypass.go:61: field " + wa + ".Client.WebSocketHeaders[]",
-		"bypass/bypass.go:62: method Set on library field " + wa + ".Client.WebSocketHeaders",
+		"bypass/bypass.go:35: field " + wa + ".Client.UnifiedSessionInterval",
+		"bypass/bypass.go:36: field " + wa + ".KeepAliveIntervalMin",
+		"bypass/bypass.go:37: address of field " + wa + ".Client.EnableAutoReconnect",
+		"bypass/bypass.go:38: field " + wa + "/store.DeviceProps",
+		"bypass/bypass.go:40: field a whole " + wa + ".Client value",
+		"bypass/bypass.go:41: copy of library package variable " + wa + "/store.DeviceProps",
+		"bypass/bypass.go:43: method GetOs on library package variable " + wa + "/store.DeviceProps",
+		"bypass/bypass.go:44: copy of library package variable " + wa + "/store.DeviceProps.HistorySyncConfig",
+		"bypass/bypass.go:49: library value *" + wa + ".Client converted to bad/bypass.presence",
+		"bypass/bypass.go:52: type assertion to interface bad/bypass.presence",
+		"bypass/bypass.go:53: library type *" + wa + ".Client as type argument of generic",
+		"bypass/bypass.go:57: method Set on library field " + wa + ".Client.WebSocketHeaders",
+		"bypass/bypass.go:58: copy of library field " + wa + ".Client.WebSocketHeaders",
+		"bypass/bypass.go:60: copy of a whole " + wa + ".Client value",
+		"bypass/bypass.go:62: field " + wa + ".Client.WebSocketHeaders[]",
+		"bypass/bypass.go:63: method Set on library field " + wa + ".Client.WebSocketHeaders",
+		"bypass/bypass.go:81: field " + wa + "/store.Device.ID.User",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -250,7 +272,7 @@ func TestEveryBypassIsCaught(t *testing.T) {
 func TestTheInterfaceTestSeesAConstraintAndTheClosure(t *testing.T) {
 	joined := strings.Join(interfaceFindings(t, "testdata/bad", []string{"./bypass"}, map[string]bool{"bad/bypass.presence": true}), "\n")
 	for _, want := range []string{
-		"anonymous interface at bypass/bypass.go:20",
+		"anonymous interface at bypass/bypass.go:21",
 		"bad/bypass.presence is satisfied by go.mau.fi/whatsmeow.Client",
 	} {
 		if !strings.Contains(joined, want) {
