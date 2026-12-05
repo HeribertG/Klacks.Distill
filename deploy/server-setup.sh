@@ -71,7 +71,8 @@ fi
 if ! runuser -u postgres -- psql -tAqc "SELECT 1 FROM pg_database WHERE datname = 'distill'" | grep -q 1; then
   runuser -u postgres -- psql -qc "CREATE DATABASE distill OWNER distill ENCODING 'UTF8' TEMPLATE template0"
 fi
-if [[ "$(runuser -u postgres -- psql -tAqc "SHOW listen_addresses")" != "" ]]; then
+listen_addresses="$(runuser -u postgres -- psql -tAqc "SHOW listen_addresses")"   || { echo "Could not read listen_addresses from PostgreSQL." >&2; exit 1; }
+if [[ "$listen_addresses" != "" ]]; then
   runuser -u postgres -- psql -qc "ALTER SYSTEM SET listen_addresses = ''"
   systemctl restart "postgresql@${pg_major}-main"
 fi

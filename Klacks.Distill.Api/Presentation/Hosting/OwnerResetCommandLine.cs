@@ -1,10 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Security;
-using Klacks.Distill.Api.Infrastructure.Time;
 using Npgsql;
 
 namespace Klacks.Distill.Api.Presentation.Hosting;
@@ -46,16 +44,12 @@ public static class OwnerResetCommandLine
         builder.Logging.AddFilter(EntityFrameworkCategory, LogLevel.Warning);
         builder.Services.AddDistillDatabase(builder.Configuration);
         builder.Services.AddScoped<OwnerReset>();
-        builder.Services.Configure<DistillOptions>(builder.Configuration.GetSection(DistillOptions.SectionName));
-        builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddSingleton<IDistillClock, DistillClock>();
         await using var app = builder.Build();
         await using var scope = app.Services.CreateAsyncScope();
         try
         {
             Console.WriteLine($"Database: {DatabaseName(builder.Configuration)}");
             var reset = scope.ServiceProvider.GetRequiredService<OwnerReset>();
-            var clock = scope.ServiceProvider.GetRequiredService<IDistillClock>();
             if (!IsConfirmed(args))
             {
                 var exists = await reset.OwnerExistsAsync(CancellationToken.None);
@@ -65,7 +59,7 @@ public static class OwnerResetCommandLine
                 return SucceededExitCode;
             }
 
-            var existed = await reset.ResetAsync(clock.UtcNow, CancellationToken.None);
+            var existed = await reset.ResetAsync(TimeProvider.System.GetUtcNow().UtcDateTime, CancellationToken.None);
             Console.WriteLine(existed ? "The owner was removed and every lock lifted." : "No owner existed; every lock was lifted.");
             Console.WriteLine($"Restart Distill now. In the internet mode the start writes a new setup code to the log and to {SetupCodePath(builder.Configuration)}.");
             return SucceededExitCode;

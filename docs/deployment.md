@@ -76,7 +76,8 @@ The script bundles the commit (`git bundle`, also for local branches), builds on
 `/srv/klacks-ci/heavy.lock` in `/srv/klacks-ci/work/distill-release` (`deploy/build-release.sh`: UI production build, `dotnet publish`
 linux-x64 framework-dependent, the WhatsApp helper with the Go toolchain pinned in `Klacks.Distill.Helpers/go.mod` and its official
 SHA-256, Klacks.Stt at the tag in `deploy/stt-version`), copies the archive to this PC (`%USERPROFILE%\Klacks.Distill.Releases`, the
-last 3 are kept) and from there to the server. The runner never gets the server's key. On the server `distill-install-release`
+last 3 are kept) and from there to the server. The runner never gets the server's key. The runner is still a trust boundary: the checksum and the commit line in `RELEASE` come from it too, so they catch
+mistakes, not a compromised runner (whoever controls the runner can ship code that runs on the server). On the server `distill-install-release`
 checks the SHA-256, **writes an encrypted dump first**, unpacks into a new release folder, writes `release.env`, switches `current`,
 restarts `distill-stt` and `distill-api` and checks both on 127.0.0.1 (the API with the public `Host` header, otherwise the host filter
 answers 400). A failed check switches back to the previous release. The three newest releases stay.
