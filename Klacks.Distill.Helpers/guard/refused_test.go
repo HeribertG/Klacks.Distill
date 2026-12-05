@@ -78,6 +78,10 @@ func TestRefusedSignalFunctionsAreNotAllowListed(t *testing.T) {
 		sm + "/store.Device.EventBuffer":             "buffer",
 		sm + "/web.SignalHTTPClient.Transport":       "filter",
 		sm + "/web.SignalUploadHTTPClient.Transport": "filter",
+
+		sm + "/store.BufferedEvent.Plaintext":       "event.Plaintext",
+		sm + "/store.BufferedEvent.ServerTimestamp": "event.ServerTimestamp",
+		sm + "/store.BufferedEvent.InsertTimestamp": "event.Inserted.UnixMilli()",
 	} {
 		if AllowedFields[field] != value {
 			t.Errorf("%s may be set to %q only, the entry says %q", field, value, AllowedFields[field])
@@ -88,6 +92,10 @@ func TestRefusedSignalFunctionsAreNotAllowListed(t *testing.T) {
 		sm + "/store.Device.EventBuffer":             {Type: "*" + ownModule + "/sm/adapter.eventBuffer"},
 		sm + "/web.SignalHTTPClient.Transport":       {Type: "*" + ownModule + "/sm/netfilter.Filter"},
 		sm + "/web.SignalUploadHTTPClient.Transport": {Type: "*" + ownModule + "/sm/netfilter.Filter"},
+
+		sm + "/store.BufferedEvent.Plaintext":       {Type: "[]byte"},
+		sm + "/store.BufferedEvent.ServerTimestamp": {Type: "uint64"},
+		sm + "/store.BufferedEvent.InsertTimestamp": {Type: "int64"},
 	} {
 		if AllowedFieldValues[field] != rule {
 			t.Errorf("%s must hold %+v only, the rule says %+v", field, rule, AllowedFieldValues[field])

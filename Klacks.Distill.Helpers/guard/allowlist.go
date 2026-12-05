@@ -134,6 +134,10 @@ var AllowedFields = map[string]string{
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.Device.EventBuffer":             "buffer",
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalHTTPClient.Transport":       "filter",
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalUploadHTTPClient.Transport": "filter",
+
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.BufferedEvent.Plaintext":       "event.Plaintext",
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.BufferedEvent.ServerTimestamp": "event.ServerTimestamp",
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.BufferedEvent.InsertTimestamp": "event.Inserted.UnixMilli()",
 }
 
 // FieldValue is the semantic half of an AllowedFields entry: the static type the value must have (types.TypeString with full
@@ -168,6 +172,10 @@ var AllowedFieldValues = map[string]FieldValue{
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.Device.EventBuffer":             {Type: signalEventBufferType},
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalHTTPClient.Transport":       {Type: signalFilterType},
 	"go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalUploadHTTPClient.Transport": {Type: signalFilterType},
+
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.BufferedEvent.Plaintext":       {Type: "[]byte"},
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.BufferedEvent.ServerTimestamp": {Type: "uint64"},
+	"go.mau.fi/mautrix-signal/pkg/signalmeow/store.BufferedEvent.InsertTimestamp": {Type: "int64"},
 }
 
 // WhatsAppDataPackages are library packages of pure data (protobuf types, ids, events); their functions and methods are allowed

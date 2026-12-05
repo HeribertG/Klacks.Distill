@@ -332,6 +332,19 @@ rests on the cited reads plus the greps named there; it is not a proof that no o
   `receiving.go:136,439` (no other reference). `scanDevice` sets it back to the SQL store (`store/container.go:129`). Put runs inside
   `DoDecryptionTxn` (`receiving_decrypt.go:145-160`). A row with nil plaintext returns `EventAlreadyProcessed` (`:128-136`), which
   `handleDecryptedResult` acks (`receiving.go:483-491`). Clear runs in the defer only when `handlerSuccess` (`receiving.go:434-452`).
+  **Signatures and not-found convention (read 2026-12-05, Task 4):** `GetBufferedEvent(ctx, ciphertextHash [32]byte) (*BufferedEvent, error)`,
+  `PutBufferedEvent(ctx, ciphertextHash [32]byte, plaintext []byte, serverTimestamp uint64) error`,
+  `ClearBufferedEventPlaintext(ctx, ciphertextHash [32]byte) error`, `DeleteBufferedEventsOlderThan(ctx, maxTS time.Time) error`; no transaction
+  parameter (`store/event_buffer.go:32-37`). `BufferedEvent{Plaintext []byte, ServerTimestamp uint64, InsertTimestamp int64 (ms)}` (`:26-30`).
+  **Not found is `nil, nil`**: the SQL store maps `sql.ErrNoRows` to `nil, nil` (`:58-59`), and `bufferedDecryptTxn` treats `err != nil`
+  as failure (`receiving_decrypt.go:124-127`), `buf != nil` as buffered (`:128`) and `buf == nil` as "decrypt now" (`:145`). A known entry with
+  nil `Plaintext` is processed (`:131-136`). The SQL `Put` is a plain `INSERT` without conflict handling, so a second put of the same hash fails
+  there; the library never does it (Put follows a miss of Get). `DeleteBufferedEventsOlderThan` deletes `insert_timestamp < maxTS AND plaintext IS NULL`
+  (`:52`): only processed rows. **Table:** `signalmeow_event_buffer(account_id, ciphertext_hash, plaintext, server_timestamp, insert_timestamp)`
+  (`store/upgrades/21-event-buffer.sql`, `00-latest.sql:67`), with `FOREIGN KEY (account_id) REFERENCES signalmeow_device`; it needs a device row,
+  so a test that wants a row in it first calls `Container.PutDevice`. In the helper `sm/membuffer` keeps the same semantics in memory; the wrapper
+  `sm/adapter.eventBuffer` returns `nil, nil` for a miss. Guard: building a `store.BufferedEvent` literal needs three `AllowedFields` entries
+  (`event.Plaintext`, `event.ServerTimestamp`, `event.Inserted.UnixMilli()`).
 - **F3 provisioning.** `PerformProvisioning(ctx, store.DeviceStore, deviceName string, allowBackup bool) chan ProvisioningResponse` (`provisioning.go:88`);
   URL first (`:116`), then `StateProvisioningError` or `StateProvisioningDataReceived` (`:126-132`). `allowBackup=false` drops `backup5`
   (`:319-322`). Linking writes the device row (`:244`) and reloads it (`:249`). **Refined:** the 2-minute timeout (`:95`) covers only the

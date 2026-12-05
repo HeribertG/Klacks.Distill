@@ -47,3 +47,7 @@ func fields(cli *signalmeow.Client, device *store.Device, buffer store.EventBuff
 	previous := web.SignalHTTPClient.Transport
 	_ = previous
 }
+
+func literal(plaintext []byte) *store.BufferedEvent {
+	return &store.BufferedEvent{Plaintext: plaintext}
+}

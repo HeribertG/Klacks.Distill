@@ -291,6 +291,7 @@ func TestEverySignalBypassIsCaught(t *testing.T) {
 		"bypass/bypass.go:43: copy of library package variable " + sm + "/web.SignalHTTPClient",
 		"bypass/bypass.go:45: method Get on library package variable " + sm + "/web.SignalHTTPClient",
 		"bypass/bypass.go:46: type assertion on library package variable " + sm + "/web.SignalHTTPClient.Transport",
+		"bypass/bypass.go:52: field " + sm + "/store.BufferedEvent.Plaintext",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

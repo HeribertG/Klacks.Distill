@@ -33,6 +33,21 @@ func (*memBuffer) ClearBufferedEventPlaintext(context.Context, [32]byte) error {
 
 func (*memBuffer) DeleteBufferedEventsOlderThan(context.Context, time.Time) error { return nil }
 
+// memEvent stands in for membuffer.Event: the values of the only literal of store.BufferedEvent the guard allows.
+type memEvent struct {
+	Plaintext       []byte
+	ServerTimestamp uint64
+	Inserted        time.Time
+}
+
+func buffered(event memEvent) *store.BufferedEvent {
+	return &store.BufferedEvent{
+		Plaintext:       event.Plaintext,
+		ServerTimestamp: event.ServerTimestamp,
+		InsertTimestamp: event.Inserted.UnixMilli(),
+	}
+}
+
 type netFilter struct{}
 
 func (*netFilter) RoundTrip(*http.Request) (*http.Response, error) { return nil, http.ErrNotSupported }
