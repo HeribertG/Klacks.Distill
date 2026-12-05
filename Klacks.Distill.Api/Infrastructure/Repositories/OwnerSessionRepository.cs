@@ -89,11 +89,15 @@ public sealed class OwnerSessionRepository(DistillDbContext context) : IOwnerSes
             .Where(session => session.Id == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, revokedUtc), cancellationToken) == 1;
 
-    public async Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc, CancellationToken cancellationToken) =>
+    public async Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc, bool byPasskey, CancellationToken cancellationToken) =>
         await context.OwnerSessions
             .Where(OwnerSession.ActiveAt(authenticatedUtc))
             .Where(session => session.Id == id)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.AuthenticatedUtc, authenticatedUtc), cancellationToken) == 1;
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(session => session.AuthenticatedUtc, authenticatedUtc)
+                    .SetProperty(session => session.PasskeyVerifiedUtc, session => byPasskey ? authenticatedUtc : session.PasskeyVerifiedUtc),
+                cancellationToken) == 1;
 
     public Task<int> RevokeAllAsync(DateTime revokedUtc, CancellationToken cancellationToken) =>
         context.OwnerSessions

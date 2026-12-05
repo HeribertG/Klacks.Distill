@@ -18,6 +18,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="SecondFactorRequired">True when the sign-in needs an authenticator or recovery code with the password (the owner has an
 /// authenticator, or the internet mode), and while the setup of the internet mode is open (it sets up the authenticator); false for a
 /// signed-in session</param>
+/// <param name="PasskeysEnabled">True in the internet mode, the only mode with passkeys (WebAuthn takes no IP address as its host); the UI
+/// offers passkeys only then</param>
 public sealed record SessionStateResponse(
     SessionState State,
     int PasswordMinLength,
@@ -25,4 +27,5 @@ public sealed record SessionStateResponse(
     bool HasProfilePicture,
     long? ProfilePictureVersion,
     bool SetupCodeRequired,
-    bool SecondFactorRequired);
+    bool SecondFactorRequired,
+    bool PasskeysEnabled);

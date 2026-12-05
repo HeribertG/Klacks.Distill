@@ -1,0 +1,408 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Klacks.Distill.Tests.Integration;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Api;
+
+/// <summary>
+/// Passkeys through the HTTP pipeline in the internet mode (adjustable clock, software authenticator): a fresh session registers a
+/// passkey, which then signs in without a user name and confirms a stale session; the answer is refused for a wrong origin, a wrong
+/// RP-ID, a used, expired or missing ceremony and a signature counter that does not grow (0/0 passes); a locked password way never
+/// closes the passkey way; only a passkey proof lifts the locks; a removal ends the other sessions; the local mode has no passkey route.
+/// </summary>
+[TestFixture]
+public class PasskeyApiTests
+{
+    private const string LoginPath = "/api/session/login";
+    private const string StatePath = "/api/session";
+    private const string SignInOptionsPath = "/api/session/passkey/options";
+    private const string SignInPath = "/api/session/passkey";
+    private const string StepUpOptionsPath = "/api/session/step-up/passkey/options";
+    private const string StepUpPath = "/api/session/step-up/passkey";
+    private const string PasskeysPath = "/api/session/passkeys";
+    private const string RegistrationOptionsPath = "/api/session/passkeys/options";
+    private const string LocksPath = "/api/session/locks";
+    private const string DevicesPath = "/api/session/devices";
+    private const string StatusPath = "/api/session/second-factor";
+    private const string Password = "passkey-api-password-4f8a";
+    private const string PublicOrigin = "https://distill.klacks-software.ch";
+    private const string PublicHost = "distill.klacks-software.ch";
+    private const string ProxyNetwork = "172.30.0.0/24";
+    private const string TestTotpSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    private const string Unreadable = "not-protected-yet";
+    private const string Label = "Laptop";
+
+    private static readonly DateTimeOffset Start = new(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+
+    private string _folder = null!;
+    private AdjustableTimeProvider _time = null!;
+    private DistillApiFactory? _factory;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        await TestDatabase.RemoveOwnerAsync();
+        _folder = Path.Combine(Path.GetTempPath(), $"distill-passkey-{Guid.NewGuid():N}");
+        _time = new AdjustableTimeProvider(Start);
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _factory?.Dispose();
+        await TestDatabase.RemoveOwnerAsync();
+        await TestDatabase.ResetAsync();
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task A_registered_passkey_signs_in_without_a_user_name_and_is_listed_renamed_and_logged()
+    {
+        var factory = await InternetFactoryAsync();
+        using var owner = await SignInWithCodeAsync(factory);
+        using var passkey = new SoftwarePasskey();
+
+        var options = await owner.PostAsync(RegistrationOptionsPath, null);
+        options.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var cookie = options.Headers.GetValues(HeaderNames.SetCookie).Single(value => value.StartsWith(PasskeyCookie.Name, StringComparison.Ordinal));
+        cookie.ShouldContain("secure", Case.Insensitive);
+        cookie.ShouldContain("httponly", Case.Insensitive);
+        cookie.ShouldContain("samesite=strict", Case.Insensitive);
+        cookie.ShouldContain("path=/", Case.Insensitive);
+        cookie.ShouldNotContain("domain", Case.Insensitive);
+        var optionsJson = await options.Content.ReadAsStringAsync();
+        var created = JsonDocument.Parse(optionsJson).RootElement;
+        created.GetProperty("authenticatorSelection").GetProperty("residentKey").GetString().ShouldBe("required");
+        created.GetProperty("authenticatorSelection").GetProperty("userVerification").GetString().ShouldBe("required");
+        created.GetProperty("attestation").GetString().ShouldBe("none");
+        created.GetProperty("rp").GetProperty("id").GetString().ShouldBe(PublicHost);
+
+        var registered = await owner.PostAsync(PasskeysPath, JsonContent.Create(new { label = $"  {Label}  ", credential = passkey.Register(optionsJson, PublicOrigin, PublicHost) }));
+        registered.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var list = JsonDocument.Parse(await owner.GetStringAsync(PasskeysPath)).RootElement.EnumerateArray().ToList();
+        list.Single().GetProperty("label").GetString().ShouldBe(Label);
+        list.Single().ToString().ShouldNotContain("credential", Case.Insensitive);
+        JsonDocument.Parse(await owner.GetStringAsync(StatusPath)).RootElement.GetProperty("passkeyCount").GetInt32().ShouldBe(1);
+
+        using var phone = PublicClient(factory);
+        JsonDocument.Parse(await phone.GetStringAsync(StatePath)).RootElement.GetProperty("passkeysEnabled").GetBoolean().ShouldBeTrue();
+        (await PasskeySignInAsync(phone, passkey)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await phone.GetAsync(DevicesPath)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var id = list.Single().GetProperty("id").GetGuid();
+        (await phone.PutAsync($"{PasskeysPath}/{id}", JsonContent.Create(new { label = "Telefon" }))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await phone.PutAsync($"{PasskeysPath}/{id}", JsonContent.Create(new { label = "bad\u0007" }))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await phone.PutAsync($"{PasskeysPath}/{Guid.NewGuid()}", JsonContent.Create(new { label = "x" }))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        await using var check = TestDatabase.CreateContext();
+        var stored = await check.OwnerPasskeys.SingleAsync();
+        stored.Label.ShouldBe("Telefon");
+        stored.SignCount.ShouldBe(1);
+        stored.LastUsedUtc.ShouldBe(_time.GetUtcNow().UtcDateTime);
+        stored.Transports.ShouldBe(PasskeyTransports.Internal | PasskeyTransports.Hybrid);
+        var events = await check.SignInEvents.ToListAsync();
+        events.ShouldContain(row => row.Kind == SignInEventKind.PasskeyAdded && row.Outcome == SignInEventOutcome.Succeeded);
+        events.ShouldContain(row => row.Kind == SignInEventKind.SignIn && row.Method == OwnerAuthMethod.Passkey && row.Outcome == SignInEventOutcome.Succeeded);
+        (await check.OwnerSessions.CountAsync(session => session.AuthMethod == OwnerAuthMethod.Passkey && session.PasskeyVerifiedUtc != null)).ShouldBe(1);
+        string.Join("\n", factory.Logs.AllText).ShouldNotContain(Label);
+    }
+
+    [TestCase("https://evil.example.ch", PublicHost)]
+    [TestCase("https://distill.klacks-software.ch:8443", PublicHost)]
+    [TestCase(PublicOrigin, "klacks-software.ch")]
+    [TestCase(PublicOrigin, "evil.example.ch")]
+    public async Task An_answer_for_another_origin_or_rp_id_is_refused(string origin, string rpId)
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var client = PublicClient(factory);
+
+        (await PasskeySignInAsync(client, passkey, origin, rpId)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.SignIn && row.Method == OwnerAuthMethod.Passkey && row.Outcome == SignInEventOutcome.Failed))
+            .ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_ceremony_answers_once_and_only_within_five_minutes()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(PublicOrigin), HandleCookies = false });
+        client.DefaultRequestHeaders.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+
+        var (ceremony, optionsJson) = await StartSignInAsync(client);
+        var answer = passkey.Assert(optionsJson, PublicOrigin, PublicHost);
+        (await SendWithCeremonyAsync(client, ceremony, answer)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SendWithCeremonyAsync(client, ceremony, passkey.Assert(optionsJson, PublicOrigin, PublicHost))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var (late, lateOptions) = await StartSignInAsync(client);
+        _time.Advance(TimeSpan.FromMinutes(PasskeyDefaults.CeremonyMinutes).Add(TimeSpan.FromSeconds(1)));
+        (await SendWithCeremonyAsync(client, late, passkey.Assert(lateOptions, PublicOrigin, PublicHost))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var (_, noCookieOptions) = await StartSignInAsync(client);
+        (await client.PostAsync(SignInPath, JsonContent.Create(new { credential = passkey.Assert(noCookieOptions, PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        string.Join("\n", factory.Logs.AllText).ShouldNotContain(ceremony);
+    }
+
+    [Test]
+    public async Task A_signature_counter_that_does_not_grow_is_refused_but_zero_after_zero_passes()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var client = PublicClient(factory);
+
+        (await PasskeySignInAsync(client, passkey, nextSignCount: false)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PasskeySignInAsync(client, passkey, nextSignCount: false)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        passkey.SignCount = 5;
+        (await PasskeySignInAsync(client, passkey, nextSignCount: false)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PasskeySignInAsync(client, passkey, nextSignCount: false)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        passkey.SignCount = 3;
+        (await PasskeySignInAsync(client, passkey, nextSignCount: false)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await PasskeySignInAsync(client, passkey)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        passkey.SignCount = 6;
+        (await PasskeySignInAsync(client, passkey, nextSignCount: false)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task A_locked_password_way_never_closes_the_passkey_way()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            var until = _time.GetUtcNow().UtcDateTime.AddHours(AuthThrottleDefaults.PasswordPathMaxLockHours);
+            seed.AuthThrottles.AddRange(
+                new AuthThrottleEntry { Key = AuthThrottleCounters.PasswordPathKey, Failures = 10, WindowStartUtc = _time.GetUtcNow().UtcDateTime, LockedUntilUtc = until, LockLevel = 3 },
+                new AuthThrottleEntry { Key = AuthThrottleCounters.AddressKey(null), Failures = 5, WindowStartUtc = _time.GetUtcNow().UtcDateTime, LockedUntilUtc = until },
+                new AuthThrottleEntry { Key = AuthThrottleCounters.AddressKey(null, AuthThrottleCounters.RecoveryAddressKeyPrefix), Failures = 5, WindowStartUtc = _time.GetUtcNow().UtcDateTime, LockedUntilUtc = until },
+                new AuthThrottleEntry { Key = AuthThrottleCounters.RecoveryPathKey, Failures = 10, WindowStartUtc = _time.GetUtcNow().UtcDateTime, LockedUntilUtc = until });
+            await seed.SaveChangesAsync();
+        }
+
+        using var client = PublicClient(factory);
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        (await client.PostAsync(LoginPath, JsonContent.Create(new { password = Password, totpCode = CurrentCode() }))).StatusCode
+            .ShouldBe(HttpStatusCode.TooManyRequests);
+        (await PasskeySignInAsync(client, passkey)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task The_passkey_way_has_its_own_address_counter()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var client = PublicClient(factory);
+        for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
+        {
+            (await PasskeySignInAsync(client, passkey, "https://evil.example.ch")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        var locked = await PasskeySignInAsync(client, passkey);
+        locked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        locked.Headers.RetryAfter.ShouldNotBeNull();
+        await using var check = TestDatabase.CreateContext();
+        (await check.AuthThrottles.Select(entry => entry.Key).ToListAsync())
+            .ShouldBe([AuthThrottleCounters.AddressKey(null, AuthThrottleCounters.PasskeyAddressKeyPrefix)]);
+    }
+
+    [Test]
+    public async Task A_stale_session_is_confirmed_by_passkey_and_only_a_passkey_proof_lifts_the_locks()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var client = await SignInWithCodeAsync(factory);
+
+        var byCode = await client.DeleteAsync(LocksPath);
+        byCode.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        byCode.Headers.GetValues(FreshSignInRequirement.ResponseHeaderName).Single().ShouldBe(FreshSignInRequirement.PasskeyHeaderValue);
+
+        _time.Advance(TimeSpan.FromMinutes(OwnerSessionDefaults.FreshMinutes + 1));
+        var stale = await client.PostAsync(RegistrationOptionsPath, null);
+        stale.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stale.Headers.GetValues(FreshSignInRequirement.ResponseHeaderName).Single().ShouldBe(FreshSignInRequirement.ResponseHeaderValue);
+
+        var options = await client.PostAsync(StepUpOptionsPath, null);
+        options.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var optionsJson = await options.Content.ReadAsStringAsync();
+        JsonDocument.Parse(optionsJson).RootElement.GetProperty("allowCredentials").GetArrayLength().ShouldBe(1);
+        (await client.PostAsync(StepUpPath, JsonContent.Create(new { credential = passkey.Assert(optionsJson, "https://evil.example.ch", PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        options = await client.PostAsync(StepUpOptionsPath, null);
+        (await client.PostAsync(StepUpPath, JsonContent.Create(new { credential = passkey.Assert(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.PostAsync(RegistrationOptionsPath, null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            seed.AuthThrottles.Add(new AuthThrottleEntry
+            {
+                Key = AuthThrottleCounters.PasswordPathKey, Failures = 10, WindowStartUtc = _time.GetUtcNow().UtcDateTime,
+                LockedUntilUtc = _time.GetUtcNow().UtcDateTime.AddHours(1), LockLevel = 2,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        (await client.DeleteAsync(LocksPath)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using var check = TestDatabase.CreateContext();
+        (await check.AuthThrottles.CountAsync()).ShouldBe(0);
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.LocksLifted)).ShouldBe(1);
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.StepUp && row.Method == OwnerAuthMethod.Passkey && row.Outcome == SignInEventOutcome.Succeeded))
+            .ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_wrong_authenticator_code_on_the_step_up_does_not_lock_the_passkey_step_up()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var client = await SignInWithCodeAsync(factory);
+        for (var attempt = 0; attempt < AuthThrottleDefaults.StepUpMaxFailures; attempt++)
+        {
+            await client.PostAsync("/api/session/step-up", JsonContent.Create(new { password = Password, totpCode = "000000" }));
+        }
+
+        var options = await client.PostAsync(StepUpOptionsPath, null);
+        (await client.PostAsync(StepUpPath, JsonContent.Create(new { credential = passkey.Assert(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task Removing_a_passkey_needs_a_fresh_sign_in_and_ends_every_other_session()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var other = PublicClient(factory);
+        (await PasskeySignInAsync(other, passkey)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var client = await SignInWithCodeAsync(factory);
+        var id = JsonDocument.Parse(await client.GetStringAsync(PasskeysPath)).RootElement.EnumerateArray().Single().GetProperty("id").GetGuid();
+
+        (await client.DeleteAsync($"{PasskeysPath}/{Guid.NewGuid()}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.DeleteAsync($"{PasskeysPath}/{id}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await other.GetAsync(DevicesPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.GetAsync(DevicesPath)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.PostAsync(StepUpOptionsPath, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await PasskeySignInAsync(PublicClient(factory), passkey)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.PasskeyRemoved)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task The_local_mode_has_no_passkey_route()
+    {
+        using var factory = new DistillApiFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        JsonDocument.Parse(await client.GetStringAsync(StatePath)).RootElement.GetProperty("passkeysEnabled").GetBoolean().ShouldBeFalse();
+        (await client.PostAsync(SignInOptionsPath, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsync(SignInPath, JsonContent.Create(new { credential = new JsonObject() }))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.GetAsync(PasskeysPath)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsync(RegistrationOptionsPath, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsync(StepUpOptionsPath, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private async Task<DistillApiFactory> InternetFactoryAsync()
+    {
+        using (var local = new DistillApiFactory())
+        using (var setup = local.CreateGuardedClient())
+        {
+            (await setup.PostAsync("/api/session/setup", JsonContent.Create(new { password = Password }))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        await TestDatabase.ResetAsync();
+        await SetAuthenticatorAsync(Unreadable);
+        _factory = new DistillApiFactory(
+            services => services.AddSingleton<TimeProvider>(_time),
+            settings: InternetModeApiTests.InternetSettings(Path.Combine(_folder, SetupCodeRules.FileName), ProxyNetwork));
+        await SetAuthenticatorAsync(_factory.Services.GetRequiredService<ISecretProtector>().Protect(TestTotpSecret));
+        return _factory;
+    }
+
+    private static async Task SetAuthenticatorAsync(string protectedSecret)
+    {
+        await using var context = TestDatabase.CreateContext();
+        await context.OwnerAccounts.ExecuteUpdateAsync(setters => setters
+            .SetProperty(owner => owner.ProtectedTotpSecret, protectedSecret)
+            .SetProperty(owner => owner.TotpEnrolledUtc, DateTime.UtcNow)
+            .SetProperty(owner => owner.TotpLastStep, (long?)null));
+    }
+
+    private async Task<HttpClient> SignInWithCodeAsync(DistillApiFactory factory)
+    {
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        var client = PublicClient(factory);
+        (await client.PostAsync(LoginPath, JsonContent.Create(new { password = Password, totpCode = CurrentCode() }))).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        return client;
+    }
+
+    private async Task<SoftwarePasskey> RegisterAsync(DistillApiFactory factory)
+    {
+        using var owner = await SignInWithCodeAsync(factory);
+        var passkey = new SoftwarePasskey();
+        var options = await owner.PostAsync(RegistrationOptionsPath, null);
+        var credential = passkey.Register(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost);
+        (await owner.PostAsync(PasskeysPath, JsonContent.Create(new { label = Label, credential }))).StatusCode.ShouldBe(HttpStatusCode.Created);
+        return passkey;
+    }
+
+    private string CurrentCode()
+    {
+        Base32.TryDecode(TestTotpSecret, out var secret).ShouldBeTrue();
+        return Totp.Code(secret, Totp.StepAt(_time.GetUtcNow().UtcDateTime));
+    }
+
+    private static HttpClient PublicClient(DistillApiFactory factory)
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(PublicOrigin) });
+        client.DefaultRequestHeaders.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+        return client;
+    }
+
+    private static async Task<HttpResponseMessage> PasskeySignInAsync(
+        HttpClient client, SoftwarePasskey passkey, string origin = PublicOrigin, string rpId = PublicHost, bool nextSignCount = true)
+    {
+        var options = await client.PostAsync(SignInOptionsPath, null);
+        options.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var credential = passkey.Assert(await options.Content.ReadAsStringAsync(), origin, rpId, nextSignCount);
+        return await client.PostAsync(SignInPath, JsonContent.Create(new { credential }));
+    }
+
+    private static async Task<(string Ceremony, string OptionsJson)> StartSignInAsync(HttpClient client)
+    {
+        var options = await client.PostAsync(SignInOptionsPath, null);
+        var header = options.Headers.GetValues(HeaderNames.SetCookie).Single(value => value.StartsWith(PasskeyCookie.Name, StringComparison.Ordinal));
+        return (SetCookieHeaderValue.Parse(header).Value.ToString(), await options.Content.ReadAsStringAsync());
+    }
+
+    private static Task<HttpResponseMessage> SendWithCeremonyAsync(HttpClient client, string ceremony, JsonObject credential)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, SignInPath) { Content = JsonContent.Create(new { credential }) };
+        request.Headers.Add(HeaderNames.Cookie, $"{PasskeyCookie.Name}={ceremony}");
+        return client.SendAsync(request);
+    }
+}

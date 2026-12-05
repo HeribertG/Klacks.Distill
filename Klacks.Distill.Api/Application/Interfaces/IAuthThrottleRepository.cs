@@ -36,6 +36,11 @@ public interface IAuthThrottleRepository
     /// <param name="counters">The counters of the way</param>
     Task ClearAsync(IReadOnlyList<AuthThrottleCounter> counters, CancellationToken cancellationToken);
 
+    /// <summary>Removes every counter of every way, every lock and lock level included (the owner lifts the locks after a passkey
+    /// step-up).</summary>
+    /// <returns>The number of rows removed</returns>
+    Task<int> ClearAllAsync(CancellationToken cancellationToken);
+
     /// <summary>
     /// Removes the rows that hold nothing any more: not locked at <paramref name="nowUtc"/>, no lock level, and a window that began
     /// before <paramref name="windowStartedBeforeUtc"/>. A row with a lock level is never removed, so the sweep never resets an

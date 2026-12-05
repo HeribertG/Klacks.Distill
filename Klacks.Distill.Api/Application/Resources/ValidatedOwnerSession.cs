@@ -11,4 +11,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="AuthenticatedUtc">The last real sign-in of the session, the base of the freshness rule</param>
 /// <param name="AuthMethod">How the session was opened; a session opened with a recovery code may replace the authenticator without a
 /// code from the old app</param>
-public sealed record ValidatedOwnerSession(Guid Id, DateTime AuthenticatedUtc, OwnerAuthMethod AuthMethod);
+/// <param name="PasskeyVerifiedUtc">The last moment a passkey proved the owner in this session (sign-in or step-up); null when none
+/// did</param>
+public sealed record ValidatedOwnerSession(
+    Guid Id, DateTime AuthenticatedUtc, OwnerAuthMethod AuthMethod, DateTime? PasskeyVerifiedUtc = null);

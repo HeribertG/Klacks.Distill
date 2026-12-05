@@ -52,6 +52,16 @@ internal sealed class InMemoryAuthThrottleRepository : IAuthThrottleRepository
         }
     }
 
+    public Task<int> ClearAllAsync(CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            var count = Rows.Count;
+            Rows.Clear();
+            return Task.FromResult(count);
+        }
+    }
+
     public Task ClearAsync(IReadOnlyList<AuthThrottleCounter> counters, CancellationToken cancellationToken)
     {
         lock (_gate)

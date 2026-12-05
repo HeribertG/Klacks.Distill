@@ -11,7 +11,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// Opens a new server-side session after a successful sign-in: a new random id for every sign-in (no session fixation), the idle end
 /// <see cref="OwnerSessionDefaults.IdleHours"/> hours and the absolute end <see cref="OwnerSessionDefaults.AbsoluteDays"/> days ahead, the
-/// sign-in time as the base of the freshness rule. The row is added only while the password hash the sign-in was checked against is
+/// sign-in time as the base of the freshness rule (for a passkey sign-in also of the passkey-only freshness). The row is added only while the password hash the sign-in was checked against is
 /// still stored, so a sign-in that lost the race against a password change opens nothing. A sign-in that came with a still valid cookie
 /// ends that cookie's session in the same step, so signing in again from the same browser takes no second slot. All times are UTC from
 /// <see cref="TimeProvider"/>; no company time zone is involved.
@@ -39,6 +39,7 @@ public sealed class OwnerSessionIssuer(IOwnerSessionRepository sessions, TimePro
             CreatedUtc = now,
             LastSeenUtc = now,
             AuthenticatedUtc = now,
+            PasskeyVerifiedUtc = method == OwnerAuthMethod.Passkey ? now : null,
             IdleExpiresUtc = now.AddHours(OwnerSessionDefaults.IdleHours),
             AbsoluteExpiresUtc = now.AddDays(OwnerSessionDefaults.AbsoluteDays),
             DevicePlatform = device.Platform,

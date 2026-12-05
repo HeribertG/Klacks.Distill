@@ -11,5 +11,6 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="CanDisable">True when the authenticator may be removed (local mode only)</param>
 /// <param name="ReplaceNeedsCurrentCode">True when replacing the authenticator asks for a current code of it (always, except in a session
 /// opened with a recovery code)</param>
+/// <param name="PasskeyCount">How many passkeys the owner has; the step-up offers a passkey only when there is one</param>
 public sealed record SecondFactorStatusResponse(
-    bool TotpEnabled, DateTime? TotpEnrolledUtc, int RecoveryCodesLeft, bool CanDisable, bool ReplaceNeedsCurrentCode);
+    bool TotpEnabled, DateTime? TotpEnrolledUtc, int RecoveryCodesLeft, bool CanDisable, bool ReplaceNeedsCurrentCode, int PasskeyCount);

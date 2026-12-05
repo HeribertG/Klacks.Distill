@@ -29,6 +29,7 @@ const NOTICE_FILE = /^(notice|third-party-notices)(\.(md|txt))?$/i;
 
 const NUGET_UPSTREAM = [
   ['EFCore.NamingConventions', 'efcore_EFCore.NamingConventions.txt'],
+  ['Fido2', 'passwordless-lib_fido2-net-lib.txt'],
   ['MailKit', 'jstedfast_MailKit.txt'],
   ['MimeKit', 'jstedfast_MimeKit.txt'],
   ['Microsoft.AspNetCore.', 'dotnet_aspnetcore.txt'],

@@ -74,6 +74,11 @@ builder.Services.AddScoped<IOwnerSecondFactorRepository, OwnerSecondFactorReposi
 builder.Services.AddScoped<OwnerSecondFactor>();
 builder.Services.AddScoped<StepUpCodeCheck>();
 builder.Services.AddSingleton<IPendingTotpEnrolmentStore, InMemoryPendingTotpEnrolmentStore>();
+builder.Services.AddScoped<IOwnerPasskeyRepository, OwnerPasskeyRepository>();
+builder.Services.AddSingleton<IPasskeyCeremonyStore, InMemoryPasskeyCeremonyStore>();
+builder.Services.AddSingleton<IPasskeyRelyingParty, Fido2PasskeyRelyingParty>();
+builder.Services.AddScoped<PasskeyCeremonyStarter>();
+builder.Services.AddScoped<PasskeyAssertionCheck>();
 builder.Services.AddHostedService<OwnerSessionSweeper>();
 builder.Services.AddSingleton<ISetupCodeGate>(provider =>
 {

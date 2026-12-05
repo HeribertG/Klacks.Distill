@@ -1048,6 +1048,70 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerPasskey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AaGuid")
+                        .HasColumnType("uuid")
+                        .HasColumnName("aaguid");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<byte[]>("CredentialId")
+                        .IsRequired()
+                        .HasMaxLength(1023)
+                        .HasColumnType("bytea")
+                        .HasColumnName("credential_id");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("label");
+
+                    b.Property<DateTime?>("LastUsedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_utc");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<byte[]>("PublicKey")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("bytea")
+                        .HasColumnName("public_key");
+
+                    b.Property<long>("SignCount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sign_count");
+
+                    b.Property<short>("Transports")
+                        .HasColumnType("smallint")
+                        .HasColumnName("transports");
+
+                    b.HasKey("Id")
+                        .HasName("pk_owner_passkey");
+
+                    b.HasIndex("CredentialId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_owner_passkey_credential_id");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_owner_passkey_owner_id");
+
+                    b.ToTable("owner_passkey", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_owner_passkey_values", "octet_length(credential_id) BETWEEN 1 AND 1023 AND sign_count >= 0 AND char_length(label) > 0 AND transports >= 0 AND transports <= 63");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerRecoveryCode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1128,6 +1192,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("owner_id");
 
+                    b.Property<DateTime?>("PasskeyVerifiedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("passkey_verified_utc");
+
                     b.Property<DateTime?>("RevokedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_utc");
@@ -1151,7 +1219,7 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("owner_session", null, t =>
                         {
-                            t.HasCheckConstraint("ck_owner_session_auth_method", "auth_method IN (0, 1, 2)");
+                            t.HasCheckConstraint("ck_owner_session_auth_method", "auth_method IN (0, 1, 2, 3)");
 
                             t.HasCheckConstraint("ck_owner_session_device_browser", "device_browser IN (0, 1, 2, 3, 4)");
 
@@ -1238,9 +1306,9 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_sign_in_event_device_platform", "device_platform IN (0, 1, 2, 3, 4, 5, 6)");
 
-                            t.HasCheckConstraint("ck_sign_in_event_kind", "kind IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)");
+                            t.HasCheckConstraint("ck_sign_in_event_kind", "kind IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)");
 
-                            t.HasCheckConstraint("ck_sign_in_event_method", "method IS NULL OR method IN (0, 1, 2)");
+                            t.HasCheckConstraint("ck_sign_in_event_method", "method IS NULL OR method IN (0, 1, 2, 3)");
 
                             t.HasCheckConstraint("ck_sign_in_event_outcome", "outcome IN (0, 1)");
                         });
@@ -1585,6 +1653,16 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_message_ref_source_account_source_account_id");
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerPasskey", b =>
+                {
+                    b.HasOne("Klacks.Distill.Api.Domain.Models.OwnerAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_owner_passkey_owner_account_owner_id");
                 });
 
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerRecoveryCode", b =>

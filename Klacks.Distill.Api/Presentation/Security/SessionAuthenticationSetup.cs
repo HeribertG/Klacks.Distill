@@ -52,6 +52,12 @@ public static class SessionAuthenticationSetup
                     .AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme)
                     .RequireAuthenticatedUser()
                     .AddRequirements(new FreshSignInRequirement()));
+            options.AddPolicy(
+                FreshSignInRequirement.PasskeyPolicyName,
+                policy => policy
+                    .AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme)
+                    .RequireAuthenticatedUser()
+                    .AddRequirements(new FreshSignInRequirement(passkeyOnly: true)));
         });
         return services;
     }

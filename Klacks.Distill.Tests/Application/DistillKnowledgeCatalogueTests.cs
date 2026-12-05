@@ -370,8 +370,9 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldNotContain("a new one is made");
         text.ShouldContain("switched off in the internet mode");
         text.ShouldContain("not opened to the public");
-        text.ShouldContain("Planned, not there yet: passkeys");
-        text.ShouldContain("Do not describe these as available");
+        text.ShouldContain("Planned, not there yet: a message to the owner");
+        text.ShouldContain("Do not describe the message as available");
+        text.ShouldContain("(passkeys)");
         text.ShouldContain("never repeat one");
         text.ShouldContain("48 hours without use");
         text.ShouldContain("7 days after the sign-in");
@@ -447,4 +448,24 @@ public class DistillKnowledgeCatalogueTests
     }
 
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();
+
+    [Test]
+    public void The_passkey_nugget_names_the_rules_of_delivery_l6()
+    {
+        _knowledge.TryParse("passkeys", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.Passkeys);
+        var text = _knowledge.Read(DistillKnowledgeTopic.Passkeys);
+
+        text.ShouldContain("The local mode has no passkeys");
+        text.ShouldContain("The private key never leaves the device");
+        text.ShouldContain("phishing-resistant");
+        text.ShouldContain("within the last 15 minutes");
+        text.ShouldContain("can be skipped");
+        text.ShouldContain("tied to the host name");
+        text.ShouldContain("Only a passkey can lift the locks");
+        text.ShouldContain("A lock of the password way never blocks a passkey");
+        text.ShouldContain("Removing a passkey ends every other signed-in session");
+        text.ShouldContain("Removing the last passkey is allowed");
+        text.ShouldContain("passkeys included");
+    }
 }

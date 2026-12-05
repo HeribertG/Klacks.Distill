@@ -71,7 +71,7 @@ internal sealed class InMemoryOwnerSessionRepository : IOwnerSessionRepository
         return Task.FromResult(true);
     }
 
-    public Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc, CancellationToken cancellationToken)
+    public Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc, bool byPasskey, CancellationToken cancellationToken)
     {
         var row = Rows.SingleOrDefault(candidate => candidate.Id == id && candidate.IsActiveAt(authenticatedUtc));
         if (row is null)
@@ -80,6 +80,11 @@ internal sealed class InMemoryOwnerSessionRepository : IOwnerSessionRepository
         }
 
         row.AuthenticatedUtc = authenticatedUtc;
+        if (byPasskey)
+        {
+            row.PasskeyVerifiedUtc = authenticatedUtc;
+        }
+
         return Task.FromResult(true);
     }
 

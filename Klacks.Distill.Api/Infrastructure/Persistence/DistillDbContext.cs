@@ -38,6 +38,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<OwnerRecoveryCode> OwnerRecoveryCodes => Set<OwnerRecoveryCode>();
 
+    public DbSet<OwnerPasskey> OwnerPasskeys => Set<OwnerPasskey>();
+
     public DbSet<AuthThrottleEntry> AuthThrottles => Set<AuthThrottleEntry>();
 
     public DbSet<SignInEvent> SignInEvents => Set<SignInEvent>();
@@ -233,6 +235,19 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.HasOne<OwnerAccount>()
                 .WithMany()
                 .HasForeignKey(session => session.OwnerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OwnerPasskey>(entity =>
+        {
+            entity.ToTable(OwnerPasskeyTables.Table, table => table.HasCheckConstraint(OwnerPasskeyTables.ValuesName, OwnerPasskeyTables.Values));
+            entity.Property(passkey => passkey.Id).ValueGeneratedNever();
+            entity.Property(passkey => passkey.AaGuid).HasColumnName(OwnerPasskeyTables.AaGuidColumn);
+            entity.HasIndex(passkey => passkey.CredentialId).IsUnique().HasDatabaseName(OwnerPasskeyTables.CredentialIdIndexName);
+            entity.HasIndex(passkey => passkey.OwnerId).HasDatabaseName(OwnerPasskeyTables.OwnerIndexName);
+            entity.HasOne<OwnerAccount>()
+                .WithMany()
+                .HasForeignKey(passkey => passkey.OwnerId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -38,6 +38,7 @@ public sealed class GetSessionStateQueryHandler(
             pictureSaved is not null,
             pictureSaved is { } saved ? new DateTimeOffset(DateTime.SpecifyKind(saved, DateTimeKind.Utc)).ToUnixTimeMilliseconds() : null,
             state == SessionState.SetupRequired && setupCode.IsRequired,
-            state != SessionState.SignedIn && (deployment.Value.IsInternet || owner?.HasTotp == true));
+            state != SessionState.SignedIn && (deployment.Value.IsInternet || owner?.HasTotp == true),
+            deployment.Value.IsInternet);
     }
 }

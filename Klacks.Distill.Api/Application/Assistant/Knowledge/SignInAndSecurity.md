@@ -15,6 +15,6 @@ Signed-in devices: every sign-in is its own session, one per device and browser.
 
 External AI tools (MCP) are switched off in the internet mode until their own sign-in over the internet exists; existing keys are silent there and new ones cannot be made.
 
-Planned, not there yet: passkeys (fingerprint or face) and a message to the owner at every sign-in or lock. Until these exist the internet mode is not opened to the public. Do not describe these as available.
+Passkeys (fingerprint, face or device PIN) are the main way in on a server and a topic of their own (passkeys). Planned, not there yet: a message to the owner at every sign-in or lock. Until the final check of the server is done the internet mode is not opened to the public. Do not describe the message as available.
 
 Never ask the owner for the password or the setup code, and never repeat one.

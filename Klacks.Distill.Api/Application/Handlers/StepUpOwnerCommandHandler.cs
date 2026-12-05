@@ -63,7 +63,7 @@ public sealed class StepUpOwnerCommandHandler(
             return refusal;
         }
 
-        if (!await sessions.RenewAuthenticationAsync(request.SessionId, now, cancellationToken))
+        if (!await sessions.RenewAuthenticationAsync(request.SessionId, now, false, cancellationToken))
         {
             return new SecondFactorOutcome(SecondFactorResult.SetupRequired);
         }

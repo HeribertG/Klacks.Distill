@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// <c>reset-password.ps1</c>, which lifts every lock. <c>SecondFactorRefused</c> is a sign-in whose password was right and whose
 /// authenticator or recovery code was wrong (the answer to the caller does not tell the two apart, the owner's log does).
 /// <c>TotpEnabled</c> covers a first set-up and a replacement, <c>StepUp</c> the renewal of the freshness of a session, <c>StepUpLocked</c>
-/// the lock of its counter. Stored as a small integer: append new values at the end, never renumber (the reset
+/// the lock of its counter. <c>PasskeyAdded</c> and <c>PasskeyRemoved</c> record the registration and removal of a passkey (a passkey sign-in is a <c>SignIn</c> with the method <c>Passkey</c>), <c>LocksLifted</c> the lifting of every lock of the brake by the owner after a passkey step-up. Stored as a small integer: append new values at the end, never renumber (the reset
 /// script writes the number of <c>SignInReset</c>).
 /// </summary>
 public enum SignInEventKind : short
@@ -29,4 +29,7 @@ public enum SignInEventKind : short
     StepUp = 14,
     StepUpLocked = 15,
     SecondFactorRefused = 16,
+    PasskeyAdded = 17,
+    PasskeyRemoved = 18,
+    LocksLifted = 19,
 }

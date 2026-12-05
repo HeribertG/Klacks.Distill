@@ -43,10 +43,14 @@ public interface IOwnerSessionRepository
 
     /// <summary>
     /// Renews the freshness of one session that is active at <paramref name="authenticatedUtc"/> after a step-up: only
-    /// <c>authenticated_utc</c> changes, never the id, the token hash or any end (login design §4.3).
+    /// <c>authenticated_utc</c> changes (and, for a passkey step-up, <c>passkey_verified_utc</c>), never the id, the token hash or any end
+    /// (login design §4.3).
     /// </summary>
+    /// <param name="id">The session</param>
+    /// <param name="authenticatedUtc">The moment of the step-up</param>
+    /// <param name="byPasskey">True when a passkey proved the step-up</param>
     /// <returns>False when no such active session exists</returns>
-    Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc, CancellationToken cancellationToken);
+    Task<bool> RenewAuthenticationAsync(Guid id, DateTime authenticatedUtc, bool byPasskey, CancellationToken cancellationToken);
 
     /// <summary>The sessions active at <paramref name="nowUtc"/>, the most recently used first.</summary>
     /// <param name="nowUtc">The moment the expiry is checked against</param>

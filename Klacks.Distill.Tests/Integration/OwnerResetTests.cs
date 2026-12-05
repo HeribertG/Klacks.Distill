@@ -13,7 +13,7 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
-/// The reset from the server's command line against the guarded test database: it removes the owner with its sessions, lifts every lock
+/// The reset from the server's command line against the guarded test database: it removes the owner with its sessions and passkeys, lifts every lock
 /// and writes one <c>SignInReset</c> row, like <c>reset-password.ps1</c>; without an owner it still lifts the locks; the check alone
 /// changes nothing. The switch runs only as the first argument, the confirmation is a second switch, and neither reaches the
 /// configuration.
@@ -46,6 +46,7 @@ public class OwnerResetTests
         await using var check = TestDatabase.CreateContext();
         (await check.OwnerAccounts.CountAsync()).ShouldBe(0);
         (await check.OwnerSessions.CountAsync()).ShouldBe(0);
+        (await check.OwnerPasskeys.CountAsync()).ShouldBe(0);
         (await check.AuthThrottles.CountAsync()).ShouldBe(0);
         var logged = await check.SignInEvents.SingleAsync();
         logged.Kind.ShouldBe(SignInEventKind.SignInReset);
@@ -126,6 +127,15 @@ public class OwnerResetTests
             AuthenticatedUtc = Now.AddMinutes(-1),
             IdleExpiresUtc = Now.AddHours(OwnerSessionDefaults.IdleHours),
             AbsoluteExpiresUtc = Now.AddDays(OwnerSessionDefaults.AbsoluteDays),
+        });
+        context.OwnerPasskeys.Add(new OwnerPasskey
+        {
+            Id = Guid.NewGuid(),
+            OwnerId = SingleRowIds.OwnerAccount,
+            CredentialId = [1, 2, 3],
+            PublicKey = [4, 5, 6],
+            Label = "reset-test-passkey",
+            CreatedUtc = Now,
         });
         context.AuthThrottles.Add(new AuthThrottleEntry { Key = "pw:ip:203.0.113.9", Failures = 5, WindowStartUtc = Now, LockedUntilUtc = Now.AddMinutes(15) });
         await context.SaveChangesAsync();

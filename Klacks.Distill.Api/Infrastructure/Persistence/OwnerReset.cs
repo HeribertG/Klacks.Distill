@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence;
 
 /// <summary>
 /// The server reset of every way in (login design §7.1), the same statement as <c>scripts/reset-password.ps1</c>: in one statement the
-/// owner row goes (with it the password hash, the authenticator, and by cascading foreign keys the recovery codes, the sessions and the
+/// owner row goes (with it the password hash, the authenticator, and by cascading foreign keys the recovery codes, the passkeys, the sessions and the
 /// MCP tokens), every lock of the sign-in brake is lifted and one <c>SignInReset</c> row is written to the sign-in log. Mailboxes, notes,
 /// providers and settings stay. Unlike design §7.1 the owner row is removed, not emptied, as the existing script does; the next start
 /// then asks for the setup again (in the internet mode with a new setup code).

@@ -29,4 +29,5 @@ public enum DistillKnowledgeTopic
     SignInAndSecurity,
     TwoFactorSignIn,
     ProviderDiscovery,
+    Passkeys,
 }

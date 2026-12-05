@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Presentation.Security;
 
 /// <summary>
 /// Meets <see cref="FreshSignInRequirement"/> when the request carries a validated session (<see cref="OwnerSessionFeature"/>) whose last
-/// sign-in is fresh at the current time. Without a session, or with an older sign-in, the requirement stays unmet and the cookie scheme
+/// sign-in is fresh at the current time; for the passkey-only requirement, whose last passkey proof is fresh. Without a session, or with an older sign-in, the requirement stays unmet and the cookie scheme
 /// answers 403 (a signed-in owner) or 401.
 /// </summary>
 /// <param name="time">The moment the freshness is taken at</param>
@@ -17,7 +17,8 @@ public sealed class FreshSignInHandler(TimeProvider time) : AuthorizationHandler
     {
         if (context.Resource is HttpContext httpContext
             && OwnerSessionFeature.Of(httpContext) is { } session
-            && OwnerSession.IsFresh(session.AuthenticatedUtc, time.GetUtcNow().UtcDateTime))
+            && (requirement.PasskeyOnly ? session.PasskeyVerifiedUtc : session.AuthenticatedUtc) is { } proved
+            && OwnerSession.IsFresh(proved, time.GetUtcNow().UtcDateTime))
         {
             context.Succeed(requirement);
         }

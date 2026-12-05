@@ -5,8 +5,8 @@
 # (in the browser and in smoke-setup.ps1). Local access to this machine's database is the proof of ownership. Mailboxes, notes,
 # bulk and failed messages, LLM providers with their keys and all settings stay untouched; every open session ends at once, because
 # the session rows (owner_session) and the MCP tokens belong to the owner row and are deleted with it. The authenticator (its secret
-# and last step are columns of the owner row) and the recovery codes (owner_recovery_code, which belongs to the owner row) go with it
-# too, so every way in is reset and the setup sets up a new authenticator. In the same statement every lock
+# and last step are columns of the owner row) the recovery codes (owner_recovery_code) and the passkeys (owner_passkey), which both belong to the owner row, go
+# with it too, so every way in is reset and the setup sets up a new authenticator. In the same statement every lock
 # of the sign-in brake is lifted (auth_throttle is emptied) and one row "SignInReset" is written to the sign-in log (sign_in_event,
 # which stays otherwise). The connection string is read from the user secrets of the Api project
 # (ConnectionStrings:Default) and never printed; its password reaches psql only through PGPASSWORD for each single call. Every
