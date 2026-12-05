@@ -148,7 +148,7 @@ public static class DeploymentSetup
     public static WebApplication UseDistillUnixSocketFileMode(this WebApplication app)
     {
         var paths = ReadListeners(app.Configuration).UnixSocketPaths;
-        if (paths.Count == 0 || OperatingSystem.IsWindows())
+        if (paths.Count == 0)
         {
             return app;
         }
@@ -156,6 +156,11 @@ public static class DeploymentSetup
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(DeploymentDefaults.WarningsCategory);
         app.Lifetime.ApplicationStarted.Register(() =>
         {
+            if (OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
             foreach (var path in paths)
             {
                 try
