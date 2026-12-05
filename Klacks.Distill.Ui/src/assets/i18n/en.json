@@ -1541,6 +1541,7 @@
   "passkey.error.known": "This device already holds a passkey for Distill.",
   "passkey.error.label": "Enter a name of at most 64 characters.",
   "passkey.error.lift": "The locks can only be lifted after a confirmation with a passkey.",
+  "passkey.error.lift-recovery": "A session opened with a recovery code cannot lift the locks. Sign in with a passkey.",
   "passkey.error.limit": "This passkey is already set up, or there are already 20 passkeys.",
   "passkey.error.load": "The passkeys could not be loaded.",
   "passkey.error.none": "No passkey is set up yet.",

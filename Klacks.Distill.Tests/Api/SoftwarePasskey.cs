@@ -37,7 +37,7 @@ internal sealed class SoftwarePasskey : IDisposable
 
     public uint SignCount { get; set; }
 
-    public byte[] UserHandle { get; set; } = Encoding.UTF8.GetBytes("distill-owner");
+    public byte[]? UserHandle { get; set; } = Encoding.UTF8.GetBytes("distill-owner");
 
     /// <param name="optionsJson">The registration options the server sent</param>
     /// <param name="origin">The origin the browser reports</param>
@@ -95,7 +95,7 @@ internal sealed class SoftwarePasskey : IDisposable
                 ["authenticatorData"] = Base64Url.EncodeToString(authData),
                 ["clientDataJSON"] = Base64Url.EncodeToString(clientData),
                 ["signature"] = Base64Url.EncodeToString(signature),
-                ["userHandle"] = Base64Url.EncodeToString(UserHandle),
+                ["userHandle"] = UserHandle is null ? null : Base64Url.EncodeToString(UserHandle),
             },
             ["clientExtensionResults"] = new JsonObject(),
         };

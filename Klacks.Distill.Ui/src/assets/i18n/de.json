@@ -1541,6 +1541,7 @@
   "passkey.error.known": "Dieses Gerät hat schon einen Passkey für Distill.",
   "passkey.error.label": "Gib einen Namen mit höchstens 64 Zeichen ein.",
   "passkey.error.lift": "Die Sperren lassen sich nur nach einer Bestätigung mit Passkey aufheben.",
+  "passkey.error.lift-recovery": "In einer Sitzung, die mit einem Wiederherstellungscode geöffnet wurde, lassen sich die Sperren nicht aufheben. Melde dich mit einem Passkey an.",
   "passkey.error.limit": "Dieser Passkey ist schon eingerichtet, oder es sind schon 20 Passkeys da.",
   "passkey.error.load": "Die Passkeys konnten nicht geladen werden.",
   "passkey.error.none": "Es ist noch kein Passkey eingerichtet.",

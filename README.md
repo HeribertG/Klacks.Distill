@@ -159,6 +159,12 @@ herunterladen). Ab dann fragt die Anmeldung nach Passwort und Code; ohne Handy n
 Im lokalen Modus ist die App freiwillig und lässt sich wieder entfernen; im Internet-Modus ist sie Pflicht. Das Verbinden einer App
 beendet alle anderen Sitzungen. Änderungen an Passwort, App, Codes, Sitzungen, MCP-Schlüsseln und Benachrichtigungen brauchen eine
 Anmeldung aus den letzten 15 Minuten; sonst fragt Distill einmal nach Passwort (und Code) und du bleibst angemeldet.
+**Passkeys (nur Internet-Modus):** Unter «Mein Profil», «Passkeys» legst du Passkeys an (Fingerabdruck, Gesicht oder Geräte-PIN,
+zum Beispiel auf Handy, Laptop oder einem Sicherheitsschlüssel); die Einrichtung bietet das als letzten Schritt an. Danach meldest du
+dich mit «Mit Passkey anmelden» ohne Passwort an, und ein Passkey bestätigt geschützte Änderungen. Ein gesperrter Passwortweg sperrt
+Passkeys nie. Nur nach einer Bestätigung mit Passkey hebt «Alle Sperren aufheben» jede Sperre der Anmeldebremse auf, nicht in einer
+Sitzung, die mit einem Wiederherstellungscode geöffnet wurde. Ein Passkey gehört zum Hostnamen des Servers; ändert sich die Adresse,
+legst du ihn neu an. Entfernen eines Passkeys beendet alle anderen Sitzungen.
 Die API liefert unter `http://127.0.0.1:5080/` auch die Weboberfläche aus, sobald sie gebaut ist: Ihr Build liegt im Ordner
 `Klacks.Distill.Api\wwwroot` (anderer Ordner: Einstellung `Ui:RootPath`; ohne `index.html` darin gibt es nur die API; ein Ordner, der den
 Programmordner ist oder einschliesst oder Konfigurationsdateien `appsettings*.json` enthält, wird nie ausgeliefert). Die Dateien der Oberfläche
@@ -223,7 +229,7 @@ Distill keine Mail, und alle Mails dieser fünf Dienste sind normale Notizen. Wi
 `pwsh -File C:\SourceCode\Klacks.Distill\scripts\reset-password.ps1`
 
 Das Skript entfernt das Distill-Konto direkt in der Datenbank `distill` (es fragt vorher nach), zusammen mit der Verbindung zur
-Authenticator-App und den Wiederherstellungscodes; so kommst du auch ohne Handy und ohne Code wieder hinein. Danach legst du im Browser oder mit
+Authenticator-App, den Wiederherstellungscodes und allen Passkeys; so kommst du auch ohne Handy und ohne Code wieder hinein. Danach legst du im Browser oder mit
 `smoke-setup.ps1` ein neues Passwort fest. Postfächer, Notizen, abgelegte Mails, KI-Schlüssel und Einstellungen bleiben unverändert;
 wer gerade angemeldet ist, ist sofort abgemeldet, und alle Sperren nach falschen Passwörtern sind aufgehoben (das Anmeldeprotokoll
 bekommt dazu einen Eintrag und bleibt sonst stehen). Wer auf die Datenbank dieses Rechners zugreifen kann, kann Distill also übernehmen:

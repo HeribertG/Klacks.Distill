@@ -1541,6 +1541,7 @@
   "passkey.error.known": "Cet appareil possède déjà une clé d'accès pour Distill.",
   "passkey.error.label": "Saisissez un nom de 64 caractères au maximum.",
   "passkey.error.lift": "Les blocages ne peuvent être levés qu'après une confirmation par clé d'accès.",
+  "passkey.error.lift-recovery": "Une session ouverte avec un code de récupération ne peut pas lever les blocages. Connectez-vous avec une clé d'accès.",
   "passkey.error.limit": "Cette clé d'accès est déjà configurée, ou il y en a déjà 20.",
   "passkey.error.load": "Les clés d'accès n'ont pas pu être chargées.",
   "passkey.error.none": "Aucune clé d'accès n'est encore configurée.",

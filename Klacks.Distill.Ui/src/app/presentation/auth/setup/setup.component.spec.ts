@@ -7,6 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SessionService } from '../../../application/session/session.service';
+import { BrowserPasskeyService } from '../../../infrastructure/webauthn/browser-passkey.service';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
 import { SetupComponent } from './setup.component';
@@ -18,13 +19,17 @@ describe('SetupComponent', () => {
   let navigateByUrl: ReturnType<typeof vi.spyOn>;
   let translate: TranslateService;
 
-  const create = async (codeRequired = false): Promise<void> => {
+  let passkeyCreate: ReturnType<typeof vi.fn>;
+
+  const create = async (codeRequired = false, passkeysEnabled = false): Promise<void> => {
+    passkeyCreate = vi.fn();
     TestBed.configureTestingModule({
       imports: [SetupComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: BrowserPasskeyService, useValue: { supported: () => true, create: passkeyCreate, get: vi.fn() } },
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
@@ -34,6 +39,7 @@ describe('SetupComponent', () => {
     session.passwordMinLength.set(14);
     session.passwordMaxLength.set(100);
     session.setupCodeRequired.set(codeRequired);
+    session.passkeysEnabled.set(passkeysEnabled);
     http = TestBed.inject(HttpTestingController);
     navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture = TestBed.createComponent(SetupComponent);
@@ -211,8 +217,8 @@ describe('SetupComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
   };
-  const toAuthenticator = async (): Promise<void> => {
-    await create(true);
+  const toAuthenticator = async (passkeysEnabled = false): Promise<void> => {
+    await create(true, passkeysEnabled);
     await type('setup-code', 'abcd-efgh-jkmn-pqrs');
     await fill('a long enough password');
     await submit();
@@ -258,6 +264,47 @@ describe('SetupComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     finish.click();
+    expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
+  });
+
+  const toPasskeyStep = async (): Promise<void> => {
+    await toAuthenticator(true);
+    await type('setup-totp-code', '123456');
+    await submit();
+    http.expectOne({ method: 'POST', url: '/api/session/setup' }).flush({ recoveryCodes: CODES });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    input('recovery-codes-saved').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    (host.querySelector('#setup-finish') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  it('offers a passkey as the last step in the internet mode, which can be skipped', async () => {
+    await toPasskeyStep();
+
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    expect(host.querySelector('#setup-passkey-intro')).not.toBeNull();
+    (host.querySelector('#setup-passkey-skip') as HTMLButtonElement).click();
+    expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
+    expect(passkeyCreate).not.toHaveBeenCalled();
+  });
+
+  it('adds the first passkey with its name and then opens the dashboard', async () => {
+    await toPasskeyStep();
+    passkeyCreate.mockResolvedValue({ id: 'AQ', rawId: 'AQ', type: 'public-key', response: {}, clientExtensionResults: {} });
+    await type('setup-passkey-label', 'Laptop');
+
+    await submit();
+    http.expectOne({ method: 'POST', url: '/api/session/passkeys/options' }).flush({ challenge: 'AQID' });
+    await fixture.whenStable();
+    const register = http.expectOne({ method: 'POST', url: '/api/session/passkeys' });
+    expect(register.request.body.label).toBe('Laptop');
+    register.flush({ id: 'x', label: 'Laptop', createdUtc: '2026-12-05T08:00:00Z', lastUsedUtc: null });
+    await fixture.whenStable();
+
     expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
   });
 

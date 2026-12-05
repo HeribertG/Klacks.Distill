@@ -28,7 +28,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <c>Retry-After</c>, a missing owner 409. Signed in: the passkey step-up (<c>step-up/passkey/options</c>, <c>step-up/passkey</c>;
 /// 404 without a passkey, a refused answer 422, never 401), the list, a new passkey (fresh sign-in; 400 for a bad label, 422 for a
 /// refused answer, 409 at the limit), a new label (400, 404), the removal (fresh sign-in, ends every other session) and lifting every
-/// lock of the sign-in brake (<c>DELETE locks</c>, only with a passkey proof of this session within the freshness time). No answer
+/// lock of the sign-in brake (<c>DELETE locks</c>, only with a passkey proof of this session within the freshness time; 409 for a
+/// session opened with a recovery code). No answer
 /// carries a credential id, a public key or the ceremony id.
 /// </summary>
 /// <param name="mediator">Dispatches the commands and queries</param>
@@ -126,8 +127,9 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
     public Task<IActionResult> LiftLocks(CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {
-            await mediator.Send(new LiftSignInLocksCommand(session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
-            return NoContent();
+            var lifted = await mediator.Send(
+                new LiftSignInLocksCommand(session.Id, session.AuthMethod, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+            return lifted ? NoContent() : Conflict();
         });
 
     private Task<IActionResult> InternetOnlyAsync(Func<Task<IActionResult>> action) =>

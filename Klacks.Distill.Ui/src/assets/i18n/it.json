@@ -1541,6 +1541,7 @@
   "passkey.error.known": "Questo dispositivo ha già una passkey per Distill.",
   "passkey.error.label": "Inserisci un nome di al massimo 64 caratteri.",
   "passkey.error.lift": "I blocchi si possono rimuovere solo dopo una conferma con passkey.",
+  "passkey.error.lift-recovery": "Una sessione aperta con un codice di recupero non può rimuovere i blocchi. Accedi con una passkey.",
   "passkey.error.limit": "Questa passkey è già configurata, oppure ce ne sono già 20.",
   "passkey.error.load": "Non è stato possibile caricare le passkey.",
   "passkey.error.none": "Non è ancora configurata alcuna passkey.",

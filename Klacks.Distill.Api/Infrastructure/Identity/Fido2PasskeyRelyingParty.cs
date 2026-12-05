@@ -18,7 +18,9 @@ namespace Klacks.Distill.Api.Infrastructure.Identity;
 /// The WebAuthn relying party on fido2-net-lib (login design §5). The host of <c>Distill:Deployment:PublicOrigin</c> is the RP-ID and
 /// that exact origin the only one accepted; no metadata service is used (attestation <c>none</c>, so nothing is fetched from outside).
 /// Registrations ask for a discoverable credential (resident key required) with user verification required and offer ES256 and RS256
-/// (Windows Hello often signs RS256 only). Every library exception and every malformed answer becomes null, logged by its type only.
+/// (Windows Hello often signs RS256 only). An assertion for the sign-in (no credential named in the options) must carry the user
+/// handle (WebAuthn: the user was not identified before); the step-up names the credentials and accepts an answer without one.
+/// Every library exception and every malformed answer becomes null, logged by its type only.
 /// Created only in the internet mode; the local mode never reaches it (127.0.0.1 cannot be an RP-ID).
 /// </summary>
 /// <param name="deployment">The public origin</param>
@@ -117,7 +119,8 @@ public sealed class Fido2PasskeyRelyingParty(IOptions<DeploymentOptions> deploym
         try
         {
             var response = assertion.Deserialize<AuthenticatorAssertionRawResponse>();
-            if (response is null)
+            var options = AssertionOptions.FromJson(optionsJson);
+            if (response is null || (options.AllowCredentials.Count == 0 && response.Response.UserHandle is not { Length: > 0 }))
             {
                 return null;
             }
@@ -126,7 +129,7 @@ public sealed class Fido2PasskeyRelyingParty(IOptions<DeploymentOptions> deploym
                 new MakeAssertionParams
                 {
                     AssertionResponse = response,
-                    OriginalOptions = AssertionOptions.FromJson(optionsJson),
+                    OriginalOptions = options,
                     StoredPublicKey = passkey.PublicKey,
                     StoredSignatureCounter = (uint)passkey.SignCount,
                     IsUserHandleOwnerOfCredentialIdCallback = (owner, _) => Task.FromResult(

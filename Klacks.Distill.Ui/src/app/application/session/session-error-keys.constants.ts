@@ -96,4 +96,5 @@ export const PASSKEY_CHANGE_ERROR_KEYS: Readonly<Partial<Record<number, string>>
 export const PASSKEYS_LOAD_ERROR_KEY = 'passkey.error.load';
 export const LOCKS_LIFT_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.FORBIDDEN]: 'passkey.error.lift',
+  [HttpStatus.CONFLICT]: 'passkey.error.lift-recovery',
 };

@@ -25,7 +25,8 @@ namespace Klacks.Distill.Tests.Api;
 /// Passkeys through the HTTP pipeline in the internet mode (adjustable clock, software authenticator): a fresh session registers a
 /// passkey, which then signs in without a user name and confirms a stale session; the answer is refused for a wrong origin, a wrong
 /// RP-ID, a used, expired or missing ceremony and a signature counter that does not grow (0/0 passes); a locked password way never
-/// closes the passkey way; only a passkey proof lifts the locks; a removal ends the other sessions; the local mode has no passkey route.
+/// closes the passkey way; only a passkey proof lifts the locks, never in a session opened with a recovery code; a removal ends the
+/// other sessions; the local mode has no passkey route.
 /// </summary>
 [TestFixture]
 public class PasskeyApiTests
@@ -336,7 +337,7 @@ public class PasskeyApiTests
     }
 
     [Test]
-    public async Task A_session_opened_with_a_recovery_code_cannot_lift_the_locks_without_a_passkey()
+    public async Task A_session_opened_with_a_recovery_code_cannot_lift_the_locks_not_even_after_a_passkey_step_up()
     {
         var factory = await InternetFactoryAsync();
         using var passkey = await RegisterAsync(factory);
@@ -352,6 +353,32 @@ public class PasskeyApiTests
         var refused = await travel.DeleteAsync(LocksPath);
         refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         refused.Headers.GetValues(FreshSignInRequirement.ResponseHeaderName).Single().ShouldBe(FreshSignInRequirement.PasskeyHeaderValue);
+
+        using var own = new SoftwarePasskey();
+        var options = await travel.PostAsync(RegistrationOptionsPath, null);
+        (await travel.PostAsync(PasskeysPath, JsonContent.Create(new { label = "own", credential = own.Register(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.Created);
+        var stepUp = await travel.PostAsync(StepUpOptionsPath, null);
+        own.UserHandle = passkey.UserHandle;
+        (await travel.PostAsync(StepUpPath, JsonContent.Create(new { credential = own.Assert(await stepUp.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await travel.DeleteAsync(LocksPath)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.LocksLifted && row.Outcome == SignInEventOutcome.Failed)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task An_answer_without_a_user_handle_passes_the_step_up_but_not_the_sign_in()
+    {
+        var factory = await InternetFactoryAsync();
+        using var passkey = await RegisterAsync(factory);
+        using var client = await SignInWithCodeAsync(factory);
+        passkey.UserHandle = null;
+
+        var options = await client.PostAsync(StepUpOptionsPath, null);
+        (await client.PostAsync(StepUpPath, JsonContent.Create(new { credential = passkey.Assert(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PasskeySignInAsync(PublicClient(factory), passkey)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Test]
