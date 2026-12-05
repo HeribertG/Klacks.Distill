@@ -4,7 +4,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
-using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Microsoft.Extensions.Options;
 
@@ -31,6 +31,6 @@ public sealed class GetSecondFactorStatusQueryHandler(
 
         var left = (await factors.ListUnusedRecoveryCodesAsync(cancellationToken)).Count;
         return new SecondFactorStatusResponse(
-            true, owner.TotpEnrolledUtc, left, !deployment.Value.IsInternet, request.SessionAuthMethod != OwnerAuthMethod.PasswordRecoveryCode);
+            true, owner.TotpEnrolledUtc, left, !deployment.Value.IsInternet, CurrentCodeRule.Applies(owner, request.SessionAuthMethod));
     }
 }
