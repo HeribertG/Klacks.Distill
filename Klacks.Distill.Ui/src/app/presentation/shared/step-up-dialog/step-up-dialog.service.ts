@@ -4,7 +4,8 @@
  * Opens the step-up dialog once for every protected change that the API refused for a stale sign-in, and answers whether the
  * owner confirmed it. Several refusals at the same time share one dialog and one answer. The dialog follows the rules of
  * openGuardedDialog (no close while its request runs, always once the session has ended); it belongs to no page, so it is not
- * dismissed when a page ends.
+ * dismissed when a page ends. passkeyOnly opens it with the passkey as the only way (a refusal that only a passkey can answer); a
+ * refusal that arrives while a dialog is open shares that dialog, and a second refusal after the wrong kind of confirmation is passed on.
  */
 import { inject, Injectable, Injector } from '@angular/core';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -20,13 +21,14 @@ export class StepUpDialogService {
   private readonly injector = inject(Injector);
   private pending: Observable<boolean> | null = null;
 
-  confirm(): Observable<boolean> {
+  confirm(passkeyOnly = false): Observable<boolean> {
     if (this.pending === null) {
       const ref = openGuardedDialog(this.modal, StepUpDialogComponent, {
         injector: this.injector,
         titleId: TITLE_ID,
         staticBackdrop: true,
         dismissWhenOwnerEnds: false,
+        configure: (dialog) => dialog.passkeyOnly.set(passkeyOnly),
       });
       const answer = ref.result.then(
         () => true,

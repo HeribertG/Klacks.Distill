@@ -6,18 +6,23 @@
  * is missing), its current code. Success renews only the freshness of this session (same session, same cookie) and closes the
  * dialog with true, so the change is sent once more. The fields are emptied when the request is sent, on cancel and when the dialog
  * ends. A wrong entry is 422 (never 401, the session stays), a lock 429 with the wait. While the request runs the dialog cannot be
- * closed. A recovery code is not accepted here.
+ * closed. A recovery code is not accepted here. When the owner has a passkey and the browser supports it, "Confirm with passkey" is
+ * offered as well (it renews the freshness the same way and also counts as a passkey proof); with passkeyOnly (lifting the locks)
+ * the passkey is the only way, and without a passkey the dialog says so.
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
+import { PasskeyService } from '../../../application/session/passkey.service';
+import { passkeyErrorKey } from '../../../application/session/passkey-error.helper';
 import { SecondFactorService } from '../../../application/session/second-factor.service';
 import {
   CODE_MISSING_KEY,
   EMPTY_PASSWORD_KEY,
   LOCKED_WITH_WAIT_KEY,
+  PASSKEY_STEP_UP_ERROR_KEYS,
   STEP_UP_ERROR_KEYS,
 } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
@@ -39,7 +44,8 @@ import { UsernameHintComponent } from '../username-hint/username-hint.component'
 export class StepUpDialogComponent implements OnInit {
   private readonly secondFactor = inject(SecondFactorService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly passwordField = viewChild.required(PasswordInputComponent);
+  private readonly passkeys = inject(PasskeyService);
+  private readonly passwordField = viewChild(PasswordInputComponent);
 
   readonly activeModal = inject(NgbActiveModal);
   readonly maxLength = inject(SessionService).passwordMaxLength;
@@ -49,6 +55,9 @@ export class StepUpDialogComponent implements OnInit {
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly errorParams = signal<Record<string, number>>({});
+  readonly passkeyOnly = signal(false);
+  readonly passkeyCount = signal(0);
+  readonly passkeyOffered = computed(() => this.passkeyCount() > 0 && this.passkeys.supported());
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearFields());
@@ -58,12 +67,18 @@ export class StepUpDialogComponent implements OnInit {
     this.secondFactor
       .status()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (status) => this.needsCode.set(status.totpEnabled), error: () => this.needsCode.set(true) });
+      .subscribe({
+        next: (status) => {
+          this.needsCode.set(status.totpEnabled);
+          this.passkeyCount.set(status.passkeyCount ?? 0);
+        },
+        error: () => this.needsCode.set(true),
+      });
   }
 
   submit(event: Event): void {
     event.preventDefault();
-    if (this.busy()) return;
+    if (this.busy() || this.passkeyOnly()) return;
     if (this.password().trim() === '') {
       this.showKey(EMPTY_PASSWORD_KEY);
       return;
@@ -91,6 +106,30 @@ export class StepUpDialogComponent implements OnInit {
       });
   }
 
+  confirmWithPasskey(): void {
+    if (this.busy()) return;
+    this.clearFields();
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.passkeys
+      .stepUp()
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          this.busy.set(false);
+          this.activeModal.close(true);
+        },
+        error: (error: unknown) => {
+          const minutes = lockedWaitMinutes(error);
+          if (minutes !== null) this.showKey(LOCKED_WITH_WAIT_KEY, { minutes });
+          else this.showKey(passkeyErrorKey(error, PASSKEY_STEP_UP_ERROR_KEYS));
+        },
+      });
+  }
+
   cancel(): void {
     this.clearFields();
     this.activeModal.dismiss();
@@ -115,6 +154,6 @@ export class StepUpDialogComponent implements OnInit {
   private showKey(key: string, params: Record<string, number> = {}): void {
     this.errorParams.set(params);
     this.errorKey.set(key);
-    this.passwordField().focus();
+    this.passwordField()?.focus();
   }
 }

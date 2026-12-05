@@ -16,6 +16,13 @@ export const ApiRoutes = {
   SESSION_TOTP_ENROLMENT: '/api/session/totp/enrolment',
   SESSION_TOTP_DISABLE: '/api/session/totp/disable',
   SESSION_RECOVERY_CODES: '/api/session/recovery-codes',
+  SESSION_PASSKEY_OPTIONS: '/api/session/passkey/options',
+  SESSION_PASSKEY: '/api/session/passkey',
+  SESSION_STEP_UP_PASSKEY_OPTIONS: '/api/session/step-up/passkey/options',
+  SESSION_STEP_UP_PASSKEY: '/api/session/step-up/passkey',
+  SESSION_PASSKEYS: '/api/session/passkeys',
+  SESSION_PASSKEYS_OPTIONS: '/api/session/passkeys/options',
+  SESSION_LOCKS: '/api/session/locks',
   PROFILE_PICTURE: '/api/profile/picture',
   SPEECH_SETTINGS: '/api/speech/settings',
   SPEECH_STATUS: '/api/speech/status',
@@ -73,6 +80,8 @@ export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [
   ApiRoutes.SESSION_SETUP_AUTHENTICATOR,
   ApiRoutes.SESSION_LOGIN,
   ApiRoutes.SESSION_LOGOUT,
+  ApiRoutes.SESSION_PASSKEY_OPTIONS,
+  ApiRoutes.SESSION_PASSKEY,
 ];
 
 /** Routes whose body carries a one-time authenticator code: after a step-up their request is not sent again (the code is used up). */
@@ -84,6 +93,7 @@ export const ONE_TIME_CODE_ROUTES: readonly string[] = [
 
 const segment = (value: string): string => encodeURIComponent(value);
 
+export const passkeyUrl = (id: string): string => `${ApiRoutes.SESSION_PASSKEYS}/${segment(id)}`;
 export const profilePictureUrl = (version: number): string => `${ApiRoutes.PROFILE_PICTURE}?v=${version}`;
 export const sourceAccountUrl = (id: string): string => `${ApiRoutes.SOURCE_ACCOUNTS}/${segment(id)}`;
 export const noteDoneUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/done`;

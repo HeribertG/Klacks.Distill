@@ -1,0 +1,87 @@
+<div id="profile-passkeys-container" class="container-dashboard">
+  <h2 id="profile-passkeys-header" class="container-header">
+    {{ 'profile.passkeys.title' | translate }}
+  </h2>
+
+  <div class="container-line"></div>
+
+  <div class="custom-container">
+    <p class="passkeys-hint">{{ 'profile.passkeys.hint' | translate }}</p>
+
+    @if (!supported) {
+      <p class="passkeys-hint" id="profile-passkeys-unsupported">{{ 'passkey.error.unsupported' | translate }}</p>
+    }
+
+    @if (passkeys(); as list) {
+      @if (list.length === 0) {
+        <p id="profile-passkeys-none">{{ 'profile.passkeys.none' | translate }}</p>
+      } @else {
+        <ul class="passkey-list" id="profile-passkeys-list">
+          @for (passkey of list; track passkey.id) {
+            <li class="passkey-row">
+              @if (editingId() === passkey.id) {
+                <form class="rename-form" (submit)="saveRename($event, passkey)" novalidate>
+                  <label class="visually-hidden" [for]="'passkey-rename-' + passkey.id">{{ 'profile.passkeys.name' | translate }}</label>
+                  <input
+                    class="form-control"
+                    #renameField
+                    [id]="'passkey-rename-' + passkey.id"
+                    [maxLength]="labelMaxLength"
+                    [value]="editLabel()"
+                    (input)="editLabel.set(renameField.value)"
+                  />
+                  <button type="submit" class="save-btn" [disabled]="busy()">{{ 'common.save' | translate }}</button>
+                  <button type="button" class="cancel-btn" [disabled]="busy()" (click)="cancelRename()">{{ 'common.cancel' | translate }}</button>
+                </form>
+              } @else {
+                <div class="passkey-name">{{ passkey.label }}</div>
+                <div class="passkey-meta">
+                  {{ 'profile.passkeys.created' | translate: { time: time(passkey.createdUtc) } }}
+                  ·
+                  {{ (passkey.lastUsedUtc ? 'profile.passkeys.last-used' : 'profile.passkeys.never-used') | translate: { time: time(passkey.lastUsedUtc) } }}
+                </div>
+                <div class="actions">
+                  <button type="button" class="normal-btn" [disabled]="busy()" (click)="startRename(passkey)">
+                    {{ 'profile.passkeys.rename' | translate }}
+                  </button>
+                  <button type="button" class="delete-btn" [disabled]="busy()" (click)="remove(passkey)">
+                    {{ 'profile.passkeys.remove' | translate }}
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    @if (supported) {
+      <form class="add-form" (submit)="add($event)" novalidate>
+        <label class="form-label" for="profile-passkeys-label">{{ 'profile.passkeys.name' | translate }}</label>
+        <input
+          class="form-control"
+          #labelField
+          id="profile-passkeys-label"
+          [maxLength]="labelMaxLength"
+          [placeholder]="'profile.passkeys.name-placeholder' | translate"
+          [value]="newLabel()"
+          (input)="newLabel.set(labelField.value)"
+        />
+        <button type="submit" id="profile-passkeys-add" class="save-btn" [disabled]="busy()">
+          {{ 'profile.passkeys.add' | translate }}
+        </button>
+      </form>
+    }
+
+    @if (errorKey(); as key) {
+      <p class="load-error" id="profile-passkeys-error" role="alert">{{ key | translate }}</p>
+    }
+
+    <p class="passkeys-hint lift-hint">{{ 'profile.passkeys.lift-hint' | translate }}</p>
+    <button type="button" id="profile-passkeys-lift" class="normal-btn" [disabled]="busy()" (click)="liftLocks()">
+      {{ 'profile.passkeys.lift' | translate }}
+    </button>
+  </div>
+
+  <div class="bottom-border-space"></div>
+</div>

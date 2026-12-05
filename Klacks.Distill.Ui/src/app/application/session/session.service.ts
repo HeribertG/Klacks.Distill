@@ -15,6 +15,7 @@
  * state once
  * @param setupCodeRequired - True when the API asks for the one-time setup code of the internet mode at the first setup
  * @param secondFactorRequired - True when the sign-in needs an authenticator code or a recovery code with the password
+ * @param passkeysEnabled - True when the API offers passkeys (internet mode only)
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
@@ -43,6 +44,7 @@ export class SessionService {
   readonly profilePictureInfoKnown = signal(false);
   readonly setupCodeRequired = signal(false);
   readonly secondFactorRequired = signal(false);
+  readonly passkeysEnabled = signal(false);
 
   refresh(): Observable<SessionState | null> {
     return this.api.getSession().pipe(
@@ -75,6 +77,11 @@ export class SessionService {
   login(password: string, code?: SecondFactorCode): Observable<void> {
     const body: LoginRequest = code === undefined ? { password } : { password, ...code };
     return this.api.login(body).pipe(tap(() => this.markSignedIn()));
+  }
+
+  /** Marks the session signed in after the API accepted a passkey sign-in (its answer set the session cookie). */
+  acceptPasskeySignIn(): void {
+    this.markSignedIn();
   }
 
   changePassword(request: ChangePasswordRequest): Observable<void> {
@@ -121,6 +128,7 @@ export class SessionService {
     this.passwordMaxLength.set(info.passwordMaxLength);
     this.setupCodeRequired.set(info.setupCodeRequired ?? false);
     this.secondFactorRequired.set(info.secondFactorRequired ?? false);
+    this.passkeysEnabled.set(info.passkeysEnabled ?? false);
     this.acceptProfilePicture(info);
   }
 }

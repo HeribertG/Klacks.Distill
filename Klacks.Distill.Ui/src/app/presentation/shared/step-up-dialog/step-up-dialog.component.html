@@ -3,25 +3,29 @@
     <h2 class="modal-title h5" id="step-up-title">{{ 'step-up.title' | translate }}</h2>
   </div>
   <div class="modal-body">
-    <app-username-hint />
-    <p class="hint" id="step-up-hint">{{ 'step-up.hint' | translate }}</p>
+    @if (passkeyOnly()) {
+      <p class="hint" id="step-up-hint">{{ (passkeyOffered() ? 'step-up.passkey-only-hint' : 'step-up.passkey-none') | translate }}</p>
+    } @else {
+      <app-username-hint />
+      <p class="hint" id="step-up-hint">{{ 'step-up.hint' | translate }}</p>
 
-    <label class="form-label" for="step-up-password">{{ 'login.password' | translate }}</label>
-    <app-password-input
-      inputId="step-up-password"
-      name="password"
-      autocomplete="current-password"
-      [focusOnOpen]="true"
-      [maxLength]="maxLength()"
-      [required]="true"
-      [invalid]="errorKey() !== null"
-      describedBy="step-up-hint step-up-error"
-      [(value)]="password"
-    />
+      <label class="form-label" for="step-up-password">{{ 'login.password' | translate }}</label>
+      <app-password-input
+        inputId="step-up-password"
+        name="password"
+        autocomplete="current-password"
+        [focusOnOpen]="true"
+        [maxLength]="maxLength()"
+        [required]="true"
+        [invalid]="errorKey() !== null"
+        describedBy="step-up-hint step-up-error"
+        [(value)]="password"
+      />
 
-    @if (needsCode()) {
-      <label class="form-label mt-3" for="step-up-code">{{ 'second-factor.code' | translate }}</label>
-      <app-code-input inputId="step-up-code" describedBy="step-up-error" [invalid]="errorKey() !== null" [(value)]="code" />
+      @if (needsCode()) {
+        <label class="form-label mt-3" for="step-up-code">{{ 'second-factor.code' | translate }}</label>
+        <app-code-input inputId="step-up-code" describedBy="step-up-error" [invalid]="errorKey() !== null" [(value)]="code" />
+      }
     }
 
     <div class="field-error" id="step-up-error" role="alert" aria-live="assertive">
@@ -34,8 +38,15 @@
     <button type="button" class="btn cancel-btn" id="step-up-cancel" [disabled]="busy()" (click)="cancel()">
       {{ 'common.cancel' | translate }}
     </button>
-    <button type="submit" class="btn btn-primary save-btn" id="step-up-submit" [disabled]="busy()">
-      {{ 'step-up.submit' | translate }}
-    </button>
+    @if (passkeyOffered()) {
+      <button type="button" class="btn normal-btn" id="step-up-passkey" [disabled]="busy()" (click)="confirmWithPasskey()">
+        {{ 'step-up.passkey' | translate }}
+      </button>
+    }
+    @if (!passkeyOnly()) {
+      <button type="submit" class="btn btn-primary save-btn" id="step-up-submit" [disabled]="busy()">
+        {{ 'step-up.submit' | translate }}
+      </button>
+    }
   </div>
 </form>

@@ -7,10 +7,12 @@
  * and code always go to the API together, so the API never tells whether the password alone was right. On success it opens the
  * requested page; every refusal is shown by its status code only (wrong password or code, locked with the wait time, no owner yet),
  * and a refusal of the second step goes back to the password. The fields are emptied when the request is sent, whatever the answer.
- * When the API did not answer the state request, the page says so and offers to ask again.
+ * When the API did not answer the state request, the page says so and offers to ask again. In the internet mode, when the browser
+ * supports it, "Sign in with passkey" signs in without the password (the browser asks for the passkey); a cancelled prompt or a
+ * refusal is shown on the same page.
  * @param returnUrl - Query parameter: the page to open after sign-in (accepted only inside the app)
  */
-import { ChangeDetectionStrategy, Component, inject, OnDestroy, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, input, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -21,6 +23,9 @@ import {
   LOGIN_ERROR_KEYS,
   LOGIN_WITH_CODE_WRONG_KEY,
 } from '../../../application/session/session-error-keys.constants';
+import { PasskeyService } from '../../../application/session/passkey.service';
+import { passkeyErrorKey } from '../../../application/session/passkey-error.helper';
+import { PASSKEY_SIGN_IN_ERROR_KEYS } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
 import { AppPaths, SETUP_URL } from '../../../domain/constants/app-paths.constants';
 import { LICENCE_NAME } from '../../../domain/constants/source-code.constants';
@@ -49,6 +54,7 @@ const RECOVERY: CodeInputKind = 'recovery';
 export class LoginComponent implements OnDestroy {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly passkeys = inject(PasskeyService);
   private readonly passwordField = viewChild(PasswordInputComponent);
   private readonly codeField = viewChild(CodeInputComponent);
   private heldPassword = '';
@@ -65,6 +71,7 @@ export class LoginComponent implements OnDestroy {
   readonly errorParams = signal<Record<string, number>>({});
   readonly unreachable = this.session.checkFailed;
   readonly maxLength = this.session.passwordMaxLength;
+  readonly passkeyOffered = computed(() => this.session.passkeysEnabled() && this.passkeys.supported());
 
   submit(event: Event): void {
     event.preventDefault();
@@ -84,6 +91,22 @@ export class LoginComponent implements OnDestroy {
       return;
     }
     this.send(password);
+  }
+
+  signInWithPasskey(): void {
+    if (this.busy()) return;
+    this.forgetSecrets();
+    this.password.set('');
+    this.phase.set('password');
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.passkeys
+      .signIn()
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => void this.router.navigateByUrl(safeReturnUrl(this.returnUrl())),
+        error: (error: unknown) => this.showPasskeyFailure(error),
+      });
   }
 
   switchCodeKind(): void {
@@ -156,6 +179,19 @@ export class LoginComponent implements OnDestroy {
       return;
     }
     this.showKey(withCode && status === HttpStatus.UNAUTHORIZED ? LOGIN_WITH_CODE_WRONG_KEY : errorKeyFor(status, LOGIN_ERROR_KEYS));
+  }
+
+  private showPasskeyFailure(error: unknown): void {
+    if (statusOf(error) === HttpStatus.CONFLICT) {
+      void this.router.navigateByUrl(SETUP_URL);
+      return;
+    }
+    const minutes = lockedWaitMinutes(error);
+    if (minutes !== null) {
+      this.showKey(LOCKED_WITH_WAIT_KEY, { minutes });
+      return;
+    }
+    this.showKey(passkeyErrorKey(error, PASSKEY_SIGN_IN_ERROR_KEYS));
   }
 
   ngOnDestroy(): void {

@@ -7,6 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SessionService } from '../../../application/session/session.service';
+import { BrowserPasskeyService } from '../../../infrastructure/webauthn/browser-passkey.service';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
 import { LoginComponent } from './login.component';
@@ -18,13 +19,17 @@ describe('LoginComponent', () => {
   let navigateByUrl: ReturnType<typeof vi.spyOn>;
   let translate: TranslateService;
 
-  const create = async (returnUrl?: string): Promise<void> => {
+  let passkeyGet: ReturnType<typeof vi.fn>;
+
+  const create = async (returnUrl?: string, passkeysEnabled = false): Promise<void> => {
+    passkeyGet = vi.fn();
     TestBed.configureTestingModule({
       imports: [LoginComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: BrowserPasskeyService, useValue: { supported: () => true, get: passkeyGet, create: vi.fn() } },
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
@@ -32,6 +37,7 @@ describe('LoginComponent', () => {
     translate.use('en');
     http = TestBed.inject(HttpTestingController);
     navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    TestBed.inject(SessionService).passkeysEnabled.set(passkeysEnabled);
     fixture = TestBed.createComponent(LoginComponent);
     if (returnUrl !== undefined) fixture.componentRef.setInput('returnUrl', returnUrl);
     fixture.detectChanges();
@@ -335,5 +341,42 @@ describe('LoginComponent', () => {
       expect(alertText()).toBe('Enter your password.');
       http.expectNone('/api/session/login');
     });
+  });
+
+  it('offers the passkey sign-in only when the API offers passkeys', async () => {
+    await create();
+    expect(host.querySelector('#login-passkey')).toBeNull();
+    TestBed.resetTestingModule();
+
+    await create(undefined, true);
+    expect((host.querySelector('#login-passkey')?.textContent ?? '').trim()).toBe('Sign in with passkey');
+  });
+
+  it('signs in with a passkey and opens the start page', async () => {
+    await create(undefined, true);
+    passkeyGet.mockResolvedValue({ id: 'AQ', rawId: 'AQ', type: 'public-key', response: {}, clientExtensionResults: {} });
+
+    (host.querySelector('#login-passkey') as HTMLButtonElement).click();
+    http.expectOne({ method: 'POST', url: '/api/session/passkey/options' }).flush({ challenge: 'AQID' });
+    await fixture.whenStable();
+    http.expectOne({ method: 'POST', url: '/api/session/passkey' }).flush(null);
+    await fixture.whenStable();
+
+    expect(TestBed.inject(SessionService).state()).toBe('SignedIn');
+    expect(navigateByUrl).toHaveBeenCalled();
+  });
+
+  it('says so when Distill refused the passkey', async () => {
+    await create(undefined, true);
+    passkeyGet.mockResolvedValue({ id: 'AQ', rawId: 'AQ', type: 'public-key', response: {}, clientExtensionResults: {} });
+
+    (host.querySelector('#login-passkey') as HTMLButtonElement).click();
+    http.expectOne({ method: 'POST', url: '/api/session/passkey/options' }).flush({ challenge: 'AQID' });
+    await fixture.whenStable();
+    http.expectOne({ method: 'POST', url: '/api/session/passkey' }).flush(null, { status: 401, statusText: 'x' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(alertText()).toBe('Distill did not accept this passkey.');
   });
 });

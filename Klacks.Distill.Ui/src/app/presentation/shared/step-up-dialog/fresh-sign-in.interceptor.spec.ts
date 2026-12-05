@@ -66,6 +66,28 @@ describe('freshSignInInterceptor', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
+  it('opens the dialog for the passkey only when the mark asks for a passkey, and sends the request once more after it', () => {
+    setUp(true);
+    client.delete('/api/session/locks').subscribe();
+
+    http
+      .expectOne('/api/session/locks')
+      .flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Distill-Fresh-Sign-In': 'passkey' } });
+    http.expectOne('/api/session/locks').flush(null);
+
+    expect(confirm).toHaveBeenCalledWith(true);
+  });
+
+  it('asks for the usual step-up (not passkey only) on the mark required', () => {
+    setUp(true);
+    client.post('/api/mcp/tokens', { name: 'x' }).subscribe();
+
+    http.expectOne('/api/mcp/tokens').flush(null, stale);
+    http.expectOne('/api/mcp/tokens').flush({});
+
+    expect(confirm).toHaveBeenCalledWith(false);
+  });
+
   it('passes a second refusal of the repeat on and never opens the dialog twice (no loop)', () => {
     setUp(true);
     let failure: HttpErrorResponse | undefined;

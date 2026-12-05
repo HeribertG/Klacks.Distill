@@ -12,6 +12,9 @@
       @case ('codes') {
         <p class="intro">{{ 'setup.codes-intro' | translate }}</p>
       }
+      @case ('passkey') {
+        <p class="intro" id="setup-passkey-intro">{{ 'setup.passkey-intro' | translate }}</p>
+      }
     }
 
     <form class="auth-form" (submit)="submit($event)" novalidate>
@@ -84,6 +87,19 @@
         />
       }
 
+      @if (phase() === 'passkey') {
+        <label class="form-label" for="setup-passkey-label">{{ 'profile.passkeys.name' | translate }}</label>
+        <input
+          #passkeyLabelField
+          class="form-control"
+          id="setup-passkey-label"
+          [maxLength]="passkeyLabelMaxLength"
+          [placeholder]="'profile.passkeys.name-placeholder' | translate"
+          [value]="passkeyLabel()"
+          (input)="passkeyLabel.set(passkeyLabelField.value)"
+        />
+      }
+
       @if (phase() === 'codes') {
         <app-recovery-codes-list [codes]="recoveryCodes()" [(saved)]="codesSaved" />
       }
@@ -101,6 +117,13 @@
       } @else if (phase() === 'codes') {
         <button type="button" class="btn btn-primary save-btn mt-3" id="setup-finish" [disabled]="!codesSaved()" (click)="finish()">
           {{ 'setup.finish' | translate }}
+        </button>
+      } @else if (phase() === 'passkey') {
+        <button type="submit" class="btn btn-primary save-btn mt-3" id="setup-passkey-add" [disabled]="busy()">
+          {{ 'profile.passkeys.add' | translate }}
+        </button>
+        <button type="button" class="btn normal-btn mt-2" id="setup-passkey-skip" [disabled]="busy()" (click)="skipPasskey()">
+          {{ 'setup.passkey-skip' | translate }}
         </button>
       } @else {
         <button type="submit" class="btn btn-primary save-btn mt-3" id="setup-submit" [disabled]="busy()">

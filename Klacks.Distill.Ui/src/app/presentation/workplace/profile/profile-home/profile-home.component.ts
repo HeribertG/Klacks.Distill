@@ -3,12 +3,14 @@
 /**
  * Profile page of the owner, laid out like the sister product's profile page: the headline and one row of small tiles
  * (it wraps on a narrow window), the personal settings (theme and language), the password change, the authenticator app and recovery
- * codes, the signed-in devices, the sign-in log, the profile picture and the
+ * codes, the passkeys (internet mode only), the signed-in devices, the sign-in log, the profile picture and the
  * test of the microphone and the speech recognition. Personal data and messengers of the sister page are left out on purpose
  * (single owner account).
  */
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
+import { SessionService } from '../../../../application/session/session.service';
+import { ProfilePasskeysComponent } from '../profile-passkeys/profile-passkeys.component';
 import { ProfileDevicesComponent } from '../profile-devices/profile-devices.component';
 import { ProfileSignInsComponent } from '../profile-sign-ins/profile-sign-ins.component';
 import { ProfileCustomSettingComponent } from '../profile-custom-setting/profile-custom-setting.component';
@@ -19,9 +21,11 @@ import { ProfileSecondFactorComponent } from '../profile-second-factor/profile-s
 
 @Component({
   selector: 'app-profile-home',
-  imports: [TranslateModule, ProfileCustomSettingComponent, ProfilePasswordComponent, ProfileSecondFactorComponent, ProfileDevicesComponent, ProfileSignInsComponent, ProfilePictureComponent, ProfileMicrophoneTestComponent],
+  imports: [TranslateModule, ProfileCustomSettingComponent, ProfilePasswordComponent, ProfileSecondFactorComponent, ProfilePasskeysComponent, ProfileDevicesComponent, ProfileSignInsComponent, ProfilePictureComponent, ProfileMicrophoneTestComponent],
   templateUrl: './profile-home.component.html',
   styleUrl: './profile-home.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ProfileHomeComponent {}
+export class ProfileHomeComponent {
+  protected readonly passkeysEnabled = inject(SessionService).passkeysEnabled;
+}

@@ -18,11 +18,15 @@ export const SIGN_IN_EVENT_KIND_KEYS: Readonly<Record<string, string>> = {
   StepUp: 'profile.sign-ins.kind.step-up',
   StepUpLocked: 'profile.sign-ins.kind.step-up-locked',
   SecondFactorRefused: 'profile.sign-ins.kind.second-factor-refused',
+  PasskeyAdded: 'profile.sign-ins.kind.passkey-added',
+  PasskeyRemoved: 'profile.sign-ins.kind.passkey-removed',
+  LocksLifted: 'profile.sign-ins.kind.locks-lifted',
 };
 
 export const SIGN_IN_EVENT_METHOD_KEYS: Readonly<Record<string, string>> = {
   PasswordTotp: 'profile.sign-ins.method.totp',
   PasswordRecoveryCode: 'profile.sign-ins.method.recovery-code',
+  Passkey: 'profile.sign-ins.method.passkey',
 };
 
 export const SIGN_IN_EVENT_KIND_FALLBACK_KEY = 'profile.sign-ins.kind.unknown';
@@ -35,7 +39,7 @@ export const SIGN_IN_EVENT_LOCK_KINDS: readonly string[] = [
   'StepUpLocked',
 ];
 
-export const SIGN_IN_EVENT_OUTCOME_KINDS: readonly string[] = ['SignIn', 'Setup', 'PasswordChange', 'StepUp', 'TotpEnabled', 'TotpDisabled'];
+export const SIGN_IN_EVENT_OUTCOME_KINDS: readonly string[] = ['SignIn', 'Setup', 'PasswordChange', 'StepUp', 'TotpEnabled', 'TotpDisabled', 'PasskeyAdded'];
 
 export const SIGN_IN_EVENT_FAILED = 'Failed';
 

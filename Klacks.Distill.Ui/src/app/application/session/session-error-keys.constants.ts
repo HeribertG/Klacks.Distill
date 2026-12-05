@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { PasskeyFailure } from '../../domain/models/session/passkey-failure.type';
 
 export const SETUP_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.BAD_REQUEST]: 'setup.error.rules',
@@ -65,3 +66,34 @@ export const SETUP_AUTHENTICATOR_ERROR_KEYS: Readonly<Partial<Record<number, str
 export const LOGIN_WITH_CODE_WRONG_KEY = 'login.error.wrong-with-code';
 export const CODE_MISSING_KEY = 'second-factor.error.code-missing';
 export const SECOND_FACTOR_LOAD_ERROR_KEY = 'second-factor.error.load';
+
+export const PASSKEY_FAILURE_KEYS: Readonly<Record<PasskeyFailure, string>> = {
+  cancelled: 'passkey.error.cancelled',
+  unsupported: 'passkey.error.unsupported',
+  known: 'passkey.error.known',
+  failed: 'passkey.error.failed',
+};
+
+export const PASSKEY_SIGN_IN_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.UNAUTHORIZED]: 'passkey.error.refused',
+  [HttpStatus.NOT_FOUND]: 'passkey.error.unavailable',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'login.error.locked-unknown',
+};
+
+export const PASSKEY_STEP_UP_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'passkey.error.refused',
+  [HttpStatus.NOT_FOUND]: 'passkey.error.none',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'login.error.locked-unknown',
+};
+
+export const PASSKEY_CHANGE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'passkey.error.label',
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'passkey.error.refused',
+  [HttpStatus.CONFLICT]: 'passkey.error.limit',
+  [HttpStatus.NOT_FOUND]: 'passkey.error.gone',
+};
+
+export const PASSKEYS_LOAD_ERROR_KEY = 'passkey.error.load';
+export const LOCKS_LIFT_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.FORBIDDEN]: 'passkey.error.lift',
+};

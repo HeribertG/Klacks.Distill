@@ -9,7 +9,8 @@
  * server log or code file (a wrong code is 403, a block after too many wrong codes 429 with the wait in minutes), and the setup has two
  * more steps: the authenticator (QR code and the key to type by hand, confirmed by one current code; the password and the setup code
  * wait in memory only until the setup is sent) and the recovery codes, shown once, which the owner confirms having kept before the
- * dashboard opens. A waiting authenticator that expired (409) or a refused setup code sends the owner back to the first step.
+ * dashboard opens. A waiting authenticator that expired (409) or a refused setup code sends the owner back to the first step. When the
+ * browser supports passkeys, a last step offers to add the first passkey (recommended, "Skip" opens the dashboard without one).
  */
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
@@ -26,7 +27,11 @@ import {
   SETUP_CODE_MISSING_KEY,
   SETUP_ERROR_KEYS,
   SETUP_EXISTS_KEY,
+  PASSKEY_CHANGE_ERROR_KEYS,
 } from '../../../application/session/session-error-keys.constants';
+import { PasskeyService } from '../../../application/session/passkey.service';
+import { passkeyErrorKey } from '../../../application/session/passkey-error.helper';
+import { PASSKEY_LABEL_MAX_LENGTH } from '../../../domain/constants/passkey.constants';
 import { SessionService } from '../../../application/session/session.service';
 import { lockedWaitMinutes } from '../../../application/shared/lock-wait.helper';
 import { statusOf } from '../../../application/shared/http-status.helper';
@@ -54,6 +59,7 @@ const BACK_TO_START_STATUSES: readonly number[] = [HttpStatus.CONFLICT, HttpStat
 export class SetupComponent implements OnDestroy {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly passkeys = inject(PasskeyService);
   private readonly firstField = viewChild<PasswordInputComponent>('firstField');
   private readonly codeField = viewChild(CodeInputComponent);
   private heldPassword = '';
@@ -81,6 +87,8 @@ export class SetupComponent implements OnDestroy {
     return length >= this.minLength() && length <= this.maxLength();
   });
   readonly repeatOk = computed(() => this.password().length > 0 && this.password() === this.repeat());
+  readonly passkeyLabel = signal('');
+  readonly passkeyLabelMaxLength = PASSKEY_LABEL_MAX_LENGTH;
   readonly ruleParams = computed(() => ({ min: this.minLength(), max: this.maxLength() }));
   readonly groupedKey = computed(() => groupTotpKey(this.enrolment()?.secret ?? ''));
 
@@ -89,6 +97,10 @@ export class SetupComponent implements OnDestroy {
     if (this.busy() || this.ownerExists()) return;
     if (this.phase() === 'authenticator') {
       this.confirmAuthenticator();
+      return;
+    }
+    if (this.phase() === 'passkey') {
+      this.addPasskey();
       return;
     }
     const clientKey = this.clientCheck();
@@ -117,7 +129,34 @@ export class SetupComponent implements OnDestroy {
   finish(): void {
     if (!this.codesSaved()) return;
     this.recoveryCodes.set([]);
+    if (this.session.passkeysEnabled() && this.passkeys.supported()) {
+      this.errorKey.set(null);
+      this.phase.set('passkey');
+      return;
+    }
     void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL);
+  }
+
+  skipPasskey(): void {
+    if (this.busy()) return;
+    void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL);
+  }
+
+  private addPasskey(): void {
+    const label = this.passkeyLabel().trim();
+    if (label === '') {
+      this.errorKey.set(PASSKEY_CHANGE_ERROR_KEYS[HttpStatus.BAD_REQUEST] ?? null);
+      return;
+    }
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.passkeys
+      .add(label)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL),
+        error: (error: unknown) => this.errorKey.set(passkeyErrorKey(error, PASSKEY_CHANGE_ERROR_KEYS)),
+      });
   }
 
   goToLogin(): void {

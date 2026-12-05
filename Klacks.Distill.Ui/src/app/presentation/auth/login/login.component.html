@@ -55,6 +55,11 @@
       <button type="submit" class="btn btn-primary save-btn mt-3" id="login-submit" [disabled]="busy()">
         {{ 'login.submit' | translate }}
       </button>
+      @if (passkeyOffered() && phase() === 'password') {
+        <button type="button" class="btn normal-btn mt-2" id="login-passkey" [disabled]="busy()" (click)="signInWithPasskey()">
+          {{ 'login.passkey' | translate }}
+        </button>
+      }
       @if (phase() === 'code') {
         <button type="button" class="btn normal-btn mt-2" id="login-back" [disabled]="busy()" (click)="back()">
           {{ 'login.back' | translate }}

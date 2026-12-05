@@ -1,0 +1,70 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../../../../../assets/standard-styles/modal-buttons.scss";
+
+.container-header {
+  margin: 0;
+}
+
+.custom-container {
+  margin-top: 30px;
+  margin-inline-start: 30px;
+  margin-inline-end: 30px;
+}
+
+.passkeys-hint {
+  margin-bottom: 16px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.lift-hint {
+  margin-top: 24px;
+  margin-bottom: 8px;
+}
+
+.load-error {
+  margin-top: 8px;
+  color: var(--alertDangerText);
+}
+
+.passkey-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+}
+
+.passkey-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--colorBorder, transparent);
+}
+
+.passkey-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.passkey-meta {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+  margin-bottom: 6px;
+}
+
+.actions,
+.rename-form,
+.add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rename-form .form-control,
+.add-form .form-control {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.add-form .form-label {
+  flex-basis: 100%;
+  margin-bottom: 0;
+}

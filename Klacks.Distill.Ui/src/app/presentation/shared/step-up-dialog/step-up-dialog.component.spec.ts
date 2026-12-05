@@ -7,6 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
+import { BrowserPasskeyService } from '../../../infrastructure/webauthn/browser-passkey.service';
 import { StepUpDialogComponent } from './step-up-dialog.component';
 
 describe('StepUpDialogComponent', () => {
@@ -15,7 +16,7 @@ describe('StepUpDialogComponent', () => {
   let http: HttpTestingController;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
 
-  const create = async (totpEnabled: boolean): Promise<void> => {
+  const create = async (totpEnabled: boolean, passkeyCount = 0, passkeyOnly = false): Promise<void> => {
     activeModal = { close: vi.fn(), dismiss: vi.fn() };
     TestBed.configureTestingModule({
       imports: [StepUpDialogComponent],
@@ -23,16 +24,18 @@ describe('StepUpDialogComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: NgbActiveModal, useValue: activeModal },
+        { provide: BrowserPasskeyService, useValue: { supported: () => true, get: vi.fn(), create: vi.fn() } },
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
     TestBed.inject(TranslateService).use('en');
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(StepUpDialogComponent);
+    fixture.componentInstance.passkeyOnly.set(passkeyOnly);
     fixture.detectChanges();
     http
       .expectOne({ method: 'GET', url: '/api/session/second-factor' })
-      .flush({ totpEnabled, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: true, replaceNeedsCurrentCode: true });
+      .flush({ totpEnabled, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: true, replaceNeedsCurrentCode: true, passkeyCount });
     fixture.detectChanges();
     await fixture.whenStable();
     host = fixture.nativeElement as HTMLElement;
@@ -121,5 +124,24 @@ describe('StepUpDialogComponent', () => {
     await fixture.whenStable();
 
     expect(alertText()).toContain('10 min');
+  });
+
+  it('offers the passkey beside the password when the owner has one', async () => {
+    await create(true, 1);
+
+    expect(host.querySelector('#step-up-passkey')).not.toBeNull();
+    expect(host.querySelector('#step-up-password')).not.toBeNull();
+  });
+
+  it('asks for the passkey only when only a passkey is accepted, and says so when there is none', async () => {
+    await create(true, 1, true);
+    expect(host.querySelector('#step-up-password')).toBeNull();
+    expect(host.querySelector('#step-up-submit')).toBeNull();
+    expect(host.querySelector('#step-up-passkey')).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    await create(true, 0, true);
+    expect(host.querySelector('#step-up-passkey')).toBeNull();
+    expect((host.querySelector('#step-up-hint')?.textContent ?? '').trim()).toContain('First set up a passkey');
   });
 });
