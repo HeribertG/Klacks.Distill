@@ -474,7 +474,7 @@ func TestKnownLimitInterfaceConversionIsNotCaught(t *testing.T) {
 }
 
 func TestNoReplaceOfALibraryModule(t *testing.T) {
-	for _, path := range []string{filepath.Join("..", "go.mod"), filepath.Join("..", "signal", "go.mod")} {
+	for _, path := range []string{filepath.Join("..", "go.mod"), filepath.Join("..", "sm", "go.mod")} {
 		raw, err := os.ReadFile(path)
 		if os.IsNotExist(err) {
 			continue

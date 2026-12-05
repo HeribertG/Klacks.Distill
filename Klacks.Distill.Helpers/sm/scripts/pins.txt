@@ -1,0 +1,29 @@
+# Pinned inputs of the distill-sm build. Read by build-windows.ps1, build-linux.sh and .github/workflows/sm-build.yml.
+# Format: <name> <value> [<url>]. For downloads <value> is the sha256 of the file at <url>.
+# Digest sources: GitHub release asset digests (llvm-mingw, CMake, Ninja, protoc), static.rust-lang.org .sha256 files
+# (rustup-init), PyPI JSON digests (libclang wheels). nasm publishes no digest: its value was computed on 2026-12-05 from two
+# downloads of the same file (trust on first use).
+
+mautrix_commit febc9a661a626a98cfcb4c76171cbd1e4830a7bf
+libsignal_commit 904c8dc8216073b078a5f2f5090e3da8382e6a92
+libsignal_version v0.106.1
+rust_version 1.98.1
+source_date_epoch 1764806400
+
+rustup_x86_64-pc-windows-msvc 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-pc-windows-msvc/rustup-init.exe
+rustup_aarch64-pc-windows-msvc 407e0d72f81d26a01f9d032b8317908cbb2917ba22765474b682b41390792ad9 https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-pc-windows-msvc/rustup-init.exe
+rustup_x86_64-unknown-linux-gnu b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
+rustup_aarch64-unknown-linux-gnu 9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-unknown-linux-gnu/rustup-init
+
+llvm-mingw_amd64 89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158 https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-x86_64.zip
+llvm-mingw_arm64 cd0f47fbc4ce22b9b584fc57e0b9a0107fca4230c462c26302415834fa880d0a https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-aarch64.zip
+cmake_amd64 bfe6eadb245dc8213e0d3feea316b520cb2aae92f5667ffd76059ba6b05c430c https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip
+cmake_arm64 6782f11382941bb85c406eb3bd32a702222d8956535ae9cec5ee77395be2cc78 https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-arm64.zip
+ninja_amd64 07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65 https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip
+ninja_arm64 e52f0bdef9dfb1003229dbd6508a508c4073fd017247002adc66e5e806cb0391 https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-winarm64.zip
+libclang_amd64 4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb https://files.pythonhosted.org/packages/0b/2d/3f480b1e1d31eb3d6de5e3ef641954e5c67430d5ac93b7fa7e07589576c7/libclang-18.1.1-py2.py3-none-win_amd64.whl
+libclang_arm64 3f0e1f49f04d3cd198985fea0511576b0aee16f9ff0e0f0cad7f9c57ec3c20e8 https://files.pythonhosted.org/packages/71/cf/e01dc4cc79779cd82d77888a88ae2fa424d93b445ad4f6c02bfc18335b70/libclang-18.1.1-py2.py3-none-win_arm64.whl
+nasm_amd64 e0ba5157007abc7b1a65118a96657a961ddf55f7e3f632ee035366dfce039ca4 https://www.nasm.us/pub/nasm/releasebuilds/3.01/win64/nasm-3.01-win64.zip
+protoc_windows f0c128dc0d8492eceece83bb459a4c0e316764b929ffbf1aa416357fd644edd3 https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-win64.zip
+protoc_linux-amd64 121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278 https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-x86_64.zip
+protoc_linux-arm64 8b8f18bd2b30346efbc698dd5a73dd7c805f3ef8380f6dfc95c768f3f1852f6a https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-aarch_64.zip
