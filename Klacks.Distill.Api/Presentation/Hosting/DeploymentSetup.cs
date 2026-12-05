@@ -59,12 +59,14 @@ public static class DeploymentSetup
             forwarded.ForwardLimit = DeploymentDefaults.ForwardLimit;
             forwarded.KnownProxies.Clear();
             forwarded.KnownIPNetworks.Clear();
-            forwarded.KnownIPNetworks.Add(network);
             if (InternetModeStartupCheck.IsLoopbackProxy(network))
             {
-                forwarded.KnownIPNetworks.Clear();
                 forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv4));
                 forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv6));
+            }
+            else
+            {
+                forwarded.KnownIPNetworks.Add(network);
             }
         });
         builder.Services.PostConfigure<CookieAuthenticationOptions>(
