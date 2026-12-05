@@ -1760,6 +1760,8 @@
   "profile.sign-ins.kind.address-locked": "Address locked",
   "profile.sign-ins.kind.device-sign-out": "Device signed out",
   "profile.sign-ins.kind.locks-lifted": "Locks lifted",
+  "profile.sign-ins.kind.notification-recipient-changed": "Notification recipient replaced",
+  "profile.sign-ins.kind.notification-recipient-removed": "Notification recipient removed",
   "profile.sign-ins.kind.passkey-added": "Passkey added",
   "profile.sign-ins.kind.passkey-removed": "Passkey removed",
   "profile.sign-ins.kind.password-change": "Password change",

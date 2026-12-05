@@ -21,6 +21,8 @@ export const SIGN_IN_EVENT_KIND_KEYS: Readonly<Record<string, string>> = {
   PasskeyAdded: 'profile.sign-ins.kind.passkey-added',
   PasskeyRemoved: 'profile.sign-ins.kind.passkey-removed',
   LocksLifted: 'profile.sign-ins.kind.locks-lifted',
+  NotificationRecipientChanged: 'profile.sign-ins.kind.notification-recipient-changed',
+  NotificationRecipientRemoved: 'profile.sign-ins.kind.notification-recipient-removed',
 };
 
 export const SIGN_IN_EVENT_METHOD_KEYS: Readonly<Record<string, string>> = {

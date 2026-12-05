@@ -1760,6 +1760,8 @@
   "profile.sign-ins.kind.address-locked": "Adresse bloquée",
   "profile.sign-ins.kind.device-sign-out": "Appareil déconnecté",
   "profile.sign-ins.kind.locks-lifted": "Blocages levés",
+  "profile.sign-ins.kind.notification-recipient-changed": "Destinataire des alertes remplacé",
+  "profile.sign-ins.kind.notification-recipient-removed": "Destinataire des alertes supprimé",
   "profile.sign-ins.kind.passkey-added": "Clé d'accès ajoutée",
   "profile.sign-ins.kind.passkey-removed": "Clé d'accès supprimée",
   "profile.sign-ins.kind.password-change": "Changement de mot de passe",
