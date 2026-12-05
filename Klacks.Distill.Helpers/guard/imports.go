@@ -55,4 +55,9 @@ var AllowedImports = map[string][]string{
 // package of the sm module except sm/guard and the build probe sm/cmd/sm-probe), per package ("sm/adapter"), for the platform of
 // the runner that checks it (sm/guard, with cgo). Same rules as AllowedImports: a new import needs a reviewed entry, a stale entry
 // fails. The task that creates a package of ./sm adds its entry here in the same change; sm/guard finds the package by itself.
-var AllowedSignalImports = map[string][]string{}
+var AllowedSignalImports = map[string][]string{
+	"sm/adapter": {
+		"./core/session", "./core/sqlitestore", "context", "database/sql", "go.mau.fi/mautrix-signal/pkg/signalmeow/store",
+		"go.mau.fi/util/dbutil",
+	},
+}
