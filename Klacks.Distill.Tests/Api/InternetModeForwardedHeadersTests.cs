@@ -133,7 +133,7 @@ public class InternetModeForwardedHeadersTests
     [TestCase("127.0.0.1", "127.0.0.1", Http)]
     [TestCase("::1", "::1", Http)]
     [TestCase(ProxyAddress, ProxyAddress, Http)]
-    public async Task Behind_a_unix_socket_only_a_connection_without_an_address_sets_the_forwarded_headers(
+    public async Task Behind_a_unix_socket_only_a_connection_without_an_ip_address_counts_as_the_proxy_and_sets_the_forwarded_headers(
         string? caller, string expectedAddress, string expectedScheme)
     {
         await using var app = BuildInternetApp(proxyNetwork: null, urls: UnixSocketUrl);

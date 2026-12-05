@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// before the passkeys (L6) and the gate L7 (the password way with the authenticator code can be locked from outside, and there is no
 /// passkey yet to sign in past such a lock; the recovery codes are the only way past it). In the local mode: an
 /// <c>AllowedHosts</c> with <c>*</c>, or a binding that is not only this computer (a URL with another host, a wildcard host, or the
-/// port settings, which listen on every interface), makes the local API reachable from elsewhere.
+/// port settings, which listen on every interface), makes the local API reachable from elsewhere. A unix domain socket does not warn:
+/// only processes of this computer can open it.
 /// </summary>
 public static class DeploymentWarnings
 {
@@ -42,7 +43,7 @@ public static class DeploymentWarnings
 
         if (!string.IsNullOrWhiteSpace(httpPorts)
             || !string.IsNullOrWhiteSpace(httpsPorts)
-            || DeploymentListeners.Split(urls).Any(url => !DeploymentListeners.IsLoopbackUrl(url)))
+            || DeploymentListeners.Split(urls).Any(url => !DeploymentListeners.IsLoopbackUrl(url) && !DeploymentListeners.IsUnixSocketUrl(url)))
         {
             warnings.Add(NonLoopbackBindingWarning);
         }

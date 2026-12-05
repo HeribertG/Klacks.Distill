@@ -51,6 +51,13 @@ public class DeploymentWarningsTests
         DeploymentWarnings.Find(new DeploymentOptions(), ShippedHosts, urls, null, null).ShouldBe([DeploymentWarnings.NonLoopbackBindingWarning]);
     }
 
+    [TestCase("http://unix:/run/distill/api.sock")]
+    [TestCase("http://127.0.0.1:5080;http://unix:/run/distill/api.sock")]
+    public void A_unix_socket_does_not_warn_in_the_local_mode_because_only_this_computer_can_open_it(string urls)
+    {
+        DeploymentWarnings.Find(new DeploymentOptions(), ShippedHosts, urls, null, null).ShouldBeEmpty();
+    }
+
     [Test]
     public void The_port_settings_warn_because_they_listen_on_every_interface()
     {

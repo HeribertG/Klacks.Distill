@@ -35,21 +35,24 @@ public static class DeploymentSetup
     {
         var section = builder.Configuration.GetSection(DeploymentOptions.SectionName);
         var options = section.Get<DeploymentOptions>() ?? new DeploymentOptions();
-        var problems = InternetModeStartupCheck.FindProblems(
-            options, builder.Configuration[DeploymentDefaults.AllowedHostsKey], ReadListeners(builder.Configuration));
+        var listeners = ReadListeners(builder.Configuration);
+        var problems = InternetModeStartupCheck.FindProblems(options, builder.Configuration[DeploymentDefaults.AllowedHostsKey], listeners);
         if (problems.Count > 0)
         {
             throw new InvalidOperationException(StartRefusedPrefix + string.Join(ProblemSeparator, problems));
         }
 
+        var trust = new DeploymentProxyTrust(
+            options.IsInternet && InternetModeStartupCheck.TrustsUnixSocketProxy(options.TrustedProxyNetwork, listeners),
+            listeners.UnixSocketPaths);
         builder.Services.Configure<DeploymentOptions>(section);
+        builder.Services.AddSingleton(trust);
         if (!options.IsInternet)
         {
             return builder;
         }
 
         var host = PublicOriginRule.HostOf(options.PublicOrigin)!;
-        var socketProxy = TrustsUnixSocketProxy(builder.Configuration);
         builder.Services.Configure<HostFilteringOptions>(filtering =>
         {
             filtering.AllowedHosts = [host];
@@ -61,7 +64,7 @@ public static class DeploymentSetup
             forwarded.ForwardLimit = DeploymentDefaults.ForwardLimit;
             forwarded.KnownProxies.Clear();
             forwarded.KnownIPNetworks.Clear();
-            if (!socketProxy && InternetModeStartupCheck.TryParseNetwork(options.TrustedProxyNetwork, out var network))
+            if (!trust.TrustsUnixSocket && InternetModeStartupCheck.TryParseNetwork(options.TrustedProxyNetwork, out var network))
             {
                 forwarded.KnownIPNetworks.Add(network);
             }
@@ -83,10 +86,6 @@ public static class DeploymentSetup
         });
         return builder;
     }
-
-    private static bool TrustsUnixSocketProxy(IConfiguration configuration) =>
-        InternetModeStartupCheck.TrustsUnixSocketProxy(
-            configuration.GetSection(DeploymentOptions.SectionName)[nameof(DeploymentOptions.TrustedProxyNetwork)], ReadListeners(configuration));
 
     private static DeploymentListeners ReadListeners(IConfiguration configuration) => new(
         configuration[DeploymentDefaults.UrlsKey],
@@ -118,7 +117,11 @@ public static class DeploymentSetup
 
     /// <summary>
     /// Trusts the forwarded headers of the reverse proxy; the local mode adds nothing. Behind a unix domain socket only a connection
-    /// without an IP address (the socket) may set them: with no proxy network configured the middleware itself would believe any caller.
+    /// without an IP address may set them: with no proxy network configured the middleware itself would believe any caller.
+    /// <b>Assumption:</b> a connection without <c>RemoteIpAddress</c> is the unix socket of the proxy. That holds because the start check
+    /// allows no other listener next to the sockets and Kestrel gives every TCP connection an address. A future transport without an IP
+    /// address (named pipes, an in-process server) would be trusted as well and must be refused by the start check first (guards:
+    /// <c>InternetModeForwardedHeadersTests</c>, <c>SignInSecurityApiTests</c>).
     /// </summary>
     /// <param name="app">The application</param>
     public static WebApplication UseDistillForwardedHeaders(this WebApplication app)
@@ -128,7 +131,7 @@ public static class DeploymentSetup
             return app;
         }
 
-        if (TrustsUnixSocketProxy(app.Configuration))
+        if (app.Services.GetRequiredService<DeploymentProxyTrust>().TrustsUnixSocket)
         {
             app.UseWhen(context => context.Connection.RemoteIpAddress is null, socket => socket.UseForwardedHeaders());
         }
@@ -147,7 +150,7 @@ public static class DeploymentSetup
     /// <param name="app">The application</param>
     public static WebApplication UseDistillUnixSocketFileMode(this WebApplication app)
     {
-        var paths = ReadListeners(app.Configuration).UnixSocketPaths;
+        var paths = app.Services.GetRequiredService<DeploymentProxyTrust>().UnixSocketPaths;
         if (paths.Count == 0)
         {
             return app;

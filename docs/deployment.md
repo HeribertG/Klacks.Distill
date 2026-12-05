@@ -85,7 +85,8 @@ restarts `distill-stt` and `distill-api` and checks both (Stt on 127.0.0.1, the 
 /run/distill/api.sock` and the public `Host` header, otherwise the host filter answers 400). A failed check switches back to the previous release. The three newest releases stay.
 
 Rollback by hand: `distill-install-release --rollback` (the newest other release). A release from before the unix socket (2026-12-05) does not start with the later settings, and a later one not with the earlier: switching across that change
-needs the unit `/etc/systemd/system/distill-api.service`, `/etc/distill/distill.env` (`TrustedProxyNetwork=127.0.0.1/32`), the
+needs the unit `/etc/systemd/system/distill-api.service`, `/etc/distill/distill.env` (with `TrustedProxyNetwork=127.0.0.1/32`, which only a release from before the unix socket needs; every
+current release refuses to start with it), the
 Caddyfile and `/usr/local/sbin/distill-install-release` of the same time restored first (`systemctl daemon-reload`, `systemctl restart
 caddy`), then `--rollback`. A database migration is not rolled back; restore
 the pre-deploy dump for that (see "Restore").

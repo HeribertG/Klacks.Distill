@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Hosting;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -233,7 +234,7 @@ public class SignInSecurityApiTests
     }
 
     [Test]
-    public async Task Behind_the_unix_socket_proxy_the_forwarded_address_is_the_one_logged_and_counted_on_kestrel()
+    public async Task Behind_the_unix_socket_only_a_connection_without_an_ip_address_sets_the_logged_and_counted_address_on_kestrel()
     {
         await CreateOwnerAsync();
         await GiveOwnerAuthenticatorAsync(Unreadable);
@@ -241,6 +242,7 @@ public class SignInSecurityApiTests
         using var factory = DistillApiFactory.StartOnUnixSocket(
             socket, InternetModeApiTests.InternetSettings(Path.Combine(_folder, SetupCodeRules.FileName), null));
         using var client = UnixSocketHttp.Client(socket, PublicHost);
+        factory.Services.GetRequiredService<DeploymentProxyTrust>().TrustsUnixSocket.ShouldBeTrue();
 
         (await PublicLoginAsync(client, WrongPassword, ClientA)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await PublicLoginAsync(client, WrongPassword, ClientB)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
