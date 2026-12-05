@@ -102,6 +102,18 @@ $env:PROTOC = Join-Path $ProtocDir 'bin\protoc.exe'
 $env:LIBCLANG_PATH = $LibclangDir
 Set-Item "Env:BINDGEN_EXTRA_CLANG_ARGS_$TripleUnderscore" "--target=$Mingw -isystem $LlvmFwd/lib/clang/$clangVersion/include -isystem $LlvmFwd/include"
 $env:CMAKE_GENERATOR = 'Ninja'
+if ($Arch -eq 'amd64') {
+    # FindThreads in BoringSSL's CMake would add -pthread to every language, nasm included (nasm reads it as -p thread, a
+    # pre-include file, and fails). Presetting the cached probe result makes Threads need no flag; winpthread is linked by
+    # the Go step. boring-sys and cmake-rs read CMAKE_TOOLCHAIN_FILE_<target>.
+    $toolchainFile = Join-Path $Dirs.tc 'mingw-threads.cmake'
+    @(
+        "set(CMAKE_C_COMPILER $Mingw-clang)"
+        "set(CMAKE_CXX_COMPILER $Mingw-clang++)"
+        'set(CMAKE_HAVE_LIBC_PTHREAD 1 CACHE INTERNAL "pthread functions come from winpthread without -pthread")'
+    ) | Set-Content -Encoding ascii $toolchainFile
+    Set-Item "Env:CMAKE_TOOLCHAIN_FILE_$TripleUnderscore" $toolchainFile.Replace('\', '/')
+}
 $env:RUSTC_WRAPPER = ''
 $env:SOURCE_DATE_EPOCH = $Pins.source_date_epoch.Value
 $env:CARGO_TARGET_DIR = $Dirs.target

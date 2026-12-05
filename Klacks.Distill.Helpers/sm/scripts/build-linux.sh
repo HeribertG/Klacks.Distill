@@ -47,7 +47,8 @@ fetch() {
 
 protoc_zip="$(fetch "protoc_linux-$arch")"
 unzip -q "$protoc_zip" -d "$root/tc/protoc"
-export PROTOC="$root/tc/protoc/bin/protoc"
+# prost reads PROTOC; protobuf-parse (rust-protobuf) only searches PATH.
+export PROTOC="$root/tc/protoc/bin/protoc" PATH="$root/tc/protoc/bin:$PATH"
 
 export RUSTUP_HOME="$root/rustup" CARGO_HOME="$root/cargo"
 rustup_init="$(fetch "rustup_$triple")"
