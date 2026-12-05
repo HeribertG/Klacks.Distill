@@ -11,7 +11,7 @@
     aria-controls="header-notifications-panel"
     (click)="toggle()"
   >
-    <fa-icon [icon]="icon" aria-hidden="true" />
+    <app-icon-notification />
     @if (count() > 0) {
       <span class="bell-badge" id="header-notifications-badge" aria-hidden="true">{{ badge() }}</span>
     }

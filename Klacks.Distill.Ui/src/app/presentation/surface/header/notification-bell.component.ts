@@ -12,7 +12,6 @@
  */
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { OwnerNotificationOverviewService } from '../../../application/owner-notifications/owner-notification-overview.service';
 import { LanguageService } from '../../../application/preferences/language.service';
@@ -26,16 +25,16 @@ import {
 import { formatTime } from '../../../domain/helpers/date-format.helper';
 import { isChannelProblem } from '../../../domain/helpers/owner-notification-channel-status.helper';
 import { hasChannelProblem, openCount, orderedGroups } from '../../../domain/helpers/owner-notification-overview.helper';
+import { IconNotificationComponent } from '../../icons/icon-notification.component';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { IconCommandTone } from '../../shared/icon-command/icon-command-tone.type';
-import { NOTIFICATION_BELL_ICON } from './notification-bell-icons.constants';
 
 const BADGE_LIMIT = 99;
 const BADGE_OVERFLOW = `${BADGE_LIMIT}+`;
 
 @Component({
   selector: 'app-notification-bell',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, RouterLink],
+  imports: [TranslateModule, IconNotificationComponent, IconCommandDirective, RouterLink],
   templateUrl: './notification-bell.component.html',
   styleUrl: './notification-bell.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,7 +48,6 @@ export class NotificationBellComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly uiLanguage = inject(LanguageService).language;
 
-  protected readonly icon = NOTIFICATION_BELL_ICON;
   protected readonly keys = OwnerNotificationBellKeys;
   protected readonly settingsPath = `/${AppPaths.SETTINGS}`;
   protected readonly settingsFragment = SETTINGS_NOTIFICATIONS_FRAGMENT;
