@@ -1,0 +1,17 @@
+@use "../../auth/auth-card";
+
+.lines {
+  white-space: pre-line;
+}
+
+.legal-links {
+  padding-inline-start: 1.25rem;
+}
+
+.legal-back {
+  margin: 16px 0 32px;
+}
+
+a {
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,40 @@
+<div class="background">
+  <main class="container first">
+    <h1 class="auth-title">{{ 'imprint.title' | translate }}</h1>
+
+    <h2>{{ 'imprint.contact-title' | translate }}</h2>
+    <p class="lines">{{ 'imprint.contact-address' | translate }}</p>
+    <p class="lines">{{ 'imprint.contact-reach' | translate }}</p>
+
+    <h2>{{ 'imprint.representative-title' | translate }}</h2>
+    <p>{{ 'imprint.representative' | translate }}</p>
+
+    <h2>{{ 'imprint.dispute-title' | translate }}</h2>
+    <p>{{ 'imprint.dispute-text' | translate }}</p>
+    <p class="lines">{{ 'imprint.dispute-address' | translate }}</p>
+
+    <h2>{{ 'imprint.disclaimer-title' | translate }}</h2>
+    <p>{{ 'imprint.disclaimer-text' | translate }}</p>
+
+    <section id="imprint-licence">
+      <h2>{{ 'imprint.licence-title' | translate }}</h2>
+      <p>{{ 'licence.text' | translate: { licence: licence } }}</p>
+      <p>
+        {{ 'licence.source' | translate }}
+        <a id="imprint-source-code-link" [href]="sourceCodeUrl" target="_blank" rel="noopener noreferrer">{{ sourceCodeUrl }}</a>
+      </p>
+      <ul class="legal-links">
+        <li>
+          <a id="imprint-licence-link" [routerLink]="licencePath">{{ 'imprint.licence-page' | translate }}</a>
+        </li>
+        <li>
+          <a id="imprint-third-party-link" [routerLink]="thirdPartyPath">{{ 'licence.third-party' | translate }}</a>
+        </li>
+      </ul>
+    </section>
+
+    <p class="legal-back">
+      <a id="imprint-back-link" routerLink="/">{{ 'licence.back' | translate }}</a>
+    </p>
+  </main>
+</div>

@@ -1,15 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Footer with the licence name (a link to the licence page) and the links to the source code of the running version and to
- * the licences of the components used (a page).
+ * Footer with the links to the imprint page, the privacy page and the source code of the running version (AGPL-3.0).
  */
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { BUILD_INFO_VALUE } from '../../../../build-info';
 import { AppPaths } from '../../../domain/constants/app-paths.constants';
-import { LICENCE_NAME, SOURCE_CODE_URL } from '../../../domain/constants/source-code.constants';
+import { SOURCE_CODE_URL } from '../../../domain/constants/source-code.constants';
 import { toSourceCodeUrl } from '../../../domain/helpers/source-code-url.helper';
 
 @Component({
@@ -20,8 +19,7 @@ import { toSourceCodeUrl } from '../../../domain/helpers/source-code-url.helper'
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FooterComponent {
-  readonly licencePath = `/${AppPaths.LICENCE}`;
+  readonly imprintPath = `/${AppPaths.IMPRINT}`;
+  readonly privacyPath = `/${AppPaths.PRIVACY}`;
   readonly sourceCodeUrl = toSourceCodeUrl(SOURCE_CODE_URL, BUILD_INFO_VALUE);
-  readonly licence = LICENCE_NAME;
-  readonly thirdPartyPath = `/${AppPaths.THIRD_PARTY_LICENCES}`;
 }

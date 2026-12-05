@@ -30,6 +30,14 @@ export const routes: Routes = [
       import('./presentation/legal/third-party-licences/third-party-licences.component').then((m) => m.ThirdPartyLicencesComponent),
   },
   {
+    path: AppPaths.IMPRINT,
+    loadComponent: () => import('./presentation/legal/imprint/imprint.component').then((m) => m.ImprintComponent),
+  },
+  {
+    path: AppPaths.PRIVACY,
+    loadComponent: () => import('./presentation/legal/privacy/privacy.component').then((m) => m.PrivacyComponent),
+  },
+  {
     path: '',
     component: ShellComponent,
     canActivate: [signedInGuard],

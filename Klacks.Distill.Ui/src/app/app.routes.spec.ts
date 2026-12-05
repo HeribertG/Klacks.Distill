@@ -3,7 +3,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { routes } from './app.routes';
+import { ImprintComponent } from './presentation/legal/imprint/imprint.component';
 import { LicenceComponent } from './presentation/legal/licence/licence.component';
+import { PrivacyComponent } from './presentation/legal/privacy/privacy.component';
 import { ThirdPartyLicencesComponent } from './presentation/legal/third-party-licences/third-party-licences.component';
 import { SettingsComponent } from './presentation/workplace/settings/settings.component';
 
@@ -55,5 +57,16 @@ describe('the licence route', () => {
     expect(thirdParty?.canActivate).toBeUndefined();
     expect(thirdParty?.children).toBeUndefined();
     expect(await thirdParty?.loadComponent?.()).toBe(ThirdPartyLicencesComponent);
+  });
+
+  it.each([
+    ['imprint', ImprintComponent],
+    ['privacy', PrivacyComponent],
+  ])('opens the page /%s without a session too', async (path, component) => {
+    const page = routes.find((route) => route.path === path);
+
+    expect(page?.canActivate).toBeUndefined();
+    expect(page?.children).toBeUndefined();
+    expect(await page?.loadComponent?.()).toBe(component);
   });
 });

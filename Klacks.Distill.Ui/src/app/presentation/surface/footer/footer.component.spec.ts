@@ -23,26 +23,23 @@ describe('FooterComponent', () => {
     return fixture.nativeElement as HTMLElement;
   };
 
-  it('names the licence and links it to the licence page inside the app', () => {
-    const link = create().querySelector('#footer-licence-link') as HTMLAnchorElement;
+  it.each([
+    ['#footer-imprint-link', 'Legal notice', '/imprint'],
+    ['#footer-privacy-link', 'Privacy', '/privacy'],
+  ])('shows %s as a link to a page inside the app', (selector, text, path) => {
+    const link = create().querySelector(selector) as HTMLAnchorElement;
 
-    expect(link.textContent).toContain('Licence: AGPL-3.0-only');
-    expect(link.getAttribute('href')).toBe('/licence');
+    expect(link.textContent).toContain(text);
+    expect(link.getAttribute('href')).toBe(path);
     expect(link.getAttribute('target')).toBeNull();
   });
 
   it('links to the source code in a new tab without leaking the opener', () => {
     const link = create().querySelector('#footer-source-code-link') as HTMLAnchorElement;
 
+    expect(link.textContent).toContain('Source code (AGPL-3.0)');
     expect(link.getAttribute('href')).toBe(SOURCE_CODE_URL);
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-  });
-
-  it('links to the page with the licences of the components used, by an absolute path', () => {
-    const link = create().querySelector('#footer-third-party-link') as HTMLAnchorElement;
-
-    expect(link.getAttribute('href')).toBe('/licence/third-party');
-    expect(link.getAttribute('target')).toBeNull();
   });
 });
