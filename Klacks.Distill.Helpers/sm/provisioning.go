@@ -17,7 +17,7 @@ import (
 const (
 	provisioningURLPrefix = "sgnl://linkdevice?"
 	provisioningTimeout   = 60 * time.Second
-	probeDeviceName       = "distill-sm-probe"
+	probeDeviceName       = "distill-sm-probe" // used only when linking completes, which the probe never reaches
 )
 
 // provisioningCheck opens the provisioning websocket, waits for the device-link URL and stops right there: no store, no
@@ -36,7 +36,7 @@ func provisioningCheck() error {
 			fmt.Println(provisioningURLPrefix + " ok")
 			return nil
 		case signalmeow.StateProvisioningError:
-			return fmt.Errorf("provisioning: %w", resp.Err)
+			return errors.New("provisioning failed before the device-link URL")
 		}
 	}
 	return errors.New("provisioning ended without a device-link URL")

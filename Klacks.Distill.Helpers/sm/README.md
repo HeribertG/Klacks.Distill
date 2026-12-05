@@ -31,7 +31,7 @@ only `core`, `wa` and `cmd`; covering the helper's code is part of the helper pl
 Workflow `.github/workflows/sm-build.yml` (manual only): a check job (gofmt, `go mod verify`, the pins below agree with
 `go.mod` and with the libsignal submodule of mautrix-signal), then each target built twice on a native runner in the same fixed
 root (`C:\dsm`, `/opt/dsm`), then a comparison of the sha256 of `libsignal_ffi.a` and of the binary. A differing binary fails the
-run; a differing `libsignal_ffi.a` with an identical binary is a warning. Binaries and hashes are kept 7 days, nothing is
+run; a differing `libsignal_ffi.a` with an identical binary is a warning. Only the hashes are kept (7 days); binaries are not uploaded until the notices exist, nothing is
 published.
 
 The recipe is in `scripts/` and runs the same way by hand:

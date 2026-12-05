@@ -81,6 +81,7 @@ if ($LASTEXITCODE -ne 0) { throw 'rustup-init failed' }
 $Src = Join-Path $Dirs.src 'libsignal'
 $commit = $Pins.libsignal_commit.Value
 git init -q $Src
+if ($LASTEXITCODE -ne 0) { throw 'git init failed' }
 git -C $Src config core.autocrlf false
 git -C $Src fetch -q --depth 1 https://github.com/signalapp/libsignal.git $commit
 if ($LASTEXITCODE -ne 0) { throw 'fetching libsignal failed' }
