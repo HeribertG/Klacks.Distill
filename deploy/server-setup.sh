@@ -14,7 +14,9 @@
 #  5. Settings: /etc/distill/distill.env and /etc/distill/stt.env with a generated speech key (0640, group of the service).
 #  6. Key ring certificate (create-keyring-certificate.sh) and the age key pair of the backups: the PUBLIC key stays on the server,
 #     the private key is written once to /root/distill-backup-identity.txt for the owner to move into his password manager.
-#  7. systemd units, the backup timer, the reset command, the Caddyfile with an EMPTY allowlist (every client gets 403).
+#  7. systemd units, the backup timer, the reset command, the Caddyfile with an EMPTY allowlist (every client gets 403). Caddy reaches
+#     the API over the unix socket /run/distill/api.sock: the group distill-proxy owns its folder and caddy is its only member.
+#     An older distill.env that still trusts a loopback proxy (TrustedProxyNetwork=127.0.0.1/32) loses that line.
 #     The user distill-fetch (group distill-fetch) may only run distill-fetch-serve over SSH: read the encrypted backups.
 #  8. Docker (not used by the native installation) is stopped and disabled, not removed.
 #
@@ -55,6 +57,7 @@ install -d -o root -g root -m 0755 /opt/distill /opt/distill/releases
 install -d -o distill -g distill -m 0700 /var/lib/distill
 install -d -o distill-stt -g distill-stt -m 0700 /var/lib/distill-stt /var/lib/distill-stt/models
 install -d -o root -g root -m 0755 /etc/distill
+getent group distill-proxy >/dev/null || groupadd --system distill-proxy
 getent group distill-fetch >/dev/null || groupadd --system distill-fetch
 id distill-fetch >/dev/null 2>&1 || useradd --system --gid distill-fetch --home-dir /var/lib/distill-fetch --create-home   --shell /bin/sh distill-fetch
 install -d -o root -g distill-fetch -m 0750 /srv/distill /srv/distill/backups
@@ -84,7 +87,6 @@ if [[ ! -f /etc/distill/distill.env ]]; then
     cat > /etc/distill/distill.env <<EOF
 Distill__Deployment__Mode=Internet
 Distill__Deployment__PublicOrigin=https://$host
-Distill__Deployment__TrustedProxyNetwork=127.0.0.1/32
 Security__KeyRingPath=/var/lib/distill/keyring
 ConnectionStrings__Default=Host=/var/run/postgresql;Database=distill;Username=distill
 Distill__Speech__LocalSttUrl=http://127.0.0.1:5095/
@@ -93,6 +95,7 @@ EOF
     printf 'Stt__ApiKey=%s\n' "$stt_key" > /etc/distill/stt.env )
   unset stt_key
 fi
+sed -i '/^Distill__Deployment__TrustedProxyNetwork=127\.0\.0\.1\/32$/d' /etc/distill/distill.env
 chown root:distill /etc/distill/distill.env && chmod 0640 /etc/distill/distill.env
 chown root:distill-stt /etc/distill/stt.env && chmod 0640 /etc/distill/stt.env
 
@@ -118,6 +121,7 @@ if [[ ! -f /etc/caddy/distill-allowlist.caddy ]]; then
     > /etc/caddy/distill-allowlist.caddy
 fi
 chmod 0644 /etc/caddy/Caddyfile /etc/caddy/distill-allowlist.caddy
+usermod -aG distill-proxy caddy
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 systemctl daemon-reload
 systemctl enable distill-api distill-stt >/dev/null 2>&1

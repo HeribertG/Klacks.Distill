@@ -20,7 +20,9 @@ services on one Ubuntu 26.04 server; the server never builds anything (no SDK, n
 | Backup public key | `/etc/distill/backup-recipient.txt` | root |
 | Caddy | `/etc/caddy/Caddyfile`, allowlist `/etc/caddy/distill-allowlist.caddy`, admin socket `/var/lib/caddy/admin.sock` (caddy, 0600) | root |
 
-Services: `distill-api` (user `distill`, `127.0.0.1:5080` only, `ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges`,
+Services: `distill-api` (user `distill`, the unix socket `/run/distill/api.sock` only and no TCP port; the folder belongs to the
+group `distill-proxy` (setgid, `2750`, set by `ExecStartPre`), whose only member is `caddy`, and Distill gives the socket `0660` once it
+listens, so only Caddy, Distill and root can open it; `ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges`,
 `PrivateTmp`, `SystemCallFilter=@system-service`, `ProtectProc=invisible`, writes only `/var/lib/distill`, `MemoryMax=2G`),
 `distill-stt` (user `distill-stt`, `127.0.0.1:5095` only, with its key, 4 threads, the same sandbox, `MemoryMax=3G`),
 `postgresql@19-main` (unix socket only: `listen_addresses = ''`, no TCP port at all; Distill connects over the socket with peer
@@ -29,8 +31,8 @@ UFW; its admin API is a unix socket only the caddy user can open, so no other pr
 `distill-backup.timer` (nightly). Docker is installed on the server but stopped and disabled; it is not used.
 
 Distill runs in the internet mode: `Distill__Deployment__Mode=Internet`, `PublicOrigin=https://<host>`,
-`TrustedProxyNetwork=127.0.0.1/32` (Caddy on the same server; accepted only because the API listens on loopback alone, see
-`docs/api.md`, "Deployment mode"), `Security__KeyRingPath=/var/lib/distill/keyring` with the certificate. The WhatsApp helper is a
+no `TrustedProxyNetwork` (Caddy on the same server reaches the API over the unix socket, which is the trusted proxy; `Urls` is set
+in the unit; see `docs/api.md`, "Deployment mode"; loopback is no longer trusted), `Security__KeyRingPath=/var/lib/distill/keyring` with the certificate. The WhatsApp helper is a
 child process of the API and runs in its sandbox; its path and SHA-256 come from the release (`release.env`).
 
 ## First installation
@@ -79,10 +81,13 @@ SHA-256, Klacks.Stt at the tag in `deploy/stt-version`), copies the archive to t
 last 3 are kept) and from there to the server. The runner never gets the server's key. The runner is still a trust boundary: the checksum and the commit line in `RELEASE` come from it too, so they catch
 mistakes, not a compromised runner (whoever controls the runner can ship code that runs on the server). On the server `distill-install-release`
 checks the SHA-256, **writes an encrypted dump first**, unpacks into a new release folder, writes `release.env`, switches `current`,
-restarts `distill-stt` and `distill-api` and checks both on 127.0.0.1 (the API with the public `Host` header, otherwise the host filter
-answers 400). A failed check switches back to the previous release. The three newest releases stay.
+restarts `distill-stt` and `distill-api` and checks both (Stt on 127.0.0.1, the API with `curl --unix-socket /run/distill/api.sock`
+and the public `Host` header, otherwise the host filter answers 400). A failed check switches back to the previous release. The three newest releases stay.
 
-Rollback by hand: `distill-install-release --rollback` (the newest other release). A database migration is not rolled back; restore
+Rollback by hand: `distill-install-release --rollback` (the newest other release). A release from before the unix socket (2026-12-05) does not start with the later settings, and a later one not with the earlier: switching across that change
+needs the unit `/etc/systemd/system/distill-api.service`, `/etc/distill/distill.env` (`TrustedProxyNetwork=127.0.0.1/32`), the
+Caddyfile and `/usr/local/sbin/distill-install-release` of the same time restored first (`systemctl daemon-reload`, `systemctl restart
+caddy`), then `--rollback`. A database migration is not rolled back; restore
 the pre-deploy dump for that (see "Restore").
 
 ## Supply chain of a release
@@ -173,5 +178,7 @@ The first call after a start or after `Stt:IdleUnloadSeconds` (300 s) also loads
 
 From any computer that is not on the allowlist: `curl -sS -o /dev/null -w '%{http_code}\n' https://<host>/` gives 403 (also with
 `-4`, `-6` and against the bare addresses, where no certificate matches). On the server `ss -tlnp` shows only 22, 80 and 443 on
-public addresses (TCP; no UDP 443); 5080 and 5095 listen on loopback only; PostgreSQL and the Caddy admin API listen on unix
-sockets only.
+public addresses (TCP; no UDP 443); 5095 (Stt) listens on loopback only and the API on no TCP port at all; the API, PostgreSQL and
+the Caddy admin API listen on unix sockets only. Through the socket:
+`curl -sS -o /dev/null -w '%{http_code}\n' --unix-socket /run/distill/api.sock -H 'Host: <host>' http://distill/api/session` gives 200 as
+root or as `caddy` (`runuser -u caddy -- curl ...`) and "Permission denied" for any other user (`runuser -u distill-stt -- curl ...`).

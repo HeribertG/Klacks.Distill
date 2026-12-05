@@ -108,6 +108,29 @@ internal sealed class DistillApiFactory(
         return factory;
     }
 
+    /// <summary>
+    /// Starts the application on real Kestrel with the configuration of a proxy on the unix domain socket (the binding URL is the socket,
+    /// so the start check and the forwarded headers see a socket-only installation). Kestrel listens on the socket and, as a test seam
+    /// only, also on a loopback port (listed first, the factory needs an address it can read): a caller there shows what a local
+    /// process that is not the proxy achieves.
+    /// </summary>
+    /// <param name="socketPath">The socket file; Kestrel creates it</param>
+    /// <param name="settings">Further configuration values; the binding URL is set to the socket</param>
+    /// <param name="overrides">Optional service replacements</param>
+    internal static DistillApiFactory StartOnUnixSocket(
+        string socketPath, IReadOnlyDictionary<string, string?> settings, Action<IServiceCollection>? overrides = null)
+    {
+        var withSocket = new Dictionary<string, string?>(settings) { [WebHostDefaults.ServerUrlsKey] = UnixSocketHttp.UrlOf(socketPath) };
+        var factory = new DistillApiFactory(overrides, settings: withSocket);
+        factory.UseKestrel(kestrel =>
+        {
+            kestrel.Listen(IPAddress.Loopback, 0);
+            kestrel.ListenUnixSocket(socketPath);
+        });
+        factory.StartServer();
+        return factory;
+    }
+
     internal IReadOnlyCollection<string> KestrelAddresses =>
         Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses.ToList() ?? [];
 

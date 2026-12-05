@@ -379,7 +379,7 @@ public class InternetModeApiTests
         return _factory;
     }
 
-    internal static Dictionary<string, string?> InternetSettings(string codeFile, string proxyNetwork) => new()
+    internal static Dictionary<string, string?> InternetSettings(string codeFile, string? proxyNetwork) => new()
     {
         [ModeKey] = nameof(DeploymentMode.Internet),
         [PublicOriginKey] = PublicOrigin,

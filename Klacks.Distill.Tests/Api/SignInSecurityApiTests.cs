@@ -25,7 +25,8 @@ namespace Klacks.Distill.Tests.Api;
 /// The persistent brake and the sign-in log on the real application: a lock outlives a restart, a flood against a locked way writes
 /// nothing, every session step writes its row in the closed vocabulary with the address of the request and no secret anywhere, the log
 /// route needs the session and pages, and the address counted is the one of the trusted proxy's forwarded header only (two clients
-/// behind the proxy count apart; a caller outside the proxy network cannot change its address with the header).
+/// behind the proxy count apart, also behind the unix domain socket on real Kestrel, where a loopback caller keeps its own address; a caller outside the proxy network cannot change
+/// its address with the header).
 /// </summary>
 [TestFixture]
 public class SignInSecurityApiTests
@@ -47,7 +48,9 @@ public class SignInSecurityApiTests
     private const string ProxyNetwork = "172.30.0.0/24";
     private const string ClientA = "203.0.113.10";
     private const string ClientB = "203.0.113.20";
+    private const string ClientC = "203.0.113.30";
     private const string Loopback = "127.0.0.1";
+    private const string UnixHost = "unix:";
     private const int Flood = 20;
     private const string TestTotpSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
     private const string WrongCode = "000000";
@@ -227,6 +230,32 @@ public class SignInSecurityApiTests
         rows.Where(row => row.Outcome == SignInEventOutcome.Failed).ShouldAllBe(row => row.Ip == ClientA);
         rows.ShouldContain(row => row.Kind == SignInEventKind.AddressLocked && row.Ip == ClientA);
         rows.Single(row => row.Outcome == SignInEventOutcome.Succeeded).Ip.ShouldBe(ClientB);
+    }
+
+    [Test]
+    public async Task Behind_the_unix_socket_proxy_the_forwarded_address_is_the_one_logged_and_counted_on_kestrel()
+    {
+        await CreateOwnerAsync();
+        await GiveOwnerAuthenticatorAsync(Unreadable);
+        var socket = UnixSocketHttp.SocketPathIn(_folder);
+        using var factory = DistillApiFactory.StartOnUnixSocket(
+            socket, InternetModeApiTests.InternetSettings(Path.Combine(_folder, SetupCodeRules.FileName), null));
+        using var client = UnixSocketHttp.Client(socket, PublicHost);
+
+        (await PublicLoginAsync(client, WrongPassword, ClientA)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await PublicLoginAsync(client, WrongPassword, ClientB)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using var local = new HttpClient { BaseAddress = new Uri(factory.KestrelAddresses.First(address => !address.Contains(UnixHost, StringComparison.Ordinal))) };
+        (await PublicLoginAsync(local, WrongPassword, ClientC)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var rows = await EventsAsync();
+        rows.Select(row => row.Ip).ShouldBe([ClientA, ClientB, Loopback], ignoreOrder: true);
+        await using var context = TestDatabase.CreateContext();
+        var keys = await context.AuthThrottles.AsNoTracking().Select(row => row.Key).ToListAsync();
+        keys.ShouldContain(AuthThrottleCounters.AddressKey(ClientA));
+        keys.ShouldContain(AuthThrottleCounters.AddressKey(ClientB));
+        keys.ShouldContain(AuthThrottleCounters.AddressKey(Loopback));
+        keys.ShouldNotContain(AuthThrottleCounters.AddressKey(ClientC));
+        keys.ShouldNotContain(AuthThrottleCounters.AddressKey(null));
     }
 
     [Test]

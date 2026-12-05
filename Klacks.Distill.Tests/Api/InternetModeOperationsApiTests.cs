@@ -20,8 +20,9 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// The operation pieces of the internet mode on the real application (delivery L5): the flood brake answers 429 with
 /// <c>Retry-After</c> after <see cref="SessionRateLimit.PermitsPerWindow"/> sign-in requests per address and never in the local mode;
-/// a proxy on the same server (<c>127.0.0.1/32</c>) is trusted when the API listens on this computer alone, so its forwarded scheme and
-/// client address count (each forwarded client has its own window); and the start stops without a key ring certificate or with a key
+/// a proxy on the same server is trusted over the unix domain socket the API listens on alone, so its forwarded scheme and client
+/// address count (each forwarded client has its own window), while a loopback proxy network or a socket next to a TCP port stops the
+/// start; and the start stops without a key ring certificate or with a key
 /// in the folder that no certificate protects.
 /// </summary>
 [TestFixture]
@@ -99,46 +100,55 @@ public class InternetModeOperationsApiTests
     }
 
     [Test]
-    public async Task A_proxy_on_this_computer_is_trusted_and_every_forwarded_client_has_its_own_window()
+    public async Task A_proxy_on_the_unix_socket_is_trusted_and_every_forwarded_client_has_its_own_window()
     {
-        _factory = DistillApiFactory.StartOnKestrel(settings: InternetModeApiTests.InternetSettings(_codeFile, LoopbackProxyNetwork));
-        var port = new Uri(_factory.KestrelAddresses.Single()).Port;
+        var socket = UnixSocketHttp.SocketPathIn(_folder);
+        _factory = DistillApiFactory.StartOnUnixSocket(socket, InternetModeApiTests.InternetSettings(_codeFile, null));
+        using var client = UnixSocketHttp.Client(socket, PublicHost);
 
-        var state = await RawHttpClient.SendAsync(port, "GET", StatePath, ProxyHeaders(FirstClient));
-        state.Status.ShouldBe((int)HttpStatusCode.OK);
-        state.Headers.Keys.ShouldContain(key => string.Equals(key, HeaderNames.StrictTransportSecurity, StringComparison.OrdinalIgnoreCase));
+        var state = await SendAsync(client, HttpMethod.Get, StatePath, FirstClient);
+        state.StatusCode.ShouldBe(HttpStatusCode.OK);
+        state.Headers.Contains(HeaderNames.StrictTransportSecurity).ShouldBeTrue();
 
         for (var request = 0; request < SessionRateLimit.PermitsPerWindow; request++)
         {
-            (await RawHttpClient.SendAsync(port, "POST", LoginPath, ProxyHeaders(FirstClient))).Status
-                .ShouldNotBe((int)HttpStatusCode.TooManyRequests);
+            (await SendAsync(client, HttpMethod.Post, LoginPath, FirstClient)).StatusCode.ShouldNotBe(HttpStatusCode.TooManyRequests);
         }
 
-        (await RawHttpClient.SendAsync(port, "POST", LoginPath, ProxyHeaders(FirstClient))).Status.ShouldBe((int)HttpStatusCode.TooManyRequests);
-        (await RawHttpClient.SendAsync(port, "POST", LoginPath, ProxyHeaders(SecondClient))).Status
-            .ShouldNotBe((int)HttpStatusCode.TooManyRequests);
+        (await SendAsync(client, HttpMethod.Post, LoginPath, FirstClient)).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await SendAsync(client, HttpMethod.Post, LoginPath, SecondClient)).StatusCode.ShouldNotBe(HttpStatusCode.TooManyRequests);
     }
 
     [Test]
-    public void A_proxy_on_this_computer_is_trusted_on_both_loopback_addresses()
+    public void A_proxy_on_the_unix_socket_configures_no_proxy_address_or_network()
     {
-        _factory = new DistillApiFactory(settings: InternetModeApiTests.InternetSettings(_codeFile, LoopbackProxyNetwork));
+        var settings = InternetModeApiTests.InternetSettings(_codeFile, null);
+        settings[DeploymentDefaults.UrlsKey] = UnixSocketHttp.UrlOf(UnixSocketHttp.SocketPathIn(_folder));
+        _factory = new DistillApiFactory(settings: settings);
         using var client = _factory.CreateClient();
 
-        _factory.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value.KnownIPNetworks.ShouldBe(
-            [System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv4), System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv6)],
-            ignoreOrder: true);
+        var forwarded = _factory.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
+        forwarded.KnownIPNetworks.ShouldBeEmpty();
+        forwarded.KnownProxies.ShouldBeEmpty();
     }
 
     [Test]
-    public void A_proxy_on_this_computer_stops_the_start_when_the_api_listens_elsewhere()
+    public void A_loopback_proxy_stops_the_start_although_the_api_listens_on_this_computer_alone()
     {
-        var settings = InternetModeApiTests.InternetSettings(_codeFile, LoopbackProxyNetwork);
+        _factory = new DistillApiFactory(settings: InternetModeApiTests.InternetSettings(_codeFile, LoopbackProxyNetwork));
+
+        Should.Throw<Exception>(() => _factory.CreateClient()).ToString().ShouldContain(InternetModeStartupCheck.LoopbackProxyProblem);
+    }
+
+    [Test]
+    public void A_unix_socket_next_to_a_tcp_port_stops_the_start()
+    {
+        var settings = InternetModeApiTests.InternetSettings(_codeFile, null);
+        settings[DeploymentDefaults.UrlsKey] = UnixSocketHttp.UrlOf(UnixSocketHttp.SocketPathIn(_folder));
         settings[DeploymentDefaults.HttpPortsKey] = "8080";
         _factory = new DistillApiFactory(settings: settings);
 
-        Should.Throw<Exception>(() => _factory.CreateClient()).ToString()
-            .ShouldContain(InternetModeStartupCheck.LoopbackProxyNeedsLoopbackListenerProblem);
+        Should.Throw<Exception>(() => _factory.CreateClient()).ToString().ShouldContain(InternetModeStartupCheck.MixedListenersProblem);
     }
 
     [Test]
@@ -163,11 +173,12 @@ public class InternetModeOperationsApiTests
         Should.Throw<Exception>(() => _factory.CreateClient()).ToString().ShouldContain(KeyRingProtectionCheck.UnprotectedKeyProblem);
     }
 
-    private static Dictionary<string, string> ProxyHeaders(string client) => new()
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string forwardedFor)
     {
-        ["Host"] = PublicHost,
-        [ForwardedForHeader] = client,
-        [ForwardedProtoHeader] = Https,
-        [RequestGuardHeaders.RequiredHeaderName] = RequestGuardHeaders.RequiredHeaderValue,
-    };
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.Add(ForwardedForHeader, forwardedFor);
+        request.Headers.Add(ForwardedProtoHeader, Https);
+        request.Headers.Add(RequestGuardHeaders.RequiredHeaderName, RequestGuardHeaders.RequiredHeaderValue);
+        return await client.SendAsync(request);
+    }
 }

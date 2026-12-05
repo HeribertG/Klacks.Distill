@@ -8,7 +8,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// Where the API listens, as the configuration names it: the binding URLs (<c>urls</c>, also from <c>ASPNETCORE_URLS</c> and
 /// <c>--urls</c>), the port settings (<c>http_ports</c>, <c>https_ports</c>, which listen on every interface) and the URLs of the
-/// Kestrel endpoints (<c>Kestrel:Endpoints:*:Url</c>).
+/// Kestrel endpoints (<c>Kestrel:Endpoints:*:Url</c>). A binding URL is either TCP (an address and a port) or a unix domain socket
+/// (<c>http://unix:/run/distill/api.sock</c>).
 /// </summary>
 /// <param name="Urls">The binding URLs separated by semicolons; null when none is configured</param>
 /// <param name="HttpPorts">The configured <c>http_ports</c></param>
@@ -21,10 +22,11 @@ public sealed record DeploymentListeners(string? Urls, string? HttpPorts, string
     public static DeploymentListeners Unknown { get; } = new(null, null, null, []);
 
     /// <summary>
-    /// True only when at least one binding URL is configured, every binding URL and every Kestrel endpoint names this computer
-    /// (<c>localhost</c>, <c>127.0.0.1</c>, <c>[::1]</c>) and no port setting is set; anything unset or unreadable is false.
+    /// True only when at least one binding URL is configured, every binding URL and every Kestrel endpoint is a unix domain socket
+    /// (<c>http://unix:/path</c>) and no port setting is set; anything unset or unreadable is false. Such an API has no TCP port at all:
+    /// only a process that may open the socket file can reach it.
     /// </summary>
-    public bool IsLoopbackOnly
+    public bool IsUnixSocketOnly
     {
         get
         {
@@ -32,9 +34,42 @@ public sealed record DeploymentListeners(string? Urls, string? HttpPorts, string
             return urls.Count > 0
                 && string.IsNullOrWhiteSpace(HttpPorts)
                 && string.IsNullOrWhiteSpace(HttpsPorts)
-                && urls.All(IsLoopbackUrl)
-                && KestrelEndpointUrls.All(IsLoopbackUrl);
+                && urls.All(IsUnixSocketUrl)
+                && KestrelEndpointUrls.All(IsUnixSocketUrl);
         }
+    }
+
+    /// <summary>True when at least one binding URL or Kestrel endpoint is a unix domain socket.</summary>
+    public bool HasUnixSocket => Split(Urls).Any(IsUnixSocketUrl) || KestrelEndpointUrls.Any(IsUnixSocketUrl);
+
+    /// <summary>The socket files of the unix domain socket listeners, in the order configured.</summary>
+    public IReadOnlyList<string> UnixSocketPaths =>
+        Split(Urls).Concat(KestrelEndpointUrls).Select(UnixSocketPathOf).OfType<string>().ToList();
+
+    /// <summary>True when the URL names a unix domain socket the way Kestrel reads it (<c>http://unix:/path</c>).</summary>
+    /// <param name="url">A binding URL</param>
+    public static bool IsUnixSocketUrl(string url) => UnixSocketPathOf(url) is not null;
+
+    /// <summary>The socket file of a unix domain socket URL (Kestrel ends the path at the next colon, a path base follows it); null otherwise.</summary>
+    /// <param name="url">A binding URL</param>
+    public static string? UnixSocketPathOf(string url)
+    {
+        var schemeEnd = url.IndexOf(DeploymentDefaults.SchemeDelimiter, StringComparison.Ordinal);
+        if (schemeEnd <= 0)
+        {
+            return null;
+        }
+
+        var rest = url[(schemeEnd + DeploymentDefaults.SchemeDelimiter.Length)..];
+        if (!rest.StartsWith(DeploymentDefaults.UnixSocketHostPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var path = rest[(DeploymentDefaults.UnixSocketHostPrefix.Length - 1)..];
+        var pathEnd = path.IndexOf(DeploymentDefaults.UnixSocketPathEnd);
+        var socketPath = pathEnd < 0 ? path : path[..pathEnd];
+        return socketPath.Length > 1 ? socketPath : null;
     }
 
     /// <summary>True when the URL is absolute and its host is this computer.</summary>

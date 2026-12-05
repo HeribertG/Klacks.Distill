@@ -10,8 +10,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The configuration part of the start check of the internet mode: every single condition fails on its own, everything in order lets
-/// the installation start, and the local mode is never checked. A proxy on the same server (exactly 127.0.0.1/32 or ::1/128) is
-/// accepted only while the API listens on this computer alone. Also the rule for the public origin and its normalised form.
+/// the installation start, and the local mode is never checked. A proxy on the same server is trusted by its unix domain socket only
+/// (every listener a socket, no proxy network); loopback is refused, and sockets next to TCP listeners too. Also the rule for the public origin and its normalised form.
 /// </summary>
 [TestFixture]
 public class InternetModeStartupCheckTests
@@ -127,47 +127,78 @@ public class InternetModeStartupCheckTests
     [TestCase("127.0.0.1/32", "http://127.0.0.1:5080")]
     [TestCase("::1/128", "http://[::1]:5080")]
     [TestCase("127.0.0.1/32", "http://localhost:5080;http://127.0.0.1:5081")]
-    public void A_proxy_on_this_computer_is_accepted_when_the_api_listens_on_this_computer_alone(string network, string urls)
+    [TestCase("127.0.0.1/32", null)]
+    [TestCase("::1/128", "http://0.0.0.0:5080")]
+    public void A_loopback_proxy_stops_the_start_even_when_the_api_listens_on_this_computer_alone(string network, string? urls)
     {
         var options = Internet();
         options.TrustedProxyNetwork = network;
 
-        InternetModeStartupCheck.FindProblems(options, null, new DeploymentListeners(urls, null, null, [])).ShouldBeEmpty();
+        InternetModeStartupCheck.FindProblems(options, null, new DeploymentListeners(urls, null, null, []))
+            .ShouldBe([InternetModeStartupCheck.LoopbackProxyProblem]);
     }
 
-    [TestCase("http://0.0.0.0:5080", null, null)]
-    [TestCase("http://*:5080", null, null)]
-    [TestCase("http://127.0.0.1:5080;http://203.0.113.9:5080", null, null)]
-    [TestCase("http://127.0.0.1:5080", "8080", null)]
-    [TestCase("http://127.0.0.1:5080", null, "8443")]
-    [TestCase(null, null, null)]
-    public void A_proxy_on_this_computer_stops_the_start_when_the_api_may_listen_elsewhere(string? urls, string? httpPorts, string? httpsPorts)
+    [TestCase("http://unix:/run/distill/api.sock", null)]
+    [TestCase("http://unix:/run/distill/api.sock", "")]
+    [TestCase("http://unix:/run/distill/api.sock;https://UNIX:/run/distill/other.sock", "  ")]
+    public void A_proxy_on_a_unix_socket_is_accepted_when_every_listener_is_a_socket_and_no_network_is_set(string urls, string? network)
     {
         var options = Internet();
-        options.TrustedProxyNetwork = "127.0.0.1/32";
+        options.TrustedProxyNetwork = network;
+        var listeners = new DeploymentListeners(urls, null, null, []);
 
-        InternetModeStartupCheck.FindProblems(options, null, new DeploymentListeners(urls, httpPorts, httpsPorts, []))
-            .ShouldBe([InternetModeStartupCheck.LoopbackProxyNeedsLoopbackListenerProblem]);
+        InternetModeStartupCheck.FindProblems(options, null, listeners).ShouldBeEmpty();
+        InternetModeStartupCheck.TrustsUnixSocketProxy(network, listeners).ShouldBeTrue();
     }
 
-    [TestCase("http://0.0.0.0:8080")]
-    [TestCase("")]
-    public void A_proxy_on_this_computer_stops_the_start_with_a_kestrel_endpoint_elsewhere(string endpointUrl)
+    [TestCase("172.30.0.0/24")]
+    [TestCase("127.0.0.1/32")]
+    public void A_proxy_network_next_to_a_unix_socket_stops_the_start(string network)
     {
         var options = Internet();
-        options.TrustedProxyNetwork = "::1/128";
+        options.TrustedProxyNetwork = network;
+        var listeners = new DeploymentListeners("http://unix:/run/distill/api.sock", null, null, []);
 
-        InternetModeStartupCheck.FindProblems(options, null, new DeploymentListeners("http://127.0.0.1:5080", null, null, [endpointUrl]))
-            .ShouldBe([InternetModeStartupCheck.LoopbackProxyNeedsLoopbackListenerProblem]);
+        InternetModeStartupCheck.FindProblems(options, null, listeners).ShouldBe([InternetModeStartupCheck.UnixSocketWithProxyNetworkProblem]);
+        InternetModeStartupCheck.TrustsUnixSocketProxy(network, listeners).ShouldBeFalse();
     }
 
-    [Test]
-    public void A_proxy_on_this_computer_stops_the_start_when_the_listeners_are_unknown()
+    [TestCase("http://unix:/run/distill/api.sock;http://127.0.0.1:5080", null, null, null)]
+    [TestCase("http://unix:/run/distill/api.sock", "8080", null, null)]
+    [TestCase("http://unix:/run/distill/api.sock", null, "8443", null)]
+    [TestCase("http://unix:/run/distill/api.sock", null, null, "http://127.0.0.1:5081")]
+    [TestCase("http://127.0.0.1:5080", null, null, "http://unix:/run/distill/api.sock")]
+    public void A_unix_socket_next_to_a_tcp_listener_stops_the_start(string urls, string? httpPorts, string? httpsPorts, string? endpoint)
     {
         var options = Internet();
-        options.TrustedProxyNetwork = "127.0.0.1/32";
+        options.TrustedProxyNetwork = null;
+        var listeners = new DeploymentListeners(urls, httpPorts, httpsPorts, endpoint is null ? [] : [endpoint]);
 
-        InternetModeStartupCheck.FindProblems(options, null).ShouldBe([InternetModeStartupCheck.LoopbackProxyNeedsLoopbackListenerProblem]);
+        InternetModeStartupCheck.FindProblems(options, null, listeners).ShouldBe([InternetModeStartupCheck.MixedListenersProblem]);
+        InternetModeStartupCheck.TrustsUnixSocketProxy(null, listeners).ShouldBeFalse();
+    }
+
+    [TestCase("http://127.0.0.1:5080")]
+    [TestCase(null)]
+    public void Tcp_listeners_without_a_proxy_network_stop_the_start(string? urls)
+    {
+        var options = Internet();
+        options.TrustedProxyNetwork = null;
+
+        InternetModeStartupCheck.FindProblems(options, null, new DeploymentListeners(urls, null, null, []))
+            .ShouldBe([InternetModeStartupCheck.TrustedProxyNetworkMissingProblem]);
+    }
+
+    [TestCase("http://unix:/run/distill/api.sock", "/run/distill/api.sock")]
+    [TestCase("https://unix:/run/distill/api.sock:/base", "/run/distill/api.sock")]
+    [TestCase("http://unix:/", null)]
+    [TestCase("http://unix:run/distill/api.sock", null)]
+    [TestCase("http://127.0.0.1:5080", null)]
+    [TestCase("unix:/run/distill/api.sock", null)]
+    public void A_unix_socket_url_is_read_the_way_kestrel_reads_it(string url, string? expected)
+    {
+        DeploymentListeners.UnixSocketPathOf(url).ShouldBe(expected);
+        DeploymentListeners.IsUnixSocketUrl(url).ShouldBe(expected is not null);
     }
 
     [TestCase("*")]

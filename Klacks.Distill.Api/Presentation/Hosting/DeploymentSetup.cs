@@ -15,9 +15,10 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// Reads the section <c>Distill:Deployment</c> and prepares the internet mode. The start stops with an exception that names every
 /// problem when <see cref="InternetModeStartupCheck"/> finds one (fail closed); a mode name the configuration cannot read stops it too.
 /// In the internet mode the allowed host is exactly the host of the public origin (a request without a host is refused as well),
-/// forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>) are trusted only from the trusted proxy network and only one
-/// hop deep (a proxy on this computer is trusted on both loopback addresses, 127.0.0.1 and ::1, because the API then listens on
-/// loopback alone and the proxy may connect over either), HSTS is sent for one year with subdomains and without preload, and the session cookie is named
+/// forwarded headers (<c>X-Forwarded-For</c>, <c>X-Forwarded-Proto</c>) are trusted only one hop deep and only from the trusted proxy:
+/// a proxy on this computer is trusted by its unix domain socket (every listener is a socket, the headers count only on a connection
+/// without an IP address, which is the socket), a proxy elsewhere by its private network over TCP; loopback is never trusted. The
+/// socket file gets the mode 0660 once the server listens (the group of its folder is the proxy's, see deploy/systemd). HSTS is sent for one year with subdomains and without preload, and the session cookie is named
 /// <c>__Host-distill_session</c> and is always <c>Secure</c> (whatever scheme the request names), with <c>Path=/</c> and no domain, as the
 /// prefix demands. The local mode keeps all of this as it was: no
 /// forwarded headers, no HSTS, the hosts of <c>AllowedHosts</c>.
@@ -47,7 +48,7 @@ public static class DeploymentSetup
         }
 
         var host = PublicOriginRule.HostOf(options.PublicOrigin)!;
-        InternetModeStartupCheck.TryParseNetwork(options.TrustedProxyNetwork, out var network);
+        var socketProxy = TrustsUnixSocketProxy(builder.Configuration);
         builder.Services.Configure<HostFilteringOptions>(filtering =>
         {
             filtering.AllowedHosts = [host];
@@ -59,12 +60,7 @@ public static class DeploymentSetup
             forwarded.ForwardLimit = DeploymentDefaults.ForwardLimit;
             forwarded.KnownProxies.Clear();
             forwarded.KnownIPNetworks.Clear();
-            if (InternetModeStartupCheck.IsLoopbackProxy(network))
-            {
-                forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv4));
-                forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(DeploymentDefaults.LoopbackProxyNetworkIPv6));
-            }
-            else
+            if (!socketProxy && InternetModeStartupCheck.TryParseNetwork(options.TrustedProxyNetwork, out var network))
             {
                 forwarded.KnownIPNetworks.Add(network);
             }
@@ -86,6 +82,10 @@ public static class DeploymentSetup
         });
         return builder;
     }
+
+    private static bool TrustsUnixSocketProxy(IConfiguration configuration) =>
+        InternetModeStartupCheck.TrustsUnixSocketProxy(
+            configuration.GetSection(DeploymentOptions.SectionName)[nameof(DeploymentOptions.TrustedProxyNetwork)], ReadListeners(configuration));
 
     private static DeploymentListeners ReadListeners(IConfiguration configuration) => new(
         configuration[DeploymentDefaults.UrlsKey],
@@ -115,15 +115,58 @@ public static class DeploymentSetup
         return app;
     }
 
-    /// <summary>Trusts the forwarded headers of the reverse proxy; the local mode adds nothing.</summary>
+    /// <summary>
+    /// Trusts the forwarded headers of the reverse proxy; the local mode adds nothing. Behind a unix domain socket only a connection
+    /// without an IP address (the socket) may set them: with no proxy network configured the middleware itself would believe any caller.
+    /// </summary>
     /// <param name="app">The application</param>
     public static WebApplication UseDistillForwardedHeaders(this WebApplication app)
     {
-        if (app.Services.GetRequiredService<IOptions<DeploymentOptions>>().Value.IsInternet)
+        if (!app.Services.GetRequiredService<IOptions<DeploymentOptions>>().Value.IsInternet)
+        {
+            return app;
+        }
+
+        if (TrustsUnixSocketProxy(app.Configuration))
+        {
+            app.UseWhen(context => context.Connection.RemoteIpAddress is null, socket => socket.UseForwardedHeaders());
+        }
+        else
         {
             app.UseForwardedHeaders();
         }
 
+        return app;
+    }
+
+    /// <summary>
+    /// Gives every unix domain socket the API listens on the mode 0660 once the server has started (the service's umask creates it 0600,
+    /// which shuts the proxy out); on Windows nothing is changed. A socket that cannot be changed stays closed to the proxy and is logged.
+    /// </summary>
+    /// <param name="app">The application</param>
+    public static WebApplication UseDistillUnixSocketFileMode(this WebApplication app)
+    {
+        var paths = ReadListeners(app.Configuration).UnixSocketPaths;
+        if (paths.Count == 0 || OperatingSystem.IsWindows())
+        {
+            return app;
+        }
+
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(DeploymentDefaults.WarningsCategory);
+        app.Lifetime.ApplicationStarted.Register(() =>
+        {
+            foreach (var path in paths)
+            {
+                try
+                {
+                    File.SetUnixFileMode(path, DeploymentDefaults.UnixSocketFileMode);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("The unix socket {SocketPath} keeps its mode; the proxy may not reach it ({ErrorKind}).", path, exception.GetType().Name);
+                }
+            }
+        });
         return app;
     }
 

@@ -323,6 +323,7 @@ builder.Services.AddHostedService<DistillPollingService>();
 var app = builder.Build();
 
 app.LogDistillDeploymentWarnings();
+app.UseDistillUnixSocketFileMode();
 TelegramLogSink.Install(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(TelegramLogSink.CategoryName));
 
 if (!EF.IsDesignTime)

@@ -21,7 +21,8 @@ namespace Klacks.Distill.Tests.Api;
 /// The forwarded headers of the internet mode. On real Kestrel the caller is 127.0.0.1, which is never in a (private) proxy network:
 /// <c>X-Forwarded-Proto: https</c> is not believed, so no HSTS is sent (HSTS goes on https answers only). On the configured middleware:
 /// <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> count only for a caller in the network (also written as an IPv4-mapped IPv6
-/// address) and only one hop deep.
+/// address) and only one hop deep. Behind a unix domain socket only a connection without an IP address (the socket) sets them; a
+/// connection from loopback or any other address keeps its own address and scheme.
 /// Also what the setup configures: exactly the public host and no empty host, and HSTS for one year with subdomains and no preload.
 /// </summary>
 [TestFixture]
@@ -46,6 +47,7 @@ public class InternetModeForwardedHeadersTests
     private const string ProxyNetworkKey = "Distill:Deployment:TrustedProxyNetwork";
     private const string InternetMode = "Internet";
     private const int HstsDays = 365;
+    private const string UnixSocketUrl = "http://unix:/run/distill/api.sock";
 
     private string _folder = null!;
 
@@ -127,6 +129,28 @@ public class InternetModeForwardedHeadersTests
         context.Request.Scheme.ShouldBe(expected);
     }
 
+    [TestCase(null, ClientAddress, Https)]
+    [TestCase("127.0.0.1", "127.0.0.1", Http)]
+    [TestCase("::1", "::1", Http)]
+    [TestCase(ProxyAddress, ProxyAddress, Http)]
+    public async Task Behind_a_unix_socket_only_a_connection_without_an_address_sets_the_forwarded_headers(
+        string? caller, string expectedAddress, string expectedScheme)
+    {
+        await using var app = BuildInternetApp(proxyNetwork: null, urls: UnixSocketUrl);
+        app.UseDistillForwardedHeaders();
+        var pipeline = ((IApplicationBuilder)app).Build();
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = caller is null ? null : IPAddress.Parse(caller);
+        context.Request.Scheme = Http;
+        context.Request.Headers[ForwardedForHeader] = SpoofedAddress + ", " + ClientAddress;
+        context.Request.Headers[ForwardedProtoHeader] = Https;
+
+        await pipeline(context);
+
+        context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(expectedAddress));
+        context.Request.Scheme.ShouldBe(expectedScheme);
+    }
+
     [Test]
     public async Task The_setup_allows_exactly_the_public_host_and_sends_hsts_for_a_year_without_preload()
     {
@@ -146,12 +170,17 @@ public class InternetModeForwardedHeadersTests
         hsts.Preload.ShouldBeFalse();
     }
 
-    private static WebApplication BuildInternetApp()
+    private static WebApplication BuildInternetApp(string? proxyNetwork = DockerProxyNetwork, string? urls = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Configuration[ModeKey] = InternetMode;
         builder.Configuration[PublicOriginKey] = PublicOrigin;
-        builder.Configuration[ProxyNetworkKey] = DockerProxyNetwork;
+        builder.Configuration[ProxyNetworkKey] = proxyNetwork;
+        if (urls is not null)
+        {
+            builder.Configuration[DeploymentDefaults.UrlsKey] = urls;
+        }
+
         builder.AddDistillDeployment();
         return builder.Build();
     }
