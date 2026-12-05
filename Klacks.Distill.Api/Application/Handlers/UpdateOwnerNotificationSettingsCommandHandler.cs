@@ -21,7 +21,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="reader">Asks the bot service whose token it is</param>
 /// <param name="secretProtector">Encrypts the token for storage</param>
 /// <param name="pairings">The pairing in progress, dropped when the bot changes</param>
-/// <param name="warning">Warns the recipient before its bot is replaced or removed</param>
+/// <param name="warning">Warns the recipient before its bot is replaced or removed, or before the switch silences it in the local mode</param>
 public sealed class UpdateOwnerNotificationSettingsCommandHandler(
     IOwnerNotificationSettingsRepository settings,
     IOwnerNotificationEventRepository events,
@@ -75,6 +75,10 @@ public sealed class UpdateOwnerNotificationSettingsCommandHandler(
                 removeBot ? SignInEventKind.NotificationRecipientRemoved : SignInEventKind.NotificationRecipientChanged,
                 request.Device,
                 cancellationToken);
+        }
+        else if (input.TelegramEnabled == false)
+        {
+            await warning.WarnBeforeSwitchOffAsync(request.Device, cancellationToken);
         }
 
         await settings.SaveOwnerChoicesAsync(input.TelegramEnabled!.Value, input.Language!, linkBaseUrl, cancellationToken);

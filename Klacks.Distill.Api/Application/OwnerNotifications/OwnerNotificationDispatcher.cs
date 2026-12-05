@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -38,7 +39,9 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// delivered or ambiguous message keeps the claim, one that certainly did not leave is released and tried after
 /// <see cref="SecurityAlertRules.RetryMinutes"/> minutes (or the longer flood wait of the service, at most an hour), a refused one after an
 /// hour, a rejected token or chat right away once the channel is fixed (the channel state is saved), and a cancellation during the
-/// delivery releases the claim before it goes on (a duplicate alert is better than a lost one).
+/// delivery releases the claim before it goes on (a duplicate alert is better than a lost one). An open alert older than the retention of
+/// the sign-in log is resolved even without a recipient. Right before the recipient changes, <see cref="WarnBeforeRecipientChangeAsync"/>
+/// sends the change and every open alert apart from the limits and the due time.
 /// </summary>
 /// <param name="settings">The owner's notification settings: switch, token, chat, language, link, channel state, dispatch times</param>
 /// <param name="events">The event ledger with the reservation and its revert</param>
@@ -137,15 +140,23 @@ public sealed class OwnerNotificationDispatcher(
     /// </summary>
     public async Task DispatchSecurityAsync(CancellationToken cancellationToken)
     {
+        var nowUtc = clock.UtcNow;
+        var open = (await events.ListOpenAsync(cancellationToken)).Where(row => OwnerNotificationKindRules.IsSecurityAlert(row.Kind)).ToList();
+        var expiredUtc = nowUtc.AddDays(-SignInEventDefaults.RetentionDays);
+        var expired = open.Where(row => row.ConditionSinceUtc < expiredUtc).Select(row => row.Id).ToList();
+        if (expired.Count > 0)
+        {
+            await events.ResolveAsync(expired, nowUtc, cancellationToken);
+        }
+
         var setting = await settings.GetAsync(cancellationToken);
         if (!OwnerNotificationReadiness.CanCarrySecurityAlert(setting, deployment.Value.IsInternet))
         {
             return;
         }
 
-        var nowUtc = clock.UtcNow;
-        var due = (await events.ListOpenAsync(cancellationToken))
-            .Where(row => OwnerNotificationKindRules.IsSecurityAlert(row.Kind) && row.ReportedUtc is null && row.DueUtc <= nowUtc)
+        var due = open
+            .Where(row => row.ConditionSinceUtc >= expiredUtc && row.ReportedUtc is null && row.DueUtc <= nowUtc)
             .ToList();
         if (due.Count == 0)
         {
@@ -174,7 +185,7 @@ public sealed class OwnerNotificationDispatcher(
                 var batch = left == 1 && pending.Count > 1
                     ? pending.ToList()
                     : staleWaiting.Count > 1 ? staleWaiting : [pending[0]];
-                if (!await SendSecurityAsync(batch, rowsById, setting, cancellationToken))
+                if (!Continues(await SendSecurityAsync(batch, rowsById, setting, cancellationToken)))
                 {
                     return;
                 }
@@ -186,7 +197,58 @@ public sealed class OwnerNotificationDispatcher(
         }
     }
 
-    private async Task<bool> SendSecurityAsync(
+    /// <summary>
+    /// Tells the recipient still stored, right before its bot or chat is replaced or removed (or, in the local mode, the switch is turned
+    /// off), about the change and every alert still open: apart from the flood limit and from the due time (an alert released into the
+    /// future goes too). The change itself goes first as its own message and is tried once more after a failure that certainly did not
+    /// leave or was refused; the rest follows as one message (one alert in full, several as one summary), so the chat's rate limit is not hit.
+    /// When the change row was not detected (a failed detection), the open alerts still go.
+    /// </summary>
+    /// <returns>Whether the change message was delivered (or possibly delivered)</returns>
+    public async Task<bool> WarnBeforeRecipientChangeAsync(CancellationToken cancellationToken)
+    {
+        var setting = await settings.GetAsync(cancellationToken);
+        if (!OwnerNotificationReadiness.HasRecipient(setting))
+        {
+            return false;
+        }
+
+        var waiting = (await events.ListOpenAsync(cancellationToken))
+            .Where(row => OwnerNotificationKindRules.IsSecurityAlert(row.Kind) && row.ReportedUtc is null)
+            .ToList();
+        var rowsById = (await signIns.ListByIdsAsync(waiting.Select(LogRowId).ToList(), cancellationToken)).ToDictionary(row => row.Id);
+        var known = waiting.Where(row => rowsById.ContainsKey(LogRowId(row))).OrderBy(row => row.ConditionSinceUtc).ThenBy(row => row.Id).ToList();
+        var change = known.LastOrDefault(row => IsRecipientChange(rowsById[LogRowId(row)].Kind));
+        var told = false;
+        if (change is not null)
+        {
+            var outcome = await SendSecurityAsync([change], rowsById, setting, cancellationToken);
+            if (outcome is OwnerNotificationDeliveryOutcome.NotSent or OwnerNotificationDeliveryOutcome.Refused)
+            {
+                outcome = await SendSecurityAsync([change], rowsById, setting, cancellationToken);
+            }
+
+            if (!Continues(outcome))
+            {
+                return false;
+            }
+
+            told = true;
+        }
+
+        var rest = known.Where(row => row.Id != change?.Id).ToList();
+        if (rest.Count > 0)
+        {
+            await SendSecurityAsync(rest, rowsById, setting, cancellationToken);
+        }
+
+        return told;
+    }
+
+    private static bool IsRecipientChange(SignInEventKind kind) =>
+        kind is SignInEventKind.NotificationRecipientChanged or SignInEventKind.NotificationRecipientRemoved;
+
+    private async Task<OwnerNotificationDeliveryOutcome> SendSecurityAsync(
         List<OwnerNotificationEvent> batch,
         IReadOnlyDictionary<Guid, SignInEvent> rowsById,
         OwnerNotificationSetting setting,
@@ -198,7 +260,7 @@ public sealed class OwnerNotificationDispatcher(
         var ids = batch.Select(row => row.Id).ToList();
         if (await alerts.ClaimAsync(ids, NextClaimUtc(), cancellationToken) == 0)
         {
-            return true;
+            return OwnerNotificationDeliveryOutcome.Delivered;
         }
 
         OwnerNotificationDelivery delivery;
@@ -219,23 +281,27 @@ public sealed class OwnerNotificationDispatcher(
                 var floodWait = TimeSpan.FromSeconds(Math.Min(delivery.RetryAfterSeconds ?? 0, OwnerNotificationRules.MaxRetryAfterSeconds));
                 await alerts.ReleaseAsync(
                     ids, clock.UtcNow + (floodWait > SecurityRetryDelay ? floodWait : SecurityRetryDelay), CancellationToken.None);
-                return false;
+                break;
             case OwnerNotificationDeliveryOutcome.Refused:
                 await alerts.ReleaseAsync(ids, clock.UtcNow + RefusedDelay, CancellationToken.None);
-                return false;
+                break;
             case OwnerNotificationDeliveryOutcome.TokenRejected:
             case OwnerNotificationDeliveryOutcome.RecipientUnreachable:
                 await alerts.ReleaseAsync(ids, clock.UtcNow, CancellationToken.None);
                 await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!, setting.ChatId!.Value);
-                return false;
-            default:
-                return true;
+                break;
         }
+
+        return delivery.Outcome;
     }
+
+    private static bool Continues(OwnerNotificationDeliveryOutcome outcome) =>
+        outcome is OwnerNotificationDeliveryOutcome.Delivered or OwnerNotificationDeliveryOutcome.Ambiguous;
 
     private DateTime NextClaimUtc()
     {
         var nowUtc = clock.UtcNow;
+        nowUtc = new DateTime(nowUtc.Ticks - (nowUtc.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
         _lastClaimUtc = nowUtc > _lastClaimUtc ? nowUtc : _lastClaimUtc.AddMicroseconds(1);
         return _lastClaimUtc;
     }

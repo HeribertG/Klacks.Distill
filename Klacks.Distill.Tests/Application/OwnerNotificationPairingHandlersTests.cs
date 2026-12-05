@@ -295,8 +295,14 @@ public partial class OwnerNotificationPairingHandlersTests
             .ShouldBe([typeof(SignInDevice)]);
         typeof(ConfirmBotPairingCommand).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
             .Where(property => property.Name != "EqualityContract").Select(property => property.PropertyType).ShouldBe([typeof(SignInDevice)]);
-        typeof(SignInDevice).GetProperties().Select(property => property.PropertyType)
-            .ShouldNotContain(type => type == typeof(long) || type == typeof(long?));
+        typeof(SignInDevice).GetProperties().Select(property => (property.Name, property.PropertyType))
+            .ShouldBe(
+                [
+                    (nameof(SignInDevice.Platform), typeof(DevicePlatform)),
+                    (nameof(SignInDevice.Browser), typeof(DeviceBrowser)),
+                    (nameof(SignInDevice.Ip), typeof(string)),
+                ],
+                ignoreOrder: true);
     }
 
     private StartBotPairingCommandHandler StartHandler() => new(_settings, _store, _clock);

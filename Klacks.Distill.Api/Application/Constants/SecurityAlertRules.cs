@@ -23,4 +23,6 @@ public static class SecurityAlertRules
     public const string KeyChange = "change";
     public const string KeyLock = "lock";
     public const string TimeFormat = "HH:mm";
+
+    public const int RecipientWarningSeconds = 30;
 }

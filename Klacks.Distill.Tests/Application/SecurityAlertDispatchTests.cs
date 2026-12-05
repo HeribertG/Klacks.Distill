@@ -2,11 +2,13 @@
 
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
@@ -14,6 +16,7 @@ using Klacks.Distill.Api.Infrastructure.Time;
 using Klacks.Distill.Tests.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Application;
@@ -309,8 +312,116 @@ public class SecurityAlertDispatchTests
         var change = _signIns.Rows.Single(row => row.Kind == SignInEventKind.NotificationRecipientRemoved);
         change.Outcome.ShouldBe(SignInEventOutcome.Succeeded);
         change.Ip.ShouldBe(Address);
-        _channel.Texts.ShouldBe([Expected(signIn), Expected(change)], ignoreOrder: true);
+        _channel.Texts.ShouldBe([Expected(change), Expected(signIn)]);
         _store.Rows.ShouldAllBe(alert => alert.ReportedUtc != null);
+    }
+
+    [Test]
+    public async Task A_recipient_change_goes_first_on_its_own_beyond_the_budget_and_the_rest_as_one_summary()
+    {
+        for (var message = 0; message < SecurityAlertRules.MaxChangeAlertsPerWindow; message++)
+        {
+            var at = Utc(7, 40).AddMinutes(message);
+            _store.Rows.Add(new OwnerNotificationEvent
+            {
+                Id = Guid.NewGuid(),
+                Kind = OwnerNotificationKind.Security,
+                SubjectKey = SecurityAlertKey.ChangePrefix + Guid.NewGuid().ToString("N"),
+                ConditionSinceUtc = at,
+                DueUtc = at,
+                ReportedUtc = at,
+                ResolvedUtc = at,
+            });
+        }
+
+        Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(7, 58));
+        Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(7, 59));
+        await new SecurityAlertDetector(_signIns, _store, _store, _clock).DetectAsync(CancellationToken.None);
+        foreach (var waiting in _store.Rows.Where(alert => alert.ReportedUtc is null))
+        {
+            waiting.DueUtc = Utc(9, 0);
+        }
+
+        await Warning().WarnAsync(SignInEventKind.NotificationRecipientChanged, Device, CancellationToken.None);
+
+        var change = _signIns.Rows.Single(row => row.Kind == SignInEventKind.NotificationRecipientChanged);
+        _channel.Texts.ShouldBe([Expected(change), OwnerNotificationTemplates.RenderSecuritySummary(2, "de").Value]);
+        _store.Rows.ShouldAllBe(alert => alert.ReportedUtc != null);
+    }
+
+    [Test]
+    public async Task The_change_alert_is_tried_once_more_after_a_failure_that_did_not_leave()
+    {
+        var answers = new Queue<OwnerNotificationDeliveryOutcome>([OwnerNotificationDeliveryOutcome.NotSent, OwnerNotificationDeliveryOutcome.Delivered]);
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(answers.Dequeue(), null));
+
+        await Warning().WarnAsync(SignInEventKind.NotificationRecipientRemoved, Device, CancellationToken.None);
+
+        var change = _signIns.Rows.Single();
+        _channel.Texts.ShouldBe([Expected(change), Expected(change)]);
+        _store.Rows.Single().ReportedUtc.ShouldNotBeNull();
+        _logs.Messages.ShouldNotContain(message => message.Contains("without the old recipient", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_failed_detection_still_sends_the_open_alerts_and_logs_the_untold_change()
+    {
+        var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+        await new SecurityAlertDetector(_signIns, _store, _store, _clock).DetectAsync(CancellationToken.None);
+        var failing = Substitute.For<ISignInEventRepository>();
+        failing.ListAlertsSinceAsync(default, default).ReturnsForAnyArgs(
+            Task.FromException<IReadOnlyList<SignInEvent>>(new InvalidOperationException()));
+
+        await Warning(new SecurityAlertDetector(failing, _store, _store, _clock))
+            .WarnAsync(SignInEventKind.NotificationRecipientChanged, Device, CancellationToken.None);
+
+        _channel.Texts.ShouldBe([Expected(signIn)]);
+        _logs.Messages.ShouldContain(message => message.Contains("Detecting", StringComparison.Ordinal)
+            && message.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+        _logs.Messages.ShouldContain(message => message.Contains("without the old recipient being told", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task In_the_local_mode_switching_off_warns_first_and_in_the_internet_mode_it_does_not()
+    {
+        await Warning().WarnBeforeSwitchOffAsync(Device, CancellationToken.None);
+        _mode = DeploymentMode.Internet;
+        await Warning().WarnBeforeSwitchOffAsync(Device, CancellationToken.None);
+
+        var change = _signIns.Rows.Single();
+        change.Kind.ShouldBe(SignInEventKind.NotificationRecipientRemoved);
+        _channel.Texts.ShouldBe([Expected(change)]);
+    }
+
+    [Test]
+    public async Task An_alert_older_than_the_log_retention_is_resolved_even_without_a_recipient()
+    {
+        _store.Setting.ChatId = null;
+        var old = Utc(8, 0).AddDays(-SignInEventDefaults.RetentionDays).AddMinutes(-1);
+        _store.Rows.Add(new OwnerNotificationEvent
+        {
+            Id = Guid.NewGuid(),
+            Kind = OwnerNotificationKind.Security,
+            SubjectKey = SecurityAlertKey.ChangePrefix + Guid.NewGuid().ToString("N"),
+            ConditionSinceUtc = old,
+            DueUtc = old,
+        });
+
+        await TickAsync();
+
+        _store.Rows.Single().ResolvedUtc.ShouldNotBeNull();
+        _store.Rows.Single().ReportedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_claim_time_has_whole_microseconds()
+    {
+        _time.Advance(TimeSpan.FromTicks(3));
+        Log(SignInEventKind.PasswordChange, SignInEventOutcome.Succeeded, null, Utc(8, 0));
+
+        await TickAsync();
+
+        (_store.Rows.Single().ReportedUtc!.Value.Ticks % TimeSpan.TicksPerMicrosecond).ShouldBe(0);
     }
 
     [Test]
@@ -558,11 +669,12 @@ public class SecurityAlertDispatchTests
         }
     }
 
-    private RecipientChangeWarning Warning() =>
+    private RecipientChangeWarning Warning(SecurityAlertDetector? detector = null) =>
         new(
             _store,
+            Options.Create(new DeploymentOptions { Mode = _mode }),
             new SignInEventRecorder(_signIns, _time, new CapturingLogger<SignInEventRecorder>(_logs)),
-            new SecurityAlertDetector(_signIns, _store, _store, _clock),
+            detector ?? new SecurityAlertDetector(_signIns, _store, _store, _clock),
             Dispatcher(),
             new CapturingLogger<RecipientChangeWarning>(_logs));
 

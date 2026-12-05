@@ -7,7 +7,7 @@ What is reported, each as its own message:
 - the first setup, a password change, "sign out everywhere";
 - an authenticator app connected or removed, new recovery codes, a passkey added or removed, all locks lifted;
 - the reset on the server;
-- the notification bot or chat replaced or removed: this alert goes to the old chat before the change, together with every alert still waiting, so a stranger cannot silence the alert of his own sign-in by changing the recipient;
+- the notification bot or chat replaced or removed (in the local mode also switching the notifications off): this alert goes to the old chat before the change, first on its own, then every alert still waiting, also beyond the hourly limit, so a stranger cannot silence the alert of his own sign-in by changing the recipient. If the old chat cannot be reached (for example a revoked bot), the change still happens, so a broken bot can always be replaced; the alerts then wait for the new chat;
 - a lock of the password sign-in or of the recovery-code sign-in for everybody after many wrong attempts.
 
 A single wrong password, a wrong code, a lock of one address and a confirmation of the sign-in are not reported; they stand in the sign-in log only.

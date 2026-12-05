@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Architecture;
@@ -389,7 +390,15 @@ public partial class OwnerNotificationSendSiteGuardTests
 
     private static bool IsServerReadDevice(Type type) =>
         type == typeof(SignInDevice)
-        && !type.GetProperties().Any(property => property.PropertyType == typeof(long) || property.PropertyType == typeof(long?));
+        && type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Select(property => (property.Name, property.PropertyType))
+            .OrderBy(property => property.Name, StringComparer.Ordinal)
+            .SequenceEqual(
+            [
+                (nameof(SignInDevice.Browser), typeof(DeviceBrowser)),
+                (nameof(SignInDevice.Ip), typeof(string)),
+                (nameof(SignInDevice.Platform), typeof(DevicePlatform)),
+            ]);
 
     private static IReadOnlyList<string> SignatureOffenders(IEnumerable<Type> types)
     {
