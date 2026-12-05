@@ -169,7 +169,7 @@ public class OwnerSessionRulesTests
     public async Task The_freshness_handler_needs_a_validated_session_signed_in_at_most_fifteen_minutes_ago(int minutesLater, bool met)
     {
         var context = new DefaultHttpContext();
-        context.Features.Set(new OwnerSessionFeature(new ValidatedOwnerSession(Guid.NewGuid(), Start.UtcDateTime)));
+        context.Features.Set(new OwnerSessionFeature(new ValidatedOwnerSession(Guid.NewGuid(), Start.UtcDateTime, OwnerAuthMethod.Password)));
         _time.Advance(TimeSpan.FromMinutes(minutesLater));
 
         (await AuthorizeFreshAsync(context)).ShouldBe(met);

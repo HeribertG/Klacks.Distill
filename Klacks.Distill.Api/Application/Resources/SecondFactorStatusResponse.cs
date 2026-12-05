@@ -9,4 +9,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="TotpEnrolledUtc">When it was set up; null without one</param>
 /// <param name="RecoveryCodesLeft">How many recovery codes are still unused</param>
 /// <param name="CanDisable">True when the authenticator may be removed (local mode only)</param>
-public sealed record SecondFactorStatusResponse(bool TotpEnabled, DateTime? TotpEnrolledUtc, int RecoveryCodesLeft, bool CanDisable);
+/// <param name="ReplaceNeedsCurrentCode">True when replacing the authenticator asks for a current code of it (always, except in a session
+/// opened with a recovery code)</param>
+public sealed record SecondFactorStatusResponse(
+    bool TotpEnabled, DateTime? TotpEnrolledUtc, int RecoveryCodesLeft, bool CanDisable, bool ReplaceNeedsCurrentCode);

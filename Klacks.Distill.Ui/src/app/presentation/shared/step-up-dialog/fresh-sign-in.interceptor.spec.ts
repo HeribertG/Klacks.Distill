@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { freshSignInInterceptor } from './fresh-sign-in.interceptor';
+import { StepUpConfirmedError } from './step-up-confirmed.error';
 import { StepUpDialogService } from './step-up-dialog.service';
 
 describe('freshSignInInterceptor', () => {
@@ -43,6 +44,28 @@ describe('freshSignInInterceptor', () => {
     expect(done).toBe(true);
   });
 
+  it('does not send a request with a one-time code again after the step-up, but asks its dialog for the next code', () => {
+    setUp(true);
+    let failure: unknown;
+    client.post('/api/session/totp/disable', { code: '123456' }).subscribe({ error: (error: unknown) => (failure = error) });
+
+    http.expectOne('/api/session/totp/disable').flush(null, stale);
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(failure).toBeInstanceOf(StepUpConfirmedError);
+    http.expectNone('/api/session/totp/disable');
+  });
+
+  it('sends the start of a set-up without a code once more after the step-up', () => {
+    setUp(true);
+    client.post('/api/session/totp/enrolment', null).subscribe();
+
+    http.expectOne('/api/session/totp/enrolment').flush(null, stale);
+    http.expectOne('/api/session/totp/enrolment').flush({});
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
   it('passes a second refusal of the repeat on and never opens the dialog twice (no loop)', () => {
     setUp(true);
     let failure: HttpErrorResponse | undefined;
@@ -73,7 +96,9 @@ describe('freshSignInInterceptor', () => {
     client.get('/api/settings').subscribe({ error: (error: HttpErrorResponse) => failures.push(error.status) });
 
     http.expectOne('/api/notes').flush(null, { status: 403, statusText: 'Forbidden' });
-    http.expectOne('/api/settings').flush(null, { status: 401, statusText: 'Unauthorized', headers: { 'X-Distill-Fresh-Sign-In': 'required' } });
+    http
+      .expectOne('/api/settings')
+      .flush(null, { status: 401, statusText: 'Unauthorized', headers: { 'X-Distill-Fresh-Sign-In': 'required' } });
 
     expect(failures).toEqual([403, 401]);
     expect(confirm).not.toHaveBeenCalled();

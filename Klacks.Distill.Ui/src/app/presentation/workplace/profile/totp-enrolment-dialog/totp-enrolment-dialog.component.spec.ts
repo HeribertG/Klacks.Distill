@@ -14,7 +14,12 @@ describe('TotpEnrolmentDialogComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
-  const ENROLMENT = { secret: 'GEZDGNBVGY3TQOJQ', otpAuthUri: 'otpauth://totp/Distill:owner?secret=GEZDGNBVGY3TQOJQ', expiresUtc: '2026-12-05T08:10:00Z', enrolmentId: null };
+  const ENROLMENT = {
+    secret: 'GEZDGNBVGY3TQOJQ',
+    otpAuthUri: 'otpauth://totp/Distill:owner?secret=GEZDGNBVGY3TQOJQ',
+    expiresUtc: '2026-12-05T08:10:00Z',
+    enrolmentId: null,
+  };
 
   const refresh = async (): Promise<void> => {
     fixture.detectChanges();
@@ -77,12 +82,35 @@ describe('TotpEnrolmentDialogComponent', () => {
     expect(activeModal.close).toHaveBeenCalledWith(true);
   });
 
+  it('asks for a current code of the connected app when the API wants one to replace it, and sends it with the start', async () => {
+    fixture.componentInstance.start();
+    http.expectOne({ method: 'POST', url: '/api/session/totp/enrolment' }).flush(null, { status: 400, statusText: 'Bad Request' });
+    await refresh();
+
+    expect(fixture.componentInstance.phase()).toBe('current');
+    expect(host.querySelector('#totp-enrolment-qr')).toBeNull();
+    const field = host.querySelector('#totp-enrolment-current-code') as HTMLInputElement;
+    field.value = '654321';
+    field.dispatchEvent(new Event('input'));
+    await refresh();
+    await submit();
+
+    const start = http.expectOne({ method: 'POST', url: '/api/session/totp/enrolment' });
+    expect(start.request.body).toEqual({ currentCode: '654321' });
+    start.flush(ENROLMENT);
+    await refresh();
+    expect(fixture.componentInstance.phase()).toBe('scan');
+    expect(host.querySelector('#totp-enrolment-qr svg')).not.toBeNull();
+  });
+
   it('says a wrong code and offers a new start when the waiting key expired', async () => {
     await typeCode('000000');
     await submit();
     http.expectOne('/api/session/totp').flush(null, { status: 422, statusText: 'x' });
     await refresh();
-    expect(host.querySelector('#totp-enrolment-error')?.textContent?.trim()).toBe('The code is wrong. Enter the current code from the app.');
+    expect(host.querySelector('#totp-enrolment-error')?.textContent?.trim()).toBe(
+      'The code is wrong. Enter the current code from the app.',
+    );
 
     await typeCode('111111');
     await submit();

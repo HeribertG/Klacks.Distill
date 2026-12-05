@@ -7,6 +7,17 @@
       @case ('loading') {
         <p>{{ 'common.loading' | translate }}</p>
       }
+      @case ('current') {
+        <p class="hint" id="totp-enrolment-current-hint">{{ 'second-factor.enrol.current-hint' | translate }}</p>
+        <label class="form-label" for="totp-enrolment-current-code">{{ 'second-factor.code' | translate }}</label>
+        <app-code-input
+          inputId="totp-enrolment-current-code"
+          [focusOnOpen]="true"
+          [invalid]="errorKey() !== null"
+          describedBy="totp-enrolment-current-hint totp-enrolment-error"
+          [(value)]="code"
+        />
+      }
       @case ('scan') {
         <p class="hint" id="totp-enrolment-hint">{{ 'second-factor.enrol.hint' | translate }}</p>
         @if (enrolment(); as current) {
@@ -32,7 +43,7 @@
     }
     <div class="field-error" id="totp-enrolment-error" role="alert" aria-live="assertive">
       @if (errorKey(); as key) {
-        {{ key | translate }}
+        {{ key | translate: errorParams() }}
       }
     </div>
   </div>
@@ -53,8 +64,8 @@
         <button type="button" class="btn cancel-btn" id="totp-enrolment-cancel" [disabled]="busy()" (click)="cancel()">
           {{ 'common.cancel' | translate }}
         </button>
-        <button type="submit" class="btn btn-primary save-btn" id="totp-enrolment-submit" [disabled]="busy() || phase() !== 'scan'">
-          {{ 'second-factor.enrol.submit' | translate }}
+        <button type="submit" class="btn btn-primary save-btn" id="totp-enrolment-submit" [disabled]="busy() || (phase() !== 'scan' && phase() !== 'current')">
+          {{ (phase() === 'current' ? 'second-factor.enrol.current-submit' : 'second-factor.enrol.submit') | translate }}
         </button>
       }
     }

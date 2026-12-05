@@ -76,8 +76,8 @@ export class DataSessionService {
     return this.http.get<SecondFactorStatus>(ApiRoutes.SESSION_SECOND_FACTOR);
   }
 
-  startTotpEnrolment(): Observable<TotpEnrolment> {
-    return this.http.post<TotpEnrolment>(ApiRoutes.SESSION_TOTP_ENROLMENT, null);
+  startTotpEnrolment(currentCode?: string): Observable<TotpEnrolment> {
+    return this.http.post<TotpEnrolment>(ApiRoutes.SESSION_TOTP_ENROLMENT, currentCode === undefined ? null : { currentCode });
   }
 
   confirmTotp(body: TotpCodeRequest): Observable<RecoveryCodesAnswer> {

@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -158,55 +159,56 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [Authorize]
     [HttpPost("step-up")]
     public Task<IActionResult> StepUp([FromBody] StepUpInput input, CancellationToken cancellationToken) =>
-        WithSessionAsync(async sessionId =>
+        WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new StepUpOwnerCommand(input.Password, input.TotpCode, sessionId, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+            var outcome = await mediator.Send(new StepUpOwnerCommand(input.Password, input.TotpCode, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
             return outcome.Result == SecondFactorResult.Done ? NoContent() : SecondFactorRefusal(outcome);
         });
 
     [Authorize]
     [HttpGet("second-factor")]
-    public Task<SecondFactorStatusResponse> GetSecondFactor(CancellationToken cancellationToken) =>
-        mediator.Send(new GetSecondFactorStatusQuery(), cancellationToken);
+    public Task<IActionResult> GetSecondFactor(CancellationToken cancellationToken) =>
+        WithSessionAsync(async session => Ok(await mediator.Send(new GetSecondFactorStatusQuery(session.AuthMethod), cancellationToken)));
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("totp/enrolment")]
-    public Task<IActionResult> StartTotpEnrolment(CancellationToken cancellationToken) =>
-        WithSessionAsync(async sessionId =>
+    public Task<IActionResult> StartTotpEnrolment(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] TotpReplaceInput? input, CancellationToken cancellationToken) =>
+        WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new StartTotpEnrolmentCommand(sessionId), cancellationToken);
+            var outcome = await mediator.Send(new StartTotpEnrolmentCommand(session.Id, session.AuthMethod, input?.CurrentCode, SignInDeviceReader.Read(HttpContext)), cancellationToken);
             return outcome.Result == SecondFactorResult.Done ? Ok(ToResponse(outcome.Enrolment!)) : SecondFactorRefusal(outcome);
         });
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("totp")]
     public Task<IActionResult> ConfirmTotpEnrolment([FromBody] TotpCodeInput input, CancellationToken cancellationToken) =>
-        WithSessionAsync(async sessionId =>
+        WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new ConfirmTotpEnrolmentCommand(input.Code, sessionId, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+            var outcome = await mediator.Send(new ConfirmTotpEnrolmentCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
             return outcome.Result == SecondFactorResult.Done ? Ok(new RecoveryCodesResponse(outcome.RecoveryCodes!)) : SecondFactorRefusal(outcome);
         });
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("totp/disable")]
     public Task<IActionResult> DisableTotp([FromBody] TotpCodeInput input, CancellationToken cancellationToken) =>
-        WithSessionAsync(async sessionId =>
+        WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new DisableTotpCommand(input.Code, sessionId, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+            var outcome = await mediator.Send(new DisableTotpCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
             return outcome.Result == SecondFactorResult.Done ? NoContent() : SecondFactorRefusal(outcome);
         });
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("recovery-codes")]
     public Task<IActionResult> RenewRecoveryCodes(CancellationToken cancellationToken) =>
-        WithSessionAsync(async sessionId =>
+        WithSessionAsync(async session =>
         {
-            var outcome = await mediator.Send(new RenewRecoveryCodesCommand(sessionId, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+            var outcome = await mediator.Send(new RenewRecoveryCodesCommand(session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
             return outcome.Result == SecondFactorResult.Done ? Ok(new RecoveryCodesResponse(outcome.RecoveryCodes!)) : SecondFactorRefusal(outcome);
         });
 
-    private Task<IActionResult> WithSessionAsync(Func<Guid, Task<IActionResult>> action) =>
-        OwnerSessionFeature.Of(HttpContext) is { } session ? action(session.Id) : Task.FromResult<IActionResult>(Unauthorized());
+    private Task<IActionResult> WithSessionAsync(Func<ValidatedOwnerSession, Task<IActionResult>> action) =>
+        OwnerSessionFeature.Of(HttpContext) is { } session ? action(session) : Task.FromResult<IActionResult>(Unauthorized());
 
     private IActionResult SecondFactorRefusal(SecondFactorOutcome outcome) => outcome.Result switch
     {

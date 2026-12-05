@@ -12,7 +12,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Confirms the waiting authenticator set-up of the session with a code from the app. Only a right code makes the authenticator active:
 /// its secret is stored encrypted with the confirming step (that code cannot be used again), a new set of recovery codes replaces any
-/// earlier one, and every other session is revoked (login design §4.5); this session stays. A wrong code counts against the set-up, which
+/// earlier one, and every other session is revoked (login design §4.5); this session stays. Every attempt counts against the set-up, which
 /// ends after the limit. The new recovery codes are in the answer, the only time they are shown.
 /// </summary>
 /// <param name="pending">The waiting set-ups</param>
@@ -33,7 +33,7 @@ public sealed class ConfirmTotpEnrolmentCommandHandler(
     {
         var key = PendingTotpEnrolmentKeys.ForSession(request.SessionId);
         var now = time.GetUtcNow().UtcDateTime;
-        var enrolment = pending.Find(key, now);
+        var enrolment = pending.ReserveAttempt(key, now);
         if (enrolment is null)
         {
             return new SecondFactorOutcome(SecondFactorResult.NoPendingEnrolment);
@@ -42,7 +42,6 @@ public sealed class ConfirmTotpEnrolmentCommandHandler(
         var step = OwnerSecondFactor.MatchPending(enrolment.Base32Secret, request.Code, now);
         if (step is null)
         {
-            pending.CountFailure(key);
             logger.LogWarning("Authenticator set-up refused: wrong code");
             return new SecondFactorOutcome(SecondFactorResult.Refused);
         }

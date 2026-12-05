@@ -24,8 +24,8 @@ export class SecondFactorService {
     return this.api.stepUp(request);
   }
 
-  startEnrolment(): Observable<TotpEnrolment> {
-    return this.api.startTotpEnrolment();
+  startEnrolment(currentCode?: string): Observable<TotpEnrolment> {
+    return this.api.startTotpEnrolment(currentCode);
   }
 
   confirmEnrolment(code: string): Observable<readonly string[]> {

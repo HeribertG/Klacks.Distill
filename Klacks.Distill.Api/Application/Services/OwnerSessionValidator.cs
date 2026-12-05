@@ -39,6 +39,6 @@ public sealed class OwnerSessionValidator(IOwnerSessionRepository sessions, Time
             now.AddHours(OwnerSessionDefaults.IdleHours),
             now.AddSeconds(-OwnerSessionDefaults.TouchIntervalSeconds),
             cancellationToken);
-        return new ValidatedOwnerSession(session.Id, session.AuthenticatedUtc);
+        return new ValidatedOwnerSession(session.Id, session.AuthenticatedUtc, session.AuthMethod);
     }
 }

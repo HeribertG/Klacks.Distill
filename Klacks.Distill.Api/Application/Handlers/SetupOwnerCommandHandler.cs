@@ -20,8 +20,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// waiting set-up of <see cref="StartSetupTotpEnrolmentCommandHandler"/> by its enrolment id and confirms it with a code; the owner row is
 /// stored only together with the confirmed authenticator and the first recovery codes (one transaction), so an owner without a second
 /// factor never exists there, and the first session is signed in with <see cref="OwnerAuthMethod.PasswordTotp"/>. The recovery codes are
-/// in the answer, the only time they are shown. A missing set-up, a wrong enrolment id or a wrong code store nothing (a wrong code counts
-/// against the set-up). The local mode needs no authenticator. The password is hashed before it reaches the repository. A wrong setup
+/// in the answer, the only time they are shown. A missing set-up, a wrong enrolment id or a wrong code store nothing (every attempt with a
+/// set-up waiting counts against it, a wrong enrolment id too). The local mode needs no authenticator. The password is hashed before it reaches the repository. A wrong setup
 /// code and the finished setup are written to the sign-in log; a blocked code and a setup refused because an owner exists write nothing.
 /// </summary>
 /// <param name="repository">Stores the owner row</param>
@@ -109,7 +109,7 @@ public sealed class SetupOwnerCommandHandler(
 
     private SetupOwnerOutcome? ConfirmAuthenticator(SetupOwnerCommand request, OwnerAccount owner, DateTime now)
     {
-        var enrolment = pending.Find(PendingTotpEnrolmentKeys.Setup, now);
+        var enrolment = pending.ReserveAttempt(PendingTotpEnrolmentKeys.Setup, now);
         if (enrolment?.EnrolmentId is null
             || !CryptographicOperations.FixedTimeEquals(
                 Encoding.ASCII.GetBytes(enrolment.EnrolmentId), Encoding.ASCII.GetBytes(request.EnrolmentId!)))
@@ -120,7 +120,6 @@ public sealed class SetupOwnerCommandHandler(
         var step = OwnerSecondFactor.MatchPending(enrolment.Base32Secret, request.TotpCode, now);
         if (step is null)
         {
-            pending.CountFailure(PendingTotpEnrolmentKeys.Setup);
             logger.LogWarning("Owner setup refused: wrong authenticator code");
             return new SetupOwnerOutcome(SetupOwnerResult.TotpRefused, null);
         }

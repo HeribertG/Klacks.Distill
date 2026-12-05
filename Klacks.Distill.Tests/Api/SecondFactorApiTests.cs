@@ -89,6 +89,16 @@ public class SecondFactorApiTests
         (await PostAsync(again, LoginPath, new { password = Password, totpCode = "123456", recoveryCode = codes[1] })).StatusCode
             .ShouldBe(HttpStatusCode.BadRequest);
 
+        var travelStatus = JsonDocument.Parse(await travel.GetStringAsync(StatusPath)).RootElement;
+        travelStatus.GetProperty("replaceNeedsCurrentCode").GetBoolean().ShouldBeFalse();
+        (await travel.PostAsync(EnrolmentPath, null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var deviceStatus = JsonDocument.Parse(await device.GetStringAsync(StatusPath)).RootElement;
+        deviceStatus.GetProperty("replaceNeedsCurrentCode").GetBoolean().ShouldBeTrue();
+        (await device.PostAsync(EnrolmentPath, null)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        (await PostAsync(device, EnrolmentPath, new { currentCode = CodeAt(secret) })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PostAsync(device, EnrolmentPath, new { currentCode = CodeAt(secret) })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+
         var logs = string.Join("\n", factory.Logs.AllText);
         logs.ShouldNotContain(secret);
         foreach (var code in codes)

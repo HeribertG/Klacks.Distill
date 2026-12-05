@@ -308,6 +308,54 @@ public class SecondFactorHandlerTests
     }
 
     [Test]
+    public async Task Replacing_the_authenticator_needs_a_current_code_of_it_used_once_and_locks_after_five_wrong_ones()
+    {
+        var session = AddSession();
+        await EnrolAsync(session.Id);
+        var current = CurrentCode();
+
+        (await StartEnrolmentAsync(session.Id)).Result.ShouldBe(SecondFactorResult.CodeMissing);
+        (await StartEnrolmentAsync(session.Id, OtherCode(current))).Result.ShouldBe(SecondFactorResult.Refused);
+        (await StartEnrolmentAsync(session.Id, current)).Result.ShouldBe(SecondFactorResult.Done);
+        (await StartEnrolmentAsync(session.Id, current)).Result.ShouldBe(SecondFactorResult.Refused);
+        _events.Rows.Count(row => row.Kind == SignInEventKind.TotpEnabled && row.Outcome == SignInEventOutcome.Failed).ShouldBe(2);
+
+        for (var attempt = 1; attempt < AuthThrottleDefaults.StepUpMaxFailures; attempt++)
+        {
+            await StartEnrolmentAsync(session.Id, OtherCode(current));
+        }
+
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        (await StartEnrolmentAsync(session.Id, CurrentCode())).Result.ShouldBe(SecondFactorResult.Locked);
+    }
+
+    [Test]
+    public async Task A_session_opened_with_a_recovery_code_replaces_the_authenticator_without_a_code()
+    {
+        var session = AddSession();
+        await EnrolAsync(session.Id);
+
+        (await StartEnrolmentAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Done);
+        (await StartEnrolmentAsync(session.Id)).Result.ShouldBe(SecondFactorResult.CodeMissing);
+    }
+
+    [Test]
+    public async Task Parallel_confirmations_never_check_more_codes_than_the_limit()
+    {
+        var session = AddSession();
+        var secret = (await StartEnrolmentAsync(session.Id)).Enrolment!.Base32Secret;
+        var right = CodeAt(secret, _time.GetUtcNow().UtcDateTime);
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        var key = PendingTotpEnrolmentKeys.ForSession(session.Id);
+
+        var reserved = await Task.WhenAll(Enumerable.Range(0, 40).Select(_ => Task.Run(() => _pending.ReserveAttempt(key, now))));
+
+        reserved.Count(enrolment => enrolment is not null).ShouldBe(TotpDefaults.PendingEnrolmentMaxAttempts);
+        (await ConfirmAsync(session.Id, right)).Result.ShouldBe(SecondFactorResult.NoPendingEnrolment);
+    }
+
+    [Test]
     public async Task The_step_up_renews_only_the_freshness_and_keeps_the_session_id()
     {
         await EnrolAsync();
@@ -446,8 +494,18 @@ public class SecondFactorHandlerTests
                 new CapturingLogger<LoginOwnerCommandHandler>(_logs))
             .Handle(new LoginOwnerCommand(password, device ?? Device, null, totpCode, recoveryCode), CancellationToken.None);
 
-    private Task<SecondFactorOutcome> StartEnrolmentAsync(Guid sessionId) =>
-        new StartTotpEnrolmentCommandHandler(_owners, _pending, _time).Handle(new StartTotpEnrolmentCommand(sessionId), CancellationToken.None);
+    private Task<SecondFactorOutcome> StartEnrolmentAsync(
+        Guid sessionId, string? currentCode = null, OwnerAuthMethod sessionAuthMethod = OwnerAuthMethod.Password) =>
+        new StartTotpEnrolmentCommandHandler(
+                _owners,
+                _pending,
+                NewSecondFactor(),
+                _factors,
+                _throttle,
+                _time,
+                NewRecorder(),
+                new CapturingLogger<StartTotpEnrolmentCommandHandler>(_logs))
+            .Handle(new StartTotpEnrolmentCommand(sessionId, sessionAuthMethod, currentCode, Device), CancellationToken.None);
 
     private Task<SecondFactorOutcome> ConfirmAsync(Guid sessionId, string code) =>
         new ConfirmTotpEnrolmentCommandHandler(

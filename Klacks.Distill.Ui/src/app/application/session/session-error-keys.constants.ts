@@ -43,6 +43,9 @@ export const TOTP_CONFIRM_ERROR_KEYS: Readonly<Partial<Record<number, string>>> 
   [HttpStatus.NOT_FOUND]: 'second-factor.error.expired',
 };
 
+/** Shown when a step-up was confirmed for a request with a one-time code: the code is used up, the next one must be typed. */
+export const NEXT_CODE_AFTER_STEP_UP_KEY = 'second-factor.error.next-code';
+
 export const TOTP_DISABLE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.UNPROCESSABLE_ENTITY]: 'second-factor.error.code-wrong',
   [HttpStatus.BAD_REQUEST]: 'second-factor.error.code-wrong',

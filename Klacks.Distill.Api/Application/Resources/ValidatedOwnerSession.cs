@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
+
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
@@ -7,4 +9,6 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// </summary>
 /// <param name="Id">The row id of the session (device list, sign-out of this device)</param>
 /// <param name="AuthenticatedUtc">The last real sign-in of the session, the base of the freshness rule</param>
-public sealed record ValidatedOwnerSession(Guid Id, DateTime AuthenticatedUtc);
+/// <param name="AuthMethod">How the session was opened; a session opened with a recovery code may replace the authenticator without a
+/// code from the old app</param>
+public sealed record ValidatedOwnerSession(Guid Id, DateTime AuthenticatedUtc, OwnerAuthMethod AuthMethod);

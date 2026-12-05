@@ -7,14 +7,14 @@ using Klacks.Distill.Api.Domain.Constants;
 namespace Klacks.Distill.Api.Infrastructure.Identity;
 
 /// <summary>
-/// Keeps the waiting authenticator set-ups in memory under one lock, with their count of wrong codes. Expired set-ups are dropped on
+/// Keeps the waiting authenticator set-ups in memory under one lock, with their count of confirming attempts (counted before the code is checked, under the same lock, so parallel attempts never pass the limit). Expired set-ups are dropped on
 /// every write, so the store never holds more than one set-up per active session and the one of the setup.
 /// </summary>
 /// <param name="time">The moment expired set-ups are dropped at</param>
 public sealed class InMemoryPendingTotpEnrolmentStore(TimeProvider time) : IPendingTotpEnrolmentStore
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, (PendingTotpEnrolment Enrolment, int Failures)> _entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (PendingTotpEnrolment Enrolment, int Attempts)> _entries = new(StringComparer.Ordinal);
 
     public void Put(string key, PendingTotpEnrolment enrolment)
     {
@@ -30,7 +30,7 @@ public sealed class InMemoryPendingTotpEnrolmentStore(TimeProvider time) : IPend
         }
     }
 
-    public PendingTotpEnrolment? Find(string key, DateTime nowUtc)
+    public PendingTotpEnrolment? ReserveAttempt(string key, DateTime nowUtc)
     {
         lock (_gate)
         {
@@ -39,33 +39,14 @@ public sealed class InMemoryPendingTotpEnrolmentStore(TimeProvider time) : IPend
                 return null;
             }
 
-            if (entry.Enrolment.ExpiresUtc <= nowUtc)
+            if (entry.Enrolment.ExpiresUtc <= nowUtc || entry.Attempts >= TotpDefaults.PendingEnrolmentMaxAttempts)
             {
                 _entries.Remove(key);
                 return null;
             }
 
+            _entries[key] = (entry.Enrolment, entry.Attempts + 1);
             return entry.Enrolment;
-        }
-    }
-
-    public void CountFailure(string key)
-    {
-        lock (_gate)
-        {
-            if (!_entries.TryGetValue(key, out var entry))
-            {
-                return;
-            }
-
-            var failures = entry.Failures + 1;
-            if (failures >= TotpDefaults.PendingEnrolmentMaxAttempts)
-            {
-                _entries.Remove(key);
-                return;
-            }
-
-            _entries[key] = (entry.Enrolment, failures);
         }
     }
 
