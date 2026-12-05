@@ -12,7 +12,7 @@ namespace Klacks.Distill.Api.Infrastructure.Speech;
 
 /// <summary>
 /// Talks to the local speech service (Klacks.Stt) through its named client (no redirects, no log lines of its own). A transcription is
-/// one multipart POST (the audio as <c>file</c>, the <c>language</c>) without any key (the service on this machine needs none) and
+/// one multipart POST (the audio as <c>file</c>, the <c>language</c>) with the configured key of the service, if any (added by <see cref="LocalSttApiKeyHandler"/>), and
 /// never any browser header (the service refuses a request that carries an <c>Origin</c>), limited to
 /// <see cref="SpeechRules.TranscribeTimeoutSeconds"/> seconds. The answer is read only up to <see cref="SpeechRules.MaxServiceAnswerBytes"/>:
 /// 429 is busy (with its Retry-After in seconds, at most <see cref="SpeechRules.MaxRetryAfterSeconds"/>), any other error status

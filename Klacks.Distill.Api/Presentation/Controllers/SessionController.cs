@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -32,7 +33,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// internet mode sets up the authenticator in the setup: <c>setup/authenticator</c> (anonymous, setup code) starts it, the setup confirms
 /// it and answers 200 with the first recovery codes. The second factor of a signed-in owner (login design §7.1): its state, the step-up
 /// (renews only the freshness of this session), and, behind a fresh sign-in, the set-up, confirmation and removal of the authenticator
-/// and new recovery codes; a wrong password or code there is 422 (never 401, which would end the session in the UI).
+/// and new recovery codes; a wrong password or code there is 422 (never 401, which would end the session in the UI). Setup, sign-in,
+/// step-up and password change sit behind the flood brake <see cref="SessionRateLimit"/> (internet mode only, 429 with <c>Retry-After</c>).
 /// </summary>
 /// <param name="mediator">Dispatches the commands and the query</param>
 /// <param name="deployment">The section <c>Distill:Deployment</c>, for the answer of the setup when an owner exists</param>
@@ -52,6 +54,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
 
     [AllowAnonymous]
     [HttpPost("setup")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public async Task<IActionResult> Setup([FromBody] OwnerSetupInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(
@@ -81,6 +84,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
 
     [AllowAnonymous]
     [HttpPost("setup/authenticator")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public async Task<IActionResult> StartSetupAuthenticator([FromBody] SetupTotpEnrolmentInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(
@@ -97,6 +101,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
 
     [AllowAnonymous]
     [HttpPost("login")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public async Task<IActionResult> Login([FromBody] OwnerLoginInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(
@@ -136,6 +141,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
 
     [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("password")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangeOwnerPasswordInput input, CancellationToken cancellationToken)
     {
         if (OwnerSessionFeature.Of(HttpContext) is not { } session)
@@ -163,6 +169,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
 
     [Authorize]
     [HttpPost("step-up")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public Task<IActionResult> StepUp([FromBody] StepUpInput input, CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
         {

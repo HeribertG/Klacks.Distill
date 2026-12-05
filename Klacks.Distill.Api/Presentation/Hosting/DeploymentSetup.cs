@@ -31,7 +31,8 @@ public static class DeploymentSetup
     {
         var section = builder.Configuration.GetSection(DeploymentOptions.SectionName);
         var options = section.Get<DeploymentOptions>() ?? new DeploymentOptions();
-        var problems = InternetModeStartupCheck.FindProblems(options, builder.Configuration[DeploymentDefaults.AllowedHostsKey]);
+        var problems = InternetModeStartupCheck.FindProblems(
+            options, builder.Configuration[DeploymentDefaults.AllowedHostsKey], ReadListeners(builder.Configuration));
         if (problems.Count > 0)
         {
             throw new InvalidOperationException(StartRefusedPrefix + string.Join(ProblemSeparator, problems));
@@ -75,6 +76,14 @@ public static class DeploymentSetup
         });
         return builder;
     }
+
+    private static DeploymentListeners ReadListeners(IConfiguration configuration) => new(
+        configuration[DeploymentDefaults.UrlsKey],
+        configuration[DeploymentDefaults.HttpPortsKey],
+        configuration[DeploymentDefaults.HttpsPortsKey],
+        configuration.GetSection(DeploymentDefaults.KestrelEndpointsKey).GetChildren()
+            .Select(endpoint => endpoint[DeploymentDefaults.KestrelEndpointUrlKey] ?? string.Empty)
+            .ToList());
 
     /// <summary>Writes the warnings of <see cref="DeploymentWarnings"/> to the log, once at the start.</summary>
     /// <param name="app">The application</param>

@@ -10,7 +10,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The configuration part of the start check of the internet mode: every single condition fails on its own, everything in order lets
-/// the installation start, and the local mode is never checked. Also the rule for the public origin and its normalised form.
+/// the installation start, and the local mode is never checked. A proxy on the same server (exactly 127.0.0.1/32 or ::1/128) is
+/// accepted only while the API listens on this computer alone. Also the rule for the public origin and its normalised form.
 /// </summary>
 [TestFixture]
 public class InternetModeStartupCheckTests
@@ -108,19 +109,65 @@ public class InternetModeStartupCheckTests
         InternetModeStartupCheck.FindProblems(options, null).ShouldBeEmpty();
     }
 
-    [TestCase("127.0.0.1/32")]
     [TestCase("127.0.0.0/16")]
+    [TestCase("127.0.0.2/32")]
     [TestCase("8.8.8.0/24")]
     [TestCase("172.32.0.0/16")]
     [TestCase("192.169.0.0/24")]
     [TestCase("2001:db8::/64")]
-    [TestCase("::1/128")]
+    [TestCase("::/127")]
     public void A_proxy_network_outside_the_private_ranges_stops_the_start(string network)
     {
         var options = Internet();
         options.TrustedProxyNetwork = network;
 
         InternetModeStartupCheck.FindProblems(options, null).ShouldBe([InternetModeStartupCheck.TrustedProxyNetworkNotPrivateProblem]);
+    }
+
+    [TestCase("127.0.0.1/32", "http://127.0.0.1:5080")]
+    [TestCase("::1/128", "http://[::1]:5080")]
+    [TestCase("127.0.0.1/32", "http://localhost:5080;http://127.0.0.1:5081")]
+    public void A_proxy_on_this_computer_is_accepted_when_the_api_listens_on_this_computer_alone(string network, string urls)
+    {
+        var options = Internet();
+        options.TrustedProxyNetwork = network;
+
+        InternetModeStartupCheck.FindProblems(options, null, new DeploymentListeners(urls, null, null, [])).ShouldBeEmpty();
+    }
+
+    [TestCase("http://0.0.0.0:5080", null, null)]
+    [TestCase("http://*:5080", null, null)]
+    [TestCase("http://127.0.0.1:5080;http://203.0.113.9:5080", null, null)]
+    [TestCase("http://127.0.0.1:5080", "8080", null)]
+    [TestCase("http://127.0.0.1:5080", null, "8443")]
+    [TestCase(null, null, null)]
+    public void A_proxy_on_this_computer_stops_the_start_when_the_api_may_listen_elsewhere(string? urls, string? httpPorts, string? httpsPorts)
+    {
+        var options = Internet();
+        options.TrustedProxyNetwork = "127.0.0.1/32";
+
+        InternetModeStartupCheck.FindProblems(options, null, new DeploymentListeners(urls, httpPorts, httpsPorts, []))
+            .ShouldBe([InternetModeStartupCheck.LoopbackProxyNeedsLoopbackListenerProblem]);
+    }
+
+    [TestCase("http://0.0.0.0:8080")]
+    [TestCase("")]
+    public void A_proxy_on_this_computer_stops_the_start_with_a_kestrel_endpoint_elsewhere(string endpointUrl)
+    {
+        var options = Internet();
+        options.TrustedProxyNetwork = "::1/128";
+
+        InternetModeStartupCheck.FindProblems(options, null, new DeploymentListeners("http://127.0.0.1:5080", null, null, [endpointUrl]))
+            .ShouldBe([InternetModeStartupCheck.LoopbackProxyNeedsLoopbackListenerProblem]);
+    }
+
+    [Test]
+    public void A_proxy_on_this_computer_stops_the_start_when_the_listeners_are_unknown()
+    {
+        var options = Internet();
+        options.TrustedProxyNetwork = "127.0.0.1/32";
+
+        InternetModeStartupCheck.FindProblems(options, null).ShouldBe([InternetModeStartupCheck.LoopbackProxyNeedsLoopbackListenerProblem]);
     }
 
     [TestCase("*")]

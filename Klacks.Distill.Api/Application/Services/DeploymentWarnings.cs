@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Net;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Options;
 
@@ -22,8 +21,6 @@ public static class DeploymentWarnings
     public const string NonLoopbackBindingWarning =
         "Distill listens on an address other than this computer (Urls, ASPNETCORE_URLS or the port settings); the local mode is meant for 127.0.0.1 only.";
 
-    private const string LocalhostName = "localhost";
-
     /// <param name="options">The section <c>Distill:Deployment</c></param>
     /// <param name="allowedHosts">The configured <c>AllowedHosts</c></param>
     /// <param name="urls">The configured binding URLs (<c>urls</c>), separated by semicolons</param>
@@ -38,30 +35,18 @@ public static class DeploymentWarnings
         }
 
         var warnings = new List<string>();
-        if (Split(allowedHosts).Any(host => host.Contains(DeploymentDefaults.AnyHost, StringComparison.Ordinal)))
+        if (DeploymentListeners.Split(allowedHosts).Any(host => host.Contains(DeploymentDefaults.AnyHost, StringComparison.Ordinal)))
         {
             warnings.Add(AllowedHostsWildcardWarning);
         }
 
-        if (!string.IsNullOrWhiteSpace(httpPorts) || !string.IsNullOrWhiteSpace(httpsPorts) || Split(urls).Any(url => !IsLoopbackUrl(url)))
+        if (!string.IsNullOrWhiteSpace(httpPorts)
+            || !string.IsNullOrWhiteSpace(httpsPorts)
+            || DeploymentListeners.Split(urls).Any(url => !DeploymentListeners.IsLoopbackUrl(url)))
         {
             warnings.Add(NonLoopbackBindingWarning);
         }
 
         return warnings;
-    }
-
-    private static IEnumerable<string> Split(string? value) =>
-        (value ?? string.Empty).Split(DeploymentDefaults.ListSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-    private static bool IsLoopbackUrl(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            return false;
-        }
-
-        return string.Equals(uri.Host, LocalhostName, StringComparison.OrdinalIgnoreCase)
-            || (IPAddress.TryParse(uri.Host, out var address) && IPAddress.IsLoopback(address));
     }
 }

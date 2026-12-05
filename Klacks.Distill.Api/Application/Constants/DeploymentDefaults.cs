@@ -19,6 +19,8 @@ public static class DeploymentDefaults
     public const string UrlsKey = "urls";
     public const string HttpPortsKey = "http_ports";
     public const string HttpsPortsKey = "https_ports";
+    public const string KestrelEndpointsKey = "Kestrel:Endpoints";
+    public const string KestrelEndpointUrlKey = "Url";
     public const char ListSeparator = ';';
     public const string AnyHost = "*";
     public const string WarningsCategory = "Klacks.Distill.Api.Deployment";

@@ -9,7 +9,9 @@ namespace Klacks.Distill.Api.Application.Options;
 /// script hands the address it starts Klacks.Stt at to the API (environment <c>Distill__Speech__LocalSttUrl</c>), and without it the
 /// default is that same address. The value must pass <see cref="ProviderBaseUrlRule"/> as an endpoint without a key (https anywhere;
 /// plain http to this machine only; no user info, query or fragment), which is checked when the API starts, so audio and spoken text
-/// can never go to any other address.
+/// can never go to any other address. On a server the speech service runs with its own key (<c>Stt__ApiKey</c>); the same key is set
+/// here (<c>Distill__Speech__ApiKey</c>) and sent as a bearer token with every call, and only to the configured address. The key is
+/// never logged and never shown.
 /// </summary>
 public sealed class SpeechServiceOptions
 {
@@ -21,6 +23,11 @@ public sealed class SpeechServiceOptions
         "Distill:Speech:LocalSttUrl must be an https address, or an http address of this machine, without user info, query or fragment.";
 
     public string LocalSttUrl { get; set; } = DefaultLocalSttUrl;
+
+    /// <summary>The key of the speech service; empty when the service needs none (the owner's own computer).</summary>
+    public string? ApiKey { get; set; }
+
+    public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
 
     /// <summary>
     /// The address in its normalised form (trailing slash); null when the endpoint rule refuses it.

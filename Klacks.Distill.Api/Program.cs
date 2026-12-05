@@ -40,6 +40,11 @@ using Klacks.Distill.Api.Presentation.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
+if (OwnerResetCommandLine.IsRequested(args))
+{
+    return await OwnerResetCommandLine.RunAsync(args);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.AddDistillDeployment();
 builder.Services.AddControllers()
@@ -52,12 +57,11 @@ builder.Services.AddProblemDetails();
 builder.Services.AddDistillRequestErrorHandling();
 builder.Services.AddMediator(typeof(Program).Assembly);
 
-builder.Services.AddDbContext<DistillDbContext>(options => options
-    .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
-    .UseSnakeCaseNamingConvention());
+builder.Services.AddDistillDatabase(builder.Configuration);
 
 builder.Services.AddDistillDataProtection(builder.Configuration);
 builder.Services.AddDistillSession();
+builder.Services.AddDistillSessionRateLimiter();
 builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
 builder.Services.AddSingleton<IOwnerPasswordHasher, AspNetOwnerPasswordHasher>();
 builder.Services.AddScoped<IAuthThrottleRepository, AuthThrottleRepository>();
@@ -340,3 +344,4 @@ app.MapDistillMcp();
 app.MapControllers();
 app.MapDistillFallbacks(uiFiles);
 app.Run();
+return OwnerResetCommandLine.SucceededExitCode;

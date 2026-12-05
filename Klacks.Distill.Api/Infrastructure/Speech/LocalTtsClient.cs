@@ -13,8 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Speech;
 
 /// <summary>
 /// Talks to the voice of the local speech service (Klacks.Stt) through the same named client as speech input (no redirects, no log
-/// lines of its own). A sentence is one JSON POST (<c>input</c>, <c>voice</c>, <c>language</c>) without any key (the service on this
-/// machine needs none) and never any browser header (the service refuses a request that carries an <c>Origin</c>), limited to
+/// lines of its own). A sentence is one JSON POST (<c>input</c>, <c>voice</c>, <c>language</c>) with the configured key of the service, if any
+/// (added by <see cref="LocalSttApiKeyHandler"/>), and never any browser header (the service refuses a request that carries an <c>Origin</c>), limited to
 /// <see cref="SpeechSynthesisRules.SynthesizeTimeoutSeconds"/> seconds. The answer is read only up to
 /// <see cref="SpeechSynthesisRules.MaxAudioBytes"/>: 429 is busy (with its Retry-After in seconds, at most
 /// <see cref="SpeechRules.MaxRetryAfterSeconds"/>), 503 with the code of a missing model is voice not installed, any other error

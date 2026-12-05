@@ -9,7 +9,9 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -383,6 +385,7 @@ public class InternetModeApiTests
         [PublicOriginKey] = PublicOrigin,
         [ProxyNetworkKey] = proxyNetwork,
         [SetupCodePathKey] = codeFile,
+        [DataProtectionSetup.CertificatePathKey] = TestKeyRingCertificate.Write(Path.GetDirectoryName(codeFile)!),
     };
 
     private static HttpClient PublicClient(DistillApiFactory factory)

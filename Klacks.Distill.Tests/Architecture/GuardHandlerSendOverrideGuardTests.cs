@@ -21,7 +21,7 @@ public class GuardHandlerSendOverrideGuardTests
     private const string SendName = "Send";
     private const string SendAsyncName = "SendAsync";
 
-    private static readonly string[] NotGuardHandlers = ["ResponseObservingHandler"];
+    private static readonly string[] NotGuardHandlers = ["LocalSttApiKeyHandler", "ResponseObservingHandler"];
 
     private static readonly string[] ExpectedGuardHandlers =
         ["DiscourseAuthorisationGuardHandler", "ReadOnlyRequestGuardHandler", "TelegramBotRequestGuardHandler"];
