@@ -380,12 +380,14 @@ public class AssistantTurnServiceTests
         var provider = new RoundScriptProvider([failure]);
         var harness = new AssistantTurnHarness(provider);
 
+        var timer = harness.Time.NextTimerCreated();
         var run = harness.RunAsync(Question);
         while (!run.IsCompleted)
         {
-            await Task.WhenAny(run, harness.Time.NextTimerCreated());
+            await Task.WhenAny(run, timer);
             if (!run.IsCompleted)
             {
+                timer = harness.Time.NextTimerCreated();
                 harness.Time.Advance(TimeSpan.FromSeconds(StepSeconds));
             }
         }
