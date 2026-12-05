@@ -16,11 +16,11 @@ param(
     [string]$RepositoryPath = (Split-Path $PSScriptRoot -Parent),
     [string]$Ref = 'HEAD',
     [string]$RunnerHost = 'root@srv1808980.hstgr.cloud',
-    [string]$RunnerKey = 'C:\SourceCode\.worktrees\ci\hostinger_key',
+    [string]$RunnerKey = 'C:/SourceCode/.worktrees/ci/hostinger_key',
     [string]$RunnerWork = '/srv/klacks-ci/work/distill-release',
     [string]$RunnerLock = '/srv/klacks-ci/heavy.lock',
     [string]$ServerHost = 'root@5.222.34.170',
-    [string]$ServerKey = 'C:\SourceCode\Hetzner\distill_server_2026-12-04',
+    [string]$ServerKey = 'C:/SourceCode/Hetzner/distill_server_2026-12-04',
     [string]$LocalReleases = (Join-Path $HOME 'Klacks.Distill.Releases'),
     [switch]$SkipInstall
 )
@@ -29,14 +29,20 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
+# Git for Windows' OpenSSH reads key files whatever their Windows ACL; the Windows OpenSSH refuses keys that other local users can read.
+$gitSshFolder = Join-Path $env:ProgramFiles 'Git\usr\bin'
+$ssh = if (Test-Path (Join-Path $gitSshFolder 'ssh.exe')) { Join-Path $gitSshFolder 'ssh.exe' } else { 'ssh' }
+$scp = if (Test-Path (Join-Path $gitSshFolder 'scp.exe')) { Join-Path $gitSshFolder 'scp.exe' } else { 'scp' }
+
 $sshOptions = @('-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30')
 
 function Invoke-Remote([string]$Target, [string]$Key, [string]$Command) {
-    & ssh @sshOptions -i $Key $Target $Command
+    & $ssh @sshOptions -i $Key $Target $Command
 }
 
-function Copy-ToRemote([string]$Target, [string]$Key, [string[]]$Files, [string]$Folder) {
-    & scp @sshOptions -q -i $Key @Files "${Target}:$Folder/"
+# scp is always called inside $LocalReleases with bare file names: a Windows path with a drive letter would be read as a host name.
+function Copy-ToRemote([string]$Target, [string]$Key, [string[]]$FileNames, [string]$Folder) {
+    & $scp @sshOptions -q -i $Key @FileNames "${Target}:$Folder/"
 }
 
 $commit = (& git -C $RepositoryPath rev-parse --verify "$Ref^{commit}").Trim()
@@ -57,27 +63,34 @@ finally {
     & git -C $RepositoryPath branch -D $branch | Out-Null
 }
 
-Invoke-Remote $RunnerHost $RunnerKey "mkdir -p $RunnerWork/in"
-Copy-ToRemote $RunnerHost $RunnerKey @($bundle, (Join-Path $PSScriptRoot 'build-release.sh')) "$RunnerWork/in"
-$buildOutput = Invoke-Remote $RunnerHost $RunnerKey "flock -o $RunnerLock bash $RunnerWork/in/build-release.sh $RunnerWork $RunnerWork/in/distill.bundle $commit"
-$buildOutput | Where-Object { $_ -notmatch '^RELEASE_FILE=' } | ForEach-Object { Write-Host $_ }
-$remoteArchive = ($buildOutput | Where-Object { $_ -match '^RELEASE_FILE=' } | Select-Object -Last 1) -replace '^RELEASE_FILE=', ''
-if (-not $remoteArchive) { throw 'The runner reported no release file.' }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'build-release.sh') -Destination $LocalReleases -Force
+Push-Location $LocalReleases
+try {
+    Invoke-Remote $RunnerHost $RunnerKey "mkdir -p $RunnerWork/in"
+    Copy-ToRemote $RunnerHost $RunnerKey @('distill.bundle', 'build-release.sh') "$RunnerWork/in"
+    $buildOutput = Invoke-Remote $RunnerHost $RunnerKey "flock -o $RunnerLock bash $RunnerWork/in/build-release.sh $RunnerWork $RunnerWork/in/distill.bundle $commit"
+    $buildOutput | Where-Object { $_ -notmatch '^RELEASE_FILE=' } | ForEach-Object { Write-Host $_ }
+    $remoteArchive = ($buildOutput | Where-Object { $_ -match '^RELEASE_FILE=' } | Select-Object -Last 1) -replace '^RELEASE_FILE=', ''
+    if (-not $remoteArchive) { throw 'The runner reported no release file.' }
 
-$archiveName = Split-Path $remoteArchive -Leaf
-& scp @sshOptions -q -i $RunnerKey "${RunnerHost}:$remoteArchive" "${RunnerHost}:$remoteArchive.sha256" $LocalReleases
-$localArchive = Join-Path $LocalReleases $archiveName
-$expected = ((Get-Content "$localArchive.sha256" -Raw).Trim() -split '\s+')[0]
-$actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $localArchive).Hash.ToLowerInvariant()
-if ($expected -ne $actual) { throw "SHA-256 of $archiveName differs after the download from the runner." }
-Remove-Item -LiteralPath $bundle -Force
-Write-Host "Release archive: $localArchive"
+    $archiveName = Split-Path $remoteArchive -Leaf
+    & $scp @sshOptions -q -i $RunnerKey "${RunnerHost}:$remoteArchive" "${RunnerHost}:$remoteArchive.sha256" .
+    $localArchive = Join-Path $LocalReleases $archiveName
+    $expected = ((Get-Content "$localArchive.sha256" -Raw).Trim() -split '\s+')[0]
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $localArchive).Hash.ToLowerInvariant()
+    if ($expected -ne $actual) { throw "SHA-256 of $archiveName differs after the download from the runner." }
+    Remove-Item -LiteralPath $bundle, (Join-Path $LocalReleases 'build-release.sh') -Force
+    Write-Host "Release archive: $localArchive"
 
-if ($SkipInstall) { return }
-
-Invoke-Remote $ServerHost $ServerKey 'install -d -m 0700 /root/distill-incoming'
-Copy-ToRemote $ServerHost $ServerKey @($localArchive, "$localArchive.sha256") '/root/distill-incoming'
-Invoke-Remote $ServerHost $ServerKey "/usr/local/sbin/distill-install-release /root/distill-incoming/$archiveName"
+    if (-not $SkipInstall) {
+        Invoke-Remote $ServerHost $ServerKey 'install -d -m 0700 /root/distill-incoming'
+        Copy-ToRemote $ServerHost $ServerKey @($archiveName, "$archiveName.sha256") '/root/distill-incoming'
+        Invoke-Remote $ServerHost $ServerKey "/usr/local/sbin/distill-install-release /root/distill-incoming/$archiveName"
+    }
+}
+finally {
+    Pop-Location
+}
 
 Get-ChildItem -LiteralPath $LocalReleases -Filter 'distill-*.tar.gz' | Sort-Object LastWriteTime -Descending |
     Select-Object -Skip 3 | ForEach-Object { Remove-Item -LiteralPath $_.FullName, "$($_.FullName).sha256" -Force -ErrorAction SilentlyContinue }
