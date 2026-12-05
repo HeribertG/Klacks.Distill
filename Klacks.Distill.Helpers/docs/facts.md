@@ -493,3 +493,19 @@ reaches the `RoundTripper` as `GET https://<host><path>` (coder `dial.go:194-204
 - Current state: `UnlinkOnlyIn`, `ForgetOnlyIn`, `LinkOnlyIn` are single strings bound to `wa/adapter.Adapter` (`guard/allowlist.go:125,130,134,137`),
   compared with `!=` in `guard/guard_test.go:155-160`, swapped in `guard/guard_test.go:353-356` and pinned in `guard/refused_test.go:33,36`.
   Task 2 turns each into a set (`map[string]bool`) holding the WhatsApp and the Signal function and adapts those three places.
+
+### Task 1: sm-build after the module layout change (run 47549541579, 2026-12-05)
+
+- Change: `sm/` requires the helpers core (`replace ... => ../`); the probe builds from `./cmd/sm-probe` (binary name still `distill-sm`).
+  `go mod tidy` drops the own-module `require` while no package imports it; it is kept by hand until Task 3 imports the core. The parent
+  module's `go.mod` raises `golang.org/x/net` from v0.62.0 to v0.63.0 in `sm/`; the mautrix-signal and libsignal pins are unchanged.
+- Result: green on all four targets, the two builds of every target are bit-identical (binary and `libsignal_ffi.a`), helpers-ci green on `d4776dea`.
+- `libsignal_ffi.a` equals run 47494171674 on all four targets. The probe binary differs from that run on all four (the main package path is
+  part of the build info), as expected.
+
+| target | `ffi_sha256` (both runs) | `bin_sha256`, run 47549541579 (r1 = r2) | `bin_sha256`, run 47494171674 |
+|---|---|---|---|
+| windows-amd64 | `b2bb2dd50089116b09063035f521cdb018f9c642be8a7847b59a41d19c9c1eb3` | `cdb1962978ac9333b1da946eb80ff2011a0703f0366d9e4844c3961527f3504a` | `89215272f4db37f32e4030d1a66b0eb39cd855a86c3dc5932f01178cab7c2909` |
+| windows-arm64 | `72b90a26de5c66df0adc7c131f4bc3c742131c0da8f2ddb17ba5ca520992d59b` | `84cf42297973d838f34d047ae96d5e79950fa095745bfb96b4975e09282e7366` | `6ed3aafb3a002d24aed1658082ff083befe980f3a40572ea5543b15f3e62272e` |
+| linux-amd64 | `71812adb7c782d9a1130fc2682346de0876351663c47835ae7d36c9b08236b53` | `d7955d4f6503d67634c6ad548fcc1b281c97f3f5c449ce39291634f5bfb7542b` | `6eb82246250ac5e267d80bac63c22c503e3380ccabf01cc3d0741a641d9d67aa` |
+| linux-arm64 | `b035140ef93ca0e50b8b4874ef85e59178cf30280aaaa933fdf7ea51aa9ed4ff` | `77cbbf25e5cfc6d4499e3e04ab3a7108c376b4c09e5504def8e0674767ed8bc2` | `11eb62248fe37de05d1004cc7e1b761ca020e32e96dadea13655f34a4e6292d2` |
