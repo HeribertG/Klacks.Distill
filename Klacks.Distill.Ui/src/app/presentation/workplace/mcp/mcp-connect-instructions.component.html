@@ -1,43 +1,51 @@
 <section class="instructions" aria-labelledby="mcp-connect-title">
   <h4 class="part-title" id="mcp-connect-title">{{ 'mcp.connect.title' | translate }}</h4>
-  <p class="intro" id="mcp-connect-intro">{{ 'mcp.connect.intro' | translate }}</p>
-
-  <div class="line">
-    <span class="line-label">{{ 'mcp.connect.address' | translate }}:</span>
-    <code id="mcp-connect-address">{{ address }}</code>
-    <button appIconCommand type="button" id="mcp-connect-address-copy" [label]="'mcp.connect.address-copy' | translate" (click)="copyAddress()">
-      <fa-icon [icon]="icons.copy" aria-hidden="true" />
-    </button>
-  </div>
-  <p class="copy-status" id="mcp-connect-address-copy-status" role="status" aria-live="polite" [class.copy-failed]="copyState() === 'failed'">
-    @switch (copyState()) {
-      @case ('copied') {
-        {{ 'mcp.connect.address-copied' | translate }}
-      }
-      @case ('failed') {
-        {{ 'mcp.connect.address-copy-failed' | translate }}
-      }
-    }
-  </p>
 
   @if (internetMode()) {
     <p class="card-note warning" id="mcp-connect-internet-later" role="note">{{ 'mcp.connect.internet-later' | translate }}</p>
   } @else {
+    <p class="intro" id="mcp-connect-intro">{{ 'mcp.connect.intro' | translate }}</p>
+    <app-explanation
+      explanationId="mcp-connect-any-tool"
+      [title]="'mcp.connect.any-tool-title' | translate"
+      [text]="'mcp.connect.any-tool' | translate"
+    />
+
+    <div class="line">
+      <span class="line-label">{{ 'mcp.connect.address' | translate }}:</span>
+      <code id="mcp-connect-address">{{ address }}</code>
+      <button appIconCommand type="button" id="mcp-connect-address-copy" [label]="'mcp.connect.address-copy' | translate" (click)="copyAddress()">
+        <fa-icon [icon]="icons.copy" aria-hidden="true" />
+      </button>
+    </div>
+    <p class="copy-status" id="mcp-connect-address-copy-status" role="status" aria-live="polite" [class.copy-failed]="copyState() === 'failed'">
+      @switch (copyState()) {
+        @case ('copied') {
+          {{ 'mcp.connect.address-copied' | translate }}
+        }
+        @case ('failed') {
+          {{ 'mcp.connect.address-copy-failed' | translate }}
+        }
+      }
+    </p>
+
     <p class="card-note" id="mcp-connect-local-only">{{ 'mcp.connect.local-only' | translate }}</p>
+
+    <details class="guide" id="mcp-connect-code">
+      <summary>{{ 'mcp.connect.code.title' | translate }}</summary>
+      <p class="card-note" id="mcp-connect-code-key">{{ 'mcp.connect.code.key' | translate }}</p>
+      <p class="card-note" id="mcp-connect-code-run">{{ 'mcp.connect.code.run' | translate }}</p>
+      <pre class="snippet"><code id="mcp-connect-code-command">{{ 'mcp.connect.code.command' | translate: lineParams }}</code></pre>
+      <p class="card-note warning" id="mcp-connect-code-scope" role="note">{{ 'mcp.connect.code.scope' | translate }}</p>
+    </details>
+
+    <details class="guide" id="mcp-connect-desktop">
+      <summary>{{ 'mcp.connect.desktop.title' | translate }}</summary>
+      <p class="card-note" id="mcp-connect-desktop-bridge">{{ 'mcp.connect.desktop.bridge' | translate }}</p>
+      <p class="card-note" id="mcp-connect-desktop-steps">{{ 'mcp.connect.desktop.steps' | translate }}</p>
+      <pre class="snippet"><code id="mcp-connect-desktop-config">{{ 'mcp.connect.desktop.config' | translate: lineParams }}</code></pre>
+      <p class="card-note warning" id="mcp-connect-desktop-plain-text" role="note">{{ 'mcp.connect.desktop.plain-text' | translate }}</p>
+      <p class="card-note" id="mcp-connect-desktop-allow-http">{{ 'mcp.connect.desktop.allow-http' | translate }}</p>
+    </details>
   }
-
-  <details class="guide" id="mcp-connect-code">
-    <summary>{{ 'mcp.connect.code.title' | translate }}</summary>
-    <p class="card-note" id="mcp-connect-code-intro">{{ 'mcp.connect.code.intro' | translate }}</p>
-    <pre class="snippet"><code id="mcp-connect-code-command">{{ 'mcp.connect.code.command' | translate: lineParams }}</code></pre>
-    <p class="card-note warning" id="mcp-connect-code-scope" role="note">{{ 'mcp.connect.code.scope' | translate }}</p>
-  </details>
-
-  <details class="guide" id="mcp-connect-desktop">
-    <summary>{{ 'mcp.connect.desktop.title' | translate }}</summary>
-    <p class="card-note" id="mcp-connect-desktop-intro">{{ 'mcp.connect.desktop.intro' | translate }}</p>
-    <pre class="snippet"><code id="mcp-connect-desktop-config">{{ 'mcp.connect.desktop.config' | translate: lineParams }}</code></pre>
-    <p class="card-note warning" id="mcp-connect-desktop-plain-text" role="note">{{ 'mcp.connect.desktop.plain-text' | translate }}</p>
-    <p class="card-note" id="mcp-connect-desktop-allow-http">{{ 'mcp.connect.desktop.allow-http' | translate }}</p>
-  </details>
 </section>

@@ -46,7 +46,7 @@ describe('McpConnectInstructionsComponent', () => {
     await open();
 
     expect(textOf(host.querySelector('#mcp-connect-intro'))).toBe(
-      'Any AI tool that speaks MCP (an open standard) can read your notes, but never change them. All it needs is this address and a key as a bearer token.',
+      'Any AI tool that speaks MCP can read your notes, but never change them. All it needs is this address and a key.',
     );
   });
 
@@ -77,16 +77,29 @@ describe('McpConnectInstructionsComponent', () => {
     await open();
 
     expect(textOf(host.querySelector('#mcp-connect-local-only'))).toBe(
-      'In the local mode only tools on this computer can connect. Tools on the internet such as ChatGPT or claude.ai follow later, when Distill runs on a server.',
+      'In the local mode only tools on this computer connect. ChatGPT and claude.ai follow later, when Distill runs on a server.',
     );
     expect(host.querySelector('#mcp-connect-internet-later')).toBeNull();
   });
 
-  it('shows only the note that access over the internet follows later in the internet mode', async () => {
+  it('shows only the note that access over the internet follows later in the internet mode: no address, no copy, no guides', async () => {
     await open({ internetMode: true });
 
-    expect(textOf(host.querySelector('#mcp-connect-internet-later'))).toContain('Access for AI tools over the internet follows later');
-    expect(host.querySelector('#mcp-connect-local-only')).toBeNull();
+    expect(textOf(host.querySelector('#mcp-connect-internet-later'))).toBe(
+      'This installation runs in the internet mode. Access for AI tools over the internet follows later.',
+    );
+    for (const id of ['mcp-connect-intro', 'mcp-connect-any-tool', 'mcp-connect-address', 'mcp-connect-address-copy', 'mcp-connect-local-only', 'mcp-connect-code', 'mcp-connect-desktop']) {
+      expect(host.querySelector(`#${id}`)).toBeNull();
+    }
+    expect(host.querySelectorAll('button, details, pre').length).toBe(0);
+  });
+
+  it('explains in a collapsed text with its own title how any tool connects: address and the key as a bearer token', async () => {
+    await open();
+
+    expect(textOf(host.querySelector('#mcp-connect-any-tool-toggle'))).toBe('How any tool connects');
+    expect(host.querySelector('#mcp-connect-any-tool-toggle')?.getAttribute('aria-expanded')).toBe('false');
+    expect(textOf(host.querySelector('#mcp-connect-any-tool'))).toContain('send the key as a bearer token in the header «Authorization»');
   });
 
   it('keeps both guides closed until the owner opens one', async () => {
@@ -104,13 +117,16 @@ describe('McpConnectInstructionsComponent', () => {
 
     expect(host.querySelector('#mcp-connect-code-command')?.textContent).toBe(CODE_LINE);
     expect(textOf(guide('mcp-connect-code'))).toContain('environment variable named DISTILL_MCP_KEY, never into a file');
-    expect(textOf(guide('mcp-connect-code'))).toContain('PowerShell or Bash (not in cmd.exe)');
-    expect(textOf(guide('mcp-connect-code'))).toContain('the single quotes keep your shell from replacing the variable');
+    expect(textOf(guide('mcp-connect-code'))).toContain('Run the line in PowerShell or Bash, not in cmd.exe.');
+    expect(textOf(guide('mcp-connect-code'))).toContain('The single quotes keep the key itself out of the line.');
   });
 
   it('shows the Claude Desktop entry with mcp-remote, the address, the variable and a placeholder, word for word', async () => {
     await open();
 
+    expect(textOf(host.querySelector('#mcp-connect-desktop-bridge'))).toBe(
+      'Tools that speak MCP only over stdio need a bridge such as mcp-remote. Claude Desktop is one of them; mcp-remote requires Node.js.',
+    );
     expect(host.querySelector('#mcp-connect-desktop-config')?.textContent).toBe(DESKTOP_BLOCK);
   });
 
@@ -142,7 +158,7 @@ describe('McpConnectInstructionsComponent', () => {
   it('has only the copy command for the address and never the key: a variable or a placeholder stands where the key goes', async () => {
     await open();
 
-    const commands = [...host.querySelectorAll('button, a[href]')].map((element) => element.id);
+    const commands = [...host.querySelectorAll('button:not(.explanation-toggle):not(.explanation-speak), a[href]')].map((element) => element.id);
     expect(commands).toEqual(['mcp-connect-address-copy']);
     expect(host.innerHTML).not.toContain('distill_mcp_');
   });
