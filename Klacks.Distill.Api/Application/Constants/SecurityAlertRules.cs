@@ -22,7 +22,10 @@ public static class SecurityAlertRules
     public const string KeyPrefix = "security";
     public const string KeyChange = "change";
     public const string KeyLock = "lock";
+    public const string KeyRecipient = "recipient";
     public const string TimeFormat = "HH:mm";
 
     public const int RecipientWarningSeconds = 30;
+    public const int MaxRecipientAlertsPerWindow = 20;
+    public const int MaxRecipientRetryWaitSeconds = 5;
 }

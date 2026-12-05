@@ -412,6 +412,7 @@ public class OwnerNotificationServiceTests
         services.AddSingleton(new UsageRecordingBreaker());
         services.AddSingleton(NewStatus());
         services.AddSingleton(new OwnerNotificationTestGate(_time));
+        services.AddSingleton<TimeProvider>(_time);
         services.AddSingleton<ILogger<OwnerNotificationLedger>>(new CapturingLogger<OwnerNotificationLedger>(_logs));
         services.AddSingleton<ILogger<OwnerNotificationDispatcher>>(new CapturingLogger<OwnerNotificationDispatcher>(_logs));
         services.AddScoped<OwnerNotificationDetector>();

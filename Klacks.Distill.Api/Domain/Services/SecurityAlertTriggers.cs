@@ -54,4 +54,9 @@ public static class SecurityAlertTriggers
 
     /// <param name="kind">What the row records</param>
     public static bool IsLock(SignInEventKind kind) => LockKinds.Contains(kind);
+
+    /// <summary>The replacement or removal of the notification recipient, which has a limit of its own.</summary>
+    /// <param name="kind">What the row records</param>
+    public static bool IsRecipientChange(SignInEventKind kind) =>
+        kind is SignInEventKind.NotificationRecipientChanged or SignInEventKind.NotificationRecipientRemoved;
 }

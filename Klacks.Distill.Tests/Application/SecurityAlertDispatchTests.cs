@@ -36,6 +36,8 @@ public class SecurityAlertDispatchTests
     private const long ChatId = 4711004711;
     private const int ZurichOffsetHours = 1;
     private const string Address = "203.0.113.7";
+    private const int WaitAttempts = 200;
+    private const int WaitStepMilliseconds = 10;
 
     private static readonly SignInDevice Device = new(DevicePlatform.IPhone, DeviceBrowser.Safari, Address);
 
@@ -364,6 +366,65 @@ public class SecurityAlertDispatchTests
     }
 
     [Test]
+    public async Task A_flood_wait_of_a_few_seconds_is_waited_before_the_retry_and_a_refusal_is_not_retried()
+    {
+        var answers = new Queue<OwnerNotificationDelivery>(
+        [
+            new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.NotSent, SecurityAlertRules.MaxRecipientRetryWaitSeconds),
+            new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Delivered, null),
+        ]);
+        _channel.Answer = _ => Task.FromResult(answers.Dequeue());
+
+        var warning = Warning().WarnAsync(SignInEventKind.NotificationRecipientRemoved, Device, CancellationToken.None);
+        await WaitForAsync(() => _channel.Texts.Count == 1);
+        _channel.Texts.Count.ShouldBe(1);
+        _time.Advance(TimeSpan.FromSeconds(SecurityAlertRules.MaxRecipientRetryWaitSeconds));
+        await warning;
+
+        _channel.Texts.Count.ShouldBe(2);
+        _store.Rows.Single().ReportedUtc.ShouldNotBeNull();
+
+        _channel.Texts.Clear();
+        _channel.Answer = _ => Task.FromResult(new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Refused, null));
+        await Warning().WarnAsync(SignInEventKind.NotificationRecipientChanged, Device, CancellationToken.None);
+        _channel.Texts.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_longer_flood_wait_is_not_retried_within_the_warning()
+    {
+        _channel.Answer = _ => Task.FromResult(
+            new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.NotSent, SecurityAlertRules.MaxRecipientRetryWaitSeconds + 1));
+
+        await Warning().WarnAsync(SignInEventKind.NotificationRecipientRemoved, Device, CancellationToken.None);
+
+        _channel.Texts.Count.ShouldBe(1);
+        _store.Rows.Single().ReportedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Recipient_changes_have_their_own_cap_and_never_use_the_budget_of_other_alerts()
+    {
+        for (var round = 0; round < SecurityAlertRules.MaxRecipientAlertsPerWindow + 2; round++)
+        {
+            await Warning().WarnAsync(SignInEventKind.NotificationRecipientRemoved, Device, CancellationToken.None);
+            _time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        _channel.Texts.Count.ShouldBe(SecurityAlertRules.MaxRecipientAlertsPerWindow);
+        _store.Rows.ShouldAllBe(alert => alert.SubjectKey.StartsWith(SecurityAlertKey.RecipientPrefix, StringComparison.Ordinal));
+        _store.Rows.Count(alert => alert.ReportedUtc == null).ShouldBe(2);
+        (await _store.CountReportedSinceAsync(SecurityAlertKey.ChangePrefix, Utc(7, 0), CancellationToken.None)).ShouldBe(0);
+
+        var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 1));
+        GoTo(8, 2);
+        await TickAsync();
+
+        _channel.Texts.ShouldContain(Expected(signIn));
+        _store.Rows.Count(alert => alert.ReportedUtc == null).ShouldBe(2);
+    }
+
+    [Test]
     public async Task A_failed_detection_still_sends_the_open_alerts_and_logs_the_untold_change()
     {
         var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
@@ -669,6 +730,14 @@ public class SecurityAlertDispatchTests
         }
     }
 
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < WaitAttempts && !condition(); attempt++)
+        {
+            await Task.Delay(WaitStepMilliseconds);
+        }
+    }
+
     private RecipientChangeWarning Warning(SecurityAlertDetector? detector = null) =>
         new(
             _store,
@@ -676,6 +745,7 @@ public class SecurityAlertDispatchTests
             new SignInEventRecorder(_signIns, _time, new CapturingLogger<SignInEventRecorder>(_logs)),
             detector ?? new SecurityAlertDetector(_signIns, _store, _store, _clock),
             Dispatcher(),
+            _time,
             new CapturingLogger<RecipientChangeWarning>(_logs));
 
     private OwnerNotificationDispatcher Dispatcher() =>
@@ -687,6 +757,7 @@ public class SecurityAlertDispatchTests
             Options.Create(new DeploymentOptions { Mode = _mode }),
             _channel,
             _clock,
+            _time,
             new OwnerNotificationTestGate(_time),
             new CapturingLogger<OwnerNotificationDispatcher>(_logs));
 }

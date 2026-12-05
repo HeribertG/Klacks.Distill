@@ -50,6 +50,7 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <param name="deployment">Whether the installation runs in the internet mode</param>
 /// <param name="channel">The one way a message reaches the owner</param>
 /// <param name="clock">The current instant and the installation's wall-clock time</param>
+/// <param name="time">Waits before the one retry of a recipient-change alert</param>
 /// <param name="testGate">The cooldown of the test message</param>
 /// <param name="logger">Receives the outcome of a dispatch by kind counts and outcome names only</param>
 public sealed class OwnerNotificationDispatcher(
@@ -60,6 +61,7 @@ public sealed class OwnerNotificationDispatcher(
     IOptions<DeploymentOptions> deployment,
     IOwnerNotificationChannel channel,
     IDistillClock clock,
+    TimeProvider time,
     OwnerNotificationTestGate testGate,
     ILogger<OwnerNotificationDispatcher> logger)
 {
@@ -67,6 +69,7 @@ public sealed class OwnerNotificationDispatcher(
     private static readonly TimeSpan RefusedDelay = TimeSpan.FromMinutes(OwnerNotificationRules.RefusedRetryMinutes);
     private static readonly TimeSpan SecurityRetryDelay = TimeSpan.FromMinutes(SecurityAlertRules.RetryMinutes);
     private static readonly TimeSpan SecurityWindow = TimeSpan.FromMinutes(SecurityAlertRules.WindowMinutes);
+    private static readonly TimeSpan MaxRecipientRetryWait = TimeSpan.FromSeconds(SecurityAlertRules.MaxRecipientRetryWaitSeconds);
 
     private DateTime _lastClaimUtc = DateTime.MinValue;
 
@@ -173,11 +176,10 @@ public sealed class OwnerNotificationDispatcher(
         }
 
         var sendable = due.Where(row => !missing.Contains(row.Id)).ToList();
-        foreach (var group in sendable.GroupBy(row => SecurityAlertKey.IsLock(row.SubjectKey)))
+        foreach (var group in sendable.GroupBy(row => SecurityAlertKey.GroupOf(row.SubjectKey)))
         {
-            var limit = group.Key ? SecurityAlertRules.MaxLockAlertsPerWindow : SecurityAlertRules.MaxChangeAlertsPerWindow;
-            var prefix = group.Key ? SecurityAlertKey.LockPrefix : SecurityAlertKey.ChangePrefix;
-            var left = limit - await alerts.CountReportedSinceAsync(prefix, nowUtc - SecurityWindow, cancellationToken);
+            var left = SecurityAlertKey.LimitOf(group.Key)
+                - await alerts.CountReportedSinceAsync(group.Key, nowUtc - SecurityWindow, cancellationToken);
             var pending = group.OrderBy(row => row.ConditionSinceUtc).ThenBy(row => row.Id).ToList();
             while (pending.Count > 0 && left > 0)
             {
@@ -185,7 +187,7 @@ public sealed class OwnerNotificationDispatcher(
                 var batch = left == 1 && pending.Count > 1
                     ? pending.ToList()
                     : staleWaiting.Count > 1 ? staleWaiting : [pending[0]];
-                if (!Continues(await SendSecurityAsync(batch, rowsById, setting, cancellationToken)))
+                if (!Continues((await SendSecurityAsync(batch, rowsById, setting, cancellationToken)).Outcome))
                 {
                     return;
                 }
@@ -200,15 +202,25 @@ public sealed class OwnerNotificationDispatcher(
     /// <summary>
     /// Tells the recipient still stored, right before its bot or chat is replaced or removed (or, in the local mode, the switch is turned
     /// off), about the change and every alert still open: apart from the flood limit and from the due time (an alert released into the
-    /// future goes too). The change itself goes first as its own message and is tried once more after a failure that certainly did not
-    /// leave or was refused; the rest follows as one message (one alert in full, several as one summary), so the chat's rate limit is not hit.
+    /// future goes too), but at most <see cref="SecurityAlertRules.MaxRecipientAlertsPerWindow"/> recipient-change messages per window
+    /// (counted apart from the other changes; above that the alerts wait for the normal dispatch and its limits). The change itself goes
+    /// first as its own message and, after a failure that certainly did not leave, is tried once more (after the flood wait the service
+    /// names, when it is at most <see cref="SecurityAlertRules.MaxRecipientRetryWaitSeconds"/> seconds and fits the budget; a refused
+    /// message is not retried); the rest follows as one message (one alert in full, several as one summary), so the chat's rate limit is not hit.
     /// When the change row was not detected (a failed detection), the open alerts still go.
     /// </summary>
     /// <returns>Whether the change message was delivered (or possibly delivered)</returns>
-    public async Task<bool> WarnBeforeRecipientChangeAsync(CancellationToken cancellationToken)
+    /// <param name="deadline">The end of the time budget of the warning; a retry that would end later is not made</param>
+    public async Task<bool> WarnBeforeRecipientChangeAsync(DateTimeOffset deadline, CancellationToken cancellationToken)
     {
         var setting = await settings.GetAsync(cancellationToken);
         if (!OwnerNotificationReadiness.HasRecipient(setting))
+        {
+            return false;
+        }
+
+        var sentRecently = await alerts.CountReportedSinceAsync(SecurityAlertKey.RecipientPrefix, clock.UtcNow - SecurityWindow, cancellationToken);
+        if (sentRecently >= SecurityAlertRules.MaxRecipientAlertsPerWindow)
         {
             return false;
         }
@@ -218,17 +230,25 @@ public sealed class OwnerNotificationDispatcher(
             .ToList();
         var rowsById = (await signIns.ListByIdsAsync(waiting.Select(LogRowId).ToList(), cancellationToken)).ToDictionary(row => row.Id);
         var known = waiting.Where(row => rowsById.ContainsKey(LogRowId(row))).OrderBy(row => row.ConditionSinceUtc).ThenBy(row => row.Id).ToList();
-        var change = known.LastOrDefault(row => IsRecipientChange(rowsById[LogRowId(row)].Kind));
+        var change = known.LastOrDefault(row => SecurityAlertTriggers.IsRecipientChange(rowsById[LogRowId(row)].Kind));
         var told = false;
         if (change is not null)
         {
-            var outcome = await SendSecurityAsync([change], rowsById, setting, cancellationToken);
-            if (outcome is OwnerNotificationDeliveryOutcome.NotSent or OwnerNotificationDeliveryOutcome.Refused)
+            var delivery = await SendSecurityAsync([change], rowsById, setting, cancellationToken);
+            if (delivery.Outcome == OwnerNotificationDeliveryOutcome.NotSent
+                && TimeSpan.FromSeconds(delivery.RetryAfterSeconds ?? 0) is var wait
+                && wait <= MaxRecipientRetryWait
+                && time.GetUtcNow() + wait < deadline)
             {
-                outcome = await SendSecurityAsync([change], rowsById, setting, cancellationToken);
+                if (wait > TimeSpan.Zero)
+                {
+                    await Task.Delay(wait, time, cancellationToken);
+                }
+
+                delivery = await SendSecurityAsync([change], rowsById, setting, cancellationToken);
             }
 
-            if (!Continues(outcome))
+            if (!Continues(delivery.Outcome))
             {
                 return false;
             }
@@ -245,10 +265,7 @@ public sealed class OwnerNotificationDispatcher(
         return told;
     }
 
-    private static bool IsRecipientChange(SignInEventKind kind) =>
-        kind is SignInEventKind.NotificationRecipientChanged or SignInEventKind.NotificationRecipientRemoved;
-
-    private async Task<OwnerNotificationDeliveryOutcome> SendSecurityAsync(
+    private async Task<OwnerNotificationDelivery> SendSecurityAsync(
         List<OwnerNotificationEvent> batch,
         IReadOnlyDictionary<Guid, SignInEvent> rowsById,
         OwnerNotificationSetting setting,
@@ -260,7 +277,7 @@ public sealed class OwnerNotificationDispatcher(
         var ids = batch.Select(row => row.Id).ToList();
         if (await alerts.ClaimAsync(ids, NextClaimUtc(), cancellationToken) == 0)
         {
-            return OwnerNotificationDeliveryOutcome.Delivered;
+            return new OwnerNotificationDelivery(OwnerNotificationDeliveryOutcome.Delivered, null);
         }
 
         OwnerNotificationDelivery delivery;
@@ -292,7 +309,7 @@ public sealed class OwnerNotificationDispatcher(
                 break;
         }
 
-        return delivery.Outcome;
+        return delivery;
     }
 
     private static bool Continues(OwnerNotificationDeliveryOutcome outcome) =>

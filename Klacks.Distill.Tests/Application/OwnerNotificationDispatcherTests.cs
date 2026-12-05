@@ -655,6 +655,7 @@ public class OwnerNotificationDispatcherTests
             Options.Create(new DeploymentOptions()),
             _channel,
             _clock,
+            _time,
             _gate,
             new CapturingLogger<OwnerNotificationDispatcher>(_logs));
 }

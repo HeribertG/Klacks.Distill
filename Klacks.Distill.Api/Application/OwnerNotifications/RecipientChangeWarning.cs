@@ -26,6 +26,7 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <param name="recorder">Writes the change to the sign-in log</param>
 /// <param name="detector">Turns the new log rows into alerts</param>
 /// <param name="dispatcher">Sends the alerts to the recipient still stored</param>
+/// <param name="time">Starts the time budget</param>
 /// <param name="logger">Logs a failed step by exception type and a change the old recipient was not told about</param>
 public sealed class RecipientChangeWarning(
     IOwnerNotificationSettingsRepository settings,
@@ -33,6 +34,7 @@ public sealed class RecipientChangeWarning(
     SignInEventRecorder recorder,
     SecurityAlertDetector detector,
     OwnerNotificationDispatcher dispatcher,
+    TimeProvider time,
     ILogger<RecipientChangeWarning> logger) : IRecipientChangeWarning
 {
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(SecurityAlertRules.RecipientWarningSeconds);
@@ -45,7 +47,8 @@ public sealed class RecipientChangeWarning(
         }
 
         await recorder.RecordAsync(kind, SignInEventOutcome.Succeeded, null, device, null);
-        using var limit = new CancellationTokenSource(Budget);
+        var deadline = time.GetUtcNow() + Budget;
+        using var limit = new CancellationTokenSource(Budget, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
@@ -59,7 +62,7 @@ public sealed class RecipientChangeWarning(
         var told = false;
         try
         {
-            told = await dispatcher.WarnBeforeRecipientChangeAsync(linked.Token);
+            told = await dispatcher.WarnBeforeRecipientChangeAsync(deadline, linked.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
