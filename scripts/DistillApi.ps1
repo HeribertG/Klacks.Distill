@@ -10,7 +10,8 @@
 #
 # Session: every call except GET /api/session needs the owner session. The cookie lives only in $script:DistillCookies (memory of
 # this PowerShell process) and is never written anywhere; the password is a SecureString, turned into text only for the one request
-# body.
+# body. Every script run is its own session on the server (one device in the list); the scripts end it with Disconnect-DistillSession
+# in a finally block, so script runs never fill the limit of 10 active sessions and never push the browser out.
 
 $script:DistillBaseUrl = 'http://127.0.0.1:5080'
 $script:DistillGuardHeaderName = 'X-Distill-Request'
@@ -305,6 +306,15 @@ function Read-DistillNewOwnerPassword {
         if ($same) { return $first }
         $first.Dispose()
         Write-Host 'Die beiden Eingaben sind verschieden. Bitte noch einmal.' -ForegroundColor Yellow
+    }
+}
+
+function Disconnect-DistillSession {
+    if ($script:DistillCookies.GetCookies([uri]$script:DistillBaseUrl).Count -eq 0) { return }
+    try {
+        $null = Invoke-DistillApi -Method POST -Path "$($script:DistillSessionPath)/logout" -TimeoutSeconds 5
+    }
+    catch {
     }
 }
 

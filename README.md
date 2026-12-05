@@ -139,8 +139,8 @@ Jeder Aufruf der API ausser `GET /api/session` braucht die Anmeldung; ohne sie a
 Jede Anmeldung ist eine eigene Sitzung auf dem Server (ein Gerät, ein Browser). Abmelden beendet nur die Sitzung dieses Browsers; ein kopierter
 Anmelde-Cookie nützt danach nichts mehr. Unter «Mein Profil», «Angemeldete Geräte» siehst du alle Sitzungen (Gerät, Browser, Anmeldung,
 zuletzt benutzt, Adresse) und beendest einzelne oder alle («Überall abmelden»). Ein Passwortwechsel beendet alle anderen Sitzungen. Die
-Skripte melden sich am Ende nicht ab und erscheinen je Lauf als eigenes Gerät in der Liste. Da höchstens 10 Sitzungen gleichzeitig
-gelten, beendet die elfte die am längsten unbenutzte; nach vielen Skriptläufen kann das auch dein Browser sein.
+Skripte melden sich am Ende ab (auch nach einem Abbruch): Ein Skriptlauf ist nur während des Laufs ein eigenes Gerät in der Liste und
+wirft deinen Browser nicht hinaus. Höchstens 10 Sitzungen gelten gleichzeitig; eine elfte beendet die am längsten unbenutzte.
 Eine Sitzung endet durch Abmelden, «Überall abmelden», einen Passwortwechsel (die anderen), `reset-password.ps1`, nach 48 Stunden ohne
 Nutzung oder spätestens 7 Tage nach dem Anmelden; danach meldest du dich einmal neu an. Nach diesem Update ist jede ältere Anmeldung einmal
 ungültig.

@@ -91,6 +91,7 @@ function Get-ListCountText {
 Write-Host ''
 Write-Host '=== Distill: erster Probelauf ===' -ForegroundColor Cyan
 Assert-DistillApiRunning
+try {
 Connect-DistillSession
 
 $providers = Get-DistillList '/api/llm/providers'
@@ -303,3 +304,7 @@ Write-Host ("Aufgegebene Mails: {0}" -f (Get-ListCountText $failedPage))
 Write-Host ("Je Postfach (Anzeigename, nur Zahlen; Notizen und Aufgegebene aus den neuesten {0}):" -f $listLimit)
 $accountLines | ForEach-Object { Write-Host $_ }
 Write-Host '=== ENDE DES BLOCKS ===' -ForegroundColor Green
+}
+finally {
+    Disconnect-DistillSession
+}

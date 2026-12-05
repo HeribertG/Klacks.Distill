@@ -638,6 +638,7 @@ Write-Host ''
 Write-Host '=== Distill: Einrichtung für den ersten Probelauf ===' -ForegroundColor Cyan
 Assert-DistillApiRunning
 Write-Host "Die API antwortet unter $($script:DistillBaseUrl)." -ForegroundColor Green
+try {
 Connect-DistillSession -AllowSetup
 
 # ---------------------------------------------------------------- LLM
@@ -789,4 +790,8 @@ if ($defaultModel -and $accounts.Count -gt 0) {
 }
 else {
     Write-Host 'Noch nicht vollständig: Starte dieses Skript noch einmal und richte den fehlenden Teil ein.' -ForegroundColor Yellow
+}
+}
+finally {
+    Disconnect-DistillSession
 }
