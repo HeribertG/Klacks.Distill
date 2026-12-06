@@ -4,7 +4,8 @@
 // Transport only if its URL matches a Rule (scheme https, host without port or with port 443, method, path); everything else is
 // refused before any byte leaves the process. It imports no library package; the hosts and paths are own constants with the
 // library call site named beside each. Parameters: Base is the previous Transport, Allowed the rules (ChatRules() or
-// UploadRules()), OnRefused the hook called once per refused request.
+// UploadRules()), OnRefused the hook called once per refused request, OnStatus the optional hook that sees the status code of
+// every answered request.
 package netfilter
 
 import (
@@ -32,10 +33,14 @@ var ErrNoBase = errors.New("netfilter: no base transport")
 // previous Transport to be read only as the Base value of a Filter literal (guard.BaseReadOnlyIn). RoundTrip runs concurrently
 // for parallel requests, so OnRefused is called concurrently and must be goroutine-safe; Allowed must not change after the
 // Filter is installed.
+//
+// OnStatus, when set, gets the escaped path and the status code of every response Base returned (a WebSocket handshake answered
+// with 499, for example). It runs on the caller's goroutine, concurrently, and must not block on the library.
 type Filter struct {
 	Base      http.RoundTripper
 	Allowed   []Rule
 	OnRefused func()
+	OnStatus  func(path string, code int)
 }
 
 // RoundTrip passes an allowed request to Base unchanged and refuses every other one with ErrRefused, closing its body (the
@@ -56,7 +61,11 @@ func (f *Filter) RoundTrip(r *http.Request) (*http.Response, error) {
 		closeBody(r)
 		return nil, ErrNoBase
 	}
-	return f.Base.RoundTrip(r)
+	resp, err := f.Base.RoundTrip(r)
+	if resp != nil && f.OnStatus != nil {
+		f.OnStatus(r.URL.EscapedPath(), resp.StatusCode)
+	}
+	return resp, err
 }
 
 func (f *Filter) allows(r *http.Request) bool {
