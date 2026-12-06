@@ -647,6 +647,32 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   build defect, not a runtime condition; `cmd/distill-sm` checks it before it reads stdin: it writes one `protocolError` line and exits
   with code 6 (`exitBuildDefect`; the session's codes are 0 clean, 3 protocol fault, 4 output broken, 5 tripwire).
 - **Not emitted:** `alreadyLinked` (in the schema, not in `core/contract`): the engine refuses `link` while linked.
+- **Primary idle (final review, 2026-12-06).** The adapter reads `cli.AuthedWS.PrimaryDeviceIdle()` once, at each "connected" of the current
+  generation (`sm/adapter/connection.go` `watch`, under `conn`), and reports `primaryIdle` after `connected`; a `PrimaryDeviceSeen` event
+  resets it to `connected` (`sm/adapter/handler.go`). It does not poll per heartbeat, because the library sets the flag only from the
+  `X-Signal-Alert: idle-primary-device` header of the authed handshake (`web/signalwebsocket.go:342`) and clears it only when a message
+  from the primary device (device 1, younger than 24 h) arrives (`receiving.go:549-553`, which also fires `PrimaryDeviceSeen`). Between
+  those two points the value cannot change, and `session.Adapter` has no heartbeat hook to poll from.
+- **`linkWindow` = 160 s (`sm/adapter/link.go:21`).** It is a backstop for a hung library or a lost cancel, not the link's real limit.
+  The library ends the provisioning socket after 120 s (`provisioning.go:94`, `provisioningWindow`) and Distill ends a Signal link after
+  130 s (`LinkedDeviceDefaults.LinkExpirySignalSeconds`). A link confirmed near the 120 s mark still needs the confirm socket, the
+  adapter's up to 10 s drain (`provisioningDrain`) and a 5 s reload (`reloadWait`), about 135 s; 160 s lies above that and above
+  Distill's 130 s, so the window never cuts a link that the library or Distill would still let finish. The value was chosen with that
+  margin; no other reason is recorded in code or commits.
+- **`sink.SetTripwire` in `cmd/distill-sm/main.go`.** It arms `core/logsink`'s tripwire, which reads only the WhatsApp logger path
+  (`core/logsink/walog.go`, whatsmeow's send log). signalmeow never logs through it, so for `distill-sm` it guards nothing; the Signal
+  tripwire is the adapter's (`zbridge` + `netfilter`, same `trip` function). The call stays until the WhatsApp part of `logsink` moves
+  into `wa/` (open follow-up from Task 3).
+- **After `loggedOut` the keys stay (final review, 2026-12-06).** signalmeow only forwards `SignalConnectionEventLoggedOut`
+  (`receiving.go:232-236`) or `events.LoggedOut` (`keys.go:642`); it deletes nothing. The adapter only reports `Terminal(loggedOut)`
+  (`sm/adapter/connection.go`, `handler.go`), and the engine writes `bye` and exits 0 (`core/session/connection.go` `onTerminal`). So,
+  unlike `contract/helper-contract.md` section 4 ("the helper deletes its store's device keys (its library does)"), the account's root
+  secrets (AccountEntropyPool, MasterKey, backup keys) and the session keys stay in the encrypted store. Distill (read in this
+  worktree, `Klacks.Distill.Api/Infrastructure/LinkedDevices/HelperSupervisor.cs`): on the `loggedOut` state line `OnStateAsync` sets
+  `slot.DeleteLinkAfterEnd` to the link id **only if** `TryReadSecret` can read the account's protected secret, and marks the account
+  "needs sign-in"; `OnEndedAsync` then deletes that link folder (`HelperStoreFolders.DeleteLink`) once the helper process has ended.
+  If the secret cannot be read, the folder stays until the account is removed (`DeleteAccount`) or a new link succeeds
+  (`DeleteOtherLinkStores`). The contract sentence is wrong for Signal; correcting it is a contract change, not done here.
 
 ### Security fix round (2026-12-06, signalmeow `febc9a6`, read in the module cache)
 

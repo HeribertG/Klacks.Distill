@@ -131,8 +131,10 @@ out.
 
 The sender's name is taken from the local store first (contact name, nickname, profile name). Only when the store has no name the
 helper fetches the profile (`ContactByACI`), at most once per sender per 24 hours. A group's name is read with `RetrieveGroupByID`
-(an HTTPS read of the group from Signal's storage server), at most once per group per 24 hours, and again 10 minutes after a failed
-read. These limits are kept in memory only, so after every helper restart each sender and group can be asked once more. A name
+(a group credential request, `GET /v1/certificate/auth/group`, over the WebSocket, then an HTTPS read of the group from Signal's
+storage server), at most once per group per 24 hours, and again 10 minutes after a failed read. These limits are kept in memory
+only, for at most 4096 senders and 4096 groups; beyond that the memory starts over, and after every helper restart too, so each
+sender and group can then be asked once more. A name
 that looks like a phone number is dropped; a phone number is never shown.
 
 ### When a message can be lost (L5)
@@ -174,14 +176,18 @@ Prevented (stopped before anything leaves the machine):
 - **Unknown log shape.** If a library update changes the log line (a missing, renamed or retyped verb or path field), the request
   is judged with an empty verb or path and stops the helper (fail closed). A test reads the pinned library source and fails when the log
   lines the tripwire relies on change.
-- **Liveness.** The library sends the capabilities request once each time the helper starts its receive loops. 30 seconds after
-  the first "connected" of such a start, the helper checks whether the tripwire has seen an allowed request. If not, and the
-  connection is up, the tripwire is assumed blind and the helper stops (exit code 5). If the connection is down at that moment,
-  the check waits for the next "connected" and runs again 30 seconds later; if that second window passes without an allowed
-  request too (the request can be lost in a reconnect), the receive loops are restarted (at most once every 5 minutes) instead of
-  stopping the helper. Receive loops that end within 30 seconds (a short drain) are never judged.
 - **Unreadable line.** A log line that does not decode but contains the text `Sending WS request` is treated like a request with
   an empty verb and path, and stops the helper.
+
+Detected (afterwards):
+
+- **Liveness.** A blind tripwire is detected within about 30 seconds of a connect; it does not stop anything already sent. The
+  library sends the capabilities request once each time the helper starts its receive loops. 30 seconds after the first
+  "connected" of such a start, the helper checks whether the tripwire has seen an allowed request. If not, and the connection is
+  up, the tripwire is assumed blind and the helper stops (exit code 5). If the connection is down at that moment, the check waits
+  for the next "connected" and runs again 30 seconds later; if that second window passes without an allowed request too (the
+  request can be lost in a reconnect), the receive loops are only restarted (at most once every 5 minutes), the helper does not
+  stop. Receive loops that end within 30 seconds (a short drain) are never checked.
 
 Not seen at runtime:
 
@@ -198,9 +204,8 @@ Not seen at runtime:
 ### The guard under cgo
 
 The Signal helper links Signal's native library `libsignal_ffi` (Rust, with BoringSSL) through cgo. The guard (`sm/guard`) checks
-the helper's own Go code with the same kind of rules as above (the check that no library type satisfies an own interface is
-not wired for `sm/` yet), but type checking with cgo needs a C compiler for the target, so it runs
-on each build runner for that runner's platform only, not for all four platforms on one machine. It sees nothing inside
+the helper's own Go code with the same kind of rules as above, but type checking with cgo needs a C compiler for the target, so
+it runs on each build runner for that runner's platform only, not for all four platforms on one machine. It sees nothing inside
 `libsignal_ffi` or BoringSSL, nor what the Go library does internally. A provisioning test requires `allowBackup` to be the
 literal `false`, and a dependency test refuses `github.com/mattn/go-sqlite3`, `github.com/lib/pq` and `github.com/jackc/pgx`.
 
@@ -220,6 +225,10 @@ brings. Whoever has the store and its key has the root of your Signal account, n
   only full-disk encryption does.
 - A group admin's deletion of a message is ignored (the noted preview stays); payments and gift badges in a direct message give
   no note; a reply to your story is noted as a normal direct message; an edit does not update the preview (L7).
+- After Signal logs the device out (`loggedOut`), neither the library nor the helper deletes the keys: the helper writes `bye` and
+  exits, and the root secrets stay in the encrypted store until Distill deletes the link folder. Distill does that when the helper
+  process has ended, but only if it can still read the account's protected secret; otherwise the folder stays until the account is
+  removed or linked again.
 - If a link is cancelled in its last seconds and the library fails after Signal's server already confirmed the device, your phone
   may keep an inactive entry under "Linked devices"; remove it there.
 
