@@ -715,3 +715,11 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
 - **Windows test cleanup.** Three adapter tests registered `t.Cleanup(a.Close)` before `t.TempDir()`; cleanups run last in, first out,
   so the directory was removed while the store was still open, which Windows refuses. Test-only: production ends by `Close` (which closes
   the store) or by process exit on a trip.
+
+### Task 11: sm-build with the helper binary (run 47689898767, 2026-12-06, main `35ca4846`)
+
+All eight builds and `compare` green: vet, `go test ./...` (`-race` on Linux) including `sm/guard`, clean-tree checks, no
+`mattn/go-sqlite3`, `vcs.modified=false`, smoke `hello`/`bye`, `distill-sm` and `sm-probe` bit-identical per target.
+Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188ae49a41d82fa947c9`,
+`probe_sha256=d7955d4f6503d67634c6ad548fcc1b281c97f3f5c449ce39291634f5bfb7542b`. The previous run 47685788572 was red on Windows only
+(test cleanup order, fixed).
