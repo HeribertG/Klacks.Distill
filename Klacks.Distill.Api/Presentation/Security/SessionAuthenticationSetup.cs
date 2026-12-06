@@ -65,6 +65,12 @@ public static class SessionAuthenticationSetup
                     .AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme)
                     .RequireAuthenticatedUser()
                     .AddRequirements(new FreshSignInRequirement(), new UnrestrictedSessionRequirement()));
+            options.AddPolicy(
+                UnrestrictedSessionRequirement.SessionPolicyName,
+                policy => policy
+                    .AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme)
+                    .RequireAuthenticatedUser()
+                    .AddRequirements(new UnrestrictedSessionRequirement()));
         });
         return services;
     }

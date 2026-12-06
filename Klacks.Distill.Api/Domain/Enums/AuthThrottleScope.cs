@@ -16,4 +16,5 @@ public enum AuthThrottleScope
     RecoveryPath,
     StepUp,
     PasskeyAddress,
+    CancelAddress,
 }

@@ -289,6 +289,7 @@ builder.Services.AddScoped<OwnerNotificationDetector>();
 builder.Services.AddScoped<OwnerNotificationLedger>();
 builder.Services.AddScoped<OwnerNotificationDispatcher>();
 builder.Services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();
+builder.Services.AddScoped<RecoveryReminderWriter>();
 builder.Services.AddScoped<SecurityAlertDetector>();
 builder.Services.AddScoped<IRecipientChangeWarning, RecipientChangeWarning>();
 builder.Services.AddSingleton<OwnerNotificationTestGate>();

@@ -6,6 +6,8 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -58,6 +60,7 @@ public sealed class LinkedDeviceLinksController(IMediator mediator) : Controller
 
     /// <response code="204">Cancelled, or ended already.</response>
     /// <response code="404">Unknown link.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("{linkId:guid}/cancel")]
     public async Task<IActionResult> Cancel(Guid linkId, CancellationToken cancellationToken) =>
         await mediator.Send(new CancelLinkCommand(linkId), cancellationToken) ? NoContent() : NotFound();

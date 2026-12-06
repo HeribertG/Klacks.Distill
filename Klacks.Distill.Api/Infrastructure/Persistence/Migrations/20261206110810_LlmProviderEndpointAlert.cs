@@ -23,6 +23,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DELETE FROM sign_in_event WHERE kind = 22;");
+
             migrationBuilder.DropCheckConstraint(
                 name: "ck_sign_in_event_kind",
                 table: "sign_in_event");

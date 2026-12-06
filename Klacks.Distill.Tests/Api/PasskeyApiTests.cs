@@ -12,6 +12,7 @@ using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Api.Presentation.Security;
+using Klacks.Distill.Tests.Architecture;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -45,6 +46,7 @@ public class PasskeyApiTests
     private const string DevicesPath = "/api/session/devices";
     private const string StatusPath = "/api/session/second-factor";
     private const string PendingPath = "/api/session/pending-changes";
+    private const string CancelWithCodePath = "/api/session/pending-changes/cancel";
     private const string Password = "passkey-api-password-4f8a";
     private const string PublicOrigin = "https://distill.klacks-software.ch";
     private const string PublicHost = "distill.klacks-software.ch";
@@ -54,19 +56,6 @@ public class PasskeyApiTests
     private const string Label = "Laptop";
 
     private static readonly DateTimeOffset Start = new(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
-
-    private static readonly (string Method, string Path)[] RestrictedRoutes =
-    [
-        ("POST", "/api/mcp/tokens"),
-        ("PUT", "/api/mcp/settings"),
-        ("PUT", "/api/owner-notifications/settings"),
-        ("POST", "/api/owner-notifications/pairing"),
-        ("DELETE", "/api/owner-notifications/recipient"),
-        ("POST", "/api/llm/providers"),
-        ("PUT", "/api/llm/providers/deepseek"),
-        ("DELETE", LocksPath),
-        ("DELETE", PendingPath),
-    ];
 
     private string _folder = null!;
     private AdjustableTimeProvider _time = null!;
@@ -402,9 +391,9 @@ public class PasskeyApiTests
         (await travel.PostAsync("/api/session/password", JsonContent.Create(new { currentPassword = Password, newPassword = "a-strangers-password-77x" })))
             .StatusCode.ShouldBe(HttpStatusCode.Accepted);
         (await travel.PostAsync("/api/session/totp/enrolment", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        foreach (var (method, path) in RestrictedRoutes)
+        foreach (var route in UnrestrictedRoutes())
         {
-            ShouldBeRestricted(await travel.SendAsync(new HttpRequestMessage(new HttpMethod(method), path) { Content = JsonContent.Create(new { }) }));
+            ShouldBeRestricted(await SendAsync(travel, route));
         }
 
         using var stranger = new SoftwarePasskey();
@@ -413,7 +402,7 @@ public class PasskeyApiTests
             .StatusCode.ShouldBe(HttpStatusCode.Created);
         var pending = JsonDocument.Parse(await travel.GetStringAsync(PendingPath)).RootElement;
         pending.GetProperty("recoveryRestricted").GetBoolean().ShouldBeTrue();
-        pending.GetProperty("changes").GetArrayLength().ShouldBe(4);
+        pending.GetProperty("changes").GetArrayLength().ShouldBe(5);
 
         using var withStranger = PublicClient(factory);
         (await PasskeySignInAsync(withStranger, stranger)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -433,6 +422,16 @@ public class PasskeyApiTests
         (await check.SignInEvents.CountAsync(row => row.Outcome == SignInEventOutcome.Announced)).ShouldBe(4);
         (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.PendingChangesCancelled)).ShouldBe(1);
         (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.PasskeyRemoved && row.Outcome == SignInEventOutcome.Succeeded)).ShouldBe(0);
+    }
+
+    [TestCaseSource(nameof(UnrestrictedRoutes))]
+    public async Task Every_route_that_needs_an_unrestricted_session_answers_403_to_a_recovery_session(WriteRoute route)
+    {
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+
+        ShouldBeRestricted(await SendAsync(travel, route));
     }
 
     [Test]
@@ -501,6 +500,42 @@ public class PasskeyApiTests
         using var owner2 = await SignInWithCodeAsync(factory);
         (await again.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         JsonDocument.Parse(await owner2.GetStringAsync(PendingPath)).RootElement.GetProperty("changes").GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Without_a_session_a_current_app_code_cancels_the_recovery_way_once_and_wrong_codes_lock_only_the_address()
+    {
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        (await travel.PostAsync("/api/session/recovery-codes", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        using var anonymous = PublicClient(factory);
+
+        (await anonymous.PostAsync(CancelWithCodePath, JsonContent.Create(new { code = string.Empty }))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        for (var attempt = 0; attempt < AuthThrottleDefaults.AddressMaxFailures; attempt++)
+        {
+            (await anonymous.PostAsync(CancelWithCodePath, JsonContent.Create(new { code = WrongCode() }))).StatusCode
+                .ShouldBe(HttpStatusCode.UnprocessableEntity);
+        }
+
+        (await anonymous.PostAsync(CancelWithCodePath, JsonContent.Create(new { code = CurrentCode() }))).StatusCode
+            .ShouldBe(HttpStatusCode.TooManyRequests);
+        (await travel.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        _time.Advance(TimeSpan.FromMinutes(AuthThrottleDefaults.AddressLockMinutes));
+        var code = CurrentCode();
+        (await anonymous.PostAsync(CancelWithCodePath, JsonContent.Create(new { code }))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await anonymous.PostAsync(CancelWithCodePath, JsonContent.Create(new { code }))).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+
+        (await travel.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await using var check = TestDatabase.CreateContext();
+        (await check.PendingSecurityChanges.CountAsync()).ShouldBe(0);
+        var cancels = await check.SignInEvents.Where(row => row.Kind == SignInEventKind.PendingChangesCancelled).ToListAsync();
+        cancels.Count(row => row.Outcome == SignInEventOutcome.Succeeded).ShouldBe(1);
+        cancels.Single(row => row.Outcome == SignInEventOutcome.Succeeded).SessionId.ShouldBeNull();
+        cancels.Count(row => row.Outcome == SignInEventOutcome.Failed).ShouldBe(AuthThrottleDefaults.AddressMaxFailures + 1);
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.AddressLocked)).ShouldBe(1);
+        (await check.AuthThrottles.SingleAsync(row => row.Key.StartsWith(AuthThrottleCounters.CancelAddressKeyPrefix))).Failures.ShouldBe(1);
     }
 
     [Test]
@@ -662,6 +697,11 @@ public class PasskeyApiTests
         return client;
     }
 
+    private static IEnumerable<WriteRoute> UnrestrictedRoutes() => WriteRouteScan.Routes.Where(route => route.Unrestricted);
+
+    private static Task<HttpResponseMessage> SendAsync(HttpClient client, WriteRoute route) =>
+        client.SendAsync(new HttpRequestMessage(new HttpMethod(route.Method), WriteRouteScan.PathOf(route)) { Content = JsonContent.Create(new { }) });
+
     private static void ShouldBeRestricted(HttpResponseMessage response)
     {
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, response.RequestMessage?.RequestUri?.AbsolutePath);
@@ -673,6 +713,12 @@ public class PasskeyApiTests
     {
         Base32.TryDecode(TestTotpSecret, out var secret).ShouldBeTrue();
         return Totp.Code(secret, Totp.StepAt(_time.GetUtcNow().UtcDateTime));
+    }
+
+    private string WrongCode()
+    {
+        var right = int.Parse(CurrentCode(), System.Globalization.CultureInfo.InvariantCulture);
+        return ((right + 1) % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static HttpClient PublicClient(DistillApiFactory factory)

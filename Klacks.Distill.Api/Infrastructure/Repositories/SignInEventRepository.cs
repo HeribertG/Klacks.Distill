@@ -48,11 +48,13 @@ public sealed class SignInEventRepository(DistillDbContext context) : ISignInEve
         var whenSucceeded = SecurityAlertTriggers.AlertWhenSucceeded.ToList();
         var always = SecurityAlertTriggers.AlertAlways.ToList();
         var whenAnnounced = SecurityAlertTriggers.AlertWhenAnnounced.ToList();
+        var waiting = SecurityAlertTriggers.Waiting.ToList();
         return await context.SignInEvents.AsNoTracking()
             .Where(entry => entry.OccurredUtc >= sinceUtc
                 && (always.Contains(entry.Kind)
                     || (entry.Outcome == SignInEventOutcome.Succeeded && whenSucceeded.Contains(entry.Kind))
-                    || (entry.Outcome == SignInEventOutcome.Announced && whenAnnounced.Contains(entry.Kind))))
+                    || (entry.Outcome == SignInEventOutcome.Announced && whenAnnounced.Contains(entry.Kind))
+                    || (entry.Outcome == SignInEventOutcome.Reminder && waiting.Contains(entry.Kind))))
             .OrderBy(entry => entry.OccurredUtc)
             .ThenBy(entry => entry.Id)
             .ToListAsync(cancellationToken);

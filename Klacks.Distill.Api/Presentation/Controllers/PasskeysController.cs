@@ -105,6 +105,7 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
             return outcome.Result == PasskeyResult.Done ? StatusCode(StatusCodes.Status201Created, outcome.Passkey) : Refusal(outcome);
         });
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("passkeys/{id:guid}")]
     public Task<IActionResult> Rename(Guid id, [FromBody] PasskeyLabelInput input, CancellationToken cancellationToken) =>
         InternetOnlyAsync(async () =>

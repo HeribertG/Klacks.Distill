@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,9 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <summary>
 /// Stores the owner's passkeys. A new passkey is added in one transaction that first locks the owner row
 /// (<see cref="OwnerSessionCheckConstraints.OwnerRowLockSql"/>), so two registrations cannot pass the limit together and a reset that
-/// removed the owner adds nothing; a known credential id is refused before the insert (and by the unique index). The use of a passkey is
+/// removed the owner adds nothing; the registering session must still be active (a cancel of the recovery way that committed while the
+/// request was on its way revoked it), and a known credential id is refused before the insert (and by the unique index). A passkey still
+/// in its wait gets its waiting row in the same transaction. The use of a passkey is
 /// one conditional update on its counter. A removal deletes the row and revokes every other active session in one transaction.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
@@ -26,13 +29,14 @@ public sealed class OwnerPasskeyRepository(DistillDbContext context) : IOwnerPas
     public Task<OwnerPasskey?> FindByCredentialIdAsync(byte[] credentialId, CancellationToken cancellationToken) =>
         context.OwnerPasskeys.AsNoTracking().FirstOrDefaultAsync(passkey => passkey.CredentialId == credentialId, cancellationToken);
 
-    public async Task<bool> AddAsync(OwnerPasskey passkey, int maxPasskeys, CancellationToken cancellationToken)
+    public async Task<bool> AddAsync(OwnerPasskey passkey, int maxPasskeys, Guid sessionId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var owners = await context.Database
             .SqlQueryRaw<string>(OwnerSessionCheckConstraints.OwnerRowLockSql, SingleRowIds.OwnerAccount)
             .ToListAsync(cancellationToken);
         if (owners.Count != 1
+            || !await context.OwnerSessions.Where(OwnerSession.ActiveAt(passkey.CreatedUtc)).AnyAsync(session => session.Id == sessionId, cancellationToken)
             || await context.OwnerPasskeys.CountAsync(cancellationToken) >= maxPasskeys
             || await context.OwnerPasskeys.AnyAsync(known => known.CredentialId == passkey.CredentialId, cancellationToken))
         {
@@ -40,9 +44,29 @@ public sealed class OwnerPasskeyRepository(DistillDbContext context) : IOwnerPas
         }
 
         context.OwnerPasskeys.Add(passkey);
+        PendingSecurityChange? waiting = null;
+        if (passkey.UntrustedUntilUtc is { } untrustedUntilUtc)
+        {
+            waiting = new PendingSecurityChange
+            {
+                Id = Guid.NewGuid(),
+                OwnerId = passkey.OwnerId,
+                Kind = SignInEventKind.PasskeyAdded,
+                TargetId = passkey.Id,
+                RequestedUtc = passkey.CreatedUtc,
+                EffectiveUtc = untrustedUntilUtc,
+            };
+            context.PendingSecurityChanges.Add(waiting);
+        }
+
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         context.Entry(passkey).State = EntityState.Detached;
+        if (waiting is not null)
+        {
+            context.Entry(waiting).State = EntityState.Detached;
+        }
+
         return true;
     }
 
@@ -69,6 +93,7 @@ public sealed class OwnerPasskeyRepository(DistillDbContext context) : IOwnerPas
             return false;
         }
 
+        await context.PendingSecurityChanges.Where(change => change.TargetId == id).ExecuteDeleteAsync(cancellationToken);
         await context.OwnerSessions
             .Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, removedUtc), cancellationToken);

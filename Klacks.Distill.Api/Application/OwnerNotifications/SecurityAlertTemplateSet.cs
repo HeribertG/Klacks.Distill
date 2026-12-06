@@ -21,6 +21,9 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <param name="AnnouncedTitles">The first words of a change announced by a restricted session, per kind</param>
 /// <param name="AnnouncedEffective">The line that names when an announced change may be done (<c>{0}</c> is the local date and time)</param>
 /// <param name="AnnouncedAdvice">The last line of an announced change: how to cancel it</param>
+/// <param name="ReminderPrefix">The first words of a reminder of a change or passkey that still waits</param>
+/// <param name="PasskeyTrustedFrom">The line that names when a waiting passkey counts as the owner's (<c>{0}</c> as above)</param>
+/// <param name="ReminderAdvice">The last line of a reminder: how to cancel now</param>
 /// <param name="Summary">The message that sums up the events past the limit, with their count</param>
 public sealed record SecurityAlertTemplateSet(
     IReadOnlyDictionary<SignInEventKind, string> Titles,
@@ -35,6 +38,9 @@ public sealed record SecurityAlertTemplateSet(
     IReadOnlyDictionary<SignInEventKind, string> AnnouncedTitles,
     string AnnouncedEffective,
     string AnnouncedAdvice,
+    string ReminderPrefix,
+    string PasskeyTrustedFrom,
+    string ReminderAdvice,
     string Summary)
 {
     public override string ToString() => nameof(SecurityAlertTemplateSet);

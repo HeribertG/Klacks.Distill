@@ -12,7 +12,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// session's step-up is no alert). A single failed attempt is never an alert. Locks are the one kind of alert somebody without access
 /// can cause, so they are a group of their own with their own limit (<see cref="IsLock"/>). A protected change announced by a
 /// restricted session (outcome <see cref="SignInEventOutcome.Announced"/>) is an alert too; announcements, new passkeys and sign-ins with
-/// a recovery code are never folded into a summary (<see cref="IsRecoveryWay"/>).
+/// a recovery code are never folded into a summary (<see cref="IsRecoveryWay"/>), and so are the reminders of what still waits
+/// (outcome <see cref="SignInEventOutcome.Reminder"/>) and every cancel of that way.
 /// </summary>
 public static class SecurityAlertTriggers
 {
@@ -32,6 +33,7 @@ public static class SecurityAlertTriggers
         SignInEventKind.NotificationRecipientChanged,
         SignInEventKind.NotificationRecipientRemoved,
         SignInEventKind.LlmProviderEndpointChanged,
+        SignInEventKind.PendingChangesCancelled,
     ];
 
     private static readonly SignInEventKind[] LockKindList =
@@ -49,6 +51,10 @@ public static class SecurityAlertTriggers
         SignInEventKind.PasskeyRemoved,
     ];
 
+    private static readonly SignInEventKind[] WaitingKindList = [.. AnnouncedKindList, SignInEventKind.PasskeyAdded];
+
+    private static readonly HashSet<SignInEventKind> WaitingKinds = [.. WaitingKindList];
+
     private static readonly HashSet<SignInEventKind> SucceededKinds = [.. SucceededKindList];
 
     private static readonly HashSet<SignInEventKind> AnnouncedKinds = [.. AnnouncedKindList];
@@ -61,6 +67,10 @@ public static class SecurityAlertTriggers
     /// <summary>The kinds that are an alert when they were announced by a restricted session.</summary>
     public static IReadOnlyList<SignInEventKind> AlertWhenAnnounced => AnnouncedKindList;
 
+    /// <summary>The kinds that can wait on the recovery way (the announced changes and a passkey added there): the kinds of a pending
+    /// change, and of a reminder.</summary>
+    public static IReadOnlyList<SignInEventKind> Waiting => WaitingKindList;
+
     /// <summary>The kinds that are an alert whatever the outcome (the locks for everybody).</summary>
     public static IReadOnlyList<SignInEventKind> AlertAlways => LockKindList;
 
@@ -69,7 +79,8 @@ public static class SecurityAlertTriggers
     public static bool IsAlert(SignInEventKind kind, SignInEventOutcome outcome) =>
         LockKinds.Contains(kind)
         || (outcome == SignInEventOutcome.Succeeded && SucceededKinds.Contains(kind))
-        || (outcome == SignInEventOutcome.Announced && AnnouncedKinds.Contains(kind));
+        || (outcome == SignInEventOutcome.Announced && AnnouncedKinds.Contains(kind))
+        || (outcome == SignInEventOutcome.Reminder && WaitingKinds.Contains(kind));
 
     /// <param name="kind">What the row records</param>
     public static bool IsLock(SignInEventKind kind) => LockKinds.Contains(kind);
@@ -80,8 +91,8 @@ public static class SecurityAlertTriggers
     /// <param name="outcome">How the step ended</param>
     /// <param name="method">The method of the row</param>
     public static bool IsRecoveryWay(SignInEventKind kind, SignInEventOutcome outcome, OwnerAuthMethod? method) =>
-        outcome == SignInEventOutcome.Announced
-        || kind == SignInEventKind.PasskeyAdded
+        outcome is SignInEventOutcome.Announced or SignInEventOutcome.Reminder
+        || kind is SignInEventKind.PasskeyAdded or SignInEventKind.PendingChangesCancelled
         || (kind == SignInEventKind.SignIn && method == OwnerAuthMethod.PasswordRecoveryCode);
 
     /// <summary>The replacement or removal of the notification recipient, which has a limit of its own.</summary>

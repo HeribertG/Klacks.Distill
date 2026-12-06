@@ -21,8 +21,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The second factor of delivery L4 on the handlers: sign-in with password and authenticator code (both always checked, one answer,
-/// replay refused), sign-in with a recovery code (single use, hashed, its own counters: <c>rc:ip</c> for every attempt, <c>rc:global</c>
-/// only behind a right password, a success clears only its own way), the internet mode never signs in on the password alone, the
+/// replay refused), sign-in with a recovery code (single use, hashed, its own counters: <c>rc:ip</c> and <c>pw:global</c> for every
+/// attempt, <c>rc:global</c> only behind a right password; a success clears them, the authenticator way clears only its own), the internet mode never signs in on the password alone, the
 /// set-up needs a confirming code, the step-up renews only the freshness and keeps the session id, removal only in the local mode, new
 /// recovery codes make the old ones useless, and no code or secret ever reaches the log.
 /// </summary>
@@ -181,15 +181,19 @@ public class SecondFactorHandlerTests
     }
 
     [Test]
-    public async Task A_right_password_with_a_wrong_recovery_code_counts_on_the_address_and_the_whole_recovery_way()
+    public async Task A_right_password_with_a_wrong_recovery_code_counts_on_the_address_and_both_whole_ways()
     {
         await EnrolAsync();
 
         (await LoginAsync(Password, null, "22222-22222")).Result.ShouldBe(OwnerLoginResult.WrongPassword);
 
         _throttle.Rows.Keys.Order(StringComparer.Ordinal).ShouldBe(
-            new[] { AuthThrottleCounters.RecoveryPathKey, AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix) }
-                .Order(StringComparer.Ordinal));
+            new[]
+            {
+                AuthThrottleCounters.PasswordPathKey, AuthThrottleCounters.RecoveryPathKey,
+                AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix),
+            }.Order(StringComparer.Ordinal));
+        _throttle.Rows[AuthThrottleCounters.PasswordPathKey].Failures.ShouldBe(1);
         _events.Rows.ShouldContain(row => row.Kind == SignInEventKind.SecondFactorRefused && row.Method == OwnerAuthMethod.PasswordRecoveryCode);
     }
 
@@ -225,13 +229,13 @@ public class SecondFactorHandlerTests
         var right = await LoginAsync(Password, null, codes[0], OtherDevice);
         var wrong = await LoginAsync(WrongPassword, null, codes[0], new SignInDevice(DevicePlatform.Linux, DeviceBrowser.Firefox, "192.0.2.81"));
 
-        right.ShouldBe(new OwnerLoginOutcome(OwnerLoginResult.WrongPassword, null, null));
+        right.Result.ShouldBe(OwnerLoginResult.Locked);
         wrong.ShouldBe(right);
         _owners.RecoveryCodes.Count(code => code.UsedUtc is not null).ShouldBe(0);
     }
 
     [Test]
-    public async Task Wrong_codes_behind_the_right_password_lock_the_whole_recovery_way_but_not_the_authenticator_way()
+    public async Task Wrong_codes_behind_the_right_password_lock_the_whole_recovery_way_and_count_on_the_password_way_like_any_attempt()
     {
         var codes = await EnrolAsync();
         for (var attempt = 0; attempt < AuthThrottleDefaults.RecoveryPathMaxFailures; attempt++)
@@ -241,23 +245,23 @@ public class SecondFactorHandlerTests
         }
 
         var locked = await LoginAsync(Password, null, codes[0], OtherDevice);
-        locked.Result.ShouldBe(OwnerLoginResult.WrongPassword);
-        locked.RetryAfter.ShouldBeNull();
+        locked.Result.ShouldBe(OwnerLoginResult.Locked);
         _throttle.Rows[AuthThrottleCounters.RecoveryPathKey].LockedUntilUtc
             .ShouldBe(_time.GetUtcNow().UtcDateTime.AddHours(AuthThrottleDefaults.RecoveryPathLockHours));
         _events.Rows.Count(row => row.Kind == SignInEventKind.RecoveryPathLocked).ShouldBe(1);
-        (await LoginAsync(Password, CurrentCode(), device: OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _events.Rows.Count(row => row.Kind == SignInEventKind.PasswordPathLocked).ShouldBe(1);
+        _owners.RecoveryCodes.Count(code => code.UsedUtc is not null).ShouldBe(0);
     }
 
     [Test]
-    public async Task A_success_on_one_way_clears_only_the_counters_of_that_way()
+    public async Task A_recovery_sign_in_clears_its_counters_and_the_password_way_and_the_authenticator_only_its_own()
     {
         var codes = await EnrolAsync();
         await LoginAsync(WrongPassword, CurrentCode());
         await LoginAsync(Password, null, "22222-22222");
 
         (await LoginAsync(Password, null, codes[0])).Result.ShouldBe(OwnerLoginResult.SignedIn);
-        _throttle.Rows.Keys.ShouldContain(AuthThrottleCounters.PasswordPathKey);
+        _throttle.Rows.Keys.ShouldNotContain(AuthThrottleCounters.PasswordPathKey);
         _throttle.Rows.Keys.ShouldNotContain(AuthThrottleCounters.RecoveryPathKey);
 
         _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
@@ -308,6 +312,19 @@ public class SecondFactorHandlerTests
     }
 
     [Test]
+    public async Task A_session_that_ended_meanwhile_announces_nothing()
+    {
+        var session = AddSession();
+        await EnrolAsync(session.Id);
+        session.RevokedUtc = _time.GetUtcNow().UtcDateTime;
+
+        (await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Announced);
+
+        _changes.Rows.ShouldBeEmpty();
+        _events.Rows.ShouldNotContain(row => row.Outcome == SignInEventOutcome.Announced);
+    }
+
+    [Test]
     public async Task A_released_announcement_expires_after_its_validity_and_is_announced_anew()
     {
         var session = AddSession();
@@ -315,8 +332,9 @@ public class SecondFactorHandlerTests
 
         (await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Announced);
         _time.Advance(TimeSpan.FromHours(RecoveryRestrictionDefaults.WaitHours + RecoveryRestrictionDefaults.ValidityHours));
+        var later = AddSession();
 
-        var again = await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode);
+        var again = await RenewAsync(later.Id, null, OwnerAuthMethod.PasswordRecoveryCode);
         again.Result.ShouldBe(SecondFactorResult.Announced);
         again.EffectiveUtc.ShouldBe(_time.GetUtcNow().UtcDateTime.AddHours(RecoveryRestrictionDefaults.WaitHours));
         _events.Rows.Count(row => row.Outcome == SignInEventOutcome.Announced).ShouldBe(2);

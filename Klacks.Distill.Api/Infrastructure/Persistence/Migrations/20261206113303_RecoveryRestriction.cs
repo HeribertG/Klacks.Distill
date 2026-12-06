@@ -85,6 +85,8 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DELETE FROM sign_in_event WHERE kind = 23 OR outcome = 2;");
+
             migrationBuilder.DropTable(
                 name: "pending_security_change");
 

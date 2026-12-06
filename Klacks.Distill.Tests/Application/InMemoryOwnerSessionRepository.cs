@@ -25,13 +25,24 @@ internal sealed class InMemoryOwnerSessionRepository : IOwnerSessionRepository
             return Task.FromResult(false);
         }
 
+        var active = Rows
+            .Where(row => row.Id != replacedSessionId && row.IsActiveAt(session.CreatedUtc))
+            .OrderBy(row => row.LastSeenUtc)
+            .ThenBy(row => row.CreatedUtc)
+            .ToList();
+        var surplus = active.Count - (maxActive - 1);
+        var evictable = session.RecoveryRestricted ? active.Where(row => row.RecoveryRestricted).ToList() : active;
+        if (surplus > 0 && evictable.Count < surplus)
+        {
+            return Task.FromResult(false);
+        }
+
         foreach (var replaced in Rows.Where(row => row.Id == replacedSessionId && row.IsActiveAt(session.CreatedUtc)))
         {
             replaced.RevokedUtc = session.CreatedUtc;
         }
 
-        var active = Rows.Where(row => row.IsActiveAt(session.CreatedUtc)).OrderBy(row => row.LastSeenUtc).ThenBy(row => row.CreatedUtc).ToList();
-        foreach (var evicted in active.Take(active.Count - (maxActive - 1)))
+        foreach (var evicted in evictable.Take(Math.Max(surplus, 0)))
         {
             evicted.RevokedUtc = session.CreatedUtc;
         }

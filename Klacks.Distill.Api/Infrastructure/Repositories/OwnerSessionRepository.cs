@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// while it stores the new hash and revokes the other sessions, so a sign-in checked against the old hash either commits before the
 /// change (and is revoked by it) or sees the new hash and adds nothing. The session of the cookie a sign-in came with is revoked first in
 /// the same transaction. Over the limit, the longest unused sessions are revoked in the
-/// same transaction. A lookup by hash returns only a session active by <see cref="OwnerSession.ActiveAt"/>. Revocations write the time
+/// same transaction; a session restricted to the recovery way only ever pushes out restricted sessions, and is refused (nothing written)
+/// when every place is taken by unrestricted ones, so repeated sign-ins on the recovery way never sign the owner's own devices out. A lookup by hash returns only a session active by <see cref="OwnerSession.ActiveAt"/>. Revocations write the time
 /// once; only <see cref="DeleteEndedBeforeAsync"/> deletes rows.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
@@ -40,16 +41,22 @@ public sealed class OwnerSessionRepository(DistillDbContext context) : IOwnerSes
                 .ExecuteUpdateAsync(setters => setters.SetProperty(active => active.RevokedUtc, now), cancellationToken);
         }
 
-        var activeIds = await context.OwnerSessions
+        var active = await context.OwnerSessions
             .Where(OwnerSession.ActiveAt(now))
-            .OrderBy(active => active.LastSeenUtc)
-            .ThenBy(active => active.CreatedUtc)
-            .Select(active => active.Id)
+            .OrderBy(row => row.LastSeenUtc)
+            .ThenBy(row => row.CreatedUtc)
+            .Select(row => new { row.Id, row.RecoveryRestricted })
             .ToListAsync(cancellationToken);
-        var surplus = activeIds.Count - (maxActive - 1);
+        var surplus = active.Count - (maxActive - 1);
         if (surplus > 0)
         {
-            var evicted = activeIds.Take(surplus).ToList();
+            var evictable = session.RecoveryRestricted ? active.Where(row => row.RecoveryRestricted).ToList() : active;
+            if (evictable.Count < surplus)
+            {
+                return false;
+            }
+
+            var evicted = evictable.Take(surplus).Select(row => row.Id).ToList();
             await context.OwnerSessions
                 .Where(active => evicted.Contains(active.Id))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(active => active.RevokedUtc, now), cancellationToken);

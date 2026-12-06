@@ -14,7 +14,8 @@ namespace Klacks.Distill.Tests.Integration;
 /// <summary>
 /// The owner sessions on the real database: only the hash of a session id is stored, a sign-in checked against the old password hash
 /// adds nothing once a password change holds the owner row and commits, the sweep deletes only rows that ended before the cut-off, the
-/// database refuses unknown device names and a hash that is not lower-case hex, and removing the owner removes its sessions.
+/// database refuses unknown device names and a hash that is not lower-case hex, and removing the owner removes its sessions. A session
+/// restricted to the recovery way evicts only restricted sessions and is refused when every place is taken by an unrestricted one.
 /// </summary>
 [TestFixture]
 public class OwnerSessionRepositoryTests
@@ -154,6 +155,47 @@ public class OwnerSessionRepositoryTests
             context.Database.ExecuteSqlRawAsync("UPDATE owner_session SET token_hash = upper(token_hash)"));
 
         exception.SqlState.ShouldBe(CheckViolation);
+    }
+
+    [Test]
+    public async Task A_restricted_sign_in_evicts_only_restricted_sessions()
+    {
+        const int maxActive = 3;
+        var owner = NewSession(OwnerSessionTokens.New().Hash, Now.AddMinutes(-3));
+        var stranger = NewSession(OwnerSessionTokens.New().Hash, Now.AddMinutes(-1));
+        stranger.RecoveryRestricted = true;
+        var older = NewSession(OwnerSessionTokens.New().Hash, Now.AddMinutes(-2));
+        await InsertAsync(owner, stranger, older);
+        var restricted = NewSession(OwnerSessionTokens.New().Hash, Now);
+        restricted.RecoveryRestricted = true;
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await new OwnerSessionRepository(context).AddAsync(restricted, FirstHash, maxActive, null, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerSessions.Where(session => session.RevokedUtc != null).Select(session => session.Id).ToListAsync()).ShouldBe([stranger.Id]);
+    }
+
+    [Test]
+    public async Task A_restricted_sign_in_is_refused_when_every_place_is_taken_by_an_unrestricted_session()
+    {
+        const int maxActive = 2;
+        var first = NewSession(OwnerSessionTokens.New().Hash, Now.AddMinutes(-2));
+        var second = NewSession(OwnerSessionTokens.New().Hash, Now.AddMinutes(-1));
+        await InsertAsync(first, second);
+        var restricted = NewSession(OwnerSessionTokens.New().Hash, Now);
+        restricted.RecoveryRestricted = true;
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            (await new OwnerSessionRepository(context).AddAsync(restricted, FirstHash, maxActive, null, CancellationToken.None)).ShouldBeFalse();
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerSessions.CountAsync()).ShouldBe(2);
+        (await check.OwnerSessions.CountAsync(session => session.RevokedUtc != null)).ShouldBe(0);
     }
 
     private static OwnerSession NewSession(string tokenHash, DateTime created) => new()

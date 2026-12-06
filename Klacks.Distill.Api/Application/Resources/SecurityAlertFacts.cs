@@ -16,7 +16,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="Ip">The stored client address, or null</param>
 /// <param name="LocalTime">The time of the row on the installation's wall clock</param>
 /// <param name="AnnouncedEffectiveLocal">For a change announced by a restricted session, when it may be done, on the installation's wall
-/// clock; null for every other row</param>
+/// clock (for a reminder: when the change may be done or the passkey counts as the owner's); null for every other row</param>
+/// <param name="Reminder">True for a reminder of a change or passkey that still waits</param>
 public sealed record SecurityAlertFacts(
     SignInEventKind Kind,
     OwnerAuthMethod? Method,
@@ -24,7 +25,8 @@ public sealed record SecurityAlertFacts(
     DeviceBrowser Browser,
     string? Ip,
     TimeOnly LocalTime,
-    DateTime? AnnouncedEffectiveLocal = null)
+    DateTime? AnnouncedEffectiveLocal = null,
+    bool Reminder = false)
 {
     public override string ToString() => $"{nameof(SecurityAlertFacts)} {Kind}";
 }

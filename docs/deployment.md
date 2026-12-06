@@ -147,7 +147,7 @@ always the public origin and cannot be changed in the web UI.
 A sign-in with a recovery code is restricted (see "Recovery restriction" in `docs/api.md`): it can add a passkey, but it can change
 the password, the authenticator, the recovery codes or remove a passkey only 48 hours after announcing it, and it cannot touch the
 recipient, the AI providers, MCP or the other sessions. A sign-in with an older passkey or with the password and an app code cancels
-every announcement. Only when the owner has neither is the reset above the way back.
+every announcement; without any session the sign-in page cancels with a current app code ("Angekündigte Änderungen abbrechen"). Reminders come 24 hours after an announcement and 2 hours before its wait ends. Only when the owner has neither a passkey nor the app is the reset above the way back.
 
 ## Backups and restore
 

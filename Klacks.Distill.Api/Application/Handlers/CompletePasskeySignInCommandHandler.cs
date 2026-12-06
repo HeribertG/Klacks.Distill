@@ -59,7 +59,7 @@ public sealed class CompletePasskeySignInCommandHandler(
             owner.PasswordHash, OwnerAuthMethod.Passkey, request.Device, request.ReplacedSessionId, !trusted, cancellationToken);
         if (opened is null)
         {
-            logger.LogWarning("Owner sign-in by passkey refused: the owner changed meanwhile");
+            logger.LogWarning("Owner sign-in by passkey refused: the owner changed meanwhile, or no place is free for a restricted session");
             await events.RecordAsync(SignInEventKind.SignIn, SignInEventOutcome.Failed, OwnerAuthMethod.Passkey, request.Device, null);
             return new PasskeyOutcome(PasskeyResult.Refused);
         }

@@ -13,12 +13,16 @@ public interface IPendingSecurityChangeRepository
 {
     /// <summary>
     /// Announces a change unless one of the same kind and target is still open; a row past its validity is replaced. Runs under the lock
-    /// of the owner row, so two requests announce once.
+    /// of the owner row, so two requests announce once, and writes nothing when the asking session is no longer active (a cancel that
+    /// committed while the request was on its way revoked it).
     /// </summary>
     /// <param name="kind">What is announced</param>
     /// <param name="targetId">Which passkey; <see cref="Guid.Empty"/> when the change names none</param>
+    /// <param name="sessionId">The asking session</param>
     /// <param name="nowUtc">The moment of the request</param>
-    Task<AnnouncedSecurityChange> AnnounceAsync(SignInEventKind kind, Guid targetId, DateTime nowUtc, CancellationToken cancellationToken);
+    /// <returns>The announcement; null when the session is no longer active and nothing was written</returns>
+    Task<AnnouncedSecurityChange?> AnnounceAsync(
+        SignInEventKind kind, Guid targetId, Guid sessionId, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>Whether a released announcement of this kind and target exists (it stays).</summary>
     /// <param name="kind">What was announced</param>
@@ -32,7 +36,16 @@ public interface IPendingSecurityChangeRepository
     /// <param name="nowUtc">The moment of the request</param>
     Task<bool> ConsumeAsync(SignInEventKind kind, Guid targetId, DateTime nowUtc, CancellationToken cancellationToken);
 
-    /// <summary>The open announcements, the soonest first.</summary>
+    /// <summary>The changes and passkeys that still wait at <paramref name="nowUtc"/>, for their reminders.</summary>
+    /// <param name="nowUtc">The moment the state is taken at</param>
+    Task<IReadOnlyList<PendingSecurityChange>> ListWaitingAsync(DateTime nowUtc, CancellationToken cancellationToken);
+
+    /// <summary>Marks a reminder as sent, only when no later one was marked meanwhile; true when this call marked it.</summary>
+    /// <param name="id">The pending change</param>
+    /// <param name="stage">The reminder stage now sent</param>
+    Task<bool> MarkRemindedAsync(Guid id, short stage, CancellationToken cancellationToken);
+
+    /// <summary>The open announcements (a waiting passkey only while it waits), the soonest first.</summary>
     /// <param name="nowUtc">The moment the state is taken at</param>
     Task<IReadOnlyList<PendingSecurityChange>> ListOpenAsync(DateTime nowUtc, CancellationToken cancellationToken);
 

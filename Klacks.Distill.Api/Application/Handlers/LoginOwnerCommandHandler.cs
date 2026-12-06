@@ -22,8 +22,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// (<see cref="AuthThrottleCounters.ForPassword"/>) before anything is checked; both parts are always checked; the code's time step is
 /// stored atomically, so a code is never accepted twice.</item>
 /// <item>Password with recovery code (<see cref="OwnerAuthMethod.PasswordRecoveryCode"/>): every attempt counts on its own address counter
-/// and is refused (locked) while that or the whole password way is locked, before anything is checked; a wrong password also counts on
-/// the whole password way, so the recovery way never opens a second door for guessing passwords. Both parts are always checked, so the
+/// and on the whole password way, and is refused (locked) while one of them is locked, before anything is checked; so the recovery way
+/// never opens a second door for guessing passwords, and a lock of the whole password way never tells whether a password was right
+/// (a right password counts like a wrong one; a success clears the counters like a sign-in with the code of the app). Both parts are always checked, so the
 /// time of the answer does not tell a right password. The whole recovery way (<see cref="AuthThrottleCounters.RecoveryPath"/>) counts
 /// only an attempt whose password was right; while it is locked every attempt gets the same refusal as a wrong password, right password
 /// or not, so the lock never tells whether a password was right. A code is used once (conditional update).</item>
@@ -145,10 +146,10 @@ public sealed class LoginOwnerCommandHandler(
     private async Task<OwnerLoginOutcome> SignInWithRecoveryCodeAsync(
         OwnerAccount owner, LoginOwnerCommand request, CancellationToken cancellationToken)
     {
-        IReadOnlyList<AuthThrottleCounter> address = [AuthThrottleCounters.ForRecoveryAddress(request.Device.Ip)];
+        IReadOnlyList<AuthThrottleCounter> counted =
+            [AuthThrottleCounters.ForRecoveryAddress(request.Device.Ip), .. AuthThrottleCounters.ForPasswordPath(deployment.Value.Mode)];
         IReadOnlyList<AuthThrottleCounter> path = [AuthThrottleCounters.RecoveryPath];
-        var passwordPath = AuthThrottleCounters.ForPasswordPath(deployment.Value.Mode);
-        var reservation = await throttle.ReserveAsync(address, passwordPath, Now, cancellationToken);
+        var reservation = await throttle.ReserveAsync(counted, Now, cancellationToken);
         if (reservation.RetryAfter is { } retryAfter)
         {
             return Locked(retryAfter);
@@ -159,9 +160,7 @@ public sealed class LoginOwnerCommandHandler(
         if (check == OwnerPasswordCheck.Wrong)
         {
             logger.LogWarning("Owner sign-in refused: wrong password or code");
-            var counted = await throttle.ReserveAsync(passwordPath, Now, cancellationToken);
-            var failure = new AuthThrottleReservation(null, [.. reservation.LockedScopes, .. counted.LockedScopes]);
-            await events.RecordFailureAsync(SignInEventKind.SignIn, OwnerAuthMethod.PasswordRecoveryCode, request.Device, null, failure);
+            await events.RecordFailureAsync(SignInEventKind.SignIn, OwnerAuthMethod.PasswordRecoveryCode, request.Device, null, reservation);
             return Refused;
         }
 
@@ -180,7 +179,7 @@ public sealed class LoginOwnerCommandHandler(
             return Refused;
         }
 
-        return await OpenAsync(owner, request, check, OwnerAuthMethod.PasswordRecoveryCode, [.. address, .. path], cancellationToken);
+        return await OpenAsync(owner, request, check, OwnerAuthMethod.PasswordRecoveryCode, [.. counted, .. path], cancellationToken);
     }
 
     private async Task<OwnerLoginOutcome> OpenAsync(
@@ -196,7 +195,7 @@ public sealed class LoginOwnerCommandHandler(
             owner.PasswordHash, method, request.Device, request.ReplacedSessionId, restricted, cancellationToken);
         if (opened is null)
         {
-            logger.LogWarning("Owner sign-in refused: the password was changed meanwhile");
+            logger.LogWarning("Owner sign-in refused: the password was changed meanwhile, or no place is free for a restricted session");
             await events.RecordAsync(SignInEventKind.SignIn, SignInEventOutcome.Failed, method, request.Device, null);
             return Refused;
         }

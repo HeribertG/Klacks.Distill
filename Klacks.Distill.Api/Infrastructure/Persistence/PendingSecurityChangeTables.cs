@@ -1,12 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using Klacks.Distill.Api.Domain.Enums;
+using System.Globalization;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Api.Infrastructure.Persistence;
 
 /// <summary>
-/// The table <c>pending_security_change</c>: one row per kind and target (unique), a kind from the sign-in log's list, and an effective
-/// time after the request.
+/// The table <c>pending_security_change</c>: one row per kind and target (unique), a kind from the six that can wait on the recovery way
+/// (<see cref="SecurityAlertTriggers.Waiting"/>), and an effective time after the request.
 /// </summary>
 public static class PendingSecurityChangeTables
 {
@@ -16,7 +17,8 @@ public static class PendingSecurityChangeTables
     public const string KindName = "ck_pending_security_change_kind";
     public const string TimesName = "ck_pending_security_change_times";
 
-    public static string Kind { get; } = EnumCheckSql.InRange<SignInEventKind>("kind");
+    public static string Kind { get; } =
+        $"kind IN ({string.Join(", ", SecurityAlertTriggers.Waiting.Select(kind => (int)kind).Order().Select(kind => kind.ToString(CultureInfo.InvariantCulture)))})";
 
     public static string Times { get; } = "effective_utc > requested_utc";
 }

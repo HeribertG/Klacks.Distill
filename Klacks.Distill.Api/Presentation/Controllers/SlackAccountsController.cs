@@ -6,6 +6,8 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -56,6 +58,7 @@ public sealed class SlackAccountsController(IMediator mediator) : ControllerBase
     /// <response code="424">Slack refused the token.</response>
     /// <response code="429">Slack rate-limited the check; header <c>Retry-After</c>.</response>
     /// <response code="502">Slack could not be reached or answered with another error.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("{id:guid}/token")]
     public async Task<IActionResult> RenewToken(Guid id, [FromBody] SlackTokenInput input, CancellationToken cancellationToken)
     {

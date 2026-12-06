@@ -68,6 +68,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         };
     }
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpDelete("providers/{providerId}")]
     public async Task<IActionResult> DeleteProvider(string providerId, CancellationToken cancellationToken)
     {
@@ -108,6 +109,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         [FromQuery] LlmModelSyncLogQueryInput query, CancellationToken cancellationToken) =>
         mediator.Send(new ListLlmModelSyncLogQuery(query.Limit), cancellationToken);
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("models/{modelId}/enabled")]
     public async Task<IActionResult> SetModelEnabled(string modelId, [FromBody] LlmModelEnabledInput input, CancellationToken cancellationToken)
     {
@@ -120,6 +122,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         };
     }
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpDelete("models/{modelId}")]
     public async Task<IActionResult> DeleteModel(string modelId, CancellationToken cancellationToken)
     {
@@ -132,6 +135,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         };
     }
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("models/{modelId}/default")]
     public async Task<IActionResult> SetDefaultModel(string modelId, CancellationToken cancellationToken)
     {

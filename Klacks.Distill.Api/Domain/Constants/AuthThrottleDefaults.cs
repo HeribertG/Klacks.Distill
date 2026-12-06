@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Domain.Constants;
 /// counter) and as a whole: <see cref="RecoveryPathMaxFailures"/> wrong codes behind a right password within
 /// <see cref="RecoveryPathWindowHours"/> hours lock it for <see cref="RecoveryPathLockHours"/> hour. The step-up of one session:
 /// <see cref="StepUpMaxFailures"/> failures within <see cref="StepUpWindowMinutes"/> minutes lock it for <see cref="StepUpLockMinutes"/>
-/// minutes. An IPv6 client counts by its first <see cref="Ipv6PrefixBits"/> bits. A key is at
+/// minutes. The anonymous cancel of the recovery way with an authenticator code counts per address only, like the sign-in: a lock for
+/// everybody would let a stranger keep the owner's way back shut, while a guessed code only cancels. An IPv6 client counts by its first <see cref="Ipv6PrefixBits"/> bits. A key is at
 /// most <see cref="KeyLength"/> characters. Rows without a lock, without a running window and without a lock level are deleted by the
 /// sweep.
 /// </summary>

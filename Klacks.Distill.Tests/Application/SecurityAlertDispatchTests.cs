@@ -164,6 +164,26 @@ public class SecurityAlertDispatchTests
     }
 
     [Test]
+    public async Task Reminders_and_cancels_of_the_recovery_way_are_never_folded_even_beyond_the_limit()
+    {
+        var rows = new List<SignInEvent>();
+        for (var index = 0; index <= SecurityAlertRules.MaxChangeAlertsPerWindow; index++)
+        {
+            var reminder = Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Reminder, null, Utc(8, index));
+            reminder.EffectiveUtc = Utc(10, index);
+            rows.Add(reminder);
+        }
+
+        rows.Add(Log(SignInEventKind.PendingChangesCancelled, SignInEventOutcome.Succeeded, null, Utc(8, 30)));
+        GoTo(8, 31);
+
+        await TickAsync();
+
+        _channel.Texts.ShouldBe(rows.Select(Expected).ToList());
+        _channel.Texts[0].ShouldContain("10:00");
+    }
+
+    [Test]
     public async Task An_announced_change_names_when_it_may_be_done_and_how_to_cancel_it()
     {
         Log(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Announced, OwnerAuthMethod.Passkey, Utc(8, 0));
@@ -191,7 +211,7 @@ public class SecurityAlertDispatchTests
                 SignInEventKind.TotpEnabled, SignInEventKind.TotpDisabled, SignInEventKind.RecoveryCodesRenewed,
                 SignInEventKind.PasskeyAdded, SignInEventKind.PasskeyRemoved, SignInEventKind.LocksLifted,
                 SignInEventKind.NotificationRecipientChanged, SignInEventKind.NotificationRecipientRemoved,
-                SignInEventKind.LlmProviderEndpointChanged,
+                SignInEventKind.LlmProviderEndpointChanged, SignInEventKind.PendingChangesCancelled,
             ],
             ignoreOrder: true);
     }
@@ -805,9 +825,10 @@ public class SecurityAlertDispatchTests
                 row.DeviceBrowser,
                 row.Ip,
                 TimeOnly.FromDateTime(_clock.GetLocalTime(row.OccurredUtc)),
-                row.Outcome == SignInEventOutcome.Announced
-                    ? _clock.GetLocalTime(row.OccurredUtc.AddHours(RecoveryRestrictionDefaults.WaitHours))
-                    : null),
+                row.Outcome is SignInEventOutcome.Announced or SignInEventOutcome.Reminder
+                    ? _clock.GetLocalTime(row.EffectiveUtc ?? row.OccurredUtc.AddHours(RecoveryRestrictionDefaults.WaitHours))
+                    : null,
+                row.Outcome == SignInEventOutcome.Reminder),
             "de").Value;
 
     private static OwnerNotificationEvent Situation(OwnerNotificationKind kind, DateTime dueUtc) => new()

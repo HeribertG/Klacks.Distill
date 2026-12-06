@@ -37,6 +37,7 @@ public partial class AnonymousEndpointGuardTests
         "POST api/session/logout",
         "POST api/session/passkey/options",
         "POST api/session/passkey",
+        "POST api/session/pending-changes/cancel",
         "GET {*path:nonfile}",
         "HEAD {*path:nonfile}",
     ];

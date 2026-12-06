@@ -27,6 +27,18 @@ public class PendingSecurityChange
 
     public DateTime EffectiveUtc { get; set; }
 
+    /// <summary>The last reminder sent: 0 none, <see cref="RecoveryRestrictionDefaults.FirstReminderStage"/> or
+    /// <see cref="RecoveryRestrictionDefaults.LastReminderStage"/>.</summary>
+    public short RemindersSent { get; set; }
+
+    /// <summary>The reminder due at <paramref name="nowUtc"/> for a change that still waits: 0 none.</summary>
+    /// <param name="nowUtc">The moment the state is taken at</param>
+    public short ReminderStageAt(DateTime nowUtc) =>
+        EffectiveUtc <= nowUtc ? (short)0
+        : nowUtc >= EffectiveUtc.AddHours(-RecoveryRestrictionDefaults.LastReminderHoursBefore) ? RecoveryRestrictionDefaults.LastReminderStage
+        : nowUtc >= RequestedUtc.AddHours(RecoveryRestrictionDefaults.FirstReminderHours) ? RecoveryRestrictionDefaults.FirstReminderStage
+        : (short)0;
+
     /// <param name="nowUtc">The moment the state is taken at</param>
     public bool IsReleasedAt(DateTime nowUtc) =>
         EffectiveUtc <= nowUtc && nowUtc < EffectiveUtc.AddHours(RecoveryRestrictionDefaults.ValidityHours);

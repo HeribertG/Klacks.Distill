@@ -12,8 +12,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// <summary>
 /// Which brake counters an attempt counts on (login design §7.2), one list per way, always the whole-way counter first: the password
 /// way (sign-in with the password, alone or with the authenticator code) counts on <c>pw:global</c> and the address counter
-/// <c>pw:ip:&lt;prefix&gt;</c>; a wrong password on the recovery-code way counts on <c>pw:global</c> too, and that way is refused while
-/// <c>pw:global</c> is locked, so the whole password way cannot be bypassed by guessing passwords on the recovery-code way; the password change of a signed-in session on <c>pwchange:session:&lt;id&gt;</c> alone, so a locked
+/// <c>pw:ip:&lt;prefix&gt;</c>; every attempt on the recovery-code way counts on <c>pw:global</c> too (a right password like a wrong
+/// one, so its lock tells nothing), and that way is refused while <c>pw:global</c> is locked, so the whole password way cannot be bypassed by guessing passwords on the recovery-code way; the password change of a signed-in session on <c>pwchange:session:&lt;id&gt;</c> alone, so a locked
 /// password way never keeps the owner from changing the password. The whole password way escalates only in the internet mode; in the
 /// local mode (one computer, no stranger can reach it) its lock is a fixed one. The recovery-code way (password with a recovery code)
 /// counts every attempt on its own address counter <c>rc:ip:&lt;prefix&gt;</c> (never on <c>pw:ip:</c>) and only an attempt with a right
@@ -21,6 +21,7 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// (<see cref="RecoveryPath"/>). The step-up of a signed-in session counts on <c>stepup:session:&lt;id&gt;</c>. The passkey way (sign-in
 /// and step-up by passkey) counts failed assertions on its own address counter <c>pk:ip:&lt;prefix&gt;</c> only: a passkey cannot be
 /// guessed, and a whole-way counter would let a stranger lock the main way in (login design B9); no lock of another way ever closes it.
+/// The anonymous cancel of the recovery way counts on <c>cx:ip:&lt;prefix&gt;</c> only; its lock closes nothing else.
 /// External accounts count on nothing. The address is the one the server knows (after the trusted proxy): IPv4 as it is,
 /// IPv6 cut to its /64 network (one
 /// subscriber); an unknown or unreadable address counts in one shared bucket, never in none.
@@ -35,6 +36,7 @@ public static class AuthThrottleCounters
     public const string RecoveryAddressKeyPrefix = "rc:ip:";
     public const string StepUpKeyPrefix = "stepup:session:";
     public const string PasskeyAddressKeyPrefix = "pk:ip:";
+    public const string CancelAddressKeyPrefix = "cx:ip:";
 
     private const int BitsPerByte = 8;
 
@@ -101,7 +103,7 @@ public static class AuthThrottleCounters
     ];
 
     /// <param name="mode">The deployment mode: the whole password way escalates only in the internet mode</param>
-    /// <returns>The whole password way alone; the recovery-code way checks it for every attempt and counts a wrong password on it</returns>
+    /// <returns>The whole password way alone; the recovery-code way counts every attempt on it</returns>
     public static IReadOnlyList<AuthThrottleCounter> ForPasswordPath(DeploymentMode mode) => [PasswordPath(mode)];
 
     /// <param name="sessionId">The session that asks for the change</param>
@@ -126,6 +128,14 @@ public static class AuthThrottleCounters
     public static IReadOnlyList<AuthThrottleCounter> ForPasskey(string? ip) =>
     [
         new(AddressKey(ip, PasskeyAddressKeyPrefix), AddressPolicy, AuthThrottleScope.PasskeyAddress),
+    ];
+
+    /// <param name="ip">The client address of the attempt, or null when the server does not know it</param>
+    /// <returns>The one counter of the anonymous cancel of the recovery way: its own address counter (no lock for everybody, so a
+    /// stranger cannot keep the owner's way back shut)</returns>
+    public static IReadOnlyList<AuthThrottleCounter> ForCancel(string? ip) =>
+    [
+        new(AddressKey(ip, CancelAddressKeyPrefix), AddressPolicy, AuthThrottleScope.CancelAddress),
     ];
 
     private static AuthThrottleCounter PasswordPath(DeploymentMode mode) =>

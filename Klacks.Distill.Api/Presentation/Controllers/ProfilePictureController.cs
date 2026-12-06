@@ -5,6 +5,8 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 
@@ -53,6 +55,7 @@ public sealed class ProfilePictureController(IMediator mediator) : ControllerBas
         return await mediator.Send(new SaveProfilePictureCommand(content), cancellationToken) ? NoContent() : BadRequest();
     }
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpDelete]
     public async Task<IActionResult> Delete(CancellationToken cancellationToken)
     {

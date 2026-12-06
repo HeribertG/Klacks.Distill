@@ -5,6 +5,8 @@ using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -28,6 +30,7 @@ public sealed class LinkedDeviceSessionsController(IMediator mediator) : Control
     /// <response code="204">The helper may start again at the next tick.</response>
     /// <response code="404">The supervisor does not know the account.</response>
     /// <response code="409">Body <c>{ kind: NotStopped }</c>: the helper's restarts were not stopped.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("{accountId:guid}/restart")]
     public async Task<IActionResult> Restart(Guid accountId, CancellationToken cancellationToken) =>
         await mediator.Send(new RestartLinkedDeviceHelperCommand(accountId), cancellationToken) switch

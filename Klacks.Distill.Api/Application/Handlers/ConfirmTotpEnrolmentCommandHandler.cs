@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Confirms the waiting authenticator set-up of the session with a code from the app. Only a right code makes the authenticator active:
 /// its secret is stored encrypted with the confirming step (that code cannot be used again), a new set of recovery codes replaces any
 /// earlier one, and every other session is revoked (login design §4.5); this session stays. Every attempt counts against the set-up, which
-/// ends after the limit. The new recovery codes are in the answer, the only time they are shown.
+/// ends after the limit. The new recovery codes are in the answer, the only time they are shown. In a restricted session the released
+/// announcement is only looked at before the set-up is taken, and used up after it, so a wrong or expired set-up never wastes it.
 /// </summary>
 /// <param name="pending">The waiting set-ups</param>
 /// <param name="secondFactor">Checks the code, protects the secret, makes the recovery codes</param>
@@ -50,7 +51,7 @@ public sealed class ConfirmTotpEnrolmentCommandHandler(
 
         var change = new RestrictedChangeRequest(
             request.RecoveryRestricted, SignInEventKind.TotpEnabled, Guid.Empty, request.SessionId, request.Device, OwnerAuthMethod.PasswordTotp);
-        if (await gate.PassOrAnnounceAsync(change, cancellationToken) is { } effectiveUtc)
+        if (await gate.PeekOrAnnounceAsync(change, cancellationToken) is { } effectiveUtc)
         {
             return new SecondFactorOutcome(SecondFactorResult.Announced, EffectiveUtc: effectiveUtc);
         }
@@ -58,6 +59,12 @@ public sealed class ConfirmTotpEnrolmentCommandHandler(
         if (!pending.TryRemove(key, enrolment))
         {
             return new SecondFactorOutcome(SecondFactorResult.NoPendingEnrolment);
+        }
+
+        if (!await gate.UseUpAsync(change, cancellationToken))
+        {
+            logger.LogWarning("Authenticator set-up refused: its announcement was cancelled meanwhile");
+            return new SecondFactorOutcome(SecondFactorResult.Refused);
         }
 
         var codes = secondFactor.NewRecoveryCodes(now);

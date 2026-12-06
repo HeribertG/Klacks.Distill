@@ -57,6 +57,11 @@ public static class OwnerNotificationTemplates
     public static OwnerNotificationText RenderSecurity(SecurityAlertFacts facts, string language)
     {
         var set = SecuritySetFor(language);
+        if (facts.Reminder)
+        {
+            return RenderReminder(set, facts);
+        }
+
         var titles = facts.AnnouncedEffectiveLocal is null ? set.Titles : set.AnnouncedTitles;
         var title = titles.TryGetValue(facts.Kind, out var known) ? known : set.FallbackTitle;
         var details = new List<string>();
@@ -85,6 +90,19 @@ public static class OwnerNotificationTemplates
         }
 
         return Text([first, Advice(set, facts)]);
+    }
+
+    private static OwnerNotificationText RenderReminder(SecurityAlertTemplateSet set, SecurityAlertFacts facts)
+    {
+        var title = set.AnnouncedTitles.TryGetValue(facts.Kind, out var known) ? known : set.FallbackTitle;
+        var when = (facts.AnnouncedEffectiveLocal ?? default).ToString(SecurityAlertRules.EffectiveFormat, CultureInfo.InvariantCulture);
+        var effective = facts.Kind == SignInEventKind.PasskeyAdded ? set.PasskeyTrustedFrom : set.AnnouncedEffective;
+        return Text(
+        [
+            set.ReminderPrefix + title + SecurityAlertTemplateTexts.SentenceEnd,
+            string.Format(CultureInfo.InvariantCulture, effective, when),
+            set.ReminderAdvice,
+        ]);
     }
 
     /// <param name="count">How many security events the summary stands for</param>

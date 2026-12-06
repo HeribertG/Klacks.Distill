@@ -60,6 +60,7 @@ public static class SecurityAlertTemplateTexts
                     [SignInEventKind.LlmProviderEndpointChanged] = "Bei Distill wurde die Adresse eines KI-Anbieters gesetzt oder geändert; deine Nachrichten gehen von jetzt an dorthin",
                     [SignInEventKind.PasswordPathLocked] = "Distill hat die Anmeldung mit Passwort nach vielen Fehlversuchen gesperrt",
                     [SignInEventKind.RecoveryPathLocked] = "Distill hat die Anmeldung mit Wiederherstellungscode nach vielen Fehlversuchen gesperrt",
+                    [SignInEventKind.PendingChangesCancelled] = "Bei Distill wurden die angekündigten Änderungen abgebrochen",
                 }.ToFrozenDictionary(),
                 FallbackTitle: "Sicherheitsereignis bei Distill",
                 Methods: new Dictionary<OwnerAuthMethod, string>
@@ -86,12 +87,14 @@ public static class SecurityAlertTemplateTexts
                     [SignInEventKind.NotificationRecipientChanged] = "Nicht du? Melde dich an, richte unter Einstellungen, «Benachrichtigungen» deinen eigenen Bot und Chat wieder ein und ändere das Passwort.",
                     [SignInEventKind.NotificationRecipientRemoved] = "Nicht du? Melde dich an, richte unter Einstellungen, «Benachrichtigungen» deinen eigenen Bot und Chat wieder ein und ändere das Passwort.",
                     [SignInEventKind.LlmProviderEndpointChanged] = "Nicht du? Prüfe in den Einstellungen, Bereich «KI», die Anbieter und ihre Adressen, lösche unbekannte und ändere das Passwort.",
+                    [SignInEventKind.PendingChangesCancelled] = "Nicht du? Dann kennt jemand einen Code deiner Authenticator-App. Ändere das Passwort und verbinde die App neu.",
                 }.ToFrozenDictionary(),
                 LockAdvice: "Jemand probiert Passwörter aus. Details unter «Mein Profil», «Sicherheit: Anmeldungen».",
                 RecoveryLockAdvice: "Jemand kennt dein Passwort und hat falsche Wiederherstellungscodes probiert. Ändere sofort dein Passwort unter «Mein Profil».",
                 RecoveryAdvice: "Nicht du? Jemand kennt dein Passwort und einen Wiederherstellungscode. Melde dich mit einem Passkey oder mit Passwort und App-Code an: das beendet diese Sitzung und bricht ihre Ankündigungen ab. Ändere danach das Passwort und erstelle neue Wiederherstellungscodes.",
                 AnnouncedTitles: new Dictionary<SignInEventKind, string>
                 {
+                    [SignInEventKind.PasskeyAdded] = "Bei Distill wurde mit einem Wiederherstellungscode ein Passkey hinzugefügt",
                     [SignInEventKind.PasswordChange] = "Bei Distill wurde angekündigt, das Passwort zu ändern",
                     [SignInEventKind.TotpEnabled] = "Bei Distill wurde angekündigt, die Authenticator-App zu ersetzen",
                     [SignInEventKind.TotpDisabled] = "Bei Distill wurde angekündigt, die Authenticator-App zu entfernen",
@@ -100,6 +103,9 @@ public static class SecurityAlertTemplateTexts
                 },
                 AnnouncedEffective: "Die Sitzung, die mit einem Wiederherstellungscode angemeldet ist, kann das ab {0} tun, wenn es niemand vorher abbricht.",
                 AnnouncedAdvice: "Nicht du? Melde dich mit einem Passkey oder mit Passwort und App-Code an: das bricht alle Ankündigungen ab und meldet die Wiederherstellungs-Sitzungen ab. Ändere danach das Passwort und erstelle neue Wiederherstellungscodes.",
+                ReminderPrefix: "Erinnerung: ",
+                PasskeyTrustedFrom: "Er gilt ab {0} als dein eigener Passkey, wenn es niemand vorher abbricht.",
+                ReminderAdvice: "Nicht du? Brich es jetzt ab: melde dich mit einem früheren Passkey oder mit Passwort und App-Code an, oder wähle auf der Anmeldeseite «Angekündigte Änderungen abbrechen» und gib einen App-Code ein.",
                 Summary: "Distill: {0} weitere Sicherheitsereignisse. Details unter «Mein Profil», «Sicherheit: Anmeldungen»."),
             [OwnerNotificationLanguages.En] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -120,6 +126,7 @@ public static class SecurityAlertTemplateTexts
                     [SignInEventKind.LlmProviderEndpointChanged] = "The address of an AI provider was set or changed in Distill; your messages go there from now on",
                     [SignInEventKind.PasswordPathLocked] = "Distill locked the password sign-in after many failed attempts",
                     [SignInEventKind.RecoveryPathLocked] = "Distill locked the recovery-code sign-in after many failed attempts",
+                    [SignInEventKind.PendingChangesCancelled] = "Announced changes at Distill were cancelled",
                 }.ToFrozenDictionary(),
                 FallbackTitle: "Security event at Distill",
                 Methods: new Dictionary<OwnerAuthMethod, string>
@@ -146,12 +153,14 @@ public static class SecurityAlertTemplateTexts
                     [SignInEventKind.NotificationRecipientChanged] = "Not you? Sign in, set up your own bot and chat again in Settings, \"Notifications\" and change the password.",
                     [SignInEventKind.NotificationRecipientRemoved] = "Not you? Sign in, set up your own bot and chat again in Settings, \"Notifications\" and change the password.",
                     [SignInEventKind.LlmProviderEndpointChanged] = "Not you? Check the providers and their addresses in the settings, section \"AI\", delete unknown ones and change the password.",
+                    [SignInEventKind.PendingChangesCancelled] = "Not you? Then somebody knows a code of your authenticator app. Change the password and connect the app again.",
                 }.ToFrozenDictionary(),
                 LockAdvice: "Somebody is trying passwords. Details in \"My Profile\", \"Security: sign-ins\".",
                 RecoveryLockAdvice: "Somebody knows your password and tried wrong recovery codes. Change your password at once in \"My Profile\".",
                 RecoveryAdvice: "Not you? Somebody knows your password and a recovery code. Sign in with a passkey or with your password and an app code: that ends this session and cancels its announcements. Then change the password and make new recovery codes.",
                 AnnouncedTitles: new Dictionary<SignInEventKind, string>
                 {
+                    [SignInEventKind.PasskeyAdded] = "A passkey was added at Distill with a recovery code",
                     [SignInEventKind.PasswordChange] = "A password change was announced at Distill",
                     [SignInEventKind.TotpEnabled] = "A replacement of the authenticator app was announced at Distill",
                     [SignInEventKind.TotpDisabled] = "A removal of the authenticator app was announced at Distill",
@@ -160,6 +169,9 @@ public static class SecurityAlertTemplateTexts
                 },
                 AnnouncedEffective: "The session signed in with a recovery code can do it from {0}, unless somebody cancels it first.",
                 AnnouncedAdvice: "Not you? Sign in with a passkey or with your password and an app code: that cancels every announcement and signs out the recovery sessions. Then change the password and make new recovery codes.",
+                ReminderPrefix: "Reminder: ",
+                PasskeyTrustedFrom: "It counts as your own passkey from {0}, unless somebody cancels it first.",
+                ReminderAdvice: "Not you? Cancel it now: sign in with an earlier passkey or with your password and an app code, or choose \"Cancel announced changes\" on the sign-in page and enter an app code.",
                 Summary: "Distill: {0} more security events. Details in \"My Profile\", \"Security: sign-ins\"."),
             [OwnerNotificationLanguages.Fr] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -180,6 +192,7 @@ public static class SecurityAlertTemplateTexts
                     [SignInEventKind.LlmProviderEndpointChanged] = "L'adresse d'un fournisseur d'IA a été définie ou modifiée dans Distill ; vos messages y sont envoyés désormais",
                     [SignInEventKind.PasswordPathLocked] = "Distill a bloqué la connexion par mot de passe après de nombreux échecs",
                     [SignInEventKind.RecoveryPathLocked] = "Distill a bloqué la connexion par code de récupération après de nombreux échecs",
+                    [SignInEventKind.PendingChangesCancelled] = "Les modifications annoncées chez Distill ont été annulées",
                 }.ToFrozenDictionary(),
                 FallbackTitle: "Événement de sécurité chez Distill",
                 Methods: new Dictionary<OwnerAuthMethod, string>
@@ -206,12 +219,14 @@ public static class SecurityAlertTemplateTexts
                     [SignInEventKind.NotificationRecipientChanged] = "Ce n'est pas vous ? Connectez-vous, configurez à nouveau votre propre bot et chat dans Paramètres, « Notifications » et changez le mot de passe.",
                     [SignInEventKind.NotificationRecipientRemoved] = "Ce n'est pas vous ? Connectez-vous, configurez à nouveau votre propre bot et chat dans Paramètres, « Notifications » et changez le mot de passe.",
                     [SignInEventKind.LlmProviderEndpointChanged] = "Ce n'est pas vous ? Vérifiez les fournisseurs et leurs adresses dans les paramètres, section « IA », supprimez les inconnus et changez le mot de passe.",
+                    [SignInEventKind.PendingChangesCancelled] = "Ce n'est pas vous ? Quelqu'un connaît alors un code de votre application d'authentification. Changez le mot de passe et reconnectez l'application.",
                 }.ToFrozenDictionary(),
                 LockAdvice: "Quelqu'un essaie des mots de passe. Détails dans « Mon profil », « Sécurité : connexions ».",
                 RecoveryLockAdvice: "Quelqu'un connaît votre mot de passe et a essayé de faux codes de récupération. Changez tout de suite votre mot de passe dans « Mon profil ».",
                 RecoveryAdvice: "Ce n'est pas vous ? Quelqu'un connaît votre mot de passe et un code de récupération. Connectez-vous avec une clé d'accès ou avec le mot de passe et un code d'application : cela met fin à cette session et annule ses annonces. Changez ensuite le mot de passe et créez de nouveaux codes de récupération.",
                 AnnouncedTitles: new Dictionary<SignInEventKind, string>
                 {
+                    [SignInEventKind.PasskeyAdded] = "Une clé d'accès a été ajoutée chez Distill avec un code de récupération",
                     [SignInEventKind.PasswordChange] = "Un changement du mot de passe a été annoncé sur Distill",
                     [SignInEventKind.TotpEnabled] = "Le remplacement de l'application d'authentification a été annoncé sur Distill",
                     [SignInEventKind.TotpDisabled] = "La suppression de l'application d'authentification a été annoncée sur Distill",
@@ -220,6 +235,9 @@ public static class SecurityAlertTemplateTexts
                 },
                 AnnouncedEffective: "La session connectée avec un code de récupération pourra le faire à partir du {0}, sauf si quelqu'un l'annule avant.",
                 AnnouncedAdvice: "Ce n'est pas vous ? Connectez-vous avec une clé d'accès ou avec le mot de passe et un code d'application : cela annule toutes les annonces et déconnecte les sessions de récupération. Changez ensuite le mot de passe et créez de nouveaux codes de récupération.",
+                ReminderPrefix: "Rappel : ",
+                PasskeyTrustedFrom: "Elle comptera comme votre propre clé d'accès à partir du {0}, sauf si quelqu'un l'annule avant.",
+                ReminderAdvice: "Ce n'est pas vous ? Annulez maintenant : connectez-vous avec une ancienne clé d'accès ou avec le mot de passe et un code d'application, ou choisissez « Annuler les modifications annoncées » sur la page de connexion et saisissez un code d'application.",
                 Summary: "Distill : {0} autres événements de sécurité. Détails dans « Mon profil », « Sécurité : connexions »."),
             [OwnerNotificationLanguages.It] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -240,6 +258,7 @@ public static class SecurityAlertTemplateTexts
                     [SignInEventKind.LlmProviderEndpointChanged] = "In Distill è stato impostato o cambiato l'indirizzo di un fornitore di IA; d'ora in poi i tuoi messaggi vanno lì",
                     [SignInEventKind.PasswordPathLocked] = "Distill ha bloccato l'accesso con password dopo molti tentativi falliti",
                     [SignInEventKind.RecoveryPathLocked] = "Distill ha bloccato l'accesso con codice di recupero dopo molti tentativi falliti",
+                    [SignInEventKind.PendingChangesCancelled] = "Le modifiche annunciate in Distill sono state annullate",
                 }.ToFrozenDictionary(),
                 FallbackTitle: "Evento di sicurezza in Distill",
                 Methods: new Dictionary<OwnerAuthMethod, string>
@@ -266,12 +285,14 @@ public static class SecurityAlertTemplateTexts
                     [SignInEventKind.NotificationRecipientChanged] = "Non sei tu? Accedi, configura di nuovo il tuo bot e la tua chat in Impostazioni, «Notifiche» e cambia la password.",
                     [SignInEventKind.NotificationRecipientRemoved] = "Non sei tu? Accedi, configura di nuovo il tuo bot e la tua chat in Impostazioni, «Notifiche» e cambia la password.",
                     [SignInEventKind.LlmProviderEndpointChanged] = "Non sei tu? Controlla i fornitori e i loro indirizzi nelle impostazioni, sezione «IA», elimina quelli sconosciuti e cambia la password.",
+                    [SignInEventKind.PendingChangesCancelled] = "Non sei tu? Allora qualcuno conosce un codice della tua app di autenticazione. Cambia la password e collega di nuovo l'app.",
                 }.ToFrozenDictionary(),
                 LockAdvice: "Qualcuno sta provando delle password. Dettagli in «Il mio profilo», «Sicurezza: accessi».",
                 RecoveryLockAdvice: "Qualcuno conosce la tua password e ha provato codici di recupero sbagliati. Cambia subito la password in «Il mio profilo».",
                 RecoveryAdvice: "Non sei tu? Qualcuno conosce la tua password e un codice di recupero. Accedi con una passkey o con la password e un codice dell'app: così questa sessione finisce e i suoi annunci vengono annullati. Poi cambia la password e crea nuovi codici di recupero.",
                 AnnouncedTitles: new Dictionary<SignInEventKind, string>
                 {
+                    [SignInEventKind.PasskeyAdded] = "In Distill è stata aggiunta una passkey con un codice di recupero",
                     [SignInEventKind.PasswordChange] = "Su Distill è stato annunciato un cambio della password",
                     [SignInEventKind.TotpEnabled] = "Su Distill è stata annunciata la sostituzione dell'app di autenticazione",
                     [SignInEventKind.TotpDisabled] = "Su Distill è stata annunciata la rimozione dell'app di autenticazione",
@@ -280,6 +301,9 @@ public static class SecurityAlertTemplateTexts
                 },
                 AnnouncedEffective: "La sessione entrata con un codice di recupero potrà farlo dal {0}, se nessuno lo annulla prima.",
                 AnnouncedAdvice: "Non sei tu? Accedi con una passkey o con la password e un codice dell'app: così tutti gli annunci vengono annullati e le sessioni di recupero escono. Poi cambia la password e crea nuovi codici di recupero.",
+                ReminderPrefix: "Promemoria: ",
+                PasskeyTrustedFrom: "Conterà come tua passkey dal {0}, se nessuno lo annulla prima.",
+                ReminderAdvice: "Non sei tu? Annulla ora: accedi con una passkey precedente o con la password e un codice dell'app, oppure scegli «Annulla le modifiche annunciate» nella pagina di accesso e inserisci un codice dell'app.",
                 Summary: "Distill: altri {0} eventi di sicurezza. Dettagli in «Il mio profilo», «Sicurezza: accessi»."),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 }

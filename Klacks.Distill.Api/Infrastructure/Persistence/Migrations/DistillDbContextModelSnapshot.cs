@@ -1257,6 +1257,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("owner_id");
 
+                    b.Property<short>("RemindersSent")
+                        .HasColumnType("smallint")
+                        .HasColumnName("reminders_sent");
+
                     b.Property<DateTime>("RequestedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("requested_utc");
@@ -1277,7 +1281,7 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                     b.ToTable("pending_security_change", null, t =>
                         {
-                            t.HasCheckConstraint("ck_pending_security_change_kind", "kind IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23)");
+                            t.HasCheckConstraint("ck_pending_security_change_kind", "kind IN (2, 11, 12, 13, 17, 18)");
 
                             t.HasCheckConstraint("ck_pending_security_change_times", "effective_utc > requested_utc");
                         });
@@ -1321,6 +1325,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("device_platform");
 
+                    b.Property<DateTime?>("EffectiveUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_utc");
+
                     b.Property<string>("Ip")
                         .HasMaxLength(45)
                         .HasColumnType("character varying(45)")
@@ -1362,7 +1370,7 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_sign_in_event_method", "method IS NULL OR method IN (0, 1, 2, 3)");
 
-                            t.HasCheckConstraint("ck_sign_in_event_outcome", "outcome IN (0, 1, 2)");
+                            t.HasCheckConstraint("ck_sign_in_event_outcome", "outcome IN (0, 1, 2, 3)");
                         });
                 });
 

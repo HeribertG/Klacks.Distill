@@ -1,9 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
-using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Assistant.Greeting;
 using Klacks.Distill.Api.Application.Assistant.Resources;
+using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Queries;
@@ -11,6 +11,8 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Api.Presentation.Hosting;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 
@@ -104,6 +106,7 @@ public sealed class AssistantController(
     public Task<IReadOnlyList<AssistantHistoryItem>> History(CancellationToken cancellationToken) =>
         mediator.Send(new ListAssistantHistoryQuery(), cancellationToken);
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpDelete("history")]
     public async Task<IActionResult> ClearHistory(CancellationToken cancellationToken)
     {

@@ -136,6 +136,51 @@ public class SecurityAlertTemplatesTests
     }
 
     [Test]
+    public void Everything_that_waits_has_a_reminder_in_every_language()
+    {
+        foreach (var language in OwnerNotificationLanguages.All)
+        {
+            var set = SecurityAlertTemplateTexts.ByLanguage[language];
+            SecurityAlertTriggers.Waiting.Where(kind => !set.AnnouncedTitles.ContainsKey(kind)).ShouldBeEmpty(language);
+            set.PasskeyTrustedFrom.ShouldContain("{0}", Case.Sensitive, language);
+            new[] { set.ReminderPrefix, set.ReminderAdvice }.ShouldAllBe(text => !string.IsNullOrWhiteSpace(text), language);
+            set.Titles.ContainsKey(SignInEventKind.PendingChangesCancelled).ShouldBeTrue(language);
+            set.KindAdvice.ContainsKey(SignInEventKind.PendingChangesCancelled).ShouldBeTrue(language);
+        }
+    }
+
+    [Test]
+    public void A_reminder_of_a_waiting_passkey_names_when_it_counts_and_how_to_cancel_now()
+    {
+        var text = Render(
+            new SecurityAlertFacts(
+                SignInEventKind.PasskeyAdded, null, DevicePlatform.Unknown, DeviceBrowser.Other, null, At,
+                new DateTime(2026, 12, 8, 14, 3, 0, DateTimeKind.Unspecified), Reminder: true),
+            "en");
+
+        text.Split('\n').ShouldBe(
+        [
+            "Reminder: A passkey was added at Distill with a recovery code.",
+            "It counts as your own passkey from 2026-12-08 14:03, unless somebody cancels it first.",
+            "Not you? Cancel it now: sign in with an earlier passkey or with your password and an app code, or choose \"Cancel announced "
+            + "changes\" on the sign-in page and enter an app code.",
+        ]);
+    }
+
+    [Test]
+    public void A_reminder_of_an_announced_change_names_when_it_may_be_done()
+    {
+        var text = Render(
+            new SecurityAlertFacts(
+                SignInEventKind.PasswordChange, null, DevicePlatform.Unknown, DeviceBrowser.Other, null, At,
+                new DateTime(2026, 12, 8, 14, 3, 0, DateTimeKind.Unspecified), Reminder: true),
+            "de");
+
+        text.Split('\n')[0].ShouldBe("Erinnerung: Bei Distill wurde angekündigt, das Passwort zu ändern.");
+        text.Split('\n')[1].ShouldContain("2026-12-08 14:03");
+    }
+
+    [Test]
     public void Numbers_outside_the_closed_lists_never_reach_the_text()
     {
         var text = Render(new SecurityAlertFacts(

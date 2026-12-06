@@ -53,6 +53,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
         };
     }
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("language")]
     [RequestSizeLimit(OwnerNotificationRequestLimits.SettingsBodyBytes)]
     public async Task<IActionResult> UpdateLanguage([FromBody] OwnerNotificationLanguageInput input, CancellationToken cancellationToken)

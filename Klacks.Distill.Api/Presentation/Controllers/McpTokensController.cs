@@ -47,6 +47,7 @@ public sealed class McpTokensController(IMediator mediator) : ControllerBase
 
     /// <response code="204">Revoked (also when it was revoked before).</response>
     /// <response code="404">No token has this id.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpDelete("tokens/{id:guid}")]
     public async Task<IActionResult> RevokeToken(Guid id, CancellationToken cancellationToken) =>
         await mediator.Send(new RevokeMcpTokenCommand(id), cancellationToken) ? NoContent() : NotFound();

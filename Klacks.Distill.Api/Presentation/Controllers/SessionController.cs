@@ -10,11 +10,11 @@ using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Api.Presentation.Security;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
@@ -260,6 +260,16 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
                 cancellationToken);
             return NoContent();
         });
+
+    [AllowAnonymous]
+    [HttpPost("pending-changes/cancel")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
+    public async Task<IActionResult> CancelPendingChangesWithCode([FromBody] TotpCodeInput input, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(
+            new CancelPendingChangesWithCodeCommand(input.Code, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+        return outcome.Result == SecondFactorResult.Done ? NoContent() : SecondFactorRefusal(outcome, nameof(TotpCodeInput.Code));
+    }
 
     private Task<IActionResult> WithSessionAsync(Func<ValidatedOwnerSession, Task<IActionResult>> action) =>
         OwnerSessionFeature.Of(HttpContext) is { } session ? action(session) : Task.FromResult<IActionResult>(Unauthorized());

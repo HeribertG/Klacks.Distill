@@ -32,4 +32,8 @@ public class SignInEvent
     public DeviceBrowser DeviceBrowser { get; set; }
 
     public Guid? SessionId { get; set; }
+
+    /// <summary>From when an announced change may be done or a waiting passkey counts as the owner's (outcomes Announced and
+    /// Reminder); null otherwise.</summary>
+    public DateTime? EffectiveUtc { get; set; }
 }

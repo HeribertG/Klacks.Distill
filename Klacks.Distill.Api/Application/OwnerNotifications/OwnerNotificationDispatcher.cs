@@ -330,9 +330,10 @@ public sealed class OwnerNotificationDispatcher(
             row.DeviceBrowser,
             row.Ip,
             TimeOnly.FromDateTime(clock.GetLocalTime(row.OccurredUtc)),
-            row.Outcome == SignInEventOutcome.Announced
-                ? clock.GetLocalTime(row.OccurredUtc.AddHours(RecoveryRestrictionDefaults.WaitHours))
-                : null);
+            row.Outcome is SignInEventOutcome.Announced or SignInEventOutcome.Reminder
+                ? clock.GetLocalTime(row.EffectiveUtc ?? row.OccurredUtc.AddHours(RecoveryRestrictionDefaults.WaitHours))
+                : null,
+            row.Outcome == SignInEventOutcome.Reminder);
 
     private static Guid LogRowId(OwnerNotificationEvent row) => SecurityAlertKey.TryReadId(row.SubjectKey, out var id) ? id : Guid.Empty;
 

@@ -6,6 +6,8 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -57,6 +59,7 @@ public sealed class MastodonAccountsController(IMediator mediator) : ControllerB
     /// <response code="424">The instance refused the token.</response>
     /// <response code="429">The instance rate-limited the check; header <c>Retry-After</c>.</response>
     /// <response code="502">The instance could not be reached or answered with an error, a redirect or something that is not JSON.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("{id:guid}/token")]
     public async Task<IActionResult> RenewToken(Guid id, [FromBody] MastodonTokenInput input, CancellationToken cancellationToken)
     {

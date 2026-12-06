@@ -25,8 +25,14 @@ public sealed class SignInEventRecorder(ISignInEventRepository repository, TimeP
     /// <param name="method">The sign-in method, when one applies</param>
     /// <param name="device">The device and address of the request</param>
     /// <param name="sessionId">The session the step concerns, when there is one</param>
+    /// <param name="effectiveUtc">From when an announced change may be done (announcements and reminders only)</param>
     public async Task RecordAsync(
-        SignInEventKind kind, SignInEventOutcome outcome, OwnerAuthMethod? method, SignInDevice device, Guid? sessionId)
+        SignInEventKind kind,
+        SignInEventOutcome outcome,
+        OwnerAuthMethod? method,
+        SignInDevice device,
+        Guid? sessionId,
+        DateTime? effectiveUtc = null)
     {
         try
         {
@@ -42,6 +48,7 @@ public sealed class SignInEventRecorder(ISignInEventRepository repository, TimeP
                     DevicePlatform = device.Platform,
                     DeviceBrowser = device.Browser,
                     SessionId = sessionId,
+                    EffectiveUtc = effectiveUtc,
                 },
                 CancellationToken.None);
         }
@@ -58,7 +65,7 @@ public sealed class SignInEventRecorder(ISignInEventRepository repository, TimeP
     /// <param name="sessionId">The session the attempt concerns, when there is one</param>
     /// <param name="reservation">The reservation of the attempt</param>
     public async Task RecordFailureAsync(
-        SignInEventKind kind, OwnerAuthMethod method, SignInDevice device, Guid? sessionId, AuthThrottleReservation reservation)
+        SignInEventKind kind, OwnerAuthMethod? method, SignInDevice device, Guid? sessionId, AuthThrottleReservation reservation)
     {
         await RecordAsync(kind, SignInEventOutcome.Failed, method, device, sessionId);
         foreach (var scope in reservation.LockedScopes)
@@ -76,6 +83,7 @@ public sealed class SignInEventRecorder(ISignInEventRepository repository, TimeP
         AuthThrottleScope.RecoveryPath => SignInEventKind.RecoveryPathLocked,
         AuthThrottleScope.StepUp => SignInEventKind.StepUpLocked,
         AuthThrottleScope.PasskeyAddress => SignInEventKind.AddressLocked,
+        AuthThrottleScope.CancelAddress => SignInEventKind.AddressLocked,
         _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, null),
     };
 }

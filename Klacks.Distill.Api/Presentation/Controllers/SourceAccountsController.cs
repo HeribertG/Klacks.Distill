@@ -6,6 +6,8 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -47,6 +49,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
         };
     }
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("{id:guid}/password")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> ChangePassword(Guid id, [FromBody] SourceAccountPasswordInput input, CancellationToken cancellationToken)
@@ -61,6 +64,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
         };
     }
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("{id:guid}/processing-mode")]
     public async Task<IActionResult> SetProcessingMode(Guid id, [FromBody] ProcessingModeInput input, CancellationToken cancellationToken)
     {
@@ -107,6 +111,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
         return result is null ? NotFound() : Ok(result);
     }
 
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
