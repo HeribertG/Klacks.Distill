@@ -36,6 +36,10 @@ const (
 	connectPoll        = 100 * time.Millisecond
 	forgetWait         = 3 * time.Second
 	closeWait          = 3 * time.Second
+	// livenessWait is how long after the first "connected" of a receive-loop generation the tripwire must have seen an allowed
+	// request (the capabilities PUT, sent once per StartReceiveLoops, receiving.go:265-273); otherwise it is blind and the helper
+	// ends.
+	livenessWait = 30 * time.Second
 )
 
 var (
@@ -64,6 +68,7 @@ type Adapter struct {
 	names  *names
 
 	tripMu    sync.Mutex
+	seenAllow atomic.Bool
 	own       uuid.UUID
 	ownDevice int
 	unlinking bool
@@ -71,6 +76,8 @@ type Adapter struct {
 	conn          sync.Mutex
 	running       bool
 	gen           int
+	liveArmed     int
+	liveness      time.Duration
 	connected     atomic.Bool
 	wanted        atomic.Bool
 	unlinkPending atomic.Bool
@@ -106,7 +113,7 @@ type Adapter struct {
 func New(log *logsink.Sink, now func() time.Time, trip func()) *Adapter {
 	ctx, stop := context.WithCancel(context.Background())
 	a := &Adapter{
-		log: log, now: now, after: time.After, trip: trip, ctx: ctx, stop: stop,
+		log: log, now: now, after: time.After, trip: trip, ctx: ctx, stop: stop, liveness: livenessWait,
 		buffer: newEventBuffer(), recent: zbridge.NewRecent(now),
 	}
 	a.bridge = zbridge.New(log, a.onTraffic, a.onRequest, a.recent.Add)
@@ -253,7 +260,8 @@ func (a *Adapter) tripwire() {
 
 func (a *Adapter) onTraffic() { a.events.Traffic(a.now()) }
 
-// onRequest judges every outgoing WebSocket request before its frame is written (plan E5).
+// onRequest judges every outgoing WebSocket request before its frame is written (plan E5). An allowed request is the liveness
+// proof of the current generation (checkLiveness).
 func (a *Adapter) onRequest(verb, path string) {
 	a.tripMu.Lock()
 	c := zbridge.Context{Unlinking: a.unlinking, OwnDevice: a.ownDevice, Recent: a.recent.Has}
@@ -266,6 +274,8 @@ func (a *Adapter) onRequest(verb, path string) {
 		a.tripwire()
 	case zbridge.Warn:
 		a.log.WarnCode(logsink.CodeLibraryWarning)
+	case zbridge.Allow:
+		a.seenAllow.Store(true)
 	}
 }
 

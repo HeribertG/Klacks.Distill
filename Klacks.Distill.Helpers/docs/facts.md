@@ -584,8 +584,11 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   `GET /v4/attachments/form/upload?…` (`attachments.go:280-281`), `GET /v1/sticker/pack/form/<n>` (`sticker.go:205`), `PUT /v1/accounts/name`
   (`devicename.go:65`, `UpdateDeviceName`, no caller in signalmeow), `PUT`/`DELETE /v1/accounts/<gcm|apn>` (`pushreg.go:46,48`, only from
   `RegisterFCM`/`RegisterAPNs`, no caller); `/v1/payments`, `/v1/challenge` (only a comment at `sending.go:1189`) and `PUT /v1/profile` have no
-  call site and are listed as limits. Warn: `GET /v2/config` (`client.go:157`, `GetRemoteConfig`, no internal caller; there is no `/v1/config`),
-  `GET /v1/devices/transfer_archive?timeout=…` (`backup.go:298-299`, refused backup path). `PUT /v1/devices/link` (`provisioning.go:472`) is a
+  call site and are listed as limits. Warn: `GET /v2/config` (`client.go:157`, `GetRemoteConfig`, no internal caller; there is no `/v1/config`).
+  **Changed in the security fix round (2026-12-06):** under `/v1/devices` (root and subtree) only `PUT /v1/devices/capabilities` and the own
+  unlink pass; everything else is Stop, so `GET /v1/devices/transfer_archive?timeout=…` (`backup.go:298-299`, the only other WS call site
+  under that path) now stops the helper instead of warning. `/v1/archives` and `/v1/backup` (subtrees) are Stop as hard limits: no WS call
+  site in signalmeow, the backup service is gRPC (`protobuf/rpc/backups`). `PUT /v1/devices/link` (`provisioning.go:472`) is a
   raw write (`web.CreateWSRequest`) on the provisioning-confirm socket, not `sendRequestInternal`, so it is never logged and never reaches the
   tripwire. No automatic read lives under `/v1/accounts/`.
 - **HTTP host and port.** Every URL the library builds has no port: `SendHTTPRequest` and `GetAttachment` use `"https://" + host + path`
@@ -644,3 +647,36 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   build defect, not a runtime condition; `cmd/distill-sm` checks it before it reads stdin: it writes one `protocolError` line and exits
   with code 6 (`exitBuildDefect`; the session's codes are 0 clean, 3 protocol fault, 4 output broken, 5 tripwire).
 - **Not emitted:** `alreadyLinked` (in the schema, not in `core/contract`): the engine refuses `link` while linked.
+
+### Security fix round (2026-12-06, signalmeow `febc9a6`, read in the module cache)
+
+- **Fail closed on an unknown log shape (M1).** A `"Sending WS request"` line whose `request_verb` or `request_path` is missing, renamed or
+  of another type reaches the tripwire with an empty verb or path (on a JSON decode failure the bridge re-reads only `message`), and
+  `ForbiddenRequest` answers Stop for an empty verb or path. `zbridge/pin_test.go` reads the pinned library source through
+  `go list -m -json go.mau.fi/mautrix-signal` and requires exactly two `Msg("Sending WS request")` sites (`web/signalwebsocket.go:590,597`)
+  each with `Str("request_verb", ` and `Str("request_path", ` in its 8 preceding lines (the same fields at `:497-498` belong to
+  "Received WS request" and do not count), `Msg("Sent keepalive")` (`:416`), `Msg("Recovered from ping error")` (`:414`),
+  `Stringer("sender_name", ` (`receiving.go:538`, a context field) with `Msg("Decrypted message")` (`:548`),
+  `Msg("Decryption error with known sender")` with `Stringer("sender", ` (`:493-499`), and `Str("websocket_type", "authed")`
+  (`client.go:127`).
+- **Liveness (M2).** The capabilities PUT is **not** sent on every connect: the goroutine at `receiving.go:265-288` waits once on
+  `initialConnectChan`, which is closed and set to nil at the first combined "connected" (`:219-226`). So it is sent once per
+  `StartReceiveLoops`; the adapter starts a fresh client per generation (Task 9 notes), so once per generation. The channel is closed
+  before the status is sent to the status channel, so the PUT can be logged before the adapter sees "connected". The adapter therefore
+  resets its "allowed request seen" flag when it starts a generation, sets it on every Allow verdict, and arms one check on the
+  generation's first "connected": if no allowed request was seen 30 s later (`livenessWait`), it writes `protocolError` and trips
+  (exit 5). A stale generation or a closed adapter ends the check. When the wait ends while not connected, the check is disarmed and the
+  next "connected" of the same generation arms it again: `pushOutgoing` (`web/signalwebsocket.go:160-177`) blocks on the unbuffered
+  send channel, which survives reconnects (closed only at `:211`), so the PUT is written (and logged) on the next connection; a request
+  older than 1 minute is dropped by the write loop (`:580-583`), and `sendRequestInternal` retries a nil response up to 3 times with a
+  new `RequestTime` (`:663-700`).
+- **Provisioning (L3).** `sm/guard/provisioning_test.go` requires the fourth argument (`allowBackup`) of every `PerformProvisioning` call
+  to be the predeclared `false` and that `false` is never redeclared.
+- **No foreign SQL driver (L4).** The same file runs `go list -deps ./cmd/distill-sm` for the runner's platform and refuses
+  `github.com/mattn/go-sqlite3`, `github.com/lib/pq` and `github.com/jackc/pgx`.
+- **Memory buffer proof (L5).** The canary search in the store file bytes was dropped: the file is adiantum-encrypted, so the search
+  passed whether or not the canary was written. The row counts (control put writes a row, the swapped buffer leaves the table empty,
+  also after a reopen) are the proof.
+- **Windows test cleanup.** Three adapter tests registered `t.Cleanup(a.Close)` before `t.TempDir()`; cleanups run last in, first out,
+  so the directory was removed while the store was still open, which Windows refuses. Test-only: production ends by `Close` (which closes
+  the store) or by process exit on a trip.

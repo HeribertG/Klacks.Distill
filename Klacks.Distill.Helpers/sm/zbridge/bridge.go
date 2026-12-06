@@ -41,6 +41,10 @@ type levelOnly struct {
 	Level string `json:"level"`
 }
 
+type messageOnly struct {
+	Message string `json:"message"`
+}
+
 type head struct {
 	Level      string `json:"level"`
 	Message    string `json:"message"`
@@ -68,11 +72,16 @@ func New(sink *logsink.Sink, traffic func(), ws func(verb, path string), seen fu
 func (b *Bridge) Logger(level zerolog.Level) zerolog.Logger { return zerolog.New(b).Level(level) }
 
 // Write handles one zerolog line; it never fails and returns len(p) so zerolog never reports an error for a malformed line.
-// A line whose routing fields have unexpected types still yields its warn or error code, but triggers no callback. It is called
-// concurrently and calls traffic, ws and seen concurrently.
+// A line whose routing fields have unexpected types still yields its warn or error code, but triggers no keepalive or sender
+// callback; if it is a "Sending WS request" line, ws gets an empty verb and path, which the tripwire stops (fail closed: a request
+// it cannot read must not leave). It is called concurrently and calls traffic, ws and seen concurrently.
 func (b *Bridge) Write(p []byte) (int, error) {
 	var h head
 	if err := json.Unmarshal(p, &h); err != nil {
+		var m messageOnly
+		if json.Unmarshal(p, &m) == nil && m.Message == messageSendingRequest {
+			b.ws("", "")
+		}
 		var l levelOnly
 		if json.Unmarshal(p, &l) == nil {
 			b.report(l.Level)

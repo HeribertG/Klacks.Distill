@@ -49,6 +49,7 @@ func (a *Adapter) Disconnect() {
 // senders and the outgoing requests are Trace and Debug lines. A failed start is unreachable and is retried by the limiter.
 func (a *Adapter) startLocked() {
 	ctx := a.bridge.Logger(zerolog.TraceLevel).WithContext(a.ctx)
+	a.seenAllow.Store(false)
 	statuses, err := a.startLib(ctx)
 	if err != nil {
 		a.events.State(contract.StateUnreachable)
@@ -97,16 +98,49 @@ func (a *Adapter) clientPrimaryIdle() bool {
 }
 
 // watch drains one generation's status channel until the library closes it; statuses of a stopped generation are dropped. The
-// primary-idle flag is read in the same critical section that decides the generation is current.
+// primary-idle flag is read in the same critical section that decides the generation is current; the first "connected" of a
+// generation arms its liveness check.
 func (a *Adapter) watch(statuses chan signalmeow.SignalConnectionStatus, gen int) {
 	for status := range statuses {
+		connected := status.Event == signalmeow.SignalConnectionEventConnected
 		a.conn.Lock()
 		current := a.running && a.gen == gen
-		idle := current && status.Event == signalmeow.SignalConnectionEventConnected && a.primaryIdle()
+		idle := current && connected && a.primaryIdle()
+		arm := current && connected && a.liveArmed != gen
+		if arm {
+			a.liveArmed = gen
+		}
 		a.conn.Unlock()
 		if current {
 			a.onStatus(status.Event, status.Err, idle)
 		}
+		if arm {
+			a.spawn(func() { a.checkLiveness(gen) })
+		}
+	}
+}
+
+// checkLiveness ends the helper when the tripwire saw no allowed request within a.liveness after the generation's first
+// "connected": the library sends the capabilities PUT once per StartReceiveLoops (receiving.go:265-273), so silence means the
+// bridge no longer reads the library's request lines and the tripwire is blind (fail closed). The PUT may be logged before the
+// status arrives; seenAllow is reset in startLocked, so it counts for this generation. A stopped generation or a closed adapter
+// ends the check. Not connected when the wait ends: the PUT waits in the library's send channel for the next connection, so the
+// check is disarmed and the next "connected" of the same generation arms it again.
+func (a *Adapter) checkLiveness(gen int) {
+	select {
+	case <-a.after(a.liveness):
+	case <-a.ctx.Done():
+		return
+	}
+	a.conn.Lock()
+	current := a.running && a.gen == gen
+	if current && !a.seenAllow.Load() && !a.connected.Load() {
+		a.liveArmed = 0
+		current = false
+	}
+	a.conn.Unlock()
+	if current && !a.seenAllow.Load() {
+		a.tripwire()
 	}
 }
 

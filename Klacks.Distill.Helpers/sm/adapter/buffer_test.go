@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -23,8 +22,6 @@ const (
 	controlPlaintext = "control-4K8"
 	backupKeyLength  = 32
 )
-
-var storeFileSuffixes = []string{"", "-journal", "-wal", "-shm"}
 
 func TestEventBufferMapsNotFoundToNilNil(t *testing.T) {
 	buffer := newEventBuffer()
@@ -76,6 +73,9 @@ func eventBufferRows(t *testing.T, db *sql.DB) int {
 	return n
 }
 
+// TestTheInMemoryBufferWritesNothingToTheStore proves it by rows: the control put shows the library's own buffer writes a row, and
+// after the swap the table stays empty, also after a reopen. The store file is adiantum-encrypted, so a search for the canary in
+// its bytes would pass whether or not the canary was written; it is not done.
 func TestTheInMemoryBufferWritesNothingToTheStore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "store.db")
 	ctx := context.Background()
@@ -143,19 +143,6 @@ func TestTheInMemoryBufferWritesNothingToTheStore(t *testing.T) {
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
-	}
-
-	for _, suffix := range storeFileSuffixes {
-		content, err := os.ReadFile(path + suffix)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if bytes.Contains(content, []byte(canaryPlaintext)) {
-			t.Fatalf("the canary is in %s", path+suffix)
-		}
 	}
 
 	reopened, _, err := openStore(ctx, path, storeTestKey)

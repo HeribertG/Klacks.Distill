@@ -46,6 +46,11 @@ const (
 	messagesRoot = "/v1/messages"
 	// devicesPrefix is the unlink DELETE /v1/devices/<id> (provisioning.go:394, Unlink).
 	devicesPrefix = "/v1/devices/"
+	// devicesRoot is devicesPrefix without the separator. Under it only the capabilities PUT and the own unlink pass; every other
+	// request (the transfer archive GET backup.go:298, any read or write of the device list) is stopped.
+	devicesRoot = "/v1/devices"
+	// capabilitiesPath is the capabilities PUT sent once per StartReceiveLoops (provisioning.go:386, receiving.go:273).
+	capabilitiesPath = "/v1/devices/capabilities"
 )
 
 // uuidDashes are the positions of the dashes in the canonical UUID text (uuid.UUID.String, libsignalgo/serviceid.go:107-111).
@@ -92,12 +97,13 @@ var stoppedRequests = []wsRule{
 	{verbAny, "/v1/accounts", matchSubtree},
 	// profile write: no call site in signalmeow; the profile read is a GET (allowedRequests)
 	{verbPUT, "/v1/profile", matchSubtree},
+	// message backups: no WS call site in signalmeow (the backup service is gRPC, protobuf/rpc/backups); listed as a hard limit
+	{verbAny, "/v1/archives", matchSubtree},
+	{verbAny, "/v1/backup", matchSubtree},
 }
 
 // allowedRequests are the library's automatic or allowed-function requests that send no content.
 var allowedRequests = []wsRule{
-	// capabilities on connect, provisioning.go:386 (receiving.go:273)
-	{verbPUT, "/v1/devices/capabilities", matchExact},
 	// pre-key counts keys.go:560 (?identity=aci|pni, keys.go:547-548) and pre-key fetch /v2/keys/<serviceid>/<device|*>?pq=true
 	// keys.go:429-436
 	{verbGET, "/v2/keys", matchSubtree},
@@ -126,11 +132,16 @@ type Context struct {
 }
 
 // ForbiddenRequest judges one outgoing WebSocket request as logged by the library (verb and path of "Sending WS request").
-// Repeated slashes are collapsed before any rule is matched, so "//v1/messages/x" is judged as "/v1/messages/x".
+// Repeated slashes are collapsed before any rule is matched, so "//v1/messages/x" is judged as "/v1/messages/x". An empty verb
+// or path is Stop: the bridge passes empty values when a "Sending WS request" line lacks a field or has one of another type, and
+// a request the tripwire cannot read must not leave.
 // Parameters: verb and path are the logged request_verb and request_path (the path may carry a query), c the account context.
 func ForbiddenRequest(verb, path string, c Context) Verdict {
 	v := strings.ToUpper(verb)
 	p := collapseSlashes(strings.ToLower(stripQuery(path)))
+	if v == "" || p == "" {
+		return Stop
+	}
 	if v == verbPUT && strings.HasPrefix(p, messagesRoot) {
 		dest, ok := strings.CutPrefix(p, messagesPrefix)
 		if !ok {
@@ -141,11 +152,8 @@ func ForbiddenRequest(verb, path string, c Context) Verdict {
 	if strings.HasPrefix(p, messagesPrefix) {
 		return Warn
 	}
-	if id, ok := strings.CutPrefix(p, devicesPrefix); ok && v == verbDELETE {
-		if c.Unlinking && c.OwnDevice > 0 && id == strconv.Itoa(c.OwnDevice) {
-			return Allow
-		}
-		return Stop
+	if p == devicesRoot || strings.HasPrefix(p, devicesPrefix) {
+		return devicesVerdict(v, p, c)
 	}
 	for _, r := range stoppedRequests {
 		if r.matches(v, p) {
@@ -158,6 +166,19 @@ func ForbiddenRequest(verb, path string, c Context) Verdict {
 		}
 	}
 	return Warn
+}
+
+// devicesVerdict allows the capabilities PUT and, only while the helper unlinks, the DELETE of its own device; anything else under
+// /v1/devices is Stop.
+func devicesVerdict(verb, path string, c Context) Verdict {
+	if verb == verbPUT && path == capabilitiesPath {
+		return Allow
+	}
+	if id, ok := strings.CutPrefix(path, devicesPrefix); ok && verb == verbDELETE &&
+		c.Unlinking && c.OwnDevice > 0 && id == strconv.Itoa(c.OwnDevice) {
+		return Allow
+	}
+	return Stop
 }
 
 func messageVerdict(dest, own string, recent func(id string) bool) Verdict {

@@ -126,6 +126,69 @@ func TestOddlyTypedFieldsKeepTheLevelCodeAndTriggerNoCallback(t *testing.T) {
 	}
 }
 
+// A "Sending WS request" line the bridge cannot decode (a routing field of another type) or that lacks the verb or path must reach
+// ws with empty values, which the tripwire stops; it must never pass unseen.
+func TestAnUnreadableWSRequestLineReachesWSWithEmptyValues(t *testing.T) {
+	cases := map[string]func(l zerolog.Logger){
+		"path of another type": func(l zerolog.Logger) {
+			l.Debug().Str("request_verb", requestVerb).Int("request_path", 5).Msg("Sending WS request")
+		},
+		"verb of another type": func(l zerolog.Logger) {
+			l.Debug().Int("request_verb", 5).Str("request_path", requestPath).Msg("Sending WS request")
+		},
+		"unrelated field of another type": func(l zerolog.Logger) {
+			l.Debug().Str("request_verb", requestVerb).Str("request_path", requestPath).Int("sender", 1).Msg("Sending WS request")
+		},
+		"socket type of another type": func(l zerolog.Logger) {
+			l.Debug().Int("websocket_type", 1).Str("request_verb", requestVerb).Str("request_path", requestPath).Msg("Sending WS request")
+		},
+	}
+	for name, write := range cases {
+		t.Run(name, func(t *testing.T) {
+			b, p, _ := newBridge(t)
+			write(traceLogger(b))
+			if len(p.ws) != 1 || p.ws[0] != [2]string{"", ""} {
+				t.Fatalf("ws calls = %v, want one with empty verb and path", p.ws)
+			}
+			if ForbiddenRequest(p.ws[0][0], p.ws[0][1], Context{Own: ownACI}) != Stop {
+				t.Fatal("the tripwire lets an unreadable request pass")
+			}
+		})
+	}
+}
+
+func TestAWSRequestLineWithoutVerbOrPathIsStopped(t *testing.T) {
+	cases := map[string]func(l zerolog.Logger){
+		"no verb": func(l zerolog.Logger) { l.Debug().Str("request_path", requestPath).Msg("Sending WS request") },
+		"no path": func(l zerolog.Logger) { l.Debug().Str("request_verb", requestVerb).Msg("Sending WS request") },
+		"renamed fields": func(l zerolog.Logger) {
+			l.Debug().Str("verb", requestVerb).Str("path", requestPath).Msg("Sending WS request")
+		},
+		"no field at all": func(l zerolog.Logger) { l.Warn().Msg("Sending WS request") },
+	}
+	for name, write := range cases {
+		t.Run(name, func(t *testing.T) {
+			b, p, _ := newBridge(t)
+			write(traceLogger(b))
+			if len(p.ws) != 1 {
+				t.Fatalf("ws calls = %v, want one", p.ws)
+			}
+			if ForbiddenRequest(p.ws[0][0], p.ws[0][1], Context{Own: ownACI}) != Stop {
+				t.Fatalf("verdict for %v is not Stop", p.ws[0])
+			}
+		})
+	}
+}
+
+func TestAnUnreadableLineOfAnotherMessageTriggersNoWS(t *testing.T) {
+	b, p, _ := newBridge(t)
+	l := traceLogger(b)
+	l.Debug().Int("request_path", 5).Msg("Received WS request")
+	if len(p.ws) != 0 {
+		t.Fatalf("ws calls = %v, want none", p.ws)
+	}
+}
+
 func TestConcurrentWritesAreSafe(t *testing.T) {
 	const (
 		goroutines = 8

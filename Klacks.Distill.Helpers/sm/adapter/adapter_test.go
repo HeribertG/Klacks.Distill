@@ -37,6 +37,8 @@ func keepTransports(t *testing.T) {
 	})
 }
 
+// startParams places the store in t.TempDir. Call it before registering a.Close: cleanups run last in, first out, and Windows cannot
+// remove the directory while the store is still open.
 func startParams(t *testing.T) session.StartParams {
 	t.Helper()
 	return session.StartParams{
@@ -98,11 +100,12 @@ func TestOpenWithoutADeviceInstallsTheFiltersAndReportsNotLinked(t *testing.T) {
 
 func TestARefusedRequestTripsTheHelper(t *testing.T) {
 	keepTransports(t)
+	p := startParams(t)
 	stderr := &syncBuffer{}
 	tripped := 0
 	a := New(logsinkTo(stderr), time.Now, func() { tripped++ })
 	t.Cleanup(a.Close)
-	if _, err := a.Open(context.Background(), startParams(t), newRecorder()); err != nil {
+	if _, err := a.Open(context.Background(), p, newRecorder()); err != nil {
 		t.Fatal(err)
 	}
 	req, err := http.NewRequest(http.MethodPost, "https://chat.signal.org/v1/accounts/attributes", nil)
@@ -119,13 +122,14 @@ func TestARefusedRequestTripsTheHelper(t *testing.T) {
 
 func TestTheTripwireLineSurvivesTheErrorLogLevelAndPrecedesTheTrip(t *testing.T) {
 	keepTransports(t)
+	p := startParams(t)
 	stderr := &syncBuffer{}
 	sink := logsinkTo(stderr)
 	sink.SetLevel(logsink.LevelError)
 	written := ""
 	a := New(sink, time.Now, func() { written = stderr.String() })
 	t.Cleanup(a.Close)
-	if _, err := a.Open(context.Background(), startParams(t), newRecorder()); err != nil {
+	if _, err := a.Open(context.Background(), p, newRecorder()); err != nil {
 		t.Fatal(err)
 	}
 	req, err := http.NewRequest(http.MethodPost, "https://chat.signal.org/v1/accounts/attributes", nil)
@@ -388,6 +392,27 @@ func TestTheTripwireJudgesEveryOutgoingRequest(t *testing.T) {
 	}
 }
 
+// A request line the bridge cannot read and the transfer archive request both reach the tripwire through the bridge and trip.
+func TestAnUnreadableRequestLineAndTheTransferArchiveTrip(t *testing.T) {
+	ta := newTestAdapter(t)
+	lines := []string{
+		`{"level":"debug","request_verb":"PUT","request_path":5,"message":"Sending WS request"}`,
+		`{"level":"debug","request_path":"/v2/keys","message":"Sending WS request"}`,
+		`{"level":"debug","request_verb":"GET","request_path":"/v1/devices/transfer_archive?timeout=60","message":"Sending WS request"}`,
+	}
+	for i, line := range lines {
+		if _, err := ta.bridge.Write([]byte(line + "\n")); err != nil {
+			t.Fatal(err)
+		}
+		if n := ta.tripped.Load(); int(n) != i+1 {
+			t.Fatalf("line %d: tripped %d times, want %d", i, n, i+1)
+		}
+	}
+	if ta.seenAllow.Load() {
+		t.Fatal("a stopped request counted as liveness")
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
@@ -401,11 +426,12 @@ func TestTheNameLookupsPassTheTripwireAndTheAllowList(t *testing.T) {
 		passed++
 		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
 	})
+	p := startParams(t)
 	stderr := &syncBuffer{}
 	tripped := 0
 	a := New(logsinkTo(stderr), time.Now, func() { tripped++ })
 	t.Cleanup(a.Close)
-	if _, err := a.Open(context.Background(), startParams(t), newRecorder()); err != nil {
+	if _, err := a.Open(context.Background(), p, newRecorder()); err != nil {
 		t.Fatal(err)
 	}
 	a.onRequest(http.MethodGet, "/v1/profile/"+peerACI.String())
