@@ -1580,7 +1580,7 @@
   "privacy.outside-provider-search": "Suche nach KI-Anbietern: Distill prüft ohne Schlüssel, ob die Adressen bekannter Anbieter antworten. Eine Websuche gibt es nur auf Klick, über den Anbieter des Standardmodells und mit einem festen Suchtext ohne Daten des Inhabers.",
   "privacy.outside-speech": "Sprache: Aufnahmen und vorzulesende Antworten gehen nur an den Sprachdienst Klacks.Stt des Betreibers, nie an einen KI-Anbieter, und werden nicht gespeichert.",
   "privacy.outside-title": "5. Weitere Verbindungen nach aussen",
-  "privacy.responsible-text": "Verantwortlich für die Datenverarbeitung ist der Betreiber dieser Distill-Instanz. Die Kontaktdaten stehen im Impressum.",
+  "privacy.responsible-text": "Verantwortlich für die Datenverarbeitung ist, wer diese Distill-Instanz betreibt. Distill läuft auf dem Computer oder Server des Betreibers, die Daten gehen nicht an den Herausgeber der Software. Das Impressum nennt den Herausgeber der Software, nicht den Betreiber dieser Instanz.",
   "privacy.responsible-title": "1. Verantwortlich",
   "privacy.retention-assistant": "Gespräch mit dem Assistenten: 30 Tage; der Inhaber kann es jederzeit vorher löschen.",
   "privacy.retention-mcp": "Protokoll der Aufrufe externer KI-Werkzeuge, ohne Inhalte: 30 Tage.",

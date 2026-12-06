@@ -1580,7 +1580,7 @@
   "privacy.outside-provider-search": "Discovering AI providers: Distill checks, without a key, whether the addresses of known providers answer. A web search happens only on a click, through the provider of the default model and with a fixed search text without any of the owner's data.",
   "privacy.outside-speech": "Speech: recordings and answers to be read aloud go only to the operator's speech service Klacks.Stt, never to an AI provider, and are not stored.",
   "privacy.outside-title": "5. Other connections to the outside",
-  "privacy.responsible-text": "The operator of this Distill instance is responsible for the data processing. The contact details are in the legal notice.",
+  "privacy.responsible-text": "The data processing is the responsibility of whoever operates this Distill instance. Distill runs on the operator's own computer or server; the data does not go to the publisher of the software. The legal notice names the publisher of the software, not the operator of this instance.",
   "privacy.responsible-title": "1. Responsible party",
   "privacy.retention-assistant": "Conversation with the assistant: 30 days; the owner can delete it at any time before.",
   "privacy.retention-mcp": "Log of the calls of external AI tools, without content: 30 days.",

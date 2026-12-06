@@ -61,6 +61,8 @@ export class LoginComponent implements OnDestroy {
 
   readonly licence = LICENCE_NAME;
   readonly licencePath = `/${AppPaths.LICENCE}`;
+  readonly imprintPath = `/${AppPaths.IMPRINT}`;
+  readonly privacyPath = `/${AppPaths.PRIVACY}`;
   readonly returnUrl = input<string | undefined>(undefined);
   readonly phase = signal<LoginPhase>('password');
   readonly codeKind = signal<CodeInputKind>(TOTP);

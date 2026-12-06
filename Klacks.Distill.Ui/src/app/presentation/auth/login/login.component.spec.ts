@@ -83,6 +83,13 @@ describe('LoginComponent', () => {
     expect(link.textContent).toContain('AGPL-3.0-only');
   });
 
+  it('links to the imprint and the privacy page', async () => {
+    await create();
+
+    expect((host.querySelector('#login-imprint-link') as HTMLAnchorElement).getAttribute('href')).toBe('/imprint');
+    expect((host.querySelector('#login-privacy-link') as HTMLAnchorElement).getAttribute('href')).toBe('/privacy');
+  });
+
   it('labels the field, asks the browser for the stored password and puts the focus into it', async () => {
     await create();
 

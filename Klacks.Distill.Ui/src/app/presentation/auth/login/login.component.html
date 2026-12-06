@@ -69,6 +69,10 @@
 
     <p class="forgot-hint">{{ 'login.forgot' | translate }}</p>
     <p class="licence-hint">
+      <a id="login-imprint-link" [routerLink]="imprintPath">{{ 'footer.imprint' | translate }}</a>
+      <span class="separator" aria-hidden="true">|</span>
+      <a id="login-privacy-link" [routerLink]="privacyPath">{{ 'footer.privacy' | translate }}</a>
+      <span class="separator" aria-hidden="true">|</span>
       <a id="login-licence-link" [routerLink]="licencePath">{{ 'footer.licence' | translate: { licence: licence } }}</a>
     </p>
   </main>

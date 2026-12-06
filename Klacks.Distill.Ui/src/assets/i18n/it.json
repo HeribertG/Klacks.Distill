@@ -1580,7 +1580,7 @@
   "privacy.outside-provider-search": "Ricerca di fornitori di IA: Distill verifica, senza chiave, se gli indirizzi di fornitori noti rispondono. Una ricerca sul web avviene solo con un clic, tramite il fornitore del modello predefinito e con un testo di ricerca fisso, senza dati del titolare.",
   "privacy.outside-speech": "Voce: le registrazioni e le risposte da leggere ad alta voce vanno solo al servizio vocale Klacks.Stt del gestore, mai a un fornitore di IA, e non vengono salvate.",
   "privacy.outside-title": "5. Altre connessioni verso l'esterno",
-  "privacy.responsible-text": "Responsabile del trattamento dei dati è il gestore di questa istanza di Distill. I dati di contatto sono nelle note legali.",
+  "privacy.responsible-text": "Responsabile del trattamento dei dati è chi gestisce questa istanza di Distill. Distill funziona sul computer o sul server del gestore; i dati non vanno all'editore del software. Le note legali indicano l'editore del software, non il gestore di questa istanza.",
   "privacy.responsible-title": "1. Responsabile",
   "privacy.retention-assistant": "Conversazione con l'assistente: 30 giorni; il titolare può eliminarla in qualsiasi momento prima.",
   "privacy.retention-mcp": "Registro delle chiamate degli strumenti di IA esterni, senza contenuti: 30 giorni.",
