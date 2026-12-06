@@ -33,6 +33,26 @@ describe('SimplePaginationComponent', () => {
     expect(host.classList.contains('inline-host')).toBe(true);
   });
 
+  it('hides the count only while it and the page links together do not fit into the width of the bar', async () => {
+    const { fixture, host } = create();
+    const label = host.querySelector('.entry-info') as HTMLElement;
+    const pages = host.querySelector('ngb-pagination') as HTMLElement;
+    const setWidths = async (room: number): Promise<void> => {
+      Object.defineProperty(host, 'clientWidth', { value: room, configurable: true });
+      Object.defineProperty(label, 'offsetWidth', { value: 80, configurable: true });
+      Object.defineProperty(pages, 'scrollWidth', { value: 250, configurable: true });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    await setWidths(300);
+    expect(label.classList.contains('entry-info-hidden')).toBe(true);
+
+    await setWidths(330);
+    expect(label.classList.contains('entry-info-hidden')).toBe(false);
+  });
+
   it('shows the translated label with the total count', () => {
     const { host } = create();
 
