@@ -158,3 +158,4 @@ Write-Host 'Erledigt: Das Distill-Passwort, die Authenticator-App-Verbindung und
 Write-Host 'Den alten Eintrag «Distill» in deiner Authenticator-App kannst du löschen; er gilt nicht mehr.'
 Write-Host 'Als Nächstes: Öffne Distill im Browser oder starte smoke-setup.ps1 und lege ein neues Passwort fest (12 bis 128 Zeichen).'
 Write-Host 'Die API musst du dafür nicht neu starten.'
+Write-Host 'Alle Einstellungen bleiben. Prüfe nach der Einrichtung, was ein Fremder geändert haben könnte: den Empfänger der Benachrichtigungen (Einstellungen, «Benachrichtigungen»), die KI-Anbieter und ihre Adressen (Einstellungen, «KI»), die Konten und die MCP-Einstellungen.' -ForegroundColor Yellow

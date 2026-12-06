@@ -26,6 +26,7 @@ Rules of delivery:
 - at most one message every 2 hours; what arrives meanwhile waits and comes together;
 - each situation is reported once until it is resolved, and again if it comes back;
 - the message holds fixed lines, counts and a link to Distill only; it never names a sender, a subject, an account, a note or mail text or any AI text;
+- in the internet mode the link always goes to the public address of the server and cannot be changed in the card; in the local mode the owner sets it;
 - the link works only where the owner can reach Distill; Distill listens on this computer only unless the owner made it reachable;
 - a message whose delivery is unclear is not sent a second time;
 - a revoked token stops the sending: the owner needs a new token and a new pairing. A blocked bot or a deleted chat stops it too: the owner pairs again. The bell and the settings show it;

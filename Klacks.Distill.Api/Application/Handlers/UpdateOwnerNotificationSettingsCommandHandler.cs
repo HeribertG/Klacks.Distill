@@ -2,10 +2,12 @@
 
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.OwnerNotifications;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.Handlers;
 
@@ -22,13 +24,15 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="secretProtector">Encrypts the token for storage</param>
 /// <param name="pairings">The pairing in progress, dropped when the bot changes</param>
 /// <param name="warning">Warns the recipient before its bot is replaced or removed, or before the switch silences it in the local mode</param>
+/// <param name="deployment">In the internet mode the link address is fixed to the public origin: a sent one is ignored, none is stored</param>
 public sealed class UpdateOwnerNotificationSettingsCommandHandler(
     IOwnerNotificationSettingsRepository settings,
     IOwnerNotificationEventRepository events,
     IBotPairingReader reader,
     ISecretProtector secretProtector,
     IPendingBotPairingStore pairings,
-    IRecipientChangeWarning warning)
+    IRecipientChangeWarning warning,
+    IOptions<DeploymentOptions> deployment)
     : IRequestHandler<UpdateOwnerNotificationSettingsCommand, UpdateOwnerNotificationSettingsResult>
 {
     public async Task<UpdateOwnerNotificationSettingsResult> Handle(
@@ -40,7 +44,8 @@ public sealed class UpdateOwnerNotificationSettingsCommandHandler(
             return UpdateOwnerNotificationSettingsResult.LanguageRefused;
         }
 
-        if (!LinkBaseUrlRule.TryNormalize(input.LinkBaseUrl, out var linkBaseUrl))
+        string? linkBaseUrl = null;
+        if (!EffectiveLinkBaseUrl.IsFixed(deployment.Value) && !LinkBaseUrlRule.TryNormalize(input.LinkBaseUrl, out linkBaseUrl))
         {
             return UpdateOwnerNotificationSettingsResult.LinkBaseUrlRefused;
         }

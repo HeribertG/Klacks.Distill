@@ -21,12 +21,16 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// travels to a host it was not entered for.
 /// Returns <see cref="UpdateLlmProviderResult.UnknownProvider"/> for an unknown provider id and
 /// <see cref="UpdateLlmProviderResult.InvalidBaseUrl"/>, changing nothing, when the resulting endpoint breaks <see cref="LlmProviderEndpointRule"/>.
+/// A new endpoint on another scheme, host or port writes <see cref="SignInEventKind.LlmProviderEndpointChanged"/> to the sign-in log (a
+/// security alert: the messages go there from now on).
 /// </summary>
 /// <param name="repository">Reads and saves the provider</param>
 /// <param name="protector">Encrypts the API key</param>
+/// <param name="events">Writes the sign-in log row of a new endpoint</param>
 public sealed class UpdateLlmProviderCommandHandler(
     ILlmSettingsRepository repository,
-    ISecretProtector protector) : IRequestHandler<UpdateLlmProviderCommand, UpdateLlmProviderResult>
+    ISecretProtector protector,
+    SignInEventRecorder events) : IRequestHandler<UpdateLlmProviderCommand, UpdateLlmProviderResult>
 {
     public async Task<UpdateLlmProviderResult> Handle(UpdateLlmProviderCommand request, CancellationToken cancellationToken)
     {
@@ -85,6 +89,11 @@ public sealed class UpdateLlmProviderCommandHandler(
 
         provider.IsEnabled = input.IsEnabled;
         await repository.SaveChangesAsync(cancellationToken);
+        if (endpointChanged)
+        {
+            await events.RecordAsync(SignInEventKind.LlmProviderEndpointChanged, SignInEventOutcome.Succeeded, null, request.Device, request.SessionId);
+        }
+
         return UpdateLlmProviderResult.Updated;
     }
 }

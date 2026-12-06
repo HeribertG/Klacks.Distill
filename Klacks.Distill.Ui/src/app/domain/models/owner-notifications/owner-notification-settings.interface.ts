@@ -11,6 +11,7 @@ export interface OwnerNotificationSettings {
   readonly chatIdEnding: string | null;
   readonly language: string;
   readonly linkBaseUrl: string | null;
+  readonly linkBaseUrlFixed: boolean;
   readonly channelState: OwnerNotificationChannelStateName;
   readonly lastSentUtc: string | null;
   readonly quietHours: string;

@@ -121,7 +121,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
 
   protected commitLink(): void {
     const stored = this.page.settings();
-    if (stored === null || this.busy() || !this.linkEdited()) return;
+    if (stored === null || stored.linkBaseUrlFixed || this.busy() || !this.linkEdited()) return;
     this.save(
       { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), linkBaseUrl: this.linkText().trim() || null, botToken: null },
       () => undefined,

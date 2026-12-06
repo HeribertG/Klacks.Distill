@@ -41,7 +41,7 @@ public class OwnerResetTests
         var reset = new OwnerReset(context);
         (await reset.OwnerExistsAsync(CancellationToken.None)).ShouldBeTrue();
 
-        (await reset.ResetAsync(Now, CancellationToken.None)).ShouldBeTrue();
+        (await reset.ResetAsync(Now, false, CancellationToken.None)).ShouldBeTrue();
 
         await using var check = TestDatabase.CreateContext();
         (await check.OwnerAccounts.CountAsync()).ShouldBe(0);
@@ -65,7 +65,7 @@ public class OwnerResetTests
         }
 
         await using var context = TestDatabase.CreateContext();
-        (await new OwnerReset(context).ResetAsync(Now, CancellationToken.None)).ShouldBeFalse();
+        (await new OwnerReset(context).ResetAsync(Now, false, CancellationToken.None)).ShouldBeFalse();
 
         await using var check = TestDatabase.CreateContext();
         (await check.AuthThrottles.CountAsync()).ShouldBe(0);
@@ -104,6 +104,60 @@ public class OwnerResetTests
     {
         OwnerResetCommandLine.ConfigurationArguments(["--reset-owner", "--confirm", "--environment", "Production"])
             .ShouldBe(["--environment", "Production"]);
+        OwnerResetCommandLine.ConfigurationArguments(["--reset-owner", "--confirm", "--clear-recipient", "--environment", "Production"])
+            .ShouldBe(["--environment", "Production"]);
+    }
+
+    [TestCase(new[] { "--reset-owner", "--confirm", "--clear-recipient" }, true)]
+    [TestCase(new[] { "--reset-owner", "--clear-recipient" }, false)]
+    [TestCase(new[] { "--reset-owner", "--confirm", "--environment", "--clear-recipient" }, false)]
+    [TestCase(new[] { "--reset-owner", "--confirm" }, false)]
+    public void The_recipient_is_removed_only_with_its_switch_right_after_the_confirmation(string[] args, bool clear)
+    {
+        OwnerResetCommandLine.IsClearRecipient(args).ShouldBe(clear);
+    }
+
+    [Test]
+    public async Task On_request_the_reset_removes_the_notification_recipient_and_otherwise_keeps_it()
+    {
+        await SeedOwnerWithSessionAndLockAsync();
+        await SeedRecipientAsync();
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new OwnerReset(context).ResetAsync(Now, false, CancellationToken.None);
+        }
+
+        await using (var kept = TestDatabase.CreateContext())
+        {
+            (await kept.OwnerNotificationSettings.SingleAsync()).ChatId.ShouldNotBeNull();
+        }
+
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await new OwnerReset(context).ResetAsync(Now, true, CancellationToken.None);
+        }
+
+        await using var check = TestDatabase.CreateContext();
+        var setting = await check.OwnerNotificationSettings.SingleAsync();
+        (setting.ProtectedBotToken, setting.BotUserName, setting.ChatId, setting.PairedUtc, setting.ChannelState)
+            .ShouldBe(((string?)null, (string?)null, (long?)null, (DateTime?)null, OwnerNotificationChannelState.NotConfigured));
+    }
+
+    private static async Task SeedRecipientAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        context.OwnerNotificationSettings.Add(new OwnerNotificationSetting
+        {
+            Id = SingleRowIds.OwnerNotificationSetting,
+            TelegramEnabled = true,
+            ProtectedBotToken = "protected-bot-token",
+            BotUserName = "stranger_bot",
+            ChatId = 4711,
+            PairedUtc = Now,
+            ChannelState = OwnerNotificationChannelState.Ready,
+            UpdatedUtc = Now,
+        });
+        await context.SaveChangesAsync();
     }
 
     private static async Task SeedOwnerWithSessionAndLockAsync()

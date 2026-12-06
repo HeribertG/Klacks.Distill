@@ -6,6 +6,7 @@ What is reported, each as its own message:
 - every successful sign-in, with its way (password, password and app code, password and recovery code, passkey);
 - the first setup, a password change, "sign out everywhere";
 - an authenticator app connected or removed, new recovery codes, a passkey added or removed, all locks lifted;
+- an AI provider added with an address of its own, or the address of a provider moved to another host (the notes go there from then on); adding or changing a provider needs a fresh sign-in;
 - the reset on the server;
 - the notification bot or chat replaced or removed (in the local mode also switching the notifications off): this alert goes to the old chat before the change, first on its own, then every alert still waiting, also beyond the hourly limit, so a stranger cannot silence the alert of his own sign-in by changing the recipient. If the old chat cannot be reached (for example a revoked bot), the change still happens, so a broken bot can always be replaced; the alerts then wait for the new chat. At most 20 such change messages per hour, counted apart from the other alerts. In the local mode, with the switch already off, a change warns nobody: the owner turned the notifications off on purpose, and that was warned before. A message can rarely arrive twice (a duplicate is preferred to a lost alert);
 - a lock of the password sign-in or of the recovery-code sign-in for everybody after many wrong attempts.

@@ -16,6 +16,7 @@ export const ownerNotificationSettingsOf = (change: Partial<OwnerNotificationSet
   chatIdEnding: '4711',
   language: 'de',
   linkBaseUrl: 'http://127.0.0.1:5080',
+  linkBaseUrlFixed: false,
   channelState: 'Ready',
   lastSentUtc: null,
   quietHours: '22:00-07:00',

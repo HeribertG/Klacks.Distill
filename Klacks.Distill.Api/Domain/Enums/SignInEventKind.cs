@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// <c>reset-password.ps1</c>, which lifts every lock. <c>SecondFactorRefused</c> is a sign-in whose password was right and whose
 /// authenticator or recovery code was wrong (the answer to the caller does not tell the two apart, the owner's log does).
 /// <c>TotpEnabled</c> covers a first set-up and a replacement, <c>StepUp</c> the renewal of the freshness of a session, <c>StepUpLocked</c>
-/// the lock of its counter. <c>PasskeyAdded</c> and <c>PasskeyRemoved</c> record the registration and removal of a passkey (a passkey sign-in is a <c>SignIn</c> with the method <c>Passkey</c>), <c>LocksLifted</c> the lifting of every lock of the brake by the owner after a passkey step-up. <c>NotificationRecipientChanged</c> and <c>NotificationRecipientRemoved</c> record that the bot or the chat of the owner's notifications was replaced or removed (written before the change, so the alert still reaches the old recipient). Stored as a small integer: append new values at the end, never renumber (the reset
+/// the lock of its counter. <c>PasskeyAdded</c> and <c>PasskeyRemoved</c> record the registration and removal of a passkey (a passkey sign-in is a <c>SignIn</c> with the method <c>Passkey</c>), <c>LocksLifted</c> the lifting of every lock of the brake by the owner after a passkey step-up. <c>NotificationRecipientChanged</c> and <c>NotificationRecipientRemoved</c> record that the bot or the chat of the owner's notifications was replaced or removed (written before the change, so the alert still reaches the old recipient). <c>LlmProviderEndpointChanged</c> records an AI provider added with its own address or an address of a provider changed: the notes are sent there from then on. Stored as a small integer: append new values at the end, never renumber (the reset
 /// script writes the number of <c>SignInReset</c>).
 /// </summary>
 public enum SignInEventKind : short
@@ -34,4 +34,5 @@ public enum SignInEventKind : short
     LocksLifted = 19,
     NotificationRecipientChanged = 20,
     NotificationRecipientRemoved = 21,
+    LlmProviderEndpointChanged = 22,
 }

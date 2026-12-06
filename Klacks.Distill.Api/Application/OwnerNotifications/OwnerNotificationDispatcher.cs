@@ -100,7 +100,7 @@ public sealed class OwnerNotificationDispatcher(
             return;
         }
 
-        var text = OwnerNotificationTemplates.Render(CountsByKind(due), setting.Language, setting.LinkBaseUrl);
+        var text = OwnerNotificationTemplates.Render(CountsByKind(due), setting.Language, EffectiveLinkBaseUrl.Of(setting.LinkBaseUrl, deployment.Value));
         var reservation = await events.ReserveDueAsync(nowUtc, OwnerNotificationRules.MinHoursBetweenMessages, cancellationToken);
         if (reservation.Rows.Count == 0)
         {
@@ -131,7 +131,7 @@ public sealed class OwnerNotificationDispatcher(
             return new SendTestNotificationResult(SendTestNotificationState.Cooldown, null, Math.Max(wait, 1));
         }
 
-        var delivery = await channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(setting.Language, setting.LinkBaseUrl), cancellationToken);
+        var delivery = await channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(setting.Language, EffectiveLinkBaseUrl.Of(setting.LinkBaseUrl, deployment.Value)), cancellationToken);
         logger.LogInformation("Owner notification test message ended ({Outcome})", delivery.Outcome);
         await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!, setting.ChatId!.Value);
         return new SendTestNotificationResult(SendTestNotificationState.Sent, delivery.Outcome, null);

@@ -9,7 +9,9 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 
 /// <summary>
 /// The reset of every way in from the server's command line (login design §7.1, the Linux counterpart of <c>reset-password.ps1</c>):
-/// <c>Klacks.Distill.Api --reset-owner</c> only tells whether an owner exists, <c>--reset-owner --confirm</c> runs <see cref="OwnerReset"/>.
+/// <c>Klacks.Distill.Api --reset-owner</c> only tells whether an owner exists, <c>--reset-owner --confirm</c> runs <see cref="OwnerReset"/>,
+/// <c>--reset-owner --confirm --clear-recipient</c> removes the notification recipient as well. Both say which settings a reset keeps and
+/// should be checked (recipient, AI providers, accounts).
 /// It runs only when the first argument is exactly <see cref="ResetSwitch"/>; it reads the same configuration as the API (so the same
 /// database), but never migrates, starts a background service or listens on a port. Access to the server is the proof of ownership.
 /// It first names the database and its host (never a password); nothing it prints names a password or a code; it names the file the
@@ -19,10 +21,14 @@ public static class OwnerResetCommandLine
 {
     public const string ResetSwitch = "--reset-owner";
     public const string ConfirmSwitch = "--confirm";
+    public const string ClearRecipientSwitch = "--clear-recipient";
     public const int SucceededExitCode = 0;
     public const int FailedExitCode = 1;
 
     private const string EntityFrameworkCategory = "Microsoft.EntityFrameworkCore";
+
+    private const string KeptSettingsNotice =
+        "A reset keeps every setting. After the new setup check what a stranger who was signed in may have changed: the notification recipient (Settings, Notifications), the AI providers and their addresses (Settings, AI), the accounts and the MCP settings.";
 
     /// <summary>True only when the first argument is exactly <see cref="ResetSwitch"/>.</summary>
     /// <param name="args">The command line arguments</param>
@@ -32,9 +38,15 @@ public static class OwnerResetCommandLine
     /// <param name="args">The command line arguments</param>
     public static bool IsConfirmed(string[] args) => args.Length > 1 && string.Equals(args[1], ConfirmSwitch, StringComparison.Ordinal);
 
-    /// <summary>The arguments the configuration reads: all after the reset switch and its confirmation.</summary>
+    /// <summary>True when <see cref="ClearRecipientSwitch"/> comes right after the confirmation.</summary>
     /// <param name="args">The command line arguments</param>
-    public static string[] ConfigurationArguments(string[] args) => args.Skip(IsConfirmed(args) ? 2 : 1).ToArray();
+    public static bool IsClearRecipient(string[] args) =>
+        IsConfirmed(args) && args.Length > 2 && string.Equals(args[2], ClearRecipientSwitch, StringComparison.Ordinal);
+
+    /// <summary>The arguments the configuration reads: all after the reset switch, its confirmation and the recipient switch.</summary>
+    /// <param name="args">The command line arguments</param>
+    public static string[] ConfigurationArguments(string[] args) =>
+        args.Skip(IsClearRecipient(args) ? 3 : IsConfirmed(args) ? 2 : 1).ToArray();
 
     /// <param name="args">The command line arguments, the reset switch first</param>
     /// <returns>The exit code of the process</returns>
@@ -54,13 +66,19 @@ public static class OwnerResetCommandLine
             {
                 var exists = await reset.OwnerExistsAsync(CancellationToken.None);
                 Console.WriteLine(exists
-                    ? $"An owner exists. Run again with {ConfirmSwitch} to remove the password, the authenticator, the recovery codes and every session, and to lift every lock."
+                    ? $"An owner exists. Run again with {ConfirmSwitch} to remove the password, the authenticator, the recovery codes, the passkeys and every session, and to lift every lock; add {ClearRecipientSwitch} after it to remove the notification recipient (bot and chat) as well."
                     : "No owner exists; the next start asks for the setup.");
+                Console.WriteLine(KeptSettingsNotice);
                 return SucceededExitCode;
             }
 
-            var existed = await reset.ResetAsync(TimeProvider.System.GetUtcNow().UtcDateTime, CancellationToken.None);
+            var clearRecipient = IsClearRecipient(args);
+            var existed = await reset.ResetAsync(TimeProvider.System.GetUtcNow().UtcDateTime, clearRecipient, CancellationToken.None);
             Console.WriteLine(existed ? "The owner was removed and every lock lifted." : "No owner existed; every lock was lifted.");
+            Console.WriteLine(clearRecipient
+                ? "The notification recipient was removed; pair your own bot and chat again after the setup."
+                : $"The notification recipient was kept ({ClearRecipientSwitch} removes it).");
+            Console.WriteLine(KeptSettingsNotice);
             Console.WriteLine($"Restart Distill now. In the internet mode the start writes a new setup code to the log and to {SetupCodePath(builder.Configuration)}.");
             return SucceededExitCode;
         }

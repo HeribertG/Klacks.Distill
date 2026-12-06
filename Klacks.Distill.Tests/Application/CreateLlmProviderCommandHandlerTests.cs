@@ -4,10 +4,12 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -20,10 +22,13 @@ public class CreateLlmProviderCommandHandlerTests
     private const string ProviderId = "groq";
     private const string BaseUrl = "https://api.groq.com/openai/v1";
 
+    private static readonly SignInDevice Device = new(DevicePlatform.Windows, DeviceBrowser.Edge, "203.0.113.7");
+
     private ILlmSettingsRepository _repository = null!;
     private DataProtectionSecretProtector _protector = null!;
     private CreateLlmProviderCommandHandler _handler = null!;
     private LlmProviderSetting? _added;
+    private InMemorySignInEventRepository _events = null!;
 
     [SetUp]
     public void SetUp()
@@ -32,14 +37,16 @@ public class CreateLlmProviderCommandHandlerTests
         _repository.TryAddProviderAsync(Arg.Do<LlmProviderSetting>(provider => _added = provider), Arg.Any<CancellationToken>())
             .Returns(true);
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
-        _handler = new CreateLlmProviderCommandHandler(_repository, _protector);
+        _events = new InMemorySignInEventRepository();
+        _handler = new CreateLlmProviderCommandHandler(
+            _repository, _protector, new SignInEventRecorder(_events, TimeProvider.System, NullLogger<SignInEventRecorder>.Instance));
         _added = null;
     }
 
     [Test]
     public async Task A_new_provider_is_stored_with_its_encrypted_key_and_a_normalised_endpoint()
     {
-        var result = await _handler.Handle(new CreateLlmProviderCommand(NewInput()), CancellationToken.None);
+        var result = await _handler.Handle(new CreateLlmProviderCommand(NewInput(), Device, null), CancellationToken.None);
 
         result.ShouldBe(CreateLlmProviderResult.Created);
         var added = _added.ShouldNotBeNull();
@@ -55,7 +62,7 @@ public class CreateLlmProviderCommandHandlerTests
         var input = NewInput();
         input.ApiKey = "   ";
 
-        await _handler.Handle(new CreateLlmProviderCommand(input), CancellationToken.None);
+        await _handler.Handle(new CreateLlmProviderCommand(input, Device, null), CancellationToken.None);
 
         _added.ShouldNotBeNull().ProtectedApiKey.ShouldBeNull();
     }
@@ -66,7 +73,7 @@ public class CreateLlmProviderCommandHandlerTests
         var input = NewInput();
         input.ApiVersion = string.Empty;
 
-        await _handler.Handle(new CreateLlmProviderCommand(input), CancellationToken.None);
+        await _handler.Handle(new CreateLlmProviderCommand(input, Device, null), CancellationToken.None);
 
         _added.ShouldNotBeNull().ApiVersion.ShouldBeNull();
     }
@@ -77,7 +84,7 @@ public class CreateLlmProviderCommandHandlerTests
         var input = NewInput();
         input.ProviderName = " Gr‮o\u0007q ";
 
-        await _handler.Handle(new CreateLlmProviderCommand(input), CancellationToken.None);
+        await _handler.Handle(new CreateLlmProviderCommand(input, Device, null), CancellationToken.None);
 
         _added.ShouldNotBeNull().ProviderName.ShouldBe("Groq");
     }
@@ -88,7 +95,7 @@ public class CreateLlmProviderCommandHandlerTests
         var input = NewInput();
         input.ProviderName = "‮​";
 
-        var result = await _handler.Handle(new CreateLlmProviderCommand(input), CancellationToken.None);
+        var result = await _handler.Handle(new CreateLlmProviderCommand(input, Device, null), CancellationToken.None);
 
         result.ShouldBe(CreateLlmProviderResult.InvalidProviderName);
         await _repository.DidNotReceive().TryAddProviderAsync(Arg.Any<LlmProviderSetting>(), Arg.Any<CancellationToken>());
@@ -101,7 +108,7 @@ public class CreateLlmProviderCommandHandlerTests
         var input = NewInput();
         input.BaseUrl = baseUrl;
 
-        var result = await _handler.Handle(new CreateLlmProviderCommand(input), CancellationToken.None);
+        var result = await _handler.Handle(new CreateLlmProviderCommand(input, Device, null), CancellationToken.None);
 
         result.ShouldBe(CreateLlmProviderResult.InvalidBaseUrl);
         await _repository.DidNotReceive().TryAddProviderAsync(Arg.Any<LlmProviderSetting>(), Arg.Any<CancellationToken>());
@@ -114,7 +121,7 @@ public class CreateLlmProviderCommandHandlerTests
         input.RequiresApiKey = false;
         input.BaseUrl = "http://192.168.1.20:11434/v1";
 
-        var result = await _handler.Handle(new CreateLlmProviderCommand(input), CancellationToken.None);
+        var result = await _handler.Handle(new CreateLlmProviderCommand(input, Device, null), CancellationToken.None);
 
         result.ShouldBe(CreateLlmProviderResult.Created);
         var added = _added.ShouldNotBeNull();
@@ -128,7 +135,7 @@ public class CreateLlmProviderCommandHandlerTests
         var input = NewInput();
         input.BaseUrl = null;
 
-        var result = await _handler.Handle(new CreateLlmProviderCommand(input), CancellationToken.None);
+        var result = await _handler.Handle(new CreateLlmProviderCommand(input, Device, null), CancellationToken.None);
 
         result.ShouldBe(CreateLlmProviderResult.Created);
         _added.ShouldNotBeNull().BaseUrl.ShouldBeNull();
@@ -139,9 +146,22 @@ public class CreateLlmProviderCommandHandlerTests
     {
         _repository.TryAddProviderAsync(Arg.Any<LlmProviderSetting>(), Arg.Any<CancellationToken>()).Returns(false);
 
-        var result = await _handler.Handle(new CreateLlmProviderCommand(NewInput()), CancellationToken.None);
+        var result = await _handler.Handle(new CreateLlmProviderCommand(NewInput(), Device, null), CancellationToken.None);
 
         result.ShouldBe(CreateLlmProviderResult.DuplicateProviderId);
+        _events.Rows.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_provider_with_an_endpoint_of_its_own_is_logged_for_a_security_alert_and_one_without_is_not()
+    {
+        await _handler.Handle(new CreateLlmProviderCommand(NewInput(), Device, null), CancellationToken.None);
+        var known = NewInput();
+        known.BaseUrl = null;
+        await _handler.Handle(new CreateLlmProviderCommand(known, Device, null), CancellationToken.None);
+
+        var row = _events.Rows.ShouldHaveSingleItem();
+        (row.Kind, row.Outcome, row.Ip).ShouldBe((SignInEventKind.LlmProviderEndpointChanged, SignInEventOutcome.Succeeded, Device.Ip));
     }
 
     private static LlmProviderCreateInput NewInput() => new()

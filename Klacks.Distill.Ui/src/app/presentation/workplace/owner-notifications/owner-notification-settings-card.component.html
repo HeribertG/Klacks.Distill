@@ -116,13 +116,15 @@
           spellcheck="false"
           aria-describedby="notifications-link-hint notifications-error"
           [value]="linkText()"
-          [readOnly]="busy()"
+          [readOnly]="busy() || stored.linkBaseUrlFixed"
           [attr.aria-busy]="busy()"
           (input)="onLinkInput(linkInput.value)"
           (keydown.enter)="commitLink()"
           (blur)="commitLink()"
         />
-        <div class="form-text" id="notifications-link-hint">{{ 'notifications.link.hint' | translate }}</div>
+        <div class="form-text" id="notifications-link-hint">
+          {{ (stored.linkBaseUrlFixed ? 'notifications.link.fixed-hint' : 'notifications.link.hint') | translate }}
+        </div>
       </div>
 
       <p class="quiet-line" id="notifications-quiet">{{ 'notifications.quiet' | translate: statusParams(stored) }}</p>

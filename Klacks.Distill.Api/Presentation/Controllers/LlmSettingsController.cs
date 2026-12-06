@@ -6,6 +6,8 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -13,7 +15,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <summary>
 /// LLM settings: providers with their key (create, change, delete), models, and the default model. Keys are accepted and never
 /// returned. A provider body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read. A refusal the
-/// handler decides (endpoint not allowed, name empty after cleaning) is a 400 with the problem-details key of the field.
+/// handler decides (endpoint not allowed, name empty after cleaning) is a 400 with the problem-details key of the field. Adding and
+/// changing a provider need a fresh sign-in (its endpoint decides where the messages go); a new endpoint is a security alert.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -24,11 +27,13 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
     public Task<List<LlmProviderSummary>> ListProviders(CancellationToken cancellationToken) =>
         mediator.Send(new ListLlmProvidersQuery(), cancellationToken);
 
+    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPost("providers")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> CreateProvider([FromBody] LlmProviderCreateInput input, CancellationToken cancellationToken)
     {
-        var result = await mediator.Send(new CreateLlmProviderCommand(input), cancellationToken);
+        var result = await mediator.Send(
+            new CreateLlmProviderCommand(input, SignInDeviceReader.Read(HttpContext), OwnerSessionFeature.Of(HttpContext)?.Id), cancellationToken);
         return result switch
         {
             CreateLlmProviderResult.Created => NoContent(),
@@ -45,12 +50,15 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         return discovery is null ? Conflict() : Ok(discovery);
     }
 
+    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
     [HttpPut("providers/{providerId}")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> UpdateProvider(
         string providerId, [FromBody] LlmProviderUpdateInput input, CancellationToken cancellationToken)
     {
-        var result = await mediator.Send(new UpdateLlmProviderCommand(providerId, input), cancellationToken);
+        var result = await mediator.Send(
+            new UpdateLlmProviderCommand(providerId, input, SignInDeviceReader.Read(HttpContext), OwnerSessionFeature.Of(HttpContext)?.Id),
+            cancellationToken);
         return result switch
         {
             UpdateLlmProviderResult.Updated => NoContent(),

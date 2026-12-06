@@ -15,13 +15,17 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Adds a provider the owner names. The name is cleaned like an untrusted name (<see cref="TextSanitizer.CleanName"/>); the endpoint
 /// must pass <see cref="ProviderBaseUrlRule"/> and is stored normalised; the key is encrypted before it is stored, and a provider that
 /// needs no key stores none (a key sent with it is dropped). Nothing is stored
-/// for a name that is empty after cleaning, a refused endpoint, or an id that exists in any letter case.
+/// for a name that is empty after cleaning, a refused endpoint, or an id that exists in any letter case. A provider stored with an
+/// endpoint of its own writes <see cref="SignInEventKind.LlmProviderEndpointChanged"/> to the sign-in log (a security alert: the
+/// messages go there from now on).
 /// </summary>
 /// <param name="repository">Stores the provider</param>
 /// <param name="protector">Encrypts the API key</param>
+/// <param name="events">Writes the sign-in log row of a new endpoint</param>
 public sealed class CreateLlmProviderCommandHandler(
     ILlmSettingsRepository repository,
-    ISecretProtector protector) : IRequestHandler<CreateLlmProviderCommand, CreateLlmProviderResult>
+    ISecretProtector protector,
+    SignInEventRecorder events) : IRequestHandler<CreateLlmProviderCommand, CreateLlmProviderResult>
 {
     public async Task<CreateLlmProviderResult> Handle(CreateLlmProviderCommand request, CancellationToken cancellationToken)
     {
@@ -56,8 +60,16 @@ public sealed class CreateLlmProviderCommandHandler(
             Priority = input.Priority,
         };
 
-        return await repository.TryAddProviderAsync(provider, cancellationToken)
-            ? CreateLlmProviderResult.Created
-            : CreateLlmProviderResult.DuplicateProviderId;
+        if (!await repository.TryAddProviderAsync(provider, cancellationToken))
+        {
+            return CreateLlmProviderResult.DuplicateProviderId;
+        }
+
+        if (baseUrl is not null)
+        {
+            await events.RecordAsync(SignInEventKind.LlmProviderEndpointChanged, SignInEventOutcome.Succeeded, null, request.Device, request.SessionId);
+        }
+
+        return CreateLlmProviderResult.Created;
     }
 }

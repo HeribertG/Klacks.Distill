@@ -120,11 +120,17 @@ release; not before.
 
 ```
 distill-reset-owner            # only says whether an owner exists, and which database it would touch
-distill-reset-owner --confirm  # removes password, authenticator, recovery codes, sessions; lifts every lock
+distill-reset-owner --confirm  # removes password, authenticator, recovery codes, passkeys, sessions, MCP tokens; lifts every lock
+distill-reset-owner --confirm --clear-recipient  # the same, and removes the notification recipient (bot and paired chat)
 systemctl restart distill-api  # the start writes a new setup code to the journal and /var/lib/distill/setup-code.txt
 ```
 
-It runs the API's own command `--reset-owner` as the service user with the service's environment. Notes, mailboxes and settings stay.
+It runs the API's own command `--reset-owner` as the service user with the service's environment. Notes, mailboxes and **every
+setting stay**, also those a stranger who was signed in may have changed. After the new setup check: the notification recipient
+(Settings, "Notifications"; a stranger's bot would receive every later alert, so after a takeover use `--clear-recipient`, which
+removes it before the reset is logged, and pair your own again), the AI providers and their addresses (Settings, "AI"; an address
+of a stranger receives the notes), the accounts and the MCP settings. In the internet mode the link address of the messages is
+always the public origin and cannot be changed in the web UI.
 
 ## Backups and restore
 

@@ -268,6 +268,22 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       await answerSave(request, ownerNotificationSettingsOf({ linkBaseUrl: 'https://distill.example' }));
     });
 
+    it('shows the fixed public address read-only in the internet mode and never saves it', async () => {
+      await create(ownerNotificationSettingsOf({ linkBaseUrl: 'https://distill.example', linkBaseUrlFixed: true }));
+      const link = field<HTMLInputElement>('notifications-link');
+
+      expect(link.value).toBe('https://distill.example');
+      expect(link.readOnly).toBe(true);
+      expect(field<HTMLElement>('notifications-link-hint').textContent?.trim()).toBe(
+        'In the internet mode the link always points to the public address of Distill; it is set on the server and cannot be changed here.',
+      );
+      link.value = 'https://evil.example';
+      link.dispatchEvent(new Event('input', { bubbles: true }));
+      link.dispatchEvent(new Event('blur'));
+      await settle(fixture);
+      http.expectNone(`${BASE}/settings`);
+    });
+
     it('sends an emptied address as no address and shows the refusal of a wrong one', async () => {
       await create();
       const link = field<HTMLInputElement>('notifications-link');

@@ -133,6 +133,7 @@ public class SecurityAlertDispatchTests
                 SignInEventKind.TotpEnabled, SignInEventKind.TotpDisabled, SignInEventKind.RecoveryCodesRenewed,
                 SignInEventKind.PasskeyAdded, SignInEventKind.PasskeyRemoved, SignInEventKind.LocksLifted,
                 SignInEventKind.NotificationRecipientChanged, SignInEventKind.NotificationRecipientRemoved,
+                SignInEventKind.LlmProviderEndpointChanged,
             ],
             ignoreOrder: true);
     }

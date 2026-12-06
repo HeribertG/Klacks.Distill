@@ -5,11 +5,13 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -24,10 +26,13 @@ public class UpdateLlmProviderCommandHandlerTests
     private const string HomeNetworkUrl = "http://192.168.1.20:11434/v1/";
     private const char WidestSecretCharacter = '€';
 
+    private static readonly SignInDevice Device = new(DevicePlatform.Windows, DeviceBrowser.Edge, "203.0.113.7");
+
     private ILlmSettingsRepository _repository = null!;
     private DataProtectionSecretProtector _protector = null!;
     private LlmProviderSetting _provider = null!;
     private UpdateLlmProviderCommandHandler _handler = null!;
+    private InMemorySignInEventRepository _events = null!;
 
     [SetUp]
     public void SetUp()
@@ -40,14 +45,34 @@ public class UpdateLlmProviderCommandHandlerTests
             BaseUrl = StoredBaseUrl, RequiresApiKey = true,
         };
         _repository.FindProviderAsync(LlmProviderIds.DeepSeek, Arg.Any<CancellationToken>()).Returns(_provider);
-        _handler = new UpdateLlmProviderCommandHandler(_repository, _protector);
+        _events = new InMemorySignInEventRepository();
+        _handler = new UpdateLlmProviderCommandHandler(
+            _repository, _protector, new SignInEventRecorder(_events, TimeProvider.System, NullLogger<SignInEventRecorder>.Instance));
+    }
+
+    [Test]
+    public async Task Only_an_endpoint_on_another_host_is_logged_for_a_security_alert()
+    {
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = StoredBaseUrl, IsEnabled = true }, Device, null),
+            CancellationToken.None);
+        _events.Rows.ShouldBeEmpty();
+
+        var updated = await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://llm.example.net/v1/", ApiKey = NewApiKey, IsEnabled = true }, Device, null),
+            CancellationToken.None);
+
+        updated.ShouldBe(UpdateLlmProviderResult.Updated);
+        var row = _events.Rows.ShouldHaveSingleItem();
+        (row.Kind, row.Outcome).ShouldBe((SignInEventKind.LlmProviderEndpointChanged, SignInEventOutcome.Succeeded));
     }
 
     [Test]
     public async Task The_key_is_stored_encrypted_and_round_trips()
     {
         var updated = await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         updated.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -64,7 +89,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.RequiresApiKey = false;
 
         var updated = await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         updated.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -78,7 +103,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
         await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = false }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = false }, Device, null),
             CancellationToken.None);
 
         _protector.Unprotect(_provider.ProtectedApiKey!).ShouldBe(ApiKey);
@@ -92,7 +117,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
         await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ClearApiKey = true, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ClearApiKey = true, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         _provider.ProtectedApiKey.ShouldBeNull();
@@ -102,7 +127,7 @@ public class UpdateLlmProviderCommandHandlerTests
     public async Task An_unknown_provider_is_reported_and_nothing_is_saved()
     {
         var updated = await _handler.Handle(
-            new UpdateLlmProviderCommand("nonexistent", new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }),
+            new UpdateLlmProviderCommand("nonexistent", new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         updated.ShouldBe(UpdateLlmProviderResult.UnknownProvider);
@@ -119,7 +144,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, ApiKey = NewApiKey, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, ApiKey = NewApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);
@@ -135,7 +160,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.BaseUrl = "http://llm.example.org/v1/";
 
         var result = await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = ApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);
@@ -150,7 +175,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "  https://llm.example.org/v1/  ", IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "  https://llm.example.org/v1/  ", IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -164,7 +189,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -178,7 +203,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, ApiKey = ApiKey, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, ApiKey = ApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -194,7 +219,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
         var changed = await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         changed.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -210,7 +235,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = HomeNetworkUrl, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -226,7 +251,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
         var cleared = await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         cleared.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -242,7 +267,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://localhost:11434/v1/", IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://localhost:11434/v1/", IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         _provider.ProtectedApiKey.ShouldBeNull();
@@ -256,7 +281,7 @@ public class UpdateLlmProviderCommandHandlerTests
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
                 LlmProviderIds.DeepSeek,
-                new LlmProviderUpdateInput { BaseUrl = "https://llm.example.org/v1/", ApiKey = NewApiKey, IsEnabled = true }),
+                new LlmProviderUpdateInput { BaseUrl = "https://llm.example.org/v1/", ApiKey = NewApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -271,7 +296,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
         await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         _protector.Unprotect(_provider.ProtectedApiKey!).ShouldBe(ApiKey);
@@ -285,7 +310,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://llm.example.org/v1/", IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://llm.example.org/v1/", IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         _provider.ProtectedApiKey.ShouldBeNull();
@@ -297,7 +322,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
         await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "  ", IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "  ", IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         _protector.Unprotect(_provider.ProtectedApiKey!).ShouldBe(ApiKey);
@@ -309,7 +334,7 @@ public class UpdateLlmProviderCommandHandlerTests
     {
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "http://localhost:11434/v1/", ApiKey = ApiKey, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "http://localhost:11434/v1/", ApiKey = ApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -325,7 +350,7 @@ public class UpdateLlmProviderCommandHandlerTests
                 new LlmProviderUpdateInput
                 {
                     ProviderName = " Deep‮Seek\u0007 ", RequiresApiKey = false, ApiVersion = "v2", Priority = 3, IsEnabled = true,
-                }),
+                }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -340,7 +365,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.Priority = 9;
 
         await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         (_provider.ProviderName, _provider.RequiresApiKey, _provider.ApiVersion, _provider.Priority)
@@ -353,11 +378,11 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.ProtectedApiKey = _protector.Protect(ApiKey);
 
         var cleared = await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, IsEnabled = true }, Device, null),
             CancellationToken.None);
         var notStored = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, ApiKey = NewApiKey, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, ApiKey = NewApiKey, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         (cleared, notStored).ShouldBe((UpdateLlmProviderResult.Updated, UpdateLlmProviderResult.Updated));
@@ -371,7 +396,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, BaseUrl = HomeNetworkUrl, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = false, BaseUrl = HomeNetworkUrl, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.Updated);
@@ -383,7 +408,7 @@ public class UpdateLlmProviderCommandHandlerTests
     public async Task A_sent_endpoint_with_a_query_or_fragment_is_refused(string baseUrl)
     {
         var result = await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = baseUrl, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);
@@ -395,7 +420,7 @@ public class UpdateLlmProviderCommandHandlerTests
     {
         await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://api.deepseek.com/v2", IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { BaseUrl = "https://api.deepseek.com/v2", IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         _provider.BaseUrl.ShouldBe("https://api.deepseek.com/v2/");
@@ -407,7 +432,7 @@ public class UpdateLlmProviderCommandHandlerTests
         _provider.ApiVersion = "v1";
 
         await _handler.Handle(
-            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiVersion = string.Empty, IsEnabled = true }),
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiVersion = string.Empty, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         _provider.ApiVersion.ShouldBeNull();
@@ -418,7 +443,7 @@ public class UpdateLlmProviderCommandHandlerTests
     {
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ProviderName = "‮​", Priority = 3, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ProviderName = "‮​", Priority = 3, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.InvalidProviderName);
@@ -434,7 +459,7 @@ public class UpdateLlmProviderCommandHandlerTests
 
         var result = await _handler.Handle(
             new UpdateLlmProviderCommand(
-                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = true, IsEnabled = true }),
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { RequiresApiKey = true, IsEnabled = true }, Device, null),
             CancellationToken.None);
 
         result.ShouldBe(UpdateLlmProviderResult.InvalidBaseUrl);

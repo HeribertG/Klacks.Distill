@@ -23,6 +23,7 @@ export const SIGN_IN_EVENT_KIND_KEYS: Readonly<Record<string, string>> = {
   LocksLifted: 'profile.sign-ins.kind.locks-lifted',
   NotificationRecipientChanged: 'profile.sign-ins.kind.notification-recipient-changed',
   NotificationRecipientRemoved: 'profile.sign-ins.kind.notification-recipient-removed',
+  LlmProviderEndpointChanged: 'profile.sign-ins.kind.llm-provider-endpoint-changed',
 };
 
 export const SIGN_IN_EVENT_METHOD_KEYS: Readonly<Record<string, string>> = {
