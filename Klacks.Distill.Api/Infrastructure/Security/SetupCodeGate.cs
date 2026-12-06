@@ -10,8 +10,8 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Infrastructure.Security;
 
 /// <summary>
-/// Holds the one-time setup code of the internet mode in memory, only as its SHA-256, and writes the code itself to the code file and
-/// once to the log. On Linux and macOS the file is created with the mode 0600 (and its folder, when it is new, with 0700); on Windows it
+/// Holds the one-time setup code of the internet mode in memory, only as its SHA-256, and writes the code itself only to the code file;
+/// the log only names the command that shows the setup link (<see cref="SetupCodeRules.LinkCommand"/>). On Linux and macOS the file is created with the mode 0600 (and its folder, when it is new, with 0700); on Windows it
 /// inherits the folder's rights. The code is never replaced while the setup is open: after <see cref="SetupCodeRules.MaxFailedAttempts"/>
 /// wrong candidates every check is blocked for <see cref="SetupCodeRules.BlockMinutes"/> minutes (one window for all callers), then the
 /// count starts again. Thread-safe.
@@ -19,7 +19,7 @@ namespace Klacks.Distill.Api.Infrastructure.Security;
 /// <param name="isRequired">True in the internet mode; in the local mode nothing is issued, written, accepted or deleted</param>
 /// <param name="filePath">The code file</param>
 /// <param name="time">The clock of the block window</param>
-/// <param name="logger">Receives the code once per issue, and the outcome kinds</param>
+/// <param name="logger">Receives the hint to the setup link once per issue (never the code), and the outcome kinds</param>
 public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider time, ILogger<SetupCodeGate> logger) : ISetupCodeGate
 {
     private const UnixFileMode OwnerReadWrite = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -47,9 +47,8 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
             _hash = Hash(code);
             _failures = 0;
             _blockedUntil = null;
-            logger.LogWarning(
-                "Distill setup code for the first setup (one-time, deleted after the setup): {SetupCode}; also in {SetupCodeFile}",
-                shown, filePath);
+            logger.LogWarning("Distill setup is open: run `sudo {SetupLinkCommand}` on the server to show the setup link.",
+                SetupCodeRules.LinkCommand);
         }
     }
 

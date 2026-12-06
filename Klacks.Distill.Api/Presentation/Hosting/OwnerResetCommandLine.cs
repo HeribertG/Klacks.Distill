@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Security;
@@ -61,7 +62,7 @@ public static class OwnerResetCommandLine
 
             var existed = await reset.ResetAsync(TimeProvider.System.GetUtcNow().UtcDateTime, CancellationToken.None);
             Console.WriteLine(existed ? "The owner was removed and every lock lifted." : "No owner existed; every lock was lifted.");
-            Console.WriteLine($"Restart Distill now. In the internet mode the start writes a new setup code to the log and to {SetupCodePath(builder.Configuration)}.");
+            Console.WriteLine($"Restart Distill now. In the internet mode the start writes a new setup code to {SetupCodePath(builder.Configuration)}; on a Linux server `sudo {SetupCodeRules.LinkCommand}` then shows the setup link.");
             return SucceededExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

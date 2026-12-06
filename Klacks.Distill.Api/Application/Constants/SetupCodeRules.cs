@@ -7,7 +7,7 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// each, 80 bits), shown in groups of <see cref="GroupLength"/> separated by <see cref="GroupSeparator"/>. Spaces and separators are
 /// ignored and letters may be typed in lower case. The code stays the same until the setup is done (no rotation); after
 /// <see cref="MaxFailedAttempts"/> wrong codes every check is refused for <see cref="BlockMinutes"/> (one window for all callers),
-/// also the right code.
+/// also the right code. The code itself never goes to the log; the server command <see cref="LinkCommand"/> shows it as the setup link.
 /// </summary>
 public static class SetupCodeRules
 {
@@ -19,4 +19,5 @@ public static class SetupCodeRules
     public const int MaxFailedAttempts = 6;
     public const int BlockMinutes = 15;
     public const string FileName = "setup-code.txt";
+    public const string LinkCommand = "distill-setup-link";
 }
