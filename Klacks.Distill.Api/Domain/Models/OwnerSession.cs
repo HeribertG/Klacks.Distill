@@ -14,7 +14,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// the moment counts as ended). <see cref="IsFresh"/> tells whether the last real sign-in lies at most
 /// <see cref="OwnerSessionDefaults.FreshMinutes"/> minutes back; <see cref="PasskeyVerifiedUtc"/> is the last moment a passkey proved the
 /// owner in this session (a passkey sign-in or a passkey step-up; null when none did), the base of the passkey-only freshness that lifting
-/// the locks of the brake needs. The device is named from a closed vocabulary only. The string form names
+/// the locks of the brake needs. <see cref="RecoveryRestricted"/> is set when the session is opened and never changes: true for a sign-in
+/// with a recovery code and for a sign-in with a passkey still in its wait (<see cref="OwnerPasskey.UntrustedUntilUtc"/>); such a
+/// session may add ways in, but its protected changes wait (see <c>docs/api.md</c>, "Recovery restriction"). The device is named from a closed vocabulary only. The string form names
 /// the type and the sign-in method only, so a log line that prints it never shows the hash or the address.
 /// </summary>
 public class OwnerSession
@@ -35,6 +37,8 @@ public class OwnerSession
     public DateTime AuthenticatedUtc { get; set; }
 
     public DateTime? PasskeyVerifiedUtc { get; set; }
+
+    public bool RecoveryRestricted { get; set; }
 
     public DateTime IdleExpiresUtc { get; set; }
 

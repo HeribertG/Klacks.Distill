@@ -20,6 +20,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="factors">Stores them</param>
 /// <param name="time">The creation time</param>
 /// <param name="events">Writes the sign-in log</param>
+/// <param name="gate">Announces the change instead when the session is restricted to the recovery way</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class RenewRecoveryCodesCommandHandler(
     IOwnerAccountRepository repository,
@@ -28,6 +29,7 @@ public sealed class RenewRecoveryCodesCommandHandler(
     IOwnerSecondFactorRepository factors,
     TimeProvider time,
     SignInEventRecorder events,
+    RecoveryRestrictionGate gate,
     ILogger<RenewRecoveryCodesCommandHandler> logger) : IRequestHandler<RenewRecoveryCodesCommand, SecondFactorOutcome>
 {
     public async Task<SecondFactorOutcome> Handle(RenewRecoveryCodesCommand request, CancellationToken cancellationToken)
@@ -56,6 +58,13 @@ public sealed class RenewRecoveryCodesCommandHandler(
             {
                 return refusal;
             }
+        }
+
+        var change = new RestrictedChangeRequest(
+            request.RecoveryRestricted, SignInEventKind.RecoveryCodesRenewed, Guid.Empty, request.SessionId, request.Device, null);
+        if (await gate.PassOrAnnounceAsync(change, cancellationToken) is { } effectiveUtc)
+        {
+            return new SecondFactorOutcome(SecondFactorResult.Announced, EffectiveUtc: effectiveUtc);
         }
 
         var codes = secondFactor.NewRecoveryCodes(now);

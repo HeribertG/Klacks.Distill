@@ -213,7 +213,7 @@ public class OwnerSessionRulesTests
     }
 
     private async Task<string> OpenAsync() =>
-        (await new OwnerSessionIssuer(_sessions, _time).OpenAsync(PasswordHash, OwnerAuthMethod.Password, Device, null, CancellationToken.None))!
+        (await new OwnerSessionIssuer(_sessions, _time).OpenAsync(PasswordHash, OwnerAuthMethod.Password, Device, null, false, CancellationToken.None))!
             .PlainToken;
 
     private SignInEventRecorder NewRecorder() => new(_events, _time, new CapturingLogger<SignInEventRecorder>(_logs));

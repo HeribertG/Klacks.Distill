@@ -76,7 +76,8 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
         WithSessionAsync(async session =>
         {
             var outcome = await mediator.Send(
-                new PasskeyStepUpCommand(TakeCeremonyId(), input.Credential, session.Id, SignInDeviceReader.Read(HttpContext)),
+                new PasskeyStepUpCommand(
+                    TakeCeremonyId(), input.Credential, session.Id, SignInDeviceReader.Read(HttpContext), session.RecoveryRestricted),
                 cancellationToken);
             return outcome.Result == PasskeyResult.Done ? NoContent() : Refusal(outcome);
         });
@@ -99,7 +100,7 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
         {
             var outcome = await mediator.Send(
                 new CompletePasskeyRegistrationCommand(
-                    TakeCeremonyId(), input.Label, input.Credential, session.Id, SignInDeviceReader.Read(HttpContext)),
+                    TakeCeremonyId(), input.Label, input.Credential, session.Id, SignInDeviceReader.Read(HttpContext), session.RecoveryRestricted),
                 cancellationToken);
             return outcome.Result == PasskeyResult.Done ? StatusCode(StatusCodes.Status201Created, outcome.Passkey) : Refusal(outcome);
         });
@@ -116,9 +117,11 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
     [HttpDelete("passkeys/{id:guid}")]
     public Task<IActionResult> Remove(Guid id, CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
-            await mediator.Send(new RemovePasskeyCommand(id, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken)
-                ? NoContent()
-                : NotFound());
+        {
+            var outcome = await mediator.Send(
+                new RemovePasskeyCommand(id, session.Id, SignInDeviceReader.Read(HttpContext), session.RecoveryRestricted), cancellationToken);
+            return outcome.Result == PasskeyResult.Done ? NoContent() : Refusal(outcome);
+        });
 
     [Authorize(Policy = FreshSignInRequirement.PasskeyPolicyName)]
     [HttpDelete("locks")]
@@ -127,7 +130,7 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
         WithSessionAsync(async session =>
         {
             var lifted = await mediator.Send(
-                new LiftSignInLocksCommand(session.Id, session.AuthMethod, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+                new LiftSignInLocksCommand(session.Id, session.RecoveryRestricted, SignInDeviceReader.Read(HttpContext)), cancellationToken);
             return lifted ? NoContent() : Conflict();
         });
 
@@ -173,6 +176,8 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
                 return ValidationProblem(ModelState);
             case PasskeyResult.NotFound:
                 return NotFound();
+            case PasskeyResult.Announced:
+                return AnnouncedChange.Answer(outcome.EffectiveUtc!.Value);
             default:
                 throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null);
         }

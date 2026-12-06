@@ -23,6 +23,7 @@ export const ApiRoutes = {
   SESSION_PASSKEYS: '/api/session/passkeys',
   SESSION_PASSKEYS_OPTIONS: '/api/session/passkeys/options',
   SESSION_LOCKS: '/api/session/locks',
+  SESSION_PENDING_CHANGES: '/api/session/pending-changes',
   PROFILE_PICTURE: '/api/profile/picture',
   SPEECH_SETTINGS: '/api/speech/settings',
   SPEECH_STATUS: '/api/speech/status',

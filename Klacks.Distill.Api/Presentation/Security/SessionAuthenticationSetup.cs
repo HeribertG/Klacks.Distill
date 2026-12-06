@@ -27,6 +27,7 @@ public static class SessionAuthenticationSetup
         services.AddScoped<OwnerSessionValidator>();
         services.AddScoped<OwnerSessionIssuer>();
         services.AddSingleton<IAuthorizationHandler, FreshSignInHandler>();
+        services.AddSingleton<IAuthorizationHandler, UnrestrictedSessionHandler>();
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, FreshSignInResultHandler>();
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
             .AddCookie(options =>
@@ -57,7 +58,13 @@ public static class SessionAuthenticationSetup
                 policy => policy
                     .AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme)
                     .RequireAuthenticatedUser()
-                    .AddRequirements(new FreshSignInRequirement(passkeyOnly: true)));
+                    .AddRequirements(new FreshSignInRequirement(passkeyOnly: true), new UnrestrictedSessionRequirement()));
+            options.AddPolicy(
+                UnrestrictedSessionRequirement.PolicyName,
+                policy => policy
+                    .AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme)
+                    .RequireAuthenticatedUser()
+                    .AddRequirements(new FreshSignInRequirement(), new UnrestrictedSessionRequirement()));
         });
         return services;
     }

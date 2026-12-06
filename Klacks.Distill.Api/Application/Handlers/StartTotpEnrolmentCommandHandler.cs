@@ -19,9 +19,15 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="repository">Reads the owner row</param>
 /// <param name="pending">Keeps the waiting set-up</param>
 /// <param name="check">Checks the current code under the step-up brake</param>
+/// <param name="gate">Announces the replacement instead when the session is restricted to the recovery way (the confirm uses the
+/// released announcement up)</param>
 /// <param name="time">The start of the set-up</param>
 public sealed class StartTotpEnrolmentCommandHandler(
-    IOwnerAccountRepository repository, IPendingTotpEnrolmentStore pending, StepUpCodeCheck check, TimeProvider time)
+    IOwnerAccountRepository repository,
+    IPendingTotpEnrolmentStore pending,
+    StepUpCodeCheck check,
+    TimeProvider time,
+    RecoveryRestrictionGate gate)
     : IRequestHandler<StartTotpEnrolmentCommand, SecondFactorOutcome>
 {
     public async Task<SecondFactorOutcome> Handle(StartTotpEnrolmentCommand request, CancellationToken cancellationToken)
@@ -45,6 +51,13 @@ public sealed class StartTotpEnrolmentCommandHandler(
             {
                 return refusal;
             }
+        }
+
+        var change = new RestrictedChangeRequest(
+            request.RecoveryRestricted, SignInEventKind.TotpEnabled, Guid.Empty, request.SessionId, request.Device, OwnerAuthMethod.PasswordTotp);
+        if (await gate.PeekOrAnnounceAsync(change, cancellationToken) is { } effectiveUtc)
+        {
+            return new SecondFactorOutcome(SecondFactorResult.Announced, EffectiveUtc: effectiveUtc);
         }
 
         var enrolment = OwnerSecondFactor.NewEnrolment(now.AddMinutes(TotpDefaults.PendingEnrolmentMinutes), null);

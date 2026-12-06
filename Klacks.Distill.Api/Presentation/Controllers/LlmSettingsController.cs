@@ -27,7 +27,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
     public Task<List<LlmProviderSummary>> ListProviders(CancellationToken cancellationToken) =>
         mediator.Send(new ListLlmProvidersQuery(), cancellationToken);
 
-    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpPost("providers")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> CreateProvider([FromBody] LlmProviderCreateInput input, CancellationToken cancellationToken)
@@ -50,7 +50,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         return discovery is null ? Conflict() : Ok(discovery);
     }
 
-    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpPut("providers/{providerId}")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> UpdateProvider(

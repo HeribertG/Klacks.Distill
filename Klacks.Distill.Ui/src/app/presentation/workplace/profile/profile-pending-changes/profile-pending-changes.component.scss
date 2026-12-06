@@ -1,0 +1,39 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../../../../../assets/standard-styles/modal-buttons.scss";
+
+.container-header {
+  margin: 0;
+}
+
+.custom-container {
+  margin-top: 30px;
+  margin-inline-start: 30px;
+  margin-inline-end: 30px;
+}
+
+.pending-hint {
+  margin-bottom: 16px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.load-error {
+  color: var(--alertDangerText);
+}
+
+.pending-list {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.pending-change {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+}
+
+.pending-detail {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}

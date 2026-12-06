@@ -9,7 +9,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <see cref="MaxLockAlertsPerWindow"/> locks are reported; the last message a limit allows sums up all that wait. The ledger key is
 /// <see cref="KeyPrefix"/>, the group (<see cref="KeyChange"/> or <see cref="KeyLock"/>) and the id of the log row. A message that
 /// certainly did not leave is tried again after <see cref="RetryMinutes"/> minutes; the time in a message has the format
-/// <see cref="TimeFormat"/>.
+/// <see cref="TimeFormat"/>. The alerts of the recovery way (<see cref="KeyAnnounce"/>: an announced change, a new passkey, a sign-in with
+/// a recovery code) have a group of their own whose limit <see cref="MaxAnnounceAlertsPerWindow"/> is never reached (one announcement
+/// per kind and target, at most 20 passkeys, ten codes), so none of them is ever folded into a summary by a flood of other changes; the
+/// date an announced change takes effect has the format <see cref="EffectiveFormat"/>.
 /// </summary>
 public static class SecurityAlertRules
 {
@@ -23,6 +26,9 @@ public static class SecurityAlertRules
     public const string KeyChange = "change";
     public const string KeyLock = "lock";
     public const string KeyRecipient = "recipient";
+    public const string KeyAnnounce = "announce";
+    public const int MaxAnnounceAlertsPerWindow = 64;
+    public const string EffectiveFormat = "yyyy-MM-dd HH:mm";
     public const string TimeFormat = "HH:mm";
 
     public const int RecipientWarningSeconds = 30;

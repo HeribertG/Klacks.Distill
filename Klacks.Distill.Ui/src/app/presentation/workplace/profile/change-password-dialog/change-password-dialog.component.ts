@@ -31,6 +31,7 @@ import { retryAfterSeconds } from '../../../../application/shared/retry-after.he
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../toast/toast.service';
+import { RecoveryWayHandledError } from '../../../shared/recovery-way/recovery-way-handled.error';
 
 const SAVED_KEY = 'change-password.saved';
 const MIN_WAIT_MINUTES = 1;
@@ -118,6 +119,11 @@ export class ChangePasswordDialogComponent {
   }
 
   private showFailure(error: unknown): void {
+    if (error instanceof RecoveryWayHandledError) {
+      this.busy.set(false);
+      this.activeModal.dismiss();
+      return;
+    }
     const status = statusOf(error);
     const seconds = status === HttpStatus.TOO_MANY_REQUESTS ? retryAfterSeconds(error) : null;
     if (seconds !== null) {

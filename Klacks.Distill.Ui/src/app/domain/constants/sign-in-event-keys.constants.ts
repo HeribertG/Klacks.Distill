@@ -24,6 +24,7 @@ export const SIGN_IN_EVENT_KIND_KEYS: Readonly<Record<string, string>> = {
   NotificationRecipientChanged: 'profile.sign-ins.kind.notification-recipient-changed',
   NotificationRecipientRemoved: 'profile.sign-ins.kind.notification-recipient-removed',
   LlmProviderEndpointChanged: 'profile.sign-ins.kind.llm-provider-endpoint-changed',
+  PendingChangesCancelled: 'profile.sign-ins.kind.pending-changes-cancelled',
 };
 
 export const SIGN_IN_EVENT_METHOD_KEYS: Readonly<Record<string, string>> = {
@@ -46,7 +47,10 @@ export const SIGN_IN_EVENT_OUTCOME_KINDS: readonly string[] = ['SignIn', 'Setup'
 
 export const SIGN_IN_EVENT_FAILED = 'Failed';
 
+export const SIGN_IN_EVENT_ANNOUNCED = 'Announced';
+
 export const SIGN_IN_EVENT_OUTCOME_KEYS: Readonly<Record<string, string>> = {
   Succeeded: 'profile.sign-ins.outcome.succeeded',
   Failed: 'profile.sign-ins.outcome.failed',
+  Announced: 'profile.sign-ins.outcome.announced',
 };

@@ -34,7 +34,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
     public Task<OwnerNotificationSettingsSummary> GetSettings(CancellationToken cancellationToken) =>
         mediator.Send(new GetOwnerNotificationSettingsQuery(), cancellationToken);
 
-    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpPut("settings")]
     [RequestSizeLimit(OwnerNotificationRequestLimits.SettingsBodyBytes)]
     public async Task<IActionResult> UpdateSettings([FromBody] OwnerNotificationSettingsInput input, CancellationToken cancellationToken)
@@ -61,7 +61,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
         return stored ? NoContent() : Refused(OwnerNotificationErrorTexts.LanguageKey, OwnerNotificationErrorTexts.LanguageNotAllowed);
     }
 
-    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpPost("pairing")]
     public async Task<IActionResult> StartPairing(CancellationToken cancellationToken)
     {
@@ -69,7 +69,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
         return start is null ? Conflict(new OwnerNotificationFailure(OwnerNotificationErrorTexts.NoBot)) : Ok(start);
     }
 
-    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpPost("pairing/check")]
     public async Task<IActionResult> CheckPairing(CancellationToken cancellationToken)
     {
@@ -77,7 +77,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
         return result.Busy ? Conflict(new OwnerNotificationFailure(OwnerNotificationErrorTexts.PairingBusy)) : Ok(result.Status);
     }
 
-    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpPost("pairing/confirm")]
     public async Task<IActionResult> ConfirmPairing(CancellationToken cancellationToken)
     {
@@ -87,7 +87,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
             : Conflict(new OwnerNotificationFailure(OwnerNotificationErrorTexts.NothingReceived));
     }
 
-    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpDelete("pairing")]
     public async Task<IActionResult> CancelPairing(CancellationToken cancellationToken)
     {
@@ -95,7 +95,7 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
         return NoContent();
     }
 
-    [Authorize(Policy = FreshSignInRequirement.PolicyName)]
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpDelete("recipient")]
     public async Task<IActionResult> RemoveRecipient(CancellationToken cancellationToken)
     {

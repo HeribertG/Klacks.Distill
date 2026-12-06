@@ -103,7 +103,7 @@ public sealed class SetupOwnerCommandHandler(
         setupCode.Retire();
         logger.LogInformation("Owner account created");
         var method = owner.HasTotp ? OwnerAuthMethod.PasswordTotp : OwnerAuthMethod.Password;
-        var opened = await sessions.OpenAsync(owner.PasswordHash, method, request.Device, null, cancellationToken);
+        var opened = await sessions.OpenAsync(owner.PasswordHash, method, request.Device, null, false, cancellationToken);
         await events.RecordAsync(SignInEventKind.Setup, SignInEventOutcome.Succeeded, method, request.Device, opened?.Id);
         return new SetupOwnerOutcome(SetupOwnerResult.Created, opened?.PlainToken, RecoveryCodes: codes?.Plain);
     }

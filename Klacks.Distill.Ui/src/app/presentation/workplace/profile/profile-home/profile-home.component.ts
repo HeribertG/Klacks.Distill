@@ -12,6 +12,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { SessionService } from '../../../../application/session/session.service';
 import { ProfilePasskeysComponent } from '../profile-passkeys/profile-passkeys.component';
 import { ProfileDevicesComponent } from '../profile-devices/profile-devices.component';
+import { ProfilePendingChangesComponent } from '../profile-pending-changes/profile-pending-changes.component';
 import { ProfileSignInsComponent } from '../profile-sign-ins/profile-sign-ins.component';
 import { ProfileCustomSettingComponent } from '../profile-custom-setting/profile-custom-setting.component';
 import { ProfileMicrophoneTestComponent } from '../profile-microphone-test/profile-microphone-test.component';
@@ -21,7 +22,7 @@ import { ProfileSecondFactorComponent } from '../profile-second-factor/profile-s
 
 @Component({
   selector: 'app-profile-home',
-  imports: [TranslateModule, ProfileCustomSettingComponent, ProfilePasswordComponent, ProfileSecondFactorComponent, ProfilePasskeysComponent, ProfileDevicesComponent, ProfileSignInsComponent, ProfilePictureComponent, ProfileMicrophoneTestComponent],
+  imports: [TranslateModule, ProfileCustomSettingComponent, ProfilePasswordComponent, ProfileSecondFactorComponent, ProfilePasskeysComponent, ProfilePendingChangesComponent, ProfileDevicesComponent, ProfileSignInsComponent, ProfilePictureComponent, ProfileMicrophoneTestComponent],
   templateUrl: './profile-home.component.html',
   styleUrl: './profile-home.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

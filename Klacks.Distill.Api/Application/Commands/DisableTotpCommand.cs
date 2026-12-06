@@ -12,11 +12,15 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// <param name="code">The code the app shows</param>
 /// <param name="sessionId">The session of the request</param>
 /// <param name="device">The device and address of the request, for the sign-in log</param>
-public sealed class DisableTotpCommand(string code, Guid sessionId, SignInDevice device) : IRequest<SecondFactorOutcome>
+/// <param name="recoveryRestricted">Whether the session is restricted to the recovery way: the change is then announced and done only
+/// once released</param>
+public sealed class DisableTotpCommand(string code, Guid sessionId, SignInDevice device, bool recoveryRestricted) : IRequest<SecondFactorOutcome>
 {
     public string Code { get; } = code;
 
     public Guid SessionId { get; } = sessionId;
 
     public SignInDevice Device { get; } = device;
+
+    public bool RecoveryRestricted { get; } = recoveryRestricted;
 }

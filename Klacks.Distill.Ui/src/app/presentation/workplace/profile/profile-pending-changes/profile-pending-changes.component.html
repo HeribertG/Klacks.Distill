@@ -1,0 +1,40 @@
+@if (visible() || errorKey()) {
+  <div id="profile-pending-changes-container" class="container-dashboard">
+    <h2 id="profile-pending-changes-header" class="container-header">
+      {{ 'profile.pending-changes.title' | translate }}
+    </h2>
+
+    <div class="container-line"></div>
+
+    <div class="custom-container">
+      @if (state(); as current) {
+        <p class="pending-hint" id="profile-pending-changes-hint">
+          {{ (current.recoveryRestricted ? 'profile.pending-changes.restricted-hint' : 'profile.pending-changes.hint') | translate }}
+        </p>
+
+        @if (current.changes.length > 0) {
+          <ul class="pending-list" id="profile-pending-changes-list">
+            @for (change of current.changes; track change.kind + (change.passkeyId ?? '')) {
+              <li class="pending-change">
+                <span class="pending-name">{{ kindKey(change) | translate }}</span>
+                <span class="pending-detail">{{ 'profile.pending-changes.effective' | translate: { time: time(change.effectiveUtc) } }}</span>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (!current.recoveryRestricted && current.changes.length > 0) {
+          <button type="button" id="profile-pending-changes-cancel" class="delete-btn" [disabled]="busy()" (click)="cancelAll()">
+            {{ 'profile.pending-changes.cancel' | translate }}
+          </button>
+        }
+      }
+
+      @if (errorKey(); as key) {
+        <p class="load-error" id="profile-pending-changes-error" role="alert">{{ key | translate }}</p>
+      }
+    </div>
+
+    <div class="bottom-border-space"></div>
+  </div>
+}

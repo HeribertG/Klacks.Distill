@@ -23,6 +23,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="time">The moment of the removal</param>
 /// <param name="deployment">The deployment mode</param>
 /// <param name="events">Writes the sign-in log</param>
+/// <param name="gate">Announces the change instead when the session is restricted to the recovery way</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class DisableTotpCommandHandler(
     IOwnerAccountRepository repository,
@@ -31,6 +32,7 @@ public sealed class DisableTotpCommandHandler(
     TimeProvider time,
     IOptions<DeploymentOptions> deployment,
     SignInEventRecorder events,
+    RecoveryRestrictionGate gate,
     ILogger<DisableTotpCommandHandler> logger) : IRequestHandler<DisableTotpCommand, SecondFactorOutcome>
 {
     public async Task<SecondFactorOutcome> Handle(DisableTotpCommand request, CancellationToken cancellationToken)
@@ -51,6 +53,13 @@ public sealed class DisableTotpCommandHandler(
         if (await check.CheckAsync(owner, attempt, now, cancellationToken) is { } refusal)
         {
             return refusal;
+        }
+
+        var change = new RestrictedChangeRequest(
+            request.RecoveryRestricted, SignInEventKind.TotpDisabled, Guid.Empty, request.SessionId, request.Device, OwnerAuthMethod.PasswordTotp);
+        if (await gate.PassOrAnnounceAsync(change, cancellationToken) is { } effectiveUtc)
+        {
+            return new SecondFactorOutcome(SecondFactorResult.Announced, EffectiveUtc: effectiveUtc);
         }
 
         if (!await factors.DisableTotpAsync(now, request.SessionId, cancellationToken))

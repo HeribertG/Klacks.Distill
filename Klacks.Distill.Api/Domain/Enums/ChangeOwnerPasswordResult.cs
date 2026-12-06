@@ -8,4 +8,5 @@ public enum ChangeOwnerPasswordResult
     WrongPassword = 1,
     Locked = 2,
     SetupRequired = 3,
+    Announced = 4,
 }

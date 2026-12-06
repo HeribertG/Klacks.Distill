@@ -15,8 +15,16 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="Browser">The browser from the closed list</param>
 /// <param name="Ip">The stored client address, or null</param>
 /// <param name="LocalTime">The time of the row on the installation's wall clock</param>
+/// <param name="AnnouncedEffectiveLocal">For a change announced by a restricted session, when it may be done, on the installation's wall
+/// clock; null for every other row</param>
 public sealed record SecurityAlertFacts(
-    SignInEventKind Kind, OwnerAuthMethod? Method, DevicePlatform Platform, DeviceBrowser Browser, string? Ip, TimeOnly LocalTime)
+    SignInEventKind Kind,
+    OwnerAuthMethod? Method,
+    DevicePlatform Platform,
+    DeviceBrowser Browser,
+    string? Ip,
+    TimeOnly LocalTime,
+    DateTime? AnnouncedEffectiveLocal = null)
 {
     public override string ToString() => $"{nameof(SecurityAlertFacts)} {Kind}";
 }

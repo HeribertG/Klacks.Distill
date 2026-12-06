@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// The step-up of a signed-in session with a passkey (login design §4.1, §5): <see cref="PasskeyAssertionCheck"/> checks the answer of
 /// a ceremony this session started, under the brake of the passkey way (never the step-up counter of the session, so wrong
 /// authenticator codes do not block it). On success the session's freshness and its passkey proof are renewed; the session id and the
-/// cookie stay. The sign-in method of the session does not change.
+/// cookie stay. The sign-in method of the session does not change. A passkey still in its wait (added in a restricted session) steps
+/// up only a restricted session, which it cannot lift out of the restriction; an unrestricted session refuses it, so such a passkey never
+/// renews the proof that cancels the recovery way or lifts the locks.
 /// </summary>
 /// <param name="check">Checks the answer</param>
 /// <param name="sessions">Renews the freshness of the session</param>
@@ -42,7 +44,16 @@ public sealed class PasskeyStepUpCommandHandler(
             return refusal!;
         }
 
-        if (!await sessions.RenewAuthenticationAsync(request.SessionId, time.GetUtcNow().UtcDateTime, true, cancellationToken))
+        var now = time.GetUtcNow().UtcDateTime;
+        if (!request.RecoveryRestricted && !passkey.IsTrustedAt(now))
+        {
+            logger.LogWarning("Step-up refused: a passkey still in its wait cannot confirm an unrestricted session");
+            await events.RecordAsync(
+                SignInEventKind.StepUp, SignInEventOutcome.Failed, OwnerAuthMethod.Passkey, request.Device, request.SessionId);
+            return new PasskeyOutcome(PasskeyResult.Refused);
+        }
+
+        if (!await sessions.RenewAuthenticationAsync(request.SessionId, now, true, cancellationToken))
         {
             return new PasskeyOutcome(PasskeyResult.SetupRequired);
         }

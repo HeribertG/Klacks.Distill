@@ -466,6 +466,23 @@ public class DistillKnowledgeCatalogueTests
         _knowledge.Read(DistillKnowledgeTopic.DistillNeverSends).ShouldNotContain("security events at sign-in are planned");
     }
 
+    [Test]
+    public void The_recovery_way_nugget_names_the_wait_and_how_to_cancel()
+    {
+        _knowledge.TryParse("recovery_way", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.RecoveryWay);
+        var text = _knowledge.Read(DistillKnowledgeTopic.RecoveryWay);
+
+        text.ShouldContain("What waits 48 hours");
+        text.ShouldContain("within the next 72 hours");
+        text.ShouldContain("cannot do at all");
+        text.ShouldContain("A passkey added in a restricted session waits 48 hours too");
+        text.ShouldContain("sign in with a passkey he had before, or with the password and a code of the authenticator app");
+        text.ShouldContain("the last resort is the reset on the server");
+        text.ShouldContain("never folded into a summary");
+        _knowledge.Read(DistillKnowledgeTopic.Passkeys).ShouldNotContain("full access");
+    }
+
     private static IEnumerable<DistillKnowledgeTopic> Topics() => Enum.GetValues<DistillKnowledgeTopic>();
 
     [Test]

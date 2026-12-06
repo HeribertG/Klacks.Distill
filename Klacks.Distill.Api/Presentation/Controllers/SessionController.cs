@@ -35,6 +35,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// (renews only the freshness of this session), and, behind a fresh sign-in, the set-up, confirmation and removal of the authenticator
 /// and new recovery codes; a wrong password or code there is 422 (never 401, which would end the session in the UI). Setup, sign-in,
 /// step-up and password change sit behind the flood brake <see cref="SessionRateLimit"/> (internet mode only, 429 with <c>Retry-After</c>).
+/// A session restricted to the recovery way gets 202 with the effective time instead of the password change, the authenticator
+/// replacement or removal and new recovery codes until the announced change is released (<c>docs/api.md</c>, "Recovery restriction");
+/// <c>pending-changes</c> lists the announcements and, from an unrestricted session, cancels them.
 /// </summary>
 /// <param name="mediator">Dispatches the commands and the query</param>
 /// <param name="deployment">The section <c>Distill:Deployment</c>, for the answer of the setup when an owner exists</param>
@@ -150,7 +153,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         }
 
         var outcome = await mediator.Send(
-            new ChangeOwnerPasswordCommand(input.CurrentPassword, input.NewPassword, session.Id, SignInDeviceReader.Read(HttpContext)),
+            new ChangeOwnerPasswordCommand(
+                input.CurrentPassword, input.NewPassword, session.Id, SignInDeviceReader.Read(HttpContext), session.RecoveryRestricted),
             cancellationToken);
         switch (outcome.Result)
         {
@@ -162,6 +166,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
                 return TooManyAttempts(outcome.RetryAfter!.Value);
             case ChangeOwnerPasswordResult.SetupRequired:
                 return Unauthorized();
+            case ChangeOwnerPasswordResult.Announced:
+                return AnnouncedChange.Answer(outcome.EffectiveUtc!.Value);
             default:
                 throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null);
         }
@@ -191,7 +197,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         WithSessionAsync(async session =>
         {
             var outcome = await mediator.Send(
-                new StartTotpEnrolmentCommand(session.Id, session.AuthMethod, input?.CurrentCode, SignInDeviceReader.Read(HttpContext)),
+                new StartTotpEnrolmentCommand(
+                    session.Id, session.AuthMethod, input?.CurrentCode, SignInDeviceReader.Read(HttpContext), session.RecoveryRestricted),
                 cancellationToken);
             return outcome.Result == SecondFactorResult.Done
                 ? Ok(ToResponse(outcome.Enrolment!))
@@ -204,7 +211,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         WithSessionAsync(async session =>
         {
             var outcome = await mediator.Send(
-                new ConfirmTotpEnrolmentCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+                new ConfirmTotpEnrolmentCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext), session.RecoveryRestricted),
+                cancellationToken);
             return outcome.Result == SecondFactorResult.Done
                 ? Ok(new RecoveryCodesResponse(outcome.RecoveryCodes!))
                 : SecondFactorRefusal(outcome);
@@ -216,7 +224,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         WithSessionAsync(async session =>
         {
             var outcome = await mediator.Send(
-                new DisableTotpCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+                new DisableTotpCommand(input.Code, session.Id, SignInDeviceReader.Read(HttpContext), session.RecoveryRestricted),
+                cancellationToken);
             return outcome.Result == SecondFactorResult.Done ? NoContent() : SecondFactorRefusal(outcome);
         });
 
@@ -227,11 +236,29 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         WithSessionAsync(async session =>
         {
             var outcome = await mediator.Send(
-                new RenewRecoveryCodesCommand(session.Id, session.AuthMethod, input?.CurrentCode, SignInDeviceReader.Read(HttpContext)),
+                new RenewRecoveryCodesCommand(
+                    session.Id, session.AuthMethod, input?.CurrentCode, SignInDeviceReader.Read(HttpContext), session.RecoveryRestricted),
                 cancellationToken);
             return outcome.Result == SecondFactorResult.Done
                 ? Ok(new RecoveryCodesResponse(outcome.RecoveryCodes!))
                 : SecondFactorRefusal(outcome, CurrentCodeField);
+        });
+
+    [Authorize]
+    [HttpGet("pending-changes")]
+    public Task<IActionResult> GetPendingChanges(CancellationToken cancellationToken) =>
+        WithSessionAsync(async session =>
+            Ok(await mediator.Send(new ListPendingSecurityChangesQuery(session.RecoveryRestricted), cancellationToken)));
+
+    [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
+    [HttpDelete("pending-changes")]
+    public Task<IActionResult> CancelPendingChanges(CancellationToken cancellationToken) =>
+        WithSessionAsync(async session =>
+        {
+            await mediator.Send(
+                new CancelPendingSecurityChangesCommand(session.Id, session.AuthMethod, SignInDeviceReader.Read(HttpContext)),
+                cancellationToken);
+            return NoContent();
         });
 
     private Task<IActionResult> WithSessionAsync(Func<ValidatedOwnerSession, Task<IActionResult>> action) =>
@@ -246,6 +273,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
             SecondFactorResult.NotPossible => Conflict(),
             SecondFactorResult.NoPendingEnrolment => NotFound(),
             SecondFactorResult.SetupRequired => Unauthorized(),
+            SecondFactorResult.Announced => AnnouncedChange.Answer(outcome.EffectiveUtc!.Value),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
         };
 

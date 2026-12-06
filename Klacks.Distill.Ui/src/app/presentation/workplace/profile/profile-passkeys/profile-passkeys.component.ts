@@ -29,6 +29,7 @@ import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-d
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { ToastService } from '../../../toast/toast.service';
+import { RecoveryWayHandledError } from '../../../shared/recovery-way/recovery-way-handled.error';
 
 const REMOVE_KEY = 'profile.passkeys.remove';
 const REMOVE_QUESTION_KEY = 'profile.passkeys.remove-question';
@@ -142,7 +143,9 @@ export class ProfilePasskeysComponent implements OnInit {
           done?.();
           this.load();
         },
-        error: (error: unknown) => this.errorKey.set(passkeyErrorKey(error, keys)),
+        error: (error: unknown) => {
+          if (!(error instanceof RecoveryWayHandledError)) this.errorKey.set(passkeyErrorKey(error, keys));
+        },
       });
   }
 

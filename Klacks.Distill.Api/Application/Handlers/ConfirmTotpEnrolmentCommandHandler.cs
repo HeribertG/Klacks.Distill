@@ -20,6 +20,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="factors">Stores the authenticator</param>
 /// <param name="time">The moment of the confirmation</param>
 /// <param name="events">Writes the sign-in log</param>
+/// <param name="gate">Announces the change instead when the session is restricted to the recovery way</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class ConfirmTotpEnrolmentCommandHandler(
     IPendingTotpEnrolmentStore pending,
@@ -27,6 +28,7 @@ public sealed class ConfirmTotpEnrolmentCommandHandler(
     IOwnerSecondFactorRepository factors,
     TimeProvider time,
     SignInEventRecorder events,
+    RecoveryRestrictionGate gate,
     ILogger<ConfirmTotpEnrolmentCommandHandler> logger) : IRequestHandler<ConfirmTotpEnrolmentCommand, SecondFactorOutcome>
 {
     public async Task<SecondFactorOutcome> Handle(ConfirmTotpEnrolmentCommand request, CancellationToken cancellationToken)
@@ -44,6 +46,13 @@ public sealed class ConfirmTotpEnrolmentCommandHandler(
         {
             logger.LogWarning("Authenticator set-up refused: wrong code");
             return new SecondFactorOutcome(SecondFactorResult.Refused);
+        }
+
+        var change = new RestrictedChangeRequest(
+            request.RecoveryRestricted, SignInEventKind.TotpEnabled, Guid.Empty, request.SessionId, request.Device, OwnerAuthMethod.PasswordTotp);
+        if (await gate.PassOrAnnounceAsync(change, cancellationToken) is { } effectiveUtc)
+        {
+            return new SecondFactorOutcome(SecondFactorResult.Announced, EffectiveUtc: effectiveUtc);
         }
 
         if (!pending.TryRemove(key, enrolment))

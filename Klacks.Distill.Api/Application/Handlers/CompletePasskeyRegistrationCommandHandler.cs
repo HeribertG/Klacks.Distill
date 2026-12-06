@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// is taken once and must be a registration of this session, the relying party must accept the answer (challenge, origin, host, user
 /// presence and verification), and the passkey is added while its credential id is new and the owner holds fewer than
 /// <see cref="PasskeyDefaults.MaxPasskeys"/>. Success and refusal are written to the sign-in log as <see cref="SignInEventKind.PasskeyAdded"/>;
-/// the label never reaches the log.
+/// the label never reaches the log. A passkey added in a restricted session (recovery way) waits
+/// <see cref="RecoveryRestrictionDefaults.WaitHours"/> hours before it counts as the owner's: until then it opens only restricted
+/// sessions, cancels nothing, and a cancel removes it.
 /// </summary>
 /// <param name="ceremonies">Hands out the waiting ceremony once</param>
 /// <param name="relyingParty">Checks the answer</param>
@@ -61,6 +63,7 @@ public sealed class CompletePasskeyRegistrationCommandHandler(
             Label = label,
             Transports = verified.Transports,
             CreatedUtc = now,
+            UntrustedUntilUtc = request.RecoveryRestricted ? now.AddHours(RecoveryRestrictionDefaults.WaitHours) : null,
         };
         if (!await passkeys.AddAsync(passkey, PasskeyDefaults.MaxPasskeys, cancellationToken))
         {
@@ -70,7 +73,7 @@ public sealed class CompletePasskeyRegistrationCommandHandler(
         logger.LogInformation("Passkey added");
         await events.RecordAsync(
             SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, request.Device, request.SessionId);
-        return new PasskeyOutcome(PasskeyResult.Done, Passkey: new PasskeyResource(passkey.Id, passkey.Label, passkey.CreatedUtc, null));
+        return new PasskeyOutcome(PasskeyResult.Done, Passkey: new PasskeyResource(passkey.Id, passkey.Label, passkey.CreatedUtc, null, passkey.UntrustedUntilUtc));
     }
 
     private async Task<PasskeyOutcome> RefuseAsync(CompletePasskeyRegistrationCommand request, string reason, PasskeyResult result)

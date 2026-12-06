@@ -40,6 +40,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<OwnerPasskey> OwnerPasskeys => Set<OwnerPasskey>();
 
+    public DbSet<PendingSecurityChange> PendingSecurityChanges => Set<PendingSecurityChange>();
+
     public DbSet<AuthThrottleEntry> AuthThrottles => Set<AuthThrottleEntry>();
 
     public DbSet<SignInEvent> SignInEvents => Set<SignInEvent>();
@@ -248,6 +250,24 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.HasOne<OwnerAccount>()
                 .WithMany()
                 .HasForeignKey(passkey => passkey.OwnerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PendingSecurityChange>(entity =>
+        {
+            entity.ToTable(PendingSecurityChangeTables.Table, table =>
+            {
+                table.HasCheckConstraint(PendingSecurityChangeTables.KindName, PendingSecurityChangeTables.Kind);
+                table.HasCheckConstraint(PendingSecurityChangeTables.TimesName, PendingSecurityChangeTables.Times);
+            });
+            entity.Property(change => change.Id).ValueGeneratedNever();
+            entity.HasIndex(change => new { change.Kind, change.TargetId })
+                .IsUnique()
+                .HasDatabaseName(PendingSecurityChangeTables.KindTargetIndexName);
+            entity.HasIndex(change => change.OwnerId).HasDatabaseName(PendingSecurityChangeTables.OwnerIndexName);
+            entity.HasOne<OwnerAccount>()
+                .WithMany()
+                .HasForeignKey(change => change.OwnerId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

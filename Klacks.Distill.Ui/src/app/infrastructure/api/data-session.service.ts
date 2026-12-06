@@ -12,6 +12,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiRoutes } from '../../domain/constants/api-routes.constants';
 import { OwnerDevice } from '../../domain/models/session/owner-device.interface';
+import { PendingSecurityChanges } from '../../domain/models/session/pending-security-changes.interface';
 import { SignInEvent } from '../../domain/models/session/sign-in-event.interface';
 import { PagedList } from '../../domain/models/shared/paged-list.interface';
 import { ChangePasswordRequest } from '../../domain/models/session/change-password-request.interface';
@@ -62,6 +63,14 @@ export class DataSessionService {
 
   signOutEverywhere(): Observable<void> {
     return this.http.delete<void>(ApiRoutes.SESSION_DEVICES);
+  }
+
+  pendingChanges(): Observable<PendingSecurityChanges> {
+    return this.http.get<PendingSecurityChanges>(ApiRoutes.SESSION_PENDING_CHANGES);
+  }
+
+  cancelPendingChanges(): Observable<void> {
+    return this.http.delete<void>(ApiRoutes.SESSION_PENDING_CHANGES);
   }
 
   signInEvents(page: number, pageSize: number): Observable<PagedList<SignInEvent>> {

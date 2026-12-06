@@ -13,7 +13,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Lifts every lock of the sign-in brake (login design §7.2: with a passkey the owner can lift every global lock): every counter of
 /// every way goes, escalation levels included, and one <see cref="SignInEventKind.LocksLifted"/> row is written. The route lets only a
 /// session through whose owner a passkey proved within the freshness time, never a session that only a recovery code or a password
-/// confirmed; a session opened with a recovery code is refused here even after a passkey step-up (<see cref="PasskeyRules.MayLiftLocks"/>,
+/// confirmed; a restricted session (recovery code, or a passkey still in its wait) is refused here even after a passkey step-up (<see cref="PasskeyRules.MayLiftLocks"/>,
 /// logged as a failed <see cref="SignInEventKind.LocksLifted"/>).
 /// </summary>
 /// <param name="throttle">The persistent brake</param>
@@ -26,7 +26,7 @@ public sealed class LiftSignInLocksCommandHandler(
 {
     public async Task<bool> Handle(LiftSignInLocksCommand request, CancellationToken cancellationToken)
     {
-        if (!PasskeyRules.MayLiftLocks(request.SessionAuthMethod))
+        if (!PasskeyRules.MayLiftLocks(request.RecoveryRestricted))
         {
             await events.RecordAsync(
                 SignInEventKind.LocksLifted, SignInEventOutcome.Failed, OwnerAuthMethod.Passkey, request.Device, request.SessionId);

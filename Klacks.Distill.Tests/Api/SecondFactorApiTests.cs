@@ -93,7 +93,7 @@ public partial class SecondFactorApiTests
 
         var travelStatus = JsonDocument.Parse(await travel.GetStringAsync(StatusPath)).RootElement;
         travelStatus.GetProperty("replaceNeedsCurrentCode").GetBoolean().ShouldBeFalse();
-        (await travel.PostAsync(EnrolmentPath, null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await travel.PostAsync(EnrolmentPath, null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         var deviceStatus = JsonDocument.Parse(await device.GetStringAsync(StatusPath)).RootElement;
         deviceStatus.GetProperty("replaceNeedsCurrentCode").GetBoolean().ShouldBeTrue();
         var enrolmentWithoutCode = await device.PostAsync(EnrolmentPath, null);
@@ -102,7 +102,7 @@ public partial class SecondFactorApiTests
         var renewWithoutCode = await device.PostAsync(RecoveryCodesPath, null);
         renewWithoutCode.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await renewWithoutCode.Content.ReadAsStringAsync()).ShouldContain("CurrentCode");
-        (await travel.PostAsync(RecoveryCodesPath, null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await travel.PostAsync(RecoveryCodesPath, null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
         (await PostAsync(device, EnrolmentPath, new { currentCode = CodeAt(secret) })).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await PostAsync(device, EnrolmentPath, new { currentCode = CodeAt(secret) })).StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);

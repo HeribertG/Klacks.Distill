@@ -19,6 +19,7 @@ import {
   OWNER_DEVICE_PLATFORM_KEYS,
 } from '../../../../domain/constants/owner-device-keys.constants';
 import {
+  SIGN_IN_EVENT_ANNOUNCED,
   SIGN_IN_EVENT_FAILED,
   SIGN_IN_EVENT_KIND_FALLBACK_KEY,
   SIGN_IN_EVENT_KIND_KEYS,
@@ -67,6 +68,7 @@ export class ProfileSignInsComponent implements OnInit {
   }
 
   protected outcomeKey(event: SignInEvent): string | null {
+    if (event.outcome === SIGN_IN_EVENT_ANNOUNCED) return SIGN_IN_EVENT_OUTCOME_KEYS[SIGN_IN_EVENT_ANNOUNCED];
     return SIGN_IN_EVENT_OUTCOME_KINDS.includes(event.kind) ? (SIGN_IN_EVENT_OUTCOME_KEYS[event.outcome] ?? null) : null;
   }
 

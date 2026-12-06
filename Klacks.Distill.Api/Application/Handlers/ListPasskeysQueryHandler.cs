@@ -17,6 +17,6 @@ public sealed class ListPasskeysQueryHandler(IOwnerPasskeyRepository passkeys)
 {
     public async Task<IReadOnlyList<PasskeyResource>> Handle(ListPasskeysQuery request, CancellationToken cancellationToken) =>
         (await passkeys.ListAsync(cancellationToken))
-            .Select(passkey => new PasskeyResource(passkey.Id, passkey.Label, passkey.CreatedUtc, passkey.LastUsedUtc))
+            .Select(passkey => new PasskeyResource(passkey.Id, passkey.Label, passkey.CreatedUtc, passkey.LastUsedUtc, passkey.UntrustedUntilUtc))
             .ToList();
 }

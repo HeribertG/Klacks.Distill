@@ -95,6 +95,47 @@ public class SecurityAlertTemplatesTests
     }
 
     [Test]
+    public void Every_announced_change_has_a_title_and_the_recovery_way_its_texts_in_every_language()
+    {
+        foreach (var language in OwnerNotificationLanguages.All)
+        {
+            var set = SecurityAlertTemplateTexts.ByLanguage[language];
+            SecurityAlertTriggers.AlertWhenAnnounced.Where(kind => !set.AnnouncedTitles.ContainsKey(kind)).ShouldBeEmpty(language);
+            set.AnnouncedEffective.ShouldContain("{0}", Case.Sensitive, language);
+            new[] { set.AnnouncedAdvice, set.RecoveryAdvice }.ShouldAllBe(text => !string.IsNullOrWhiteSpace(text) && text != set.Advice, language);
+        }
+    }
+
+    [Test]
+    public void A_sign_in_with_a_recovery_code_says_how_to_end_that_session()
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.SignIn, OwnerAuthMethod.PasswordRecoveryCode, DevicePlatform.Windows, DeviceBrowser.Edge, "198.51.100.4", At), "en");
+
+        text.Split('\n')[1].ShouldBe(
+            "Not you? Somebody knows your password and a recovery code. Sign in with a passkey or with your password and an app code: "
+            + "that ends this session and cancels its announcements. Then change the password and make new recovery codes.");
+    }
+
+    [Test]
+    public void An_announced_change_names_when_it_may_be_done()
+    {
+        var text = Render(
+            new SecurityAlertFacts(
+                SignInEventKind.PasswordChange, OwnerAuthMethod.Password, DevicePlatform.Windows, DeviceBrowser.Edge, "198.51.100.4", At,
+                new DateTime(2026, 12, 8, 14, 3, 0, DateTimeKind.Unspecified)),
+            "en");
+
+        text.Split('\n').ShouldBe(
+        [
+            "A password change was announced at Distill: Windows Edge, IP 198.51.100.4, 14:03.",
+            "The session signed in with a recovery code can do it from 2026-12-08 14:03, unless somebody cancels it first.",
+            "Not you? Sign in with a passkey or with your password and an app code: that cancels every announcement and signs out the "
+            + "recovery sessions. Then change the password and make new recovery codes.",
+        ]);
+    }
+
+    [Test]
     public void Numbers_outside_the_closed_lists_never_reach_the_text()
     {
         var text = Render(new SecurityAlertFacts(

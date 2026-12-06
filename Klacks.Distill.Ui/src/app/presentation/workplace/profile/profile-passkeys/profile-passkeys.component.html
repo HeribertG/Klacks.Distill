@@ -40,6 +40,11 @@
                   ·
                   {{ (passkey.lastUsedUtc ? 'profile.passkeys.last-used' : 'profile.passkeys.never-used') | translate: { time: time(passkey.lastUsedUtc) } }}
                 </div>
+                @if (passkey.untrustedUntilUtc) {
+                  <div class="passkey-meta passkey-waiting">
+                    {{ 'profile.passkeys.waiting' | translate: { time: time(passkey.untrustedUntilUtc) } }}
+                  </div>
+                }
                 <div class="actions">
                   <button type="button" class="normal-btn" [disabled]="busy()" (click)="startRename(passkey)">
                     {{ 'profile.passkeys.rename' | translate }}

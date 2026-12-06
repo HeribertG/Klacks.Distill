@@ -25,8 +25,10 @@ namespace Klacks.Distill.Tests.Api;
 /// Passkeys through the HTTP pipeline in the internet mode (adjustable clock, software authenticator): a fresh session registers a
 /// passkey, which then signs in without a user name and confirms a stale session; the answer is refused for a wrong origin, a wrong
 /// RP-ID, a used, expired or missing ceremony and a signature counter that does not grow (0/0 passes); a locked password way never
-/// closes the passkey way; only a passkey proof lifts the locks, never in a session opened with a recovery code; a removal ends the
-/// other sessions; the local mode has no passkey route.
+/// closes the passkey way; only a passkey proof lifts the locks, never in a session restricted to the recovery way; a removal ends the
+/// other sessions; the local mode has no passkey route. The recovery way (security review 2026-12-06): a session opened with a recovery
+/// code adds ways in, but its protected changes are announced (202) and wait, its changes that could outlast a cancel are refused, a
+/// passkey it adds opens only restricted sessions, and a sign-in with the owner's passkey or authenticator cancels everything.
 /// </summary>
 [TestFixture]
 public class PasskeyApiTests
@@ -42,6 +44,7 @@ public class PasskeyApiTests
     private const string LocksPath = "/api/session/locks";
     private const string DevicesPath = "/api/session/devices";
     private const string StatusPath = "/api/session/second-factor";
+    private const string PendingPath = "/api/session/pending-changes";
     private const string Password = "passkey-api-password-4f8a";
     private const string PublicOrigin = "https://distill.klacks-software.ch";
     private const string PublicHost = "distill.klacks-software.ch";
@@ -51,6 +54,19 @@ public class PasskeyApiTests
     private const string Label = "Laptop";
 
     private static readonly DateTimeOffset Start = new(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+
+    private static readonly (string Method, string Path)[] RestrictedRoutes =
+    [
+        ("POST", "/api/mcp/tokens"),
+        ("PUT", "/api/mcp/settings"),
+        ("PUT", "/api/owner-notifications/settings"),
+        ("POST", "/api/owner-notifications/pairing"),
+        ("DELETE", "/api/owner-notifications/recipient"),
+        ("POST", "/api/llm/providers"),
+        ("PUT", "/api/llm/providers/deepseek"),
+        ("DELETE", LocksPath),
+        ("DELETE", PendingPath),
+    ];
 
     private string _folder = null!;
     private AdjustableTimeProvider _time = null!;
@@ -341,18 +357,10 @@ public class PasskeyApiTests
     {
         var factory = await InternetFactoryAsync();
         using var passkey = await RegisterAsync(factory);
-        using var owner = await SignInWithCodeAsync(factory);
-        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
-        var renewed = await owner.PostAsync("/api/session/recovery-codes", JsonContent.Create(new { currentCode = CurrentCode() }));
-        renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var code = JsonDocument.Parse(await renewed.Content.ReadAsStringAsync()).RootElement.GetProperty("recoveryCodes")[0].GetString();
+        var codes = await NewRecoveryCodesAsync(factory);
 
-        using var travel = PublicClient(factory);
-        (await travel.PostAsync(LoginPath, JsonContent.Create(new { password = Password, recoveryCode = code }))).StatusCode
-            .ShouldBe(HttpStatusCode.NoContent);
-        var refused = await travel.DeleteAsync(LocksPath);
-        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        refused.Headers.GetValues(FreshSignInRequirement.ResponseHeaderName).Single().ShouldBe(FreshSignInRequirement.PasskeyHeaderValue);
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        ShouldBeRestricted(await travel.DeleteAsync(LocksPath));
 
         using var own = new SoftwarePasskey();
         var options = await travel.PostAsync(RegistrationOptionsPath, null);
@@ -362,9 +370,137 @@ public class PasskeyApiTests
         own.UserHandle = passkey.UserHandle;
         (await travel.PostAsync(StepUpPath, JsonContent.Create(new { credential = own.Assert(await stepUp.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await travel.DeleteAsync(LocksPath)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        ShouldBeRestricted(await travel.DeleteAsync(LocksPath));
+
+        using var withOwn = PublicClient(factory);
+        (await PasskeySignInAsync(withOwn, own)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        ShouldBeRestricted(await withOwn.DeleteAsync(LocksPath));
         await using var check = TestDatabase.CreateContext();
-        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.LocksLifted && row.Outcome == SignInEventOutcome.Failed)).ShouldBe(1);
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.LocksLifted && row.Outcome == SignInEventOutcome.Succeeded)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_recovery_session_adds_ways_in_but_its_protected_changes_wait_and_the_owners_passkey_cancels_them()
+    {
+        var factory = await InternetFactoryAsync();
+        using var ownerKey = await RegisterAsync(factory);
+        var codes = await NewRecoveryCodesAsync(factory);
+        Guid ownerPasskeyId;
+        await using (var before = TestDatabase.CreateContext())
+        {
+            ownerPasskeyId = (await before.OwnerPasskeys.SingleAsync()).Id;
+        }
+
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        var effectiveUtc = _time.GetUtcNow().UtcDateTime.AddHours(RecoveryRestrictionDefaults.WaitHours);
+        var removal = await travel.DeleteAsync($"{PasskeysPath}/{ownerPasskeyId}");
+        removal.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        JsonDocument.Parse(await removal.Content.ReadAsStringAsync()).RootElement.GetProperty("effectiveUtc").GetDateTime()
+            .ShouldBe(effectiveUtc, TimeSpan.FromSeconds(1));
+        (await travel.DeleteAsync($"{PasskeysPath}/{ownerPasskeyId}")).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await travel.PostAsync("/api/session/recovery-codes", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await travel.PostAsync("/api/session/password", JsonContent.Create(new { currentPassword = Password, newPassword = "a-strangers-password-77x" })))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await travel.PostAsync("/api/session/totp/enrolment", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        foreach (var (method, path) in RestrictedRoutes)
+        {
+            ShouldBeRestricted(await travel.SendAsync(new HttpRequestMessage(new HttpMethod(method), path) { Content = JsonContent.Create(new { }) }));
+        }
+
+        using var stranger = new SoftwarePasskey();
+        var options = await travel.PostAsync(RegistrationOptionsPath, null);
+        (await travel.PostAsync(PasskeysPath, JsonContent.Create(new { label = "stranger", credential = stranger.Register(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.Created);
+        var pending = JsonDocument.Parse(await travel.GetStringAsync(PendingPath)).RootElement;
+        pending.GetProperty("recoveryRestricted").GetBoolean().ShouldBeTrue();
+        pending.GetProperty("changes").GetArrayLength().ShouldBe(4);
+
+        using var withStranger = PublicClient(factory);
+        (await PasskeySignInAsync(withStranger, stranger)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        JsonDocument.Parse(await withStranger.GetStringAsync(PendingPath)).RootElement.GetProperty("recoveryRestricted").GetBoolean().ShouldBeTrue();
+        (await withStranger.DeleteAsync($"{PasskeysPath}/{ownerPasskeyId}")).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        using var back = PublicClient(factory);
+        (await PasskeySignInAsync(back, ownerKey)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var after = JsonDocument.Parse(await back.GetStringAsync(PendingPath)).RootElement;
+        after.GetProperty("recoveryRestricted").GetBoolean().ShouldBeFalse();
+        after.GetProperty("changes").GetArrayLength().ShouldBe(0);
+        (await travel.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await withStranger.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await using var check = TestDatabase.CreateContext();
+        (await check.OwnerPasskeys.Select(passkey => passkey.Id).ToListAsync()).ShouldBe([ownerPasskeyId]);
+        (await check.SignInEvents.CountAsync(row => row.Outcome == SignInEventOutcome.Announced)).ShouldBe(4);
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.PendingChangesCancelled)).ShouldBe(1);
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.PasskeyRemoved && row.Outcome == SignInEventOutcome.Succeeded)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_passkey_in_its_wait_never_confirms_an_unrestricted_session_and_a_restricted_one_cannot_end_other_sessions()
+    {
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var owner = await SignInWithCodeAsync(factory);
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        using var stranger = new SoftwarePasskey();
+        var options = await travel.PostAsync(RegistrationOptionsPath, null);
+        (await travel.PostAsync(PasskeysPath, JsonContent.Create(new { label = "stranger", credential = stranger.Register(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        ShouldBeRestricted(await travel.DeleteAsync(DevicesPath));
+        ShouldBeRestricted(await travel.DeleteAsync($"{DevicesPath}/{Guid.NewGuid()}"));
+        var stepUp = await owner.PostAsync(StepUpOptionsPath, null);
+        (await owner.PostAsync(StepUpPath, JsonContent.Create(new { credential = stranger.Assert(await stepUp.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+            .StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.StepUp && row.Outcome == SignInEventOutcome.Failed)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task After_the_wait_a_new_recovery_sign_in_does_the_announced_change_once()
+    {
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using (var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]))
+        {
+            (await travel.PostAsync("/api/session/recovery-codes", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        }
+
+        _time.Advance(TimeSpan.FromHours(RecoveryRestrictionDefaults.WaitHours) - TimeSpan.FromMinutes(1));
+        using (var early = await SignInWithRecoveryCodeAsync(factory, codes[1]))
+        {
+            (await early.PostAsync("/api/session/recovery-codes", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        }
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        using var later = await SignInWithRecoveryCodeAsync(factory, codes[2]);
+        var renewed = await later.PostAsync("/api/session/recovery-codes", null);
+        renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonDocument.Parse(await renewed.Content.ReadAsStringAsync()).RootElement.GetProperty("recoveryCodes").GetArrayLength()
+            .ShouldBe(RecoveryCodeDefaults.Count);
+        (await later.PostAsync("/api/session/recovery-codes", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+    }
+
+    [Test]
+    public async Task The_owner_cancels_on_request_and_a_sign_in_with_the_authenticator_cancels_too()
+    {
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var owner = await SignInWithCodeAsync(factory);
+
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        (await travel.PostAsync("/api/session/recovery-codes", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        ShouldBeRestricted(await travel.DeleteAsync(PendingPath));
+        (await owner.DeleteAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await travel.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        JsonDocument.Parse(await owner.GetStringAsync(PendingPath)).RootElement.GetProperty("changes").GetArrayLength().ShouldBe(0);
+
+        using var again = await SignInWithRecoveryCodeAsync(factory, codes[1]);
+        (await again.PostAsync("/api/session/password", JsonContent.Create(new { currentPassword = Password, newPassword = "a-strangers-password-77x" })))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        using var owner2 = await SignInWithCodeAsync(factory);
+        (await again.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        JsonDocument.Parse(await owner2.GetStringAsync(PendingPath)).RootElement.GetProperty("changes").GetArrayLength().ShouldBe(0);
     }
 
     [Test]
@@ -506,6 +642,31 @@ public class PasskeyApiTests
         var credential = passkey.Register(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost);
         (await owner.PostAsync(PasskeysPath, JsonContent.Create(new { label = Label, credential }))).StatusCode.ShouldBe(HttpStatusCode.Created);
         return passkey;
+    }
+
+    private async Task<IReadOnlyList<string>> NewRecoveryCodesAsync(DistillApiFactory factory)
+    {
+        using var owner = await SignInWithCodeAsync(factory);
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        var renewed = await owner.PostAsync("/api/session/recovery-codes", JsonContent.Create(new { currentCode = CurrentCode() }));
+        renewed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return [.. JsonDocument.Parse(await renewed.Content.ReadAsStringAsync()).RootElement.GetProperty("recoveryCodes").EnumerateArray()
+            .Select(code => code.GetString()!)];
+    }
+
+    private static async Task<HttpClient> SignInWithRecoveryCodeAsync(DistillApiFactory factory, string code)
+    {
+        var client = PublicClient(factory);
+        (await client.PostAsync(LoginPath, JsonContent.Create(new { password = Password, recoveryCode = code }))).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+        return client;
+    }
+
+    private static void ShouldBeRestricted(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, response.RequestMessage?.RequestUri?.AbsolutePath);
+        response.Headers.GetValues(UnrestrictedSessionRequirement.ResponseHeaderName).Single().ShouldBe(UnrestrictedSessionRequirement.ResponseHeaderValue);
+        response.Headers.Contains(FreshSignInRequirement.ResponseHeaderName).ShouldBeFalse();
     }
 
     private string CurrentCode()

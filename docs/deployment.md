@@ -120,7 +120,7 @@ release; not before.
 
 ```
 distill-reset-owner            # only says whether an owner exists, and which database it would touch
-distill-reset-owner --confirm  # removes password, authenticator, recovery codes, passkeys, sessions, MCP tokens; lifts every lock
+distill-reset-owner --confirm  # removes password, authenticator, recovery codes, passkeys, sessions, MCP tokens, announced changes; lifts every lock
 distill-reset-owner --confirm --clear-recipient  # the same, and removes the notification recipient (bot and paired chat)
 systemctl restart distill-api  # the start writes a new setup code to the journal and /var/lib/distill/setup-code.txt
 ```
@@ -131,6 +131,11 @@ setting stay**, also those a stranger who was signed in may have changed. After 
 removes it before the reset is logged, and pair your own again), the AI providers and their addresses (Settings, "AI"; an address
 of a stranger receives the notes), the accounts and the MCP settings. In the internet mode the link address of the messages is
 always the public origin and cannot be changed in the web UI.
+
+A sign-in with a recovery code is restricted (see "Recovery restriction" in `docs/api.md`): it can add a passkey, but it can change
+the password, the authenticator, the recovery codes or remove a passkey only 48 hours after announcing it, and it cannot touch the
+recipient, the AI providers, MCP or the other sessions. A sign-in with an older passkey or with the password and an app code cancels
+every announcement. Only when the owner has neither is the reset above the way back.
 
 ## Backups and restore
 

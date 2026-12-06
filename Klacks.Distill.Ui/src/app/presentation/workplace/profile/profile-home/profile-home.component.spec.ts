@@ -12,7 +12,7 @@ import { ProfileHomeComponent } from './profile-home.component';
 describe('ProfileHomeComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('shows the headline and one row with the seven small tiles, laid out like the profile page of the sister product', () => {
+  it('shows the headline and one row with the eight small tiles (the announced changes hidden while nothing waits), laid out like the profile page of the sister product', () => {
     TestBed.configureTestingModule({
       imports: [ProfileHomeComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), englishTranslation(), { provide: PreferenceStorageService, useValue: { read: () => null, write: vi.fn() } }],
@@ -26,14 +26,15 @@ describe('ProfileHomeComponent', () => {
     const rows = Array.from(host.querySelectorAll('.container-dashboard > .container-profilline'));
     expect(rows.length).toBe(1);
     const tiles = Array.from(rows[0].children);
-    expect(tiles.map((tile) => tile.tagName.toLowerCase())).toEqual(['app-profile-custom-setting', 'app-profile-password', 'app-profile-second-factor', 'app-profile-devices', 'app-profile-sign-ins', 'app-profile-picture', 'app-profile-microphone-test']);
+    expect(tiles.map((tile) => tile.tagName.toLowerCase())).toEqual(['app-profile-custom-setting', 'app-profile-password', 'app-profile-second-factor', 'app-profile-pending-changes', 'app-profile-devices', 'app-profile-sign-ins', 'app-profile-picture', 'app-profile-microphone-test']);
     expect(tiles[0].className).toBe('container-profile-small container-profile-login-margin first border-right-card border-bottom-card');
     expect(tiles[1].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
     expect(tiles[2].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
-    expect(tiles[3].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
+    expect(tiles[3].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card d-none');
     expect(tiles[4].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
     expect(tiles[5].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
     expect(tiles[6].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
+    expect(tiles[7].className).toBe('container-profile-small container-profile-login-margin border-right-card border-bottom-card');
     expect(host.querySelector('.container-dashboard > .bottom-border-space')).not.toBeNull();
   });
 });

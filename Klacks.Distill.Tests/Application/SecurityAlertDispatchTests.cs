@@ -120,6 +120,64 @@ public class SecurityAlertDispatchTests
     }
 
     [Test]
+    public void Only_the_protected_changes_of_a_restricted_session_are_an_alert_when_announced()
+    {
+        var announced = Enum.GetValues<SignInEventKind>().Where(kind => SecurityAlertTriggers.IsAlert(kind, SignInEventOutcome.Announced)).ToList();
+
+        announced.ShouldBe(
+            [
+                SignInEventKind.PasswordChange, SignInEventKind.PasswordPathLocked, SignInEventKind.RecoveryPathLocked,
+                SignInEventKind.TotpEnabled, SignInEventKind.TotpDisabled, SignInEventKind.RecoveryCodesRenewed, SignInEventKind.PasskeyRemoved,
+            ],
+            ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task The_alerts_of_the_recovery_way_are_never_folded_into_a_summary_by_a_flood_of_other_changes()
+    {
+        for (var index = 0; index < SecurityAlertRules.MaxChangeAlertsPerWindow; index++)
+        {
+            var floodedAt = Utc(7, 40).AddMinutes(index);
+            _store.Rows.Add(new OwnerNotificationEvent
+            {
+                Id = Guid.NewGuid(),
+                Kind = OwnerNotificationKind.Security,
+                SubjectKey = SecurityAlertKey.ChangePrefix + Guid.NewGuid().ToString("N"),
+                ConditionSinceUtc = floodedAt,
+                DueUtc = floodedAt,
+                ReportedUtc = floodedAt,
+                ResolvedUtc = floodedAt,
+            });
+        }
+
+        var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.PasswordRecoveryCode, Utc(8, 0));
+        var passkey = Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 1));
+        var password = Log(SignInEventKind.PasswordChange, SignInEventOutcome.Announced, OwnerAuthMethod.Password, Utc(8, 2));
+        var removal = Log(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Announced, OwnerAuthMethod.Passkey, Utc(8, 3));
+        var other = Log(SignInEventKind.SignOutEverywhere, SignInEventOutcome.Succeeded, null, Utc(8, 4));
+        GoTo(8, 5);
+
+        await TickAsync();
+
+        _channel.Texts.ShouldBe([Expected(signIn), Expected(passkey), Expected(password), Expected(removal)]);
+        _store.Rows.Single(alert => alert.SubjectKey.EndsWith(other.Id.ToString("N"), StringComparison.Ordinal)).ReportedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_announced_change_names_when_it_may_be_done_and_how_to_cancel_it()
+    {
+        Log(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Announced, OwnerAuthMethod.Passkey, Utc(8, 0));
+
+        await TickAsync();
+
+        _channel.Texts.Single().ShouldBe(
+            "Bei Distill wurde angekündigt, einen Passkey zu entfernen: iPhone Safari, IP 203.0.113.7, 08:00.\n"
+            + "Die Sitzung, die mit einem Wiederherstellungscode angemeldet ist, kann das ab 2026-12-04 08:00 tun, wenn es niemand vorher abbricht.\n"
+            + "Nicht du? Melde dich mit einem Passkey oder mit Passwort und App-Code an: das bricht alle Ankündigungen ab und meldet die "
+            + "Wiederherstellungs-Sitzungen ab. Ändere danach das Passwort und erstelle neue Wiederherstellungscodes.");
+    }
+
+    [Test]
     public void The_trigger_list_names_every_kind_of_the_log_on_purpose()
     {
         var alerts = Enum.GetValues<SignInEventKind>()
@@ -222,12 +280,12 @@ public class SecurityAlertDispatchTests
     {
         for (var second = 0; second < 6; second++)
         {
-            Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0).AddSeconds(-second));
+            Log(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0).AddSeconds(-second));
         }
 
         await TickAsync();
         GoTo(8, 10);
-        Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 10));
+        Log(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 10));
         await TickAsync();
 
         _channel.Texts.Count.ShouldBe(SecurityAlertRules.MaxChangeAlertsPerWindow);
@@ -268,7 +326,7 @@ public class SecurityAlertDispatchTests
     {
         _store.Setting.ChatId = null;
         Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
-        Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 1));
+        Log(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 1));
         GoTo(8, 2);
         await TickAsync();
         _store.Setting.ChatId = ChatId;
@@ -278,6 +336,22 @@ public class SecurityAlertDispatchTests
 
         _channel.Texts.ShouldBe([OwnerNotificationTemplates.RenderSecuritySummary(2, "de").Value]);
         _store.Rows.ShouldAllBe(alert => alert.ReportedUtc != null);
+    }
+
+    [Test]
+    public async Task Alerts_of_the_recovery_way_that_waited_longer_than_the_age_limit_still_go_one_by_one()
+    {
+        _store.Setting.ChatId = null;
+        var signIn = Log(SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.PasswordRecoveryCode, Utc(8, 0));
+        var announced = Log(SignInEventKind.PasswordChange, SignInEventOutcome.Announced, OwnerAuthMethod.Password, Utc(8, 1));
+        GoTo(8, 2);
+        await TickAsync();
+        _store.Setting.ChatId = ChatId;
+        GoTo(8 + SecurityAlertRules.MaxAgeHours, 30);
+
+        await TickAsync();
+
+        _channel.Texts.ShouldBe([Expected(signIn), Expected(announced)]);
     }
 
     [Test]
@@ -298,7 +372,7 @@ public class SecurityAlertDispatchTests
             });
         }
 
-        var row = Log(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
+        var row = Log(SignInEventKind.PasskeyRemoved, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, Utc(8, 0));
         await TickAsync();
 
         _channel.Texts.ShouldBe([Expected(row)]);
@@ -725,7 +799,15 @@ public class SecurityAlertDispatchTests
     private string Expected(SignInEvent row) =>
         OwnerNotificationTemplates.RenderSecurity(
             new SecurityAlertFacts(
-                row.Kind, row.Method, row.DevicePlatform, row.DeviceBrowser, row.Ip, TimeOnly.FromDateTime(_clock.GetLocalTime(row.OccurredUtc))),
+                row.Kind,
+                row.Method,
+                row.DevicePlatform,
+                row.DeviceBrowser,
+                row.Ip,
+                TimeOnly.FromDateTime(_clock.GetLocalTime(row.OccurredUtc)),
+                row.Outcome == SignInEventOutcome.Announced
+                    ? _clock.GetLocalTime(row.OccurredUtc.AddHours(RecoveryRestrictionDefaults.WaitHours))
+                    : null),
             "de").Value;
 
     private static OwnerNotificationEvent Situation(OwnerNotificationKind kind, DateTime dueUtc) => new()

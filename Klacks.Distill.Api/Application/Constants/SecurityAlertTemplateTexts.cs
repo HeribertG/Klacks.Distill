@@ -10,7 +10,7 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// <summary>
 /// The fixed texts of the security alerts in the four languages of the owner notifications (Swiss German with "du" and no sharp s,
 /// English, French, Italian), and the names of the platforms and browsers of the closed device vocabulary, which are the same in every
-/// language. <c>{0}</c> is a count or an address. No other text can reach a security alert.
+/// language. <c>{0}</c> is a count, an address or the date an announced change takes effect. No other text can reach a security alert.
 /// </summary>
 public static class SecurityAlertTemplateTexts
 {
@@ -89,6 +89,17 @@ public static class SecurityAlertTemplateTexts
                 }.ToFrozenDictionary(),
                 LockAdvice: "Jemand probiert Passwörter aus. Details unter «Mein Profil», «Sicherheit: Anmeldungen».",
                 RecoveryLockAdvice: "Jemand kennt dein Passwort und hat falsche Wiederherstellungscodes probiert. Ändere sofort dein Passwort unter «Mein Profil».",
+                RecoveryAdvice: "Nicht du? Jemand kennt dein Passwort und einen Wiederherstellungscode. Melde dich mit einem Passkey oder mit Passwort und App-Code an: das beendet diese Sitzung und bricht ihre Ankündigungen ab. Ändere danach das Passwort und erstelle neue Wiederherstellungscodes.",
+                AnnouncedTitles: new Dictionary<SignInEventKind, string>
+                {
+                    [SignInEventKind.PasswordChange] = "Bei Distill wurde angekündigt, das Passwort zu ändern",
+                    [SignInEventKind.TotpEnabled] = "Bei Distill wurde angekündigt, die Authenticator-App zu ersetzen",
+                    [SignInEventKind.TotpDisabled] = "Bei Distill wurde angekündigt, die Authenticator-App zu entfernen",
+                    [SignInEventKind.RecoveryCodesRenewed] = "Bei Distill wurde angekündigt, neue Wiederherstellungscodes zu erstellen",
+                    [SignInEventKind.PasskeyRemoved] = "Bei Distill wurde angekündigt, einen Passkey zu entfernen",
+                },
+                AnnouncedEffective: "Die Sitzung, die mit einem Wiederherstellungscode angemeldet ist, kann das ab {0} tun, wenn es niemand vorher abbricht.",
+                AnnouncedAdvice: "Nicht du? Melde dich mit einem Passkey oder mit Passwort und App-Code an: das bricht alle Ankündigungen ab und meldet die Wiederherstellungs-Sitzungen ab. Ändere danach das Passwort und erstelle neue Wiederherstellungscodes.",
                 Summary: "Distill: {0} weitere Sicherheitsereignisse. Details unter «Mein Profil», «Sicherheit: Anmeldungen»."),
             [OwnerNotificationLanguages.En] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -138,6 +149,17 @@ public static class SecurityAlertTemplateTexts
                 }.ToFrozenDictionary(),
                 LockAdvice: "Somebody is trying passwords. Details in \"My Profile\", \"Security: sign-ins\".",
                 RecoveryLockAdvice: "Somebody knows your password and tried wrong recovery codes. Change your password at once in \"My Profile\".",
+                RecoveryAdvice: "Not you? Somebody knows your password and a recovery code. Sign in with a passkey or with your password and an app code: that ends this session and cancels its announcements. Then change the password and make new recovery codes.",
+                AnnouncedTitles: new Dictionary<SignInEventKind, string>
+                {
+                    [SignInEventKind.PasswordChange] = "A password change was announced at Distill",
+                    [SignInEventKind.TotpEnabled] = "A replacement of the authenticator app was announced at Distill",
+                    [SignInEventKind.TotpDisabled] = "A removal of the authenticator app was announced at Distill",
+                    [SignInEventKind.RecoveryCodesRenewed] = "New recovery codes were announced at Distill",
+                    [SignInEventKind.PasskeyRemoved] = "The removal of a passkey was announced at Distill",
+                },
+                AnnouncedEffective: "The session signed in with a recovery code can do it from {0}, unless somebody cancels it first.",
+                AnnouncedAdvice: "Not you? Sign in with a passkey or with your password and an app code: that cancels every announcement and signs out the recovery sessions. Then change the password and make new recovery codes.",
                 Summary: "Distill: {0} more security events. Details in \"My Profile\", \"Security: sign-ins\"."),
             [OwnerNotificationLanguages.Fr] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -187,6 +209,17 @@ public static class SecurityAlertTemplateTexts
                 }.ToFrozenDictionary(),
                 LockAdvice: "Quelqu'un essaie des mots de passe. Détails dans « Mon profil », « Sécurité : connexions ».",
                 RecoveryLockAdvice: "Quelqu'un connaît votre mot de passe et a essayé de faux codes de récupération. Changez tout de suite votre mot de passe dans « Mon profil ».",
+                RecoveryAdvice: "Ce n'est pas vous ? Quelqu'un connaît votre mot de passe et un code de récupération. Connectez-vous avec une clé d'accès ou avec le mot de passe et un code d'application : cela met fin à cette session et annule ses annonces. Changez ensuite le mot de passe et créez de nouveaux codes de récupération.",
+                AnnouncedTitles: new Dictionary<SignInEventKind, string>
+                {
+                    [SignInEventKind.PasswordChange] = "Un changement du mot de passe a été annoncé sur Distill",
+                    [SignInEventKind.TotpEnabled] = "Le remplacement de l'application d'authentification a été annoncé sur Distill",
+                    [SignInEventKind.TotpDisabled] = "La suppression de l'application d'authentification a été annoncée sur Distill",
+                    [SignInEventKind.RecoveryCodesRenewed] = "De nouveaux codes de récupération ont été annoncés sur Distill",
+                    [SignInEventKind.PasskeyRemoved] = "La suppression d'une clé d'accès a été annoncée sur Distill",
+                },
+                AnnouncedEffective: "La session connectée avec un code de récupération pourra le faire à partir du {0}, sauf si quelqu'un l'annule avant.",
+                AnnouncedAdvice: "Ce n'est pas vous ? Connectez-vous avec une clé d'accès ou avec le mot de passe et un code d'application : cela annule toutes les annonces et déconnecte les sessions de récupération. Changez ensuite le mot de passe et créez de nouveaux codes de récupération.",
                 Summary: "Distill : {0} autres événements de sécurité. Détails dans « Mon profil », « Sécurité : connexions »."),
             [OwnerNotificationLanguages.It] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -236,6 +269,17 @@ public static class SecurityAlertTemplateTexts
                 }.ToFrozenDictionary(),
                 LockAdvice: "Qualcuno sta provando delle password. Dettagli in «Il mio profilo», «Sicurezza: accessi».",
                 RecoveryLockAdvice: "Qualcuno conosce la tua password e ha provato codici di recupero sbagliati. Cambia subito la password in «Il mio profilo».",
+                RecoveryAdvice: "Non sei tu? Qualcuno conosce la tua password e un codice di recupero. Accedi con una passkey o con la password e un codice dell'app: così questa sessione finisce e i suoi annunci vengono annullati. Poi cambia la password e crea nuovi codici di recupero.",
+                AnnouncedTitles: new Dictionary<SignInEventKind, string>
+                {
+                    [SignInEventKind.PasswordChange] = "Su Distill è stato annunciato un cambio della password",
+                    [SignInEventKind.TotpEnabled] = "Su Distill è stata annunciata la sostituzione dell'app di autenticazione",
+                    [SignInEventKind.TotpDisabled] = "Su Distill è stata annunciata la rimozione dell'app di autenticazione",
+                    [SignInEventKind.RecoveryCodesRenewed] = "Su Distill sono stati annunciati nuovi codici di recupero",
+                    [SignInEventKind.PasskeyRemoved] = "Su Distill è stata annunciata la rimozione di una passkey",
+                },
+                AnnouncedEffective: "La sessione entrata con un codice di recupero potrà farlo dal {0}, se nessuno lo annulla prima.",
+                AnnouncedAdvice: "Non sei tu? Accedi con una passkey o con la password e un codice dell'app: così tutti gli annunci vengono annullati e le sessioni di recupero escono. Poi cambia la password e crea nuovi codici di recupero.",
                 Summary: "Distill: altri {0} eventi di sicurezza. Dettagli in «Il mio profilo», «Sicurezza: accessi»."),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 }

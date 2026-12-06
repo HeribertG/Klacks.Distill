@@ -14,7 +14,10 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// <param name="assertion">The browser's answer</param>
 /// <param name="sessionId">The session of the request</param>
 /// <param name="device">The device and address of the request, for the sign-in log</param>
-public sealed class PasskeyStepUpCommand(string? ceremonyId, JsonElement assertion, Guid sessionId, SignInDevice device)
+/// <param name="recoveryRestricted">Whether the session is restricted to the recovery way; only such a session may step up with a
+/// passkey still in its wait</param>
+public sealed class PasskeyStepUpCommand(
+    string? ceremonyId, JsonElement assertion, Guid sessionId, SignInDevice device, bool recoveryRestricted)
     : IRequest<PasskeyOutcome>
 {
     public string? CeremonyId { get; } = ceremonyId;
@@ -24,4 +27,6 @@ public sealed class PasskeyStepUpCommand(string? ceremonyId, JsonElement asserti
     public Guid SessionId { get; } = sessionId;
 
     public SignInDevice Device { get; } = device;
+
+    public bool RecoveryRestricted { get; } = recoveryRestricted;
 }

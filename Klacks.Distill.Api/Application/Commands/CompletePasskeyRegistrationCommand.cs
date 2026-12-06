@@ -15,8 +15,10 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// <param name="credential">The browser's answer</param>
 /// <param name="sessionId">The session of the request</param>
 /// <param name="device">The device and address of the request, for the sign-in log</param>
+/// <param name="recoveryRestricted">Whether the session is restricted to the recovery way: the new passkey then waits before it counts</param>
 public sealed class CompletePasskeyRegistrationCommand(
-    string? ceremonyId, string? label, JsonElement credential, Guid sessionId, SignInDevice device) : IRequest<PasskeyOutcome>
+    string? ceremonyId, string? label, JsonElement credential, Guid sessionId, SignInDevice device, bool recoveryRestricted)
+    : IRequest<PasskeyOutcome>
 {
     public string? CeremonyId { get; } = ceremonyId;
 
@@ -27,4 +29,6 @@ public sealed class CompletePasskeyRegistrationCommand(
     public Guid SessionId { get; } = sessionId;
 
     public SignInDevice Device { get; } = device;
+
+    public bool RecoveryRestricted { get; } = recoveryRestricted;
 }

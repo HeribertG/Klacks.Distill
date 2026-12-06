@@ -17,6 +17,10 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <param name="KindAdvice">The last line of a change whose kind needs its own steps (check the passkeys, set up the app again, ...)</param>
 /// <param name="LockAdvice">The last line of a lock of the password way: somebody tries passwords, and where the log is</param>
 /// <param name="RecoveryLockAdvice">The last line of a lock of the recovery-code way, which counts only attempts with the right password</param>
+/// <param name="RecoveryAdvice">The last line of a sign-in with a recovery code: how to end that session and its announcements</param>
+/// <param name="AnnouncedTitles">The first words of a change announced by a restricted session, per kind</param>
+/// <param name="AnnouncedEffective">The line that names when an announced change may be done (<c>{0}</c> is the local date and time)</param>
+/// <param name="AnnouncedAdvice">The last line of an announced change: how to cancel it</param>
 /// <param name="Summary">The message that sums up the events past the limit, with their count</param>
 public sealed record SecurityAlertTemplateSet(
     IReadOnlyDictionary<SignInEventKind, string> Titles,
@@ -27,6 +31,10 @@ public sealed record SecurityAlertTemplateSet(
     IReadOnlyDictionary<SignInEventKind, string> KindAdvice,
     string LockAdvice,
     string RecoveryLockAdvice,
+    string RecoveryAdvice,
+    IReadOnlyDictionary<SignInEventKind, string> AnnouncedTitles,
+    string AnnouncedEffective,
+    string AnnouncedAdvice,
     string Summary)
 {
     public override string ToString() => nameof(SecurityAlertTemplateSet);

@@ -608,6 +608,8 @@ public class OwnerSessionHandlerTests
                 Options.Create(new DeploymentOptions { Mode = _mode }),
                 NewIssuer(),
                 NewRecorder(),
+                new RecoveryRestrictionCancel(
+                    new InMemoryPendingSecurityChangeRepository(_sessions), _time, NewRecorder(), new CapturingLogger<RecoveryRestrictionCancel>(_logs)),
                 new CapturingLogger<LoginOwnerCommandHandler>(_logs))
             .Handle(
                 new LoginOwnerCommand(
@@ -629,6 +631,13 @@ public class OwnerSessionHandlerTests
 
     private Task<ChangeOwnerPasswordOutcome> ChangeAsync(string current, string next, Guid? currentSession = null) =>
         new ChangeOwnerPasswordCommandHandler(
-                _repository, _counting, _throttle, _clock, NewRecorder(), new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
-            .Handle(new ChangeOwnerPasswordCommand(current, next, currentSession ?? Guid.Empty, Device), CancellationToken.None);
+                _repository,
+                _counting,
+                _throttle,
+                _clock,
+                NewRecorder(),
+                new RecoveryRestrictionGate(
+                    new InMemoryPendingSecurityChangeRepository(_sessions), _time, NewRecorder(), new CapturingLogger<RecoveryRestrictionGate>(_logs)),
+                new CapturingLogger<ChangeOwnerPasswordCommandHandler>(_logs))
+            .Handle(new ChangeOwnerPasswordCommand(current, next, currentSession ?? Guid.Empty, Device, false), CancellationToken.None);
 }

@@ -32,7 +32,8 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// Security alerts (delivery L10) go first and apart from the schedule: no quiet hours, no cap, and the last-sent and next-attempt times
 /// stay untouched. They need a recipient (<see cref="OwnerNotificationReadiness.CanCarrySecurityAlert"/>: in the internet mode the
 /// switch cannot silence them); without one they stay open and go when a recipient is paired again (alerts older than
-/// <see cref="SecurityAlertRules.MaxAgeHours"/> hours then go together in one summary). An alert whose log row is gone is dropped.
+/// <see cref="SecurityAlertRules.MaxAgeHours"/> hours then go together in one summary, except the alerts of the recovery way, which
+/// always go one by one). An alert whose log row is gone is dropped.
 /// Locks and the other alerts have a limit each per <see cref="SecurityAlertRules.WindowMinutes"/> minutes, counted in messages from the
 /// ledger (so a restart does not reset it; each message has its own claim time); each alert is its own message, and the last message a
 /// limit allows sums up every alert of its group that waits. An alert is claimed (reported and resolved) before its delivery: a
@@ -183,7 +184,7 @@ public sealed class OwnerNotificationDispatcher(
             var pending = group.OrderBy(row => row.ConditionSinceUtc).ThenBy(row => row.Id).ToList();
             while (pending.Count > 0 && left > 0)
             {
-                var staleWaiting = pending.Where(row => stale.Contains(row.Id)).ToList();
+                var staleWaiting = group.Key == SecurityAlertKey.AnnouncePrefix ? [] : pending.Where(row => stale.Contains(row.Id)).ToList();
                 var batch = left == 1 && pending.Count > 1
                     ? pending.ToList()
                     : staleWaiting.Count > 1 ? staleWaiting : [pending[0]];
@@ -322,7 +323,16 @@ public sealed class OwnerNotificationDispatcher(
     }
 
     private SecurityAlertFacts Facts(SignInEvent row) =>
-        new(row.Kind, row.Method, row.DevicePlatform, row.DeviceBrowser, row.Ip, TimeOnly.FromDateTime(clock.GetLocalTime(row.OccurredUtc)));
+        new(
+            row.Kind,
+            row.Method,
+            row.DevicePlatform,
+            row.DeviceBrowser,
+            row.Ip,
+            TimeOnly.FromDateTime(clock.GetLocalTime(row.OccurredUtc)),
+            row.Outcome == SignInEventOutcome.Announced
+                ? clock.GetLocalTime(row.OccurredUtc.AddHours(RecoveryRestrictionDefaults.WaitHours))
+                : null);
 
     private static Guid LogRowId(OwnerNotificationEvent row) => SecurityAlertKey.TryReadId(row.SubjectKey, out var id) ? id : Guid.Empty;
 

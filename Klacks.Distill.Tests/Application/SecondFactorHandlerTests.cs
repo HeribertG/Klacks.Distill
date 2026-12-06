@@ -42,6 +42,7 @@ public class SecondFactorHandlerTests
     private InMemoryAuthThrottleRepository _throttle = null!;
     private InMemorySignInEventRepository _events = null!;
     private InMemoryPendingTotpEnrolmentStore _pending = null!;
+    private InMemoryPendingSecurityChangeRepository _changes = null!;
     private AspNetOwnerPasswordHasher _hasher = null!;
     private DataProtectionSecretProtector _protector = null!;
     private AdjustableTimeProvider _time = null!;
@@ -60,6 +61,7 @@ public class SecondFactorHandlerTests
         _events = new InMemorySignInEventRepository();
         _time = new AdjustableTimeProvider(Start);
         _pending = new InMemoryPendingTotpEnrolmentStore(_time);
+        _changes = new InMemoryPendingSecurityChangeRepository(_sessions);
         _hasher = new AspNetOwnerPasswordHasher();
         _protector = new DataProtectionSecretProtector(new EphemeralDataProtectionProvider());
         _logs = new LogCapture();
@@ -282,7 +284,7 @@ public class SecondFactorHandlerTests
     }
 
     [Test]
-    public async Task New_recovery_codes_need_a_current_code_except_in_a_session_opened_with_a_recovery_code()
+    public async Task New_recovery_codes_need_a_current_code_except_in_a_session_opened_with_a_recovery_code_which_waits_instead()
     {
         var session = AddSession();
         var old = await EnrolAsync(session.Id);
@@ -294,7 +296,53 @@ public class SecondFactorHandlerTests
         (await RenewAsync(session.Id, current)).Result.ShouldBe(SecondFactorResult.Done);
         (await RenewAsync(session.Id, current)).Result.ShouldBe(SecondFactorResult.Refused);
 
+        var announced = await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode);
+        announced.Result.ShouldBe(SecondFactorResult.Announced);
+        announced.EffectiveUtc.ShouldBe(_time.GetUtcNow().UtcDateTime.AddHours(RecoveryRestrictionDefaults.WaitHours));
+        (await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Announced);
+        _events.Rows.Count(row => row.Kind == SignInEventKind.RecoveryCodesRenewed && row.Outcome == SignInEventOutcome.Announced).ShouldBe(1);
+
+        _time.Advance(TimeSpan.FromHours(RecoveryRestrictionDefaults.WaitHours));
         (await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Done);
+        (await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Announced);
+    }
+
+    [Test]
+    public async Task A_released_announcement_expires_after_its_validity_and_is_announced_anew()
+    {
+        var session = AddSession();
+        await EnrolAsync(session.Id);
+
+        (await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Announced);
+        _time.Advance(TimeSpan.FromHours(RecoveryRestrictionDefaults.WaitHours + RecoveryRestrictionDefaults.ValidityHours));
+
+        var again = await RenewAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode);
+        again.Result.ShouldBe(SecondFactorResult.Announced);
+        again.EffectiveUtc.ShouldBe(_time.GetUtcNow().UtcDateTime.AddHours(RecoveryRestrictionDefaults.WaitHours));
+        _events.Rows.Count(row => row.Outcome == SignInEventOutcome.Announced).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task A_sign_in_with_the_authenticator_cancels_the_recovery_way_and_a_recovery_sign_in_does_not()
+    {
+        var session = AddSession();
+        var codes = await EnrolAsync(session.Id);
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+
+        (await LoginAsync(Password, null, codes[0])).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        var restricted = _sessions.Rows.Last();
+        restricted.RecoveryRestricted.ShouldBeTrue();
+        (await RenewAsync(restricted.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Announced);
+        (await LoginAsync(Password, null, codes[1])).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _changes.Rows.Count.ShouldBe(1);
+        restricted.RevokedUtc.ShouldBeNull();
+
+        (await LoginAsync(Password, CurrentCode())).Result.ShouldBe(OwnerLoginResult.SignedIn);
+
+        _sessions.Rows.Last().RecoveryRestricted.ShouldBeFalse();
+        _changes.Rows.ShouldBeEmpty();
+        _sessions.Rows.Where(row => row.RecoveryRestricted).ShouldAllBe(row => row.RevokedUtc != null);
+        _events.Rows.Count(row => row.Kind == SignInEventKind.PendingChangesCancelled).ShouldBe(1);
     }
 
     [Test]
@@ -304,8 +352,11 @@ public class SecondFactorHandlerTests
         await EnrolAsync(session.Id);
         session.AuthMethod = OwnerAuthMethod.PasswordRecoveryCode;
 
+        (await StartEnrolmentAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Announced);
+        _time.Advance(TimeSpan.FromHours(RecoveryRestrictionDefaults.WaitHours));
         var secret = (await StartEnrolmentAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Enrolment!.Base32Secret;
-        (await ConfirmAsync(session.Id, CodeAt(secret, _time.GetUtcNow().UtcDateTime))).Result.ShouldBe(SecondFactorResult.Done);
+        (await ConfirmAsync(session.Id, CodeAt(secret, _time.GetUtcNow().UtcDateTime), restricted: true)).Result.ShouldBe(SecondFactorResult.Done);
+        _changes.Rows.ShouldBeEmpty();
 
         session.AuthMethod.ShouldBe(OwnerAuthMethod.PasswordTotp);
     }
@@ -384,12 +435,15 @@ public class SecondFactorHandlerTests
     }
 
     [Test]
-    public async Task A_session_opened_with_a_recovery_code_replaces_the_authenticator_without_a_code()
+    public async Task A_session_opened_with_a_recovery_code_replaces_the_authenticator_without_a_code_but_only_after_the_wait()
     {
         var session = AddSession();
         await EnrolAsync(session.Id);
 
+        (await StartEnrolmentAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Announced);
+        _time.Advance(TimeSpan.FromHours(RecoveryRestrictionDefaults.WaitHours));
         (await StartEnrolmentAsync(session.Id, null, OwnerAuthMethod.PasswordRecoveryCode)).Result.ShouldBe(SecondFactorResult.Done);
+        _changes.Rows.Count.ShouldBe(1);
         (await StartEnrolmentAsync(session.Id)).Result.ShouldBe(SecondFactorResult.CodeMissing);
     }
 
@@ -541,10 +595,19 @@ public class SecondFactorHandlerTests
                 _factors,
                 _time,
                 NewRecorder(),
+                NewGate(),
                 new CapturingLogger<RenewRecoveryCodesCommandHandler>(_logs))
-            .Handle(new RenewRecoveryCodesCommand(sessionId, sessionAuthMethod, currentCode, Device), CancellationToken.None);
+            .Handle(
+                new RenewRecoveryCodesCommand(sessionId, sessionAuthMethod, currentCode, Device, IsRestricted(sessionAuthMethod)),
+                CancellationToken.None);
 
     private SignInEventRecorder NewRecorder() => new(_events, _time, new CapturingLogger<SignInEventRecorder>(_logs));
+
+    private RecoveryRestrictionGate NewGate() => new(_changes, _time, NewRecorder(), new CapturingLogger<RecoveryRestrictionGate>(_logs));
+
+    private RecoveryRestrictionCancel NewCancel() => new(_changes, _time, NewRecorder(), new CapturingLogger<RecoveryRestrictionCancel>(_logs));
+
+    private static bool IsRestricted(OwnerAuthMethod sessionAuthMethod) => sessionAuthMethod == OwnerAuthMethod.PasswordRecoveryCode;
 
     private IOptions<DeploymentOptions> Deployment() => Options.Create(new DeploymentOptions { Mode = _mode });
 
@@ -559,19 +622,27 @@ public class SecondFactorHandlerTests
                 Deployment(),
                 new OwnerSessionIssuer(_sessions, _time),
                 NewRecorder(),
+                NewCancel(),
                 new CapturingLogger<LoginOwnerCommandHandler>(_logs))
             .Handle(new LoginOwnerCommand(password, device ?? Device, null, totpCode, recoveryCode), CancellationToken.None);
 
     private Task<SecondFactorOutcome> StartEnrolmentAsync(
         Guid sessionId, string? currentCode = null, OwnerAuthMethod sessionAuthMethod = OwnerAuthMethod.Password) =>
-        new StartTotpEnrolmentCommandHandler(_owners, _pending, NewCheck(), _time)
+        new StartTotpEnrolmentCommandHandler(_owners, _pending, NewCheck(), _time, NewGate())
+            .Handle(
+                new StartTotpEnrolmentCommand(sessionId, sessionAuthMethod, currentCode, Device, IsRestricted(sessionAuthMethod)),
+                CancellationToken.None);
 
-            .Handle(new StartTotpEnrolmentCommand(sessionId, sessionAuthMethod, currentCode, Device), CancellationToken.None);
-
-    private Task<SecondFactorOutcome> ConfirmAsync(Guid sessionId, string code) =>
+    private Task<SecondFactorOutcome> ConfirmAsync(Guid sessionId, string code, bool restricted = false) =>
         new ConfirmTotpEnrolmentCommandHandler(
-                _pending, NewSecondFactor(), _factors, _time, NewRecorder(), new CapturingLogger<ConfirmTotpEnrolmentCommandHandler>(_logs))
-            .Handle(new ConfirmTotpEnrolmentCommand(code, sessionId, Device), CancellationToken.None);
+                _pending,
+                NewSecondFactor(),
+                _factors,
+                _time,
+                NewRecorder(),
+                NewGate(),
+                new CapturingLogger<ConfirmTotpEnrolmentCommandHandler>(_logs))
+            .Handle(new ConfirmTotpEnrolmentCommand(code, sessionId, Device, restricted), CancellationToken.None);
 
     private Task<SecondFactorOutcome> StepUpAsync(Guid sessionId, string password, string? code) =>
         new StepUpOwnerCommandHandler(
@@ -593,6 +664,7 @@ public class SecondFactorHandlerTests
                 _time,
                 Deployment(),
                 NewRecorder(),
+                NewGate(),
                 new CapturingLogger<DisableTotpCommandHandler>(_logs))
-            .Handle(new DisableTotpCommand(code, sessionId, Device), CancellationToken.None);
+            .Handle(new DisableTotpCommand(code, sessionId, Device, false), CancellationToken.None);
 }

@@ -57,7 +57,8 @@ public static class OwnerNotificationTemplates
     public static OwnerNotificationText RenderSecurity(SecurityAlertFacts facts, string language)
     {
         var set = SecuritySetFor(language);
-        var title = set.Titles.TryGetValue(facts.Kind, out var known) ? known : set.FallbackTitle;
+        var titles = facts.AnnouncedEffectiveLocal is null ? set.Titles : set.AnnouncedTitles;
+        var title = titles.TryGetValue(facts.Kind, out var known) ? known : set.FallbackTitle;
         var details = new List<string>();
         if (ShowsMethod(facts.Kind) && facts.Method is { } method && set.Methods.TryGetValue(method, out var methodName))
         {
@@ -77,7 +78,13 @@ public static class OwnerNotificationTemplates
         details.Add(facts.LocalTime.ToString(SecurityAlertRules.TimeFormat, CultureInfo.InvariantCulture));
         var first = title + SecurityAlertTemplateTexts.TitleSeparator
             + string.Join(SecurityAlertTemplateTexts.DetailSeparator, details) + SecurityAlertTemplateTexts.SentenceEnd;
-        return Text([first, Advice(set, facts.Kind)]);
+        if (facts.AnnouncedEffectiveLocal is { } effective)
+        {
+            var when = effective.ToString(SecurityAlertRules.EffectiveFormat, CultureInfo.InvariantCulture);
+            return Text([first, string.Format(CultureInfo.InvariantCulture, set.AnnouncedEffective, when), set.AnnouncedAdvice]);
+        }
+
+        return Text([first, Advice(set, facts)]);
     }
 
     /// <param name="count">How many security events the summary stands for</param>
@@ -90,11 +97,12 @@ public static class OwnerNotificationTemplates
             ? set
             : SecurityAlertTemplateTexts.ByLanguage[OwnerNotificationLanguages.Default];
 
-    private static string Advice(SecurityAlertTemplateSet set, SignInEventKind kind) => kind switch
+    private static string Advice(SecurityAlertTemplateSet set, SecurityAlertFacts facts) => facts.Kind switch
     {
+        SignInEventKind.SignIn when facts.Method == OwnerAuthMethod.PasswordRecoveryCode => set.RecoveryAdvice,
         SignInEventKind.RecoveryPathLocked => set.RecoveryLockAdvice,
-        _ when SecurityAlertTriggers.IsLock(kind) => set.LockAdvice,
-        _ => set.KindAdvice.TryGetValue(kind, out var advice) ? advice : set.Advice,
+        var kind when SecurityAlertTriggers.IsLock(kind) => set.LockAdvice,
+        var kind => set.KindAdvice.TryGetValue(kind, out var advice) ? advice : set.Advice,
     };
 
     private static bool ShowsMethod(SignInEventKind kind) => kind is SignInEventKind.SignIn or SignInEventKind.Setup;

@@ -13,5 +13,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// code from the old app</param>
 /// <param name="PasskeyVerifiedUtc">The last moment a passkey proved the owner in this session (sign-in or step-up); null when none
 /// did</param>
+/// <param name="RecoveryRestricted">True for a session opened on the recovery way (recovery code, or a passkey still in its wait): its
+/// protected changes wait, and changes that could outlast a cancel are refused</param>
 public sealed record ValidatedOwnerSession(
-    Guid Id, DateTime AuthenticatedUtc, OwnerAuthMethod AuthMethod, DateTime? PasskeyVerifiedUtc = null);
+    Guid Id, DateTime AuthenticatedUtc, OwnerAuthMethod AuthMethod, DateTime? PasskeyVerifiedUtc = null, bool RecoveryRestricted = false);

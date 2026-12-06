@@ -26,6 +26,7 @@ import { QrCodeComponent } from '../../../shared/qr-code/qr-code.component';
 import { RecoveryCodesListComponent } from '../../../shared/recovery-codes-list/recovery-codes-list.component';
 import { totpCodeErrorKey } from '../../../shared/step-up-dialog/totp-code-error.helper';
 import { TotpEnrolmentPhase } from './totp-enrolment-phase.type';
+import { RecoveryWayHandledError } from '../../../shared/recovery-way/recovery-way-handled.error';
 
 @Component({
   selector: 'app-totp-enrolment-dialog',
@@ -71,7 +72,11 @@ export class TotpEnrolmentDialogComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (enrolment) => this.showEnrolment(enrolment),
-        error: () => {
+        error: (error: unknown) => {
+          if (error instanceof RecoveryWayHandledError) {
+            this.activeModal.dismiss();
+            return;
+          }
           this.phase.set('failed');
           this.errorKey.set(SECOND_FACTOR_LOAD_ERROR_KEY);
         },
@@ -103,6 +108,11 @@ export class TotpEnrolmentDialogComponent implements OnInit {
       .subscribe({
         next: (enrolment) => this.showEnrolment(enrolment),
         error: (error: unknown) => {
+          if (error instanceof RecoveryWayHandledError) {
+            this.busy.set(false);
+            this.activeModal.dismiss();
+            return;
+          }
           const message = totpCodeErrorKey(error);
           this.showKey(message.key, message.params);
         },
@@ -125,6 +135,11 @@ export class TotpEnrolmentDialogComponent implements OnInit {
           this.phase.set('codes');
         },
         error: (error: unknown) => {
+          if (error instanceof RecoveryWayHandledError) {
+            this.busy.set(false);
+            this.activeModal.dismiss();
+            return;
+          }
           const status = statusOf(error);
           if (status === HttpStatus.NOT_FOUND) {
             this.enrolment.set(null);

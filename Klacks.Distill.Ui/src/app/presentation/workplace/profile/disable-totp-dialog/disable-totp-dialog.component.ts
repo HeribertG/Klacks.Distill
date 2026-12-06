@@ -15,6 +15,7 @@ import { SecondFactorService } from '../../../../application/session/second-fact
 import { CODE_MISSING_KEY } from '../../../../application/session/session-error-keys.constants';
 import { CodeInputComponent } from '../../../shared/code-input/code-input.component';
 import { totpCodeErrorKey } from '../../../shared/step-up-dialog/totp-code-error.helper';
+import { RecoveryWayHandledError } from '../../../shared/recovery-way/recovery-way-handled.error';
 
 @Component({
   selector: 'app-disable-totp-dialog',
@@ -57,6 +58,11 @@ export class DisableTotpDialogComponent {
           this.activeModal.close(true);
         },
         error: (error: unknown) => {
+          if (error instanceof RecoveryWayHandledError) {
+            this.busy.set(false);
+            this.activeModal.dismiss();
+            return;
+          }
           const message = totpCodeErrorKey(error);
           this.showKey(message.key, message.params);
         },
