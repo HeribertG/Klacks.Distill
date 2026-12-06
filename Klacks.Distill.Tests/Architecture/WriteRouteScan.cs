@@ -13,7 +13,10 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <summary>
 /// Finds every write route (POST, PUT, DELETE, PATCH) of the controllers by reflection and resolves its policies with the real
 /// registration of the session (<see cref="SessionAuthenticationSetup.AddDistillSession"/>), so a route counts as guarded only when a
-/// policy really contains <see cref="UnrestrictedSessionRequirement"/>, whatever its name.
+/// policy really contains <see cref="UnrestrictedSessionRequirement"/>, whatever its name. What it does not see (re-review 2026-12-06):
+/// verbs given by <c>[AcceptVerbs]</c> or a <c>[Route]</c> on an action without an HTTP method attribute, actions a controller inherits
+/// (only <c>DeclaredOnly</c> methods are read), GET routes with a side effect, and endpoints outside the controllers (<c>MapMcp</c>
+/// and any other <c>Map*</c> call). A new route of such a form needs its own check.
 /// </summary>
 public static partial class WriteRouteScan
 {
