@@ -167,13 +167,15 @@ public class SecondFactorHandlerTests
     }
 
     [Test]
-    public async Task A_wrong_password_on_the_recovery_way_counts_only_on_its_address_counter()
+    public async Task A_wrong_password_on_the_recovery_way_counts_on_its_address_counter_and_on_the_whole_password_way()
     {
         var codes = await EnrolAsync();
 
         await LoginAsync(WrongPassword, null, codes[0]);
 
-        _throttle.Rows.Keys.ShouldBe([AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix)]);
+        _throttle.Rows.Keys.Order(StringComparer.Ordinal).ShouldBe(
+            new[] { AuthThrottleCounters.PasswordPathKey, AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix) }
+                .Order(StringComparer.Ordinal));
     }
 
     [Test]
@@ -190,18 +192,40 @@ public class SecondFactorHandlerTests
     }
 
     [Test]
-    public async Task A_flood_of_wrong_passwords_never_locks_the_recovery_way_of_another_address()
+    public async Task Wrong_passwords_on_the_recovery_way_alone_lock_the_whole_password_way_and_then_the_recovery_way_before_any_check()
     {
         var codes = await EnrolAsync();
         for (var attempt = 0; attempt < AuthThrottleDefaults.PasswordPathMaxFailures; attempt++)
         {
             var flooder = new SignInDevice(DevicePlatform.Windows, DeviceBrowser.Edge, $"198.51.100.{attempt + 1}");
-            await LoginAsync(WrongPassword, CurrentCode(), device: flooder);
             await LoginAsync(WrongPassword, null, codes[1], flooder);
         }
 
+        _events.Rows.Count(row => row.Kind == SignInEventKind.PasswordPathLocked).ShouldBe(1);
         (await LoginAsync(Password, CurrentCode(), device: OtherDevice)).Result.ShouldBe(OwnerLoginResult.Locked);
-        (await LoginAsync(Password, null, codes[0], OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        var right = await LoginAsync(Password, null, codes[0], OtherDevice);
+        var wrong = await LoginAsync(WrongPassword, null, codes[0], OtherDevice);
+        right.Result.ShouldBe(OwnerLoginResult.Locked);
+        wrong.ShouldBe(right);
+        _owners.RecoveryCodes.ShouldAllBe(code => code.UsedUtc == null);
+    }
+
+    [Test]
+    public async Task While_the_recovery_way_is_locked_a_right_and_a_wrong_password_get_the_same_answer()
+    {
+        var codes = await EnrolAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.RecoveryPathMaxFailures; attempt++)
+        {
+            var device = new SignInDevice(DevicePlatform.Windows, DeviceBrowser.Edge, $"198.51.100.{attempt + 1}");
+            await LoginAsync(Password, null, "22222-22222", device);
+        }
+
+        var right = await LoginAsync(Password, null, codes[0], OtherDevice);
+        var wrong = await LoginAsync(WrongPassword, null, codes[0], new SignInDevice(DevicePlatform.Linux, DeviceBrowser.Firefox, "192.0.2.81"));
+
+        right.ShouldBe(new OwnerLoginOutcome(OwnerLoginResult.WrongPassword, null, null));
+        wrong.ShouldBe(right);
+        _owners.RecoveryCodes.Count(code => code.UsedUtc is not null).ShouldBe(0);
     }
 
     [Test]
@@ -215,8 +239,10 @@ public class SecondFactorHandlerTests
         }
 
         var locked = await LoginAsync(Password, null, codes[0], OtherDevice);
-        locked.Result.ShouldBe(OwnerLoginResult.Locked);
-        locked.RetryAfter.ShouldBe(TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathLockHours));
+        locked.Result.ShouldBe(OwnerLoginResult.WrongPassword);
+        locked.RetryAfter.ShouldBeNull();
+        _throttle.Rows[AuthThrottleCounters.RecoveryPathKey].LockedUntilUtc
+            .ShouldBe(_time.GetUtcNow().UtcDateTime.AddHours(AuthThrottleDefaults.RecoveryPathLockHours));
         _events.Rows.Count(row => row.Kind == SignInEventKind.RecoveryPathLocked).ShouldBe(1);
         (await LoginAsync(Password, CurrentCode(), device: OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
     }

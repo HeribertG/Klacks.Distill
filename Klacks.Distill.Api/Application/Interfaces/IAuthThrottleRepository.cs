@@ -23,8 +23,8 @@ public interface IAuthThrottleRepository
 
     /// <summary>
     /// Like <see cref="ReserveAsync(IReadOnlyList{AuthThrottleCounter}, DateTime, CancellationToken)"/>, but the attempt is also refused
-    /// while one of <paramref name="checkedOnly"/> is locked, without counting on those (the recovery-code way checks its whole-way
-    /// counter for every attempt and counts it only after the password proved right).
+    /// while one of <paramref name="checkedOnly"/> is locked, without counting on those (the recovery-code way checks the whole
+    /// password way for every attempt and counts on it only a wrong password).
     /// </summary>
     /// <param name="counters">The counters the attempt counts on</param>
     /// <param name="checkedOnly">Counters that must not be locked, and are not counted</param>

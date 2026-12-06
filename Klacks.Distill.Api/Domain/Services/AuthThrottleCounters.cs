@@ -12,11 +12,12 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// <summary>
 /// Which brake counters an attempt counts on (login design §7.2), one list per way, always the whole-way counter first: the password
 /// way (sign-in with the password, alone or with the authenticator code) counts on <c>pw:global</c> and the address counter
-/// <c>pw:ip:&lt;prefix&gt;</c>; the password change of a signed-in session on <c>pwchange:session:&lt;id&gt;</c> alone, so a locked
+/// <c>pw:ip:&lt;prefix&gt;</c>; a wrong password on the recovery-code way counts on <c>pw:global</c> too, and that way is refused while
+/// <c>pw:global</c> is locked, so the whole password way cannot be bypassed by guessing passwords on the recovery-code way; the password change of a signed-in session on <c>pwchange:session:&lt;id&gt;</c> alone, so a locked
 /// password way never keeps the owner from changing the password. The whole password way escalates only in the internet mode; in the
 /// local mode (one computer, no stranger can reach it) its lock is a fixed one. The recovery-code way (password with a recovery code)
-/// counts every attempt on its own address counter <c>rc:ip:&lt;prefix&gt;</c> (never on <c>pw:ip:</c>, so wrong passwords from one
-/// address do not close the way back) and only an attempt with a right password and a wrong code on <c>rc:global</c>
+/// counts every attempt on its own address counter <c>rc:ip:&lt;prefix&gt;</c> (never on <c>pw:ip:</c>) and only an attempt with a right
+/// password and a wrong code on <c>rc:global</c>
 /// (<see cref="RecoveryPath"/>). The step-up of a signed-in session counts on <c>stepup:session:&lt;id&gt;</c>. The passkey way (sign-in
 /// and step-up by passkey) counts failed assertions on its own address counter <c>pk:ip:&lt;prefix&gt;</c> only: a passkey cannot be
 /// guessed, and a whole-way counter would let a stranger lock the main way in (login design B9); no lock of another way ever closes it.
@@ -81,7 +82,7 @@ public static class AuthThrottleCounters
         TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes),
         false);
 
-    /// <summary>The whole recovery-code way; counted only for a right password with a wrong code, checked for every attempt.</summary>
+    /// <summary>The whole recovery-code way; counted and checked only behind a right password, so its lock never tells whether a password was right.</summary>
     public static AuthThrottleCounter RecoveryPath { get; } = new(RecoveryPathKey, RecoveryPathPolicy, AuthThrottleScope.RecoveryPath);
 
     /// <summary>The longest window of any counter: a row whose window began earlier and that holds no lock is stale.</summary>
@@ -95,9 +96,13 @@ public static class AuthThrottleCounters
     /// <param name="mode">The deployment mode: the whole password way escalates only in the internet mode</param>
     public static IReadOnlyList<AuthThrottleCounter> ForPassword(string? ip, DeploymentMode mode) =>
     [
-        new(PasswordPathKey, mode == DeploymentMode.Internet ? PasswordPathPolicy : LocalPasswordPathPolicy, AuthThrottleScope.PasswordPath),
+        PasswordPath(mode),
         new(AddressKey(ip), AddressPolicy, AuthThrottleScope.Address),
     ];
+
+    /// <param name="mode">The deployment mode: the whole password way escalates only in the internet mode</param>
+    /// <returns>The whole password way alone; the recovery-code way checks it for every attempt and counts a wrong password on it</returns>
+    public static IReadOnlyList<AuthThrottleCounter> ForPasswordPath(DeploymentMode mode) => [PasswordPath(mode)];
 
     /// <param name="sessionId">The session that asks for the change</param>
     public static IReadOnlyList<AuthThrottleCounter> ForPasswordChange(Guid sessionId) =>
@@ -122,6 +127,9 @@ public static class AuthThrottleCounters
     [
         new(AddressKey(ip, PasskeyAddressKeyPrefix), AddressPolicy, AuthThrottleScope.PasskeyAddress),
     ];
+
+    private static AuthThrottleCounter PasswordPath(DeploymentMode mode) =>
+        new(PasswordPathKey, mode == DeploymentMode.Internet ? PasswordPathPolicy : LocalPasswordPathPolicy, AuthThrottleScope.PasswordPath);
 
     /// <param name="ip">The client address, or null when the server does not know it</param>
     /// <param name="prefix">The key prefix of the way</param>

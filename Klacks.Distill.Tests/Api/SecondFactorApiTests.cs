@@ -3,6 +3,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Presentation.Security;
@@ -20,7 +22,7 @@ namespace Klacks.Distill.Tests.Api;
 /// codes never reach the log.
 /// </summary>
 [TestFixture]
-public class SecondFactorApiTests
+public partial class SecondFactorApiTests
 {
     private const string SetupPath = "/api/session/setup";
     private const string LoginPath = "/api/session/login";
@@ -185,6 +187,40 @@ public class SecondFactorApiTests
         locked.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes));
         (await owner.GetAsync(StatusPath)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
+
+    [Test]
+    public async Task While_the_recovery_way_is_locked_a_right_and_a_wrong_password_get_the_same_response()
+    {
+        using var factory = NewFactory();
+        using var owner = factory.CreateGuardedClient();
+        (await PostAsync(owner, SetupPath, new { password = Password })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var codes = await ConfirmAsync(owner, await StartEnrolmentAsync(owner));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var throttle = scope.ServiceProvider.GetRequiredService<IAuthThrottleRepository>();
+            for (var attempt = 0; attempt < AuthThrottleDefaults.RecoveryPathMaxFailures; attempt++)
+            {
+                await throttle.ReserveAsync([AuthThrottleCounters.RecoveryPath], _time.GetUtcNow().UtcDateTime, CancellationToken.None);
+            }
+        }
+
+        using var stranger = factory.CreateGuardedClient();
+        var right = await PostAsync(stranger, LoginPath, new { password = Password, recoveryCode = codes[0] });
+        var wrong = await PostAsync(stranger, LoginPath, new { password = WrongPassword, recoveryCode = codes[0] });
+
+        right.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        wrong.StatusCode.ShouldBe(right.StatusCode);
+        right.Headers.RetryAfter.ShouldBeNull();
+        wrong.Headers.RetryAfter.ShouldBeNull();
+        WithoutTrace(await wrong.Content.ReadAsStringAsync()).ShouldBe(WithoutTrace(await right.Content.ReadAsStringAsync()));
+        (await PostAsync(stranger, LoginPath, new { password = Password, recoveryCode = codes[1] })).StatusCode
+            .ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    private static string WithoutTrace(string body) => TraceIdPattern().Replace(body, string.Empty);
+
+    [GeneratedRegex("\"traceId\":\"[^\"]*\"")]
+    private static partial Regex TraceIdPattern();
 
     private DistillApiFactory NewFactory() => new(services => services.AddSingleton<TimeProvider>(_time));
 
