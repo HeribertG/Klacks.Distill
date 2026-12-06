@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Tests.Api;
+using Microsoft.AspNetCore.DataProtection;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Domain;
@@ -18,6 +19,10 @@ namespace Klacks.Distill.Tests.Domain;
 [TestFixture]
 public class PasskeyRulesTests
 {
+    private const int AnonymousFlood = 3000;
+
+    private static readonly IDataProtectionProvider SharedProtection = new EphemeralDataProtectionProvider();
+
     private static readonly DateTimeOffset Start = new(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
 
     [TestCase(0, 0, true)]
@@ -53,11 +58,10 @@ public class PasskeyRulesTests
     [Test]
     public void A_ceremony_is_handed_out_once_and_never_after_its_end()
     {
-        var time = new AdjustableTimeProvider(Start);
-        var store = new InMemoryPasskeyCeremonyStore(time);
+        var store = NewStore();
         var ends = Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes);
-        var first = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{}", ends));
-        var second = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{}", ends));
+        var first = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{\"challenge\":\"a\"}", ends));
+        var second = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{\"challenge\":\"b\"}", ends));
 
         store.TakeFor(first, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
         store.TakeFor(first, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
@@ -67,33 +71,67 @@ public class PasskeyRulesTests
     }
 
     [Test]
+    public void A_refused_sign_in_gives_its_challenge_back_and_a_passed_one_is_never_taken_again()
+    {
+        var store = NewStore();
+        var ends = Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes);
+        var id = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{\"challenge\":\"c\"}", ends));
+
+        var refused = store.TakeFor(id, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
+        store.Release(refused);
+
+        store.TakeFor(id, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
+        store.TakeFor(id, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
+    }
+
+    [Test]
+    public void A_sign_in_ceremony_is_sealed_and_handed_out_only_for_the_sign_in()
+    {
+        var store = NewStore();
+        var ends = Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes);
+        var id = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{\"challenge\":\"d\"}", ends));
+
+        id.ShouldNotContain("challenge");
+        new PasskeyCeremonyStore(new AdjustableTimeProvider(Start), new EphemeralDataProtectionProvider())
+            .TakeFor(id, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(id[..^2] + (id[^2] == 'A' ? "BA" : "AA"), PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(id, PasskeyCeremonyPurpose.StepUp, Guid.NewGuid(), Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(id, PasskeyCeremonyPurpose.StepUp, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(id, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
+    }
+
+    [Test]
     public void A_ceremony_is_handed_out_only_for_its_purpose_and_session_and_is_used_up_by_a_wrong_take()
     {
-        var store = new InMemoryPasskeyCeremonyStore(new AdjustableTimeProvider(Start));
+        var store = NewStore();
         var session = Guid.NewGuid();
         var ends = Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes);
         var stepUp = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.StepUp, session, "{}", ends));
         var registration = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.Registration, session, "{}", ends));
 
         store.TakeFor(stepUp, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
-        store.TakeFor(stepUp, PasskeyCeremonyPurpose.StepUp, session, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(stepUp, PasskeyCeremonyPurpose.StepUp, session, Start.UtcDateTime).ShouldNotBeNull();
         store.TakeFor(registration, PasskeyCeremonyPurpose.Registration, Guid.NewGuid(), Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(registration, PasskeyCeremonyPurpose.Registration, session, Start.UtcDateTime).ShouldBeNull();
     }
 
     [Test]
-    public void An_anonymous_flood_never_evicts_a_ceremony_of_a_session_and_each_kind_drops_its_own_oldest()
+    public void An_anonymous_flood_never_evicts_the_owners_sign_in_and_sessions_drop_only_their_own_oldest()
     {
-        var store = new InMemoryPasskeyCeremonyStore(new AdjustableTimeProvider(Start));
+        var store = NewStore();
         var session = Guid.NewGuid();
         var ends = Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes);
+        var owner = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{\"challenge\":\"owner\"}", ends));
         var stepUp = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.StepUp, session, "{}", ends.AddSeconds(-1)));
-        var ids = Enumerable.Range(0, PasskeyDefaults.MaxPendingSignInCeremonies + 1)
-            .Select(index => store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, "{}", ends.AddSeconds(index))))
+        var flood = Enumerable.Range(0, AnonymousFlood)
+            .Select(index => store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SignIn, null, $"{{\"challenge\":\"{index}\"}}", ends)))
             .ToList();
+        foreach (var id in flood)
+        {
+            store.Release(store.TakeFor(id, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull());
+        }
 
-        store.TakeFor(ids[0], PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
-        store.TakeFor(ids[^1], PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
-        store.TakeFor(ids[1], PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
+        store.TakeFor(owner, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
         store.TakeFor(stepUp, PasskeyCeremonyPurpose.StepUp, session, Start.UtcDateTime).ShouldNotBeNull();
 
         var sessionIds = Enumerable.Range(0, PasskeyDefaults.MaxPendingSessionCeremonies + 1)
@@ -101,6 +139,7 @@ public class PasskeyRulesTests
             .ToList();
         store.TakeFor(sessionIds[0], PasskeyCeremonyPurpose.Registration, session, Start.UtcDateTime).ShouldBeNull();
         store.TakeFor(sessionIds[1], PasskeyCeremonyPurpose.Registration, session, Start.UtcDateTime).ShouldNotBeNull();
-        store.TakeFor(ids[2], PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldNotBeNull();
     }
+
+    private static PasskeyCeremonyStore NewStore() => new(new AdjustableTimeProvider(Start), SharedProtection);
 }

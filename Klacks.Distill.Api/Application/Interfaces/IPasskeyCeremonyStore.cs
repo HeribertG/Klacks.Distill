@@ -6,10 +6,12 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Application.Interfaces;
 
 /// <summary>
-/// The passkey ceremonies that wait for the browser's answer, in memory only (a restart forgets them; the owner tries again). A
-/// ceremony is found by the random id the browser holds in the cookie <c>__Host-distill_webauthn</c>; the store keeps only its hash.
-/// A ceremony is taken once, whether its answer then passes or not, and an expired one is never returned. Anonymous sign-in ceremonies and
-/// ceremonies of a session have separate budgets; a new one beyond its budget drops the oldest of its own kind.
+/// The passkey ceremonies that wait for the browser's answer (a restart forgets them; the owner tries again). The browser holds the id
+/// in the cookie <c>__Host-distill_webauthn</c>. An anonymous sign-in ceremony is kept by nobody: its id is the ceremony itself,
+/// encrypted and signed, so a flood of starts cannot push out the owner's; its challenge is taken once and given back only when the
+/// answer was refused (<see cref="Release"/>). A ceremony of a session is kept in memory under the hash of a random id, has a budget of
+/// its own (a new one beyond it drops the oldest) and is taken once, whether its answer then passes or not. An expired ceremony is
+/// never returned.
 /// </summary>
 public interface IPasskeyCeremonyStore
 {
@@ -26,4 +28,11 @@ public interface IPasskeyCeremonyStore
     /// <param name="sessionId">The session that sends the answer; null for the sign-in</param>
     /// <param name="nowUtc">The moment of the answer</param>
     PendingPasskeyCeremony? TakeFor(string? ceremonyId, PasskeyCeremonyPurpose purpose, Guid? sessionId, DateTime nowUtc);
+
+    /// <summary>
+    /// Gives the challenge of an anonymous sign-in ceremony back after its answer was refused, so only answers that passed are
+    /// remembered against a replay; a ceremony of a session stays used up.
+    /// </summary>
+    /// <param name="ceremony">The ceremony <see cref="TakeFor"/> returned</param>
+    void Release(PendingPasskeyCeremony ceremony);
 }

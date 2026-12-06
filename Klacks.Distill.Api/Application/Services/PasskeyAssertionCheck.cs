@@ -12,7 +12,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// The one check of a passkey assertion (sign-in and step-up, login design §5, §7.2): the attempt is counted on the address counter of
 /// the passkey way before anything is checked (<see cref="AuthThrottleCounters.ForPasskey"/>; no lock of the password, recovery or
-/// step-up way touches it), a locked counter refuses it. Then the ceremony is taken from the store (used once, whatever follows), must
+/// step-up way touches it), a locked counter refuses it. Then the ceremony is taken from the store (used once; the challenge of a refused
+/// anonymous sign-in is given back, so only answers that passed are remembered against a replay), must
 /// have the expected purpose and, for a step-up, the asking session; the named passkey must exist, the relying party must accept the
 /// answer (challenge, origin, host, user presence and verification, signature), the signature counter must grow
 /// (<see cref="PasskeyRules.IsSignCountAcceptable"/>), and the new counter and last use are stored by a conditional update. A refusal is
@@ -60,9 +61,15 @@ public sealed class PasskeyAssertionCheck(
             return (null, new PasskeyOutcome(PasskeyResult.Locked, retryAfter));
         }
 
-        var passkey = await MatchAsync(ceremonies.TakeFor(ceremonyId, purpose, sessionId, now), assertion, now, cancellationToken);
+        var ceremony = ceremonies.TakeFor(ceremonyId, purpose, sessionId, now);
+        var passkey = await MatchAsync(ceremony, assertion, now, cancellationToken);
         if (passkey is null)
         {
+            if (ceremony is not null)
+            {
+                ceremonies.Release(ceremony);
+            }
+
             logger.LogWarning("Passkey {Purpose} refused: the answer did not pass", purpose);
             await events.RecordFailureAsync(kind, OwnerAuthMethod.Passkey, device, sessionId, reservation);
             return (null, new PasskeyOutcome(PasskeyResult.Refused));

@@ -4,7 +4,7 @@ namespace Klacks.Distill.Api.Domain.Constants;
 
 /// <summary>
 /// The passkeys of the owner (login design §5): a ceremony (sign-in, step-up, registration) waits at most <see cref="CeremonyMinutes"/>
-/// minutes and is used once; at most <see cref="MaxPendingSignInCeremonies"/> anonymous sign-in ceremonies and, apart from them, at
+/// minutes and is used once; an anonymous sign-in ceremony is kept by the browser only (encrypted), so there is no budget for it; at
 /// most <see cref="MaxPendingSessionCeremonies"/> ceremonies of a signed-in session wait at the same time. A
 /// challenge has <see cref="ChallengeBytes"/> random bytes. The owner keeps at most <see cref="MaxPasskeys"/> passkeys, each with a
 /// label of at most <see cref="LabelMaxLength"/> characters. A credential id is at most <see cref="CredentialIdMaxBytes"/> bytes
@@ -14,7 +14,6 @@ namespace Klacks.Distill.Api.Domain.Constants;
 public static class PasskeyDefaults
 {
     public const int CeremonyMinutes = 5;
-    public const int MaxPendingSignInCeremonies = 1024;
     public const int MaxPendingSessionCeremonies = 64;
     public const int ChallengeBytes = 32;
     public const int MaxPasskeys = 20;
