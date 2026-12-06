@@ -21,7 +21,8 @@ describe('SetupComponent', () => {
 
   let passkeyCreate: ReturnType<typeof vi.fn>;
 
-  const create = async (codeRequired = false, passkeysEnabled = false): Promise<void> => {
+  const create = async (codeRequired = false, passkeysEnabled = false, hash = ''): Promise<void> => {
+    history.replaceState(null, '', `/setup${hash}`);
     passkeyCreate = vi.fn();
     TestBed.configureTestingModule({
       imports: [SetupComponent],
@@ -51,6 +52,7 @@ describe('SetupComponent', () => {
   afterEach(() => {
     http.verify();
     vi.restoreAllMocks();
+    history.replaceState(null, '', '/');
   });
 
   const input = (id: string): HTMLInputElement => host.querySelector(`#${id}`) as HTMLInputElement;
@@ -199,15 +201,79 @@ describe('SetupComponent', () => {
     expect(host.querySelector('#setup-code')).toBeNull();
   });
 
-  it('asks for the setup code in the internet mode and sends nothing without it', async () => {
+  it('asks first to confirm the server with the setup code in the internet mode without a link and sends nothing without it', async () => {
     await create(true);
-    expect(host.querySelector('#setup-code-hint')?.textContent).toContain('setup-code.txt');
+
+    expect(host.querySelector('#setup-server-intro')?.textContent?.trim()).toBe('First confirm that this server belongs to you.');
+    expect(host.querySelector('#setup-code-hint')?.textContent).toContain('sudo distill-setup-link');
+    expect(host.querySelector('#setup-code-hint')?.textContent).not.toContain('log');
+    expect(host.querySelector('#setup-password')).toBeNull();
+    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+
+    await submit();
+
+    expect(alertText()).toBe('Enter the setup code, or open the setup link from the installation.');
+    expect(host.querySelector('#setup-password')).toBeNull();
+    http.expectNone('/api/session/setup/authenticator');
+  });
+
+  it('goes on to the password after the server step without asking the API yet', async () => {
+    await create(true);
+    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+
+    await submit();
+
+    expect(host.querySelector('#setup-code')).toBeNull();
+    expect(host.querySelector('#setup-password')).not.toBeNull();
+    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+    http.expectNone('/api/session/setup/authenticator');
+  });
+
+  it('takes the code from the setup link, removes it from the address at once and hides the code field', async () => {
+    await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+
+    expect(location.hash).toBe('');
+    expect(location.pathname).toBe('/setup');
+    expect(host.querySelector('#setup-code')).toBeNull();
+    expect(host.querySelector('#setup-server-confirmed')?.textContent).toContain('Server confirmed');
     await fill('a long enough password');
 
     await submit();
 
-    expect(alertText()).toBe('Enter the setup code from the server log.');
-    http.expectNone('/api/session/setup');
+    const start = http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' });
+    expect(start.request.body).toEqual({ setupCode: 'ABCD-EFGH-JKMN-PQRS' });
+    start.flush(ENROLMENT);
+  });
+
+  it('ignores a malformed code in the link, still removes it from the address and asks for the code', async () => {
+    await create(true, false, '#code=<b>x</b>');
+
+    expect(location.hash).toBe('');
+    expect(input('setup-code').value).toBe('');
+    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+  });
+
+  it('shows the code field with the error and the hint when the API refuses the code from the link (403)', async () => {
+    await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+    await fill('a long enough password');
+    await submit();
+
+    await authenticatorAnswer(403);
+
+    expect(alertText()).toBe('This setup code does not fit. Open the setup link again, or type the code exactly as it is in the link.');
+    expect(input('setup-code').value).toBe('ABCD-EFGH-JKMN-PQRS');
+    expect(host.querySelector('#setup-code-hint')?.textContent).toContain('sudo distill-setup-link');
+    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+    expect(host.querySelector('#setup-password')).toBeNull();
+  });
+
+  it('ignores a link in the local mode', async () => {
+    await create(false, false, '#code=ABCD-EFGH-JKMN-PQRS');
+
+    expect(location.hash).toBe('');
+    expect(host.querySelector('#setup-code')).toBeNull();
+    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+    expect(host.querySelector('#setup-password')).not.toBeNull();
   });
 
   const ENROLMENT = { secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', otpAuthUri: 'otpauth://totp/Distill:owner?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Distill', expiresUtc: '2026-12-05T08:10:00Z', enrolmentId: 'a1b2' };
@@ -217,9 +283,13 @@ describe('SetupComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
   };
+  const confirmServer = async (): Promise<void> => {
+    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await submit();
+  };
   const toAuthenticator = async (passkeysEnabled = false): Promise<void> => {
     await create(true, passkeysEnabled);
-    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await confirmServer();
     await fill('a long enough password');
     await submit();
     const start = http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' });
@@ -319,32 +389,47 @@ describe('SetupComponent', () => {
     await type('setup-totp-code', '111111');
     await submit();
     await answer(409);
-    expect(alertText()).toBe('The app set-up has expired. Enter the password and the setup code again.');
+    expect(alertText()).toBe('The app set-up has expired. Enter the password again.');
     expect(host.querySelector('#setup-password')).not.toBeNull();
     expect(host.querySelector('#setup-manual-key')).toBeNull();
   });
 
-  it('says on 403 that the setup code is wrong and stays usable', async () => {
+  it('says on 403 that the setup code is wrong, goes back to the code step and stays usable', async () => {
     await create(true);
-    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await confirmServer();
     await fill('a long enough password');
     await submit();
 
     await authenticatorAnswer(403);
 
-    expect(alertText()).toBe('The setup code is wrong. Check it in the server log or in setup-code.txt.');
+    expect(alertText()).toBe('This setup code does not fit. Open the setup link again, or type the code exactly as it is in the link.');
+    expect(input('setup-code').value).toBe('abcd-efgh-jkmn-pqrs');
     expect((host.querySelector('#setup-submit') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('goes back to the code step with the field when the setup is refused for the code (403) at the authenticator', async () => {
+    await toAuthenticator();
+    await type('setup-totp-code', '123456');
+    await submit();
+
+    await answer(403);
+
+    expect(host.querySelector('#setup-manual-key')).toBeNull();
+    expect(input('setup-code')).not.toBeNull();
+    expect(alertText()).toBe('This setup code does not fit. Open the setup link again, or type the code exactly as it is in the link.');
   });
 
   it('shows the wait in minutes on 429 with Retry-After, and a plain text without it', async () => {
     await create(true);
-    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await confirmServer();
     await fill('a long enough password');
     await submit();
 
     await authenticatorAnswer(429, null, { 'Retry-After': '900' });
     expect(alertText()).toBe('Too many wrong codes. The setup is blocked for 15 min; try again afterwards.');
+    expect(input('setup-code')).not.toBeNull();
 
+    await submit();
     await fill('a long enough password');
     await submit();
     await authenticatorAnswer(429);
@@ -353,7 +438,7 @@ describe('SetupComponent', () => {
 
   it('offers the sign-in when an owner exists meanwhile in the internet mode (404)', async () => {
     await create(true);
-    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await confirmServer();
     await fill('a long enough password');
     await submit();
 

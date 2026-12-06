@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { PlatformLocation } from '@angular/common';
+import { MockPlatformLocation } from '@angular/common/testing';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, CanActivateFn, GuardResult, provideRouter, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { firstValueFrom, isObservable, of } from 'rxjs';
@@ -72,6 +75,29 @@ describe('session guards', () => {
       expect(await run(setupRequiredGuard, 'SignedIn')).toBe('/dashboard');
       expect(await run(setupRequiredGuard, 'SignedOut')).toBe('/login');
       expect(await run(setupRequiredGuard, null)).toBe('/login');
+    });
+
+    it('leaves no setup code in the address or the history when an opened setup link meets a finished setup', async () => {
+      const platform = new MockPlatformLocation({ startUrl: 'http://distill.test/setup#code=ABCD-EFGH-JKMN-PQRS' });
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'setup', canActivate: [setupRequiredGuard], children: [] },
+            { path: 'login', children: [] },
+          ]),
+          { provide: PlatformLocation, useValue: platform },
+          { provide: SessionService, useValue: { refresh: () => of('SignedOut') } },
+        ],
+      });
+      const router = TestBed.inject(Router);
+
+      router.initialNavigation();
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(platform.url).toBe('/login');
+      platform.back();
+      expect(platform.url).toBe('/login');
     });
   });
 });
