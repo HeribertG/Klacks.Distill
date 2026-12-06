@@ -17,10 +17,24 @@ ng-container {
   margin: 0;
 }
 
-#profile-home-row {
+.profile-home-row {
   flex-wrap: wrap;
   row-gap: 20px;
   padding-inline-start: 80px;
+}
+
+.profile-home-section-heading {
+  box-sizing: border-box;
+  max-width: min(940px, calc(100% - 80px));
+  margin: 48px 0 20px;
+  margin-inline-start: 80px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid var(--cardBorderColor);
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--colorWorkplaceHeadline);
 }
 
 .first {

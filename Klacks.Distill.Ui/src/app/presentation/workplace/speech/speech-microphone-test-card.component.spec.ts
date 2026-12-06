@@ -3,27 +3,26 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { SpeechLimits } from '../../../../domain/constants/speech.constants';
-import { StorageKeys } from '../../../../domain/constants/storage-keys.constants';
-import { AudioInputDevice } from '../../../../domain/models/speech/audio-input-device.interface';
-import { AudioRecording } from '../../../../domain/models/speech/audio-recording.interface';
-import { CaptureStart } from '../../../../domain/models/speech/capture-start.type';
-import { MicrophoneProbe } from '../../../../domain/models/speech/microphone-probe.type';
-import { AudioCaptureService } from '../../../../infrastructure/media/audio-capture.service';
-import { AudioPlaybackService } from '../../../../infrastructure/media/audio-playback.service';
-import { MicrophoneAccessService } from '../../../../infrastructure/media/microphone-access.service';
-import { textOf, typeInto } from '../../../../testing/dom.testing';
-import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
-import { ProfileMicrophoneTestComponent } from './profile-microphone-test.component';
+import { SpeechLimits } from '../../../domain/constants/speech.constants';
+import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
+import { AudioInputDevice } from '../../../domain/models/speech/audio-input-device.interface';
+import { AudioRecording } from '../../../domain/models/speech/audio-recording.interface';
+import { CaptureStart } from '../../../domain/models/speech/capture-start.type';
+import { MicrophoneProbe } from '../../../domain/models/speech/microphone-probe.type';
+import { AudioCaptureService } from '../../../infrastructure/media/audio-capture.service';
+import { AudioPlaybackService } from '../../../infrastructure/media/audio-playback.service';
+import { MicrophoneAccessService } from '../../../infrastructure/media/microphone-access.service';
+import { textOf, typeInto } from '../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
+import { SpeechMicrophoneTestCardComponent } from './speech-microphone-test-card.component';
 
 const STATUS_URL = '/api/speech/status';
 const TRANSCRIBE_URL = '/api/speech/transcribe?language=en';
 const USB = 'usb-device-id';
 const READY = { engine: 'LocalStt', ready: true, reason: null };
 
-describe('ProfileMicrophoneTestComponent', () => {
-  let fixture: ComponentFixture<ProfileMicrophoneTestComponent>;
+describe('SpeechMicrophoneTestCardComponent', () => {
+  let fixture: ComponentFixture<SpeechMicrophoneTestCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
   let devices: readonly AudioInputDevice[];
@@ -47,11 +46,10 @@ describe('ProfileMicrophoneTestComponent', () => {
 
   const create = async (status: object | null = READY): Promise<void> => {
     TestBed.configureTestingModule({
-      imports: [ProfileMicrophoneTestComponent],
+      imports: [SpeechMicrophoneTestCardComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
         englishTranslation(),
         { provide: MicrophoneAccessService, useValue: access },
         { provide: AudioCaptureService, useValue: capture },
@@ -60,7 +58,7 @@ describe('ProfileMicrophoneTestComponent', () => {
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(ProfileMicrophoneTestComponent);
+    fixture = TestBed.createComponent(SpeechMicrophoneTestCardComponent);
     host = fixture.nativeElement as HTMLElement;
     await settleTile();
     if (status !== null) http.expectOne(STATUS_URL).flush(status);
@@ -83,8 +81,8 @@ describe('ProfileMicrophoneTestComponent', () => {
     await settleTile();
   };
   const recordAndStop = async (): Promise<void> => {
-    await click('profile-microphone-record');
-    await click('profile-microphone-record');
+    await click('microphone-test-record');
+    await click('microphone-test-record');
   };
   const answerTranscription = async (body: object | null, init?: { status: number; statusText: string }): Promise<void> => {
     http.expectOne(TRANSCRIBE_URL).flush(body, init);
@@ -118,15 +116,16 @@ describe('ProfileMicrophoneTestComponent', () => {
     globalThis.localStorage.clear();
   });
 
-  describe('the tile', () => {
+  describe('the card', () => {
     it('has the headline, the hint on where the recording goes and the three blocks', async () => {
       await create();
 
-      expect(textOf(host.querySelector('h2#profile-microphone-header'))).toBe('Microphone & speech recognition test');
-      expect(textOf(el('profile-microphone-hint'))).toBe('Distill does not store the recording. It goes to Distill and on to your Klacks.Stt.');
-      expect(textOf(el('profile-microphone-check-title'))).toBe('Check');
-      expect(textOf(el('profile-microphone-record-title'))).toBe('Recording');
-      expect(host.querySelector('.bottom-border-space')).not.toBeNull();
+      expect(textOf(host.querySelector('h3#microphone-test-title'))).toBe('Microphone & speech recognition test');
+      expect(textOf(el('microphone-test-hint'))).toBe('Distill does not store the recording. It goes to Distill and on to your Klacks.Stt.');
+      expect(textOf(el('microphone-test-check-title'))).toBe('Check');
+      expect(textOf(el('microphone-test-record-title'))).toBe('Recording');
+      expect(host.querySelector('section.card .card-body')).not.toBeNull();
+      expect(host.querySelector('a')).toBeNull();
     });
 
     it('has no text button: every command is an icon with a tooltip and an accessible name', async () => {
@@ -134,10 +133,10 @@ describe('ProfileMicrophoneTestComponent', () => {
 
       const names = Array.from(host.querySelectorAll<HTMLButtonElement>('button.icon-command')).map((button) => [button.id, button.getAttribute('aria-label')]);
       expect(names).toEqual([
-        ['profile-microphone-refresh', 'Refresh the list of microphones'],
-        ['profile-microphone-check-run', 'Run the check'],
-        ['profile-microphone-record', 'Record (at most 5 seconds)'],
-        ['profile-microphone-play', 'Play the recording'],
+        ['microphone-test-refresh', 'Refresh the list of microphones'],
+        ['microphone-test-check-run', 'Run the check'],
+        ['microphone-test-record', 'Record (at most 5 seconds)'],
+        ['microphone-test-play', 'Play the recording'],
       ]);
       for (const button of Array.from(host.querySelectorAll<HTMLButtonElement>('button.icon-command'))) {
         expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'));
@@ -151,7 +150,7 @@ describe('ProfileMicrophoneTestComponent', () => {
       access.hasMediaDevices.mockReturnValue(false);
       await create();
 
-      expect(el('profile-microphone-device')).not.toBeNull();
+      expect(el('microphone-test-device')).not.toBeNull();
     });
   });
 
@@ -159,14 +158,14 @@ describe('ProfileMicrophoneTestComponent', () => {
     it('lists the system default first, then the microphones', async () => {
       await create();
 
-      const options = Array.from(el<HTMLSelectElement>('profile-microphone-device').options);
+      const options = Array.from(el<HTMLSelectElement>('microphone-test-device').options);
       expect(options.map((option) => [option.value, textOf(option)])).toEqual([
         ['', 'System default'],
         [USB, 'USB Microphone'],
         ['built-in', 'Built-in'],
       ]);
-      expect(el<HTMLSelectElement>('profile-microphone-device').value).toBe('');
-      expect(textOf(el('profile-microphone-device-hint'))).toBe('');
+      expect(el<HTMLSelectElement>('microphone-test-device').value).toBe('');
+      expect(textOf(el('microphone-test-device-hint'))).toBe('');
     });
 
     it('hints that the names appear after the microphone was allowed, and numbers the nameless ones', async () => {
@@ -176,10 +175,10 @@ describe('ProfileMicrophoneTestComponent', () => {
       ];
       await create();
 
-      expect(textOf(el('profile-microphone-device-hint'))).toBe(
+      expect(textOf(el('microphone-test-device-hint'))).toBe(
         'The names of the microphones appear after you have allowed the microphone once (run the check or record).',
       );
-      expect(Array.from(el<HTMLSelectElement>('profile-microphone-device').options).map((option) => textOf(option))).toEqual([
+      expect(Array.from(el<HTMLSelectElement>('microphone-test-device').options).map((option) => textOf(option))).toEqual([
         'System default',
         'Microphone 1',
         'Microphone 2',
@@ -189,7 +188,7 @@ describe('ProfileMicrophoneTestComponent', () => {
     it('keeps the choice in the browser and records with it', async () => {
       await create();
 
-      typeInto(el<HTMLSelectElement>('profile-microphone-device'), USB);
+      typeInto(el<HTMLSelectElement>('microphone-test-device'), USB);
       await settleTile();
 
       expect(globalThis.localStorage.getItem(StorageKeys.AUDIO_INPUT_DEVICE)).toBe(USB);
@@ -198,31 +197,31 @@ describe('ProfileMicrophoneTestComponent', () => {
       await answerTranscription({ text: 'x' });
     });
 
-    it('shows the stored choice when the tile opens', async () => {
+    it('shows the stored choice when the card opens', async () => {
       globalThis.localStorage.setItem(StorageKeys.AUDIO_INPUT_DEVICE, USB);
       await create();
 
-      expect(el<HTMLSelectElement>('profile-microphone-device').value).toBe(USB);
+      expect(el<HTMLSelectElement>('microphone-test-device').value).toBe(USB);
     });
 
     it('lists the microphones again with the refresh icon', async () => {
       await create();
       devices = [{ deviceId: 'new', label: 'New one' }];
 
-      await click('profile-microphone-refresh');
+      await click('microphone-test-refresh');
 
-      expect(Array.from(el<HTMLSelectElement>('profile-microphone-device').options).map((option) => textOf(option))).toEqual(['System default', 'New one']);
+      expect(Array.from(el<HTMLSelectElement>('microphone-test-device').options).map((option) => textOf(option))).toEqual(['System default', 'New one']);
     });
 
     it('is switched off while a recording runs', async () => {
       await create();
 
-      await click('profile-microphone-record');
+      await click('microphone-test-record');
 
-      expect(el<HTMLSelectElement>('profile-microphone-device').disabled).toBe(true);
-      await click('profile-microphone-record');
+      expect(el<HTMLSelectElement>('microphone-test-device').disabled).toBe(true);
+      await click('microphone-test-record');
       await answerTranscription({ text: 'x' });
-      expect(el<HTMLSelectElement>('profile-microphone-device').disabled).toBe(false);
+      expect(el<HTMLSelectElement>('microphone-test-device').disabled).toBe(false);
     });
   });
 
@@ -230,7 +229,7 @@ describe('ProfileMicrophoneTestComponent', () => {
     it('shows four lines with an icon and a text, none of them checked yet', async () => {
       await create();
 
-      const lines = Array.from(host.querySelectorAll('#profile-microphone-checks li'));
+      const lines = Array.from(host.querySelectorAll('#microphone-test-checks li'));
       expect(lines.map((line) => textOf(line))).toEqual([
         'Secure connection Not checked yet',
         'Microphone access in the browser Not checked yet',
@@ -238,24 +237,24 @@ describe('ProfileMicrophoneTestComponent', () => {
         'Speech recognition Not checked yet',
       ]);
       for (const line of lines) expect(line.querySelector('fa-icon')).not.toBeNull();
-      expect(host.querySelector('#profile-microphone-checks')?.getAttribute('aria-live')).toBe('polite');
+      expect(host.querySelector('#microphone-test-checks')?.getAttribute('aria-live')).toBe('polite');
     });
 
     it('shows ok for every line, each with its own icon and text', async () => {
       await create();
 
-      await click('profile-microphone-check-run');
+      await click('microphone-test-check-run');
       http.expectOne(STATUS_URL).flush(READY);
-      await until(() => expect(textOf(el('profile-microphone-check-speech'))).toContain('Klacks.Stt answers.'));
+      await until(() => expect(textOf(el('microphone-test-check-speech'))).toContain('Klacks.Stt answers.'));
       await settleTile();
 
-      expect(Array.from(host.querySelectorAll('#profile-microphone-checks li')).map((line) => [line.getAttribute('data-state'), textOf(line)])).toEqual([
+      expect(Array.from(host.querySelectorAll('#microphone-test-checks li')).map((line) => [line.getAttribute('data-state'), textOf(line)])).toEqual([
         ['ok', 'Secure connection The page runs on https or on localhost.'],
         ['ok', 'Microphone access in the browser The browser offers access to the microphone.'],
         ['ok', 'Microphone The microphone was released.'],
         ['ok', 'Speech recognition Klacks.Stt answers.'],
       ]);
-      const icons = Array.from(host.querySelectorAll('#profile-microphone-checks li fa-icon svg')).map((icon) => icon.getAttribute('data-icon'));
+      const icons = Array.from(host.querySelectorAll('#microphone-test-checks li fa-icon svg')).map((icon) => icon.getAttribute('data-icon'));
       expect(new Set(icons)).toEqual(new Set(['circle-check']));
     });
 
@@ -263,27 +262,27 @@ describe('ProfileMicrophoneTestComponent', () => {
       access.probe.mockResolvedValue('denied');
       await create();
 
-      await click('profile-microphone-check-run');
+      await click('microphone-test-check-run');
       http.expectOne(STATUS_URL).flush(READY);
-      await until(() => expect(textOf(el('profile-microphone-check-microphone'))).toContain('blocked'));
+      await until(() => expect(textOf(el('microphone-test-check-microphone'))).toContain('blocked'));
 
-      expect(el('profile-microphone-check-microphone').getAttribute('data-state')).toBe('failed');
-      expect(textOf(el('profile-microphone-check-microphone'))).toBe('Microphone The microphone is blocked for this page.');
-      expect(el('profile-microphone-check-microphone').querySelector('svg')?.getAttribute('data-icon')).toBe('circle-xmark');
+      expect(el('microphone-test-check-microphone').getAttribute('data-state')).toBe('failed');
+      expect(textOf(el('microphone-test-check-microphone'))).toBe('Microphone The microphone is blocked for this page.');
+      expect(el('microphone-test-check-microphone').querySelector('svg')?.getAttribute('data-icon')).toBe('circle-xmark');
     });
 
     it.each([
-      [{ engine: 'None', ready: false, reason: 'NotConfigured' }, 'Speech recognition is switched off (settings, section «Speech»)'],
+      [{ engine: 'None', ready: false, reason: 'NotConfigured' }, 'Speech recognition is switched off (card «Speech recognition»)'],
       [{ engine: 'LocalStt', ready: false, reason: 'Unreachable' }, 'Speech recognition on this computer is not running. Start Distill with its start script, which starts it too.'],
       [{ engine: 'LocalStt', ready: false, reason: 'Refused' }, 'Klacks.Stt refused the request.'],
     ])('names the speech line for the status %j', async (status, text) => {
       await create(READY);
 
-      await click('profile-microphone-check-run');
+      await click('microphone-test-check-run');
       http.expectOne(STATUS_URL).flush(status);
-      await until(() => expect(el('profile-microphone-check-speech').getAttribute('data-state')).toBe('failed'));
+      await until(() => expect(el('microphone-test-check-speech').getAttribute('data-state')).toBe('failed'));
 
-      expect(textOf(el('profile-microphone-check-speech'))).toBe(`Speech recognition ${text}`);
+      expect(textOf(el('microphone-test-check-speech'))).toBe(`Speech recognition ${text}`);
     });
 
     it('skips the microphone line without a secure context and shows why', async () => {
@@ -291,22 +290,22 @@ describe('ProfileMicrophoneTestComponent', () => {
       access.hasMediaDevices.mockReturnValue(false);
       await create();
 
-      await click('profile-microphone-check-run');
+      await click('microphone-test-check-run');
       http.expectOne(STATUS_URL).flush(READY);
-      await until(() => expect(el('profile-microphone-check-speech').getAttribute('data-state')).toBe('ok'));
+      await until(() => expect(el('microphone-test-check-speech').getAttribute('data-state')).toBe('ok'));
 
-      expect(el('profile-microphone-check-secure-context').getAttribute('data-state')).toBe('failed');
-      expect(textOf(el('profile-microphone-check-secure-context'))).toContain('neither on https nor on localhost');
-      expect(textOf(el('profile-microphone-check-microphone'))).toBe('Microphone Not checked (a step before failed)');
+      expect(el('microphone-test-check-secure-context').getAttribute('data-state')).toBe('failed');
+      expect(textOf(el('microphone-test-check-secure-context'))).toContain('neither on https nor on localhost');
+      expect(textOf(el('microphone-test-check-microphone'))).toBe('Microphone Not checked (a step before failed)');
       expect(access.probe).not.toHaveBeenCalled();
     });
 
     it('marks the run command as busy while the check runs, but keeps it focusable', async () => {
       await create();
 
-      await click('profile-microphone-check-run');
+      await click('microphone-test-check-run');
 
-      const run = el<HTMLButtonElement>('profile-microphone-check-run');
+      const run = el<HTMLButtonElement>('microphone-test-check-run');
       expect(run.getAttribute('aria-disabled')).toBe('true');
       expect(run.disabled).toBe(false);
       http.expectOne(STATUS_URL).flush(READY);
@@ -315,27 +314,26 @@ describe('ProfileMicrophoneTestComponent', () => {
   });
 
   describe('speech recognition that is not set up', () => {
-    it('says where to switch it on, with a link to the section "Sprache" of the settings', async () => {
+    it('says where to switch it on, without a link, because the card is in that section itself', async () => {
       await create({ engine: 'None', ready: false, reason: 'NotConfigured' });
 
-      expect(textOf(el('profile-microphone-not-configured'))).toBe(
-        'Speech recognition is switched off. You can switch it on here: Settings, section «Speech»',
+      expect(textOf(el('microphone-test-not-configured'))).toBe(
+        'Speech recognition is switched off. You can switch it on in the card «Speech recognition» of this section.',
       );
-      const link = el<HTMLAnchorElement>('profile-microphone-settings-link');
-      expect(link.getAttribute('href')).toBe('/settings#speech');
-      expect(el('profile-microphone-not-configured').getAttribute('role')).toBe('status');
+      expect(el('microphone-test-not-configured').querySelector('a')).toBeNull();
+      expect(el('microphone-test-not-configured').getAttribute('role')).toBe('status');
     });
 
     it('says nothing when it is set up, and nothing while the state is not known', async () => {
       await create(READY);
-      expect(el('profile-microphone-not-configured')).toBeNull();
+      expect(el('microphone-test-not-configured')).toBeNull();
     });
   });
 
   describe('the recording', () => {
     it('shows a level meter with a text alternative that follows the level', async () => {
       await create();
-      const meter = el('profile-microphone-meter');
+      const meter = el('microphone-test-meter');
 
       expect(meter.getAttribute('role')).toBe('meter');
       expect(meter.getAttribute('aria-label')).toBe('Input level');
@@ -345,13 +343,13 @@ describe('ProfileMicrophoneTestComponent', () => {
       expect(meter.querySelectorAll('.bar').length).toBe(10);
       expect(meter.querySelectorAll('.bar.lit').length).toBe(0);
 
-      await click('profile-microphone-record');
+      await click('microphone-test-record');
       levelReport(4);
       await settleTile();
 
       expect(meter.getAttribute('aria-valuenow')).toBe('4');
       expect(meter.querySelectorAll('.bar.lit').length).toBe(4);
-      await click('profile-microphone-record');
+      await click('microphone-test-record');
       await answerTranscription({ text: 'x' });
       expect(meter.getAttribute('aria-valuenow')).toBe('0');
     });
@@ -359,14 +357,14 @@ describe('ProfileMicrophoneTestComponent', () => {
     it('switches the record command to stop while it records, and says so in words', async () => {
       await create();
 
-      await click('profile-microphone-record');
+      await click('microphone-test-record');
 
-      const record = el<HTMLButtonElement>('profile-microphone-record');
+      const record = el<HTMLButtonElement>('microphone-test-record');
       expect(record.getAttribute('aria-label')).toBe('Stop the recording');
       expect(record.classList.contains('tone-active')).toBe(true);
-      expect(textOf(el('profile-microphone-state'))).toBe('Recording …');
-      expect(el('profile-microphone-state').getAttribute('role')).toBe('status');
-      await click('profile-microphone-record');
+      expect(textOf(el('microphone-test-state'))).toBe('Recording …');
+      expect(el('microphone-test-state').getAttribute('role')).toBe('status');
+      await click('microphone-test-record');
       await answerTranscription({ text: 'x' });
     });
 
@@ -375,15 +373,15 @@ describe('ProfileMicrophoneTestComponent', () => {
 
       await recordAndStop();
 
-      expect(textOf(el('profile-microphone-state'))).toBe('Distill is recognising the speech …');
-      expect(el<HTMLButtonElement>('profile-microphone-record').getAttribute('aria-disabled')).toBe('true');
+      expect(textOf(el('microphone-test-state'))).toBe('Distill is recognising the speech …');
+      expect(el<HTMLButtonElement>('microphone-test-record').getAttribute('aria-disabled')).toBe('true');
       await answerTranscription({ text: 'Guten Morgen' });
 
-      expect(textOf(el('profile-microphone-state'))).toBe('');
-      expect(textOf(el('profile-microphone-result'))).toBe('Guten Morgen');
-      expect(el('profile-microphone-result').getAttribute('role')).toBe('status');
-      expect(textOf(el('profile-microphone-error'))).toBe('');
-      expect(el<HTMLButtonElement>('profile-microphone-record').getAttribute('aria-disabled')).toBe('false');
+      expect(textOf(el('microphone-test-state'))).toBe('');
+      expect(textOf(el('microphone-test-result'))).toBe('Guten Morgen');
+      expect(el('microphone-test-result').getAttribute('role')).toBe('status');
+      expect(textOf(el('microphone-test-error'))).toBe('');
+      expect(el<HTMLButtonElement>('microphone-test-record').getAttribute('aria-disabled')).toBe('false');
     });
 
     it('shows a recognised text as text, never as markup', async () => {
@@ -392,8 +390,8 @@ describe('ProfileMicrophoneTestComponent', () => {
       await recordAndStop();
       await answerTranscription({ text: '<img src=x onerror=alert(1)>' });
 
-      expect(textOf(el('profile-microphone-result'))).toBe('<img src=x onerror=alert(1)>');
-      expect(el('profile-microphone-result').querySelector('img')).toBeNull();
+      expect(textOf(el('microphone-test-result'))).toBe('<img src=x onerror=alert(1)>');
+      expect(el('microphone-test-result').querySelector('img')).toBeNull();
     });
 
     it('says "Nothing was recognised." for an empty text', async () => {
@@ -402,7 +400,7 @@ describe('ProfileMicrophoneTestComponent', () => {
       await recordAndStop();
       await answerTranscription({ text: '' });
 
-      expect(textOf(el('profile-microphone-result'))).toBe('Nothing was recognised.');
+      expect(textOf(el('microphone-test-result'))).toBe('Nothing was recognised.');
     });
 
     it.each([
@@ -421,9 +419,9 @@ describe('ProfileMicrophoneTestComponent', () => {
       await recordAndStop();
       await answerTranscription(body, { status, statusText: 'x' });
 
-      expect(textOf(el('profile-microphone-error'))).toBe(text);
-      expect(el('profile-microphone-error').getAttribute('role')).toBe('alert');
-      expect(textOf(el('profile-microphone-result'))).toBe('');
+      expect(textOf(el('microphone-test-error'))).toBe(text);
+      expect(el('microphone-test-error').getAttribute('role')).toBe('alert');
+      expect(textOf(el('microphone-test-result'))).toBe('');
     });
 
     it('says "Distill does not answer" when the API is not reachable', async () => {
@@ -433,7 +431,7 @@ describe('ProfileMicrophoneTestComponent', () => {
       http.expectOne(TRANSCRIBE_URL).error(new ProgressEvent('error'));
       await settleTile();
 
-      expect(textOf(el('profile-microphone-error'))).toContain('Distill does not answer');
+      expect(textOf(el('microphone-test-error'))).toContain('Distill does not answer');
     });
 
     it('says nothing for a 401: the sign-in page takes over', async () => {
@@ -442,7 +440,7 @@ describe('ProfileMicrophoneTestComponent', () => {
       await recordAndStop();
       await answerTranscription(null, { status: 401, statusText: 'Unauthorized' });
 
-      expect(textOf(el('profile-microphone-error'))).toBe('');
+      expect(textOf(el('microphone-test-error'))).toBe('');
     });
 
     it('does not send a recording that is over the size limit of the API, and says so', async () => {
@@ -452,7 +450,7 @@ describe('ProfileMicrophoneTestComponent', () => {
       await recordAndStop();
 
       http.expectNone(TRANSCRIBE_URL);
-      expect(textOf(el('profile-microphone-error'))).toBe('The recording is too large.');
+      expect(textOf(el('microphone-test-error'))).toBe('The recording is too large.');
     });
 
     it.each([
@@ -463,10 +461,10 @@ describe('ProfileMicrophoneTestComponent', () => {
       capture.start.mockResolvedValue(failure);
       await create();
 
-      await click('profile-microphone-record');
+      await click('microphone-test-record');
 
-      expect(textOf(el('profile-microphone-error'))).toBe(text);
-      expect(el('profile-microphone-record').getAttribute('aria-label')).toBe('Record (at most 5 seconds)');
+      expect(textOf(el('microphone-test-error'))).toBe(text);
+      expect(el('microphone-test-record').getAttribute('aria-label')).toBe('Record (at most 5 seconds)');
     });
 
     it('says nothing was recorded when the stop command comes before any sound', async () => {
@@ -475,7 +473,7 @@ describe('ProfileMicrophoneTestComponent', () => {
 
       await recordAndStop();
 
-      expect(textOf(el('profile-microphone-error'))).toBe('Nothing was recorded.');
+      expect(textOf(el('microphone-test-error'))).toBe('Nothing was recorded.');
       http.expectNone(TRANSCRIBE_URL);
     });
   });
@@ -483,32 +481,32 @@ describe('ProfileMicrophoneTestComponent', () => {
   describe('the playback', () => {
     it('cannot be started without a recording, and then plays the recording and stops it again', async () => {
       await create();
-      expect(el<HTMLButtonElement>('profile-microphone-play').getAttribute('aria-disabled')).toBe('true');
-      await click('profile-microphone-play');
+      expect(el<HTMLButtonElement>('microphone-test-play').getAttribute('aria-disabled')).toBe('true');
+      await click('microphone-test-play');
       expect(playback.play).not.toHaveBeenCalled();
 
       await recordAndStop();
       await answerTranscription({ text: 'x' });
-      expect(el<HTMLButtonElement>('profile-microphone-play').getAttribute('aria-disabled')).toBe('false');
-      await click('profile-microphone-play');
+      expect(el<HTMLButtonElement>('microphone-test-play').getAttribute('aria-disabled')).toBe('false');
+      await click('microphone-test-play');
 
       expect(playback.play).toHaveBeenCalledTimes(1);
-      expect(el('profile-microphone-play').getAttribute('aria-label')).toBe('Stop playback');
-      await click('profile-microphone-play');
+      expect(el('microphone-test-play').getAttribute('aria-label')).toBe('Stop playback');
+      await click('microphone-test-play');
       expect(playback.stop).toHaveBeenCalled();
-      expect(el('profile-microphone-play').getAttribute('aria-label')).toBe('Play the recording');
+      expect(el('microphone-test-play').getAttribute('aria-label')).toBe('Play the recording');
     });
 
     it('goes back to "Play the recording" when the playback ends by itself', async () => {
       await create();
       await recordAndStop();
       await answerTranscription({ text: 'x' });
-      await click('profile-microphone-play');
+      await click('microphone-test-play');
 
       playback.play.mock.calls[0][1]();
       await settleTile();
 
-      expect(el('profile-microphone-play').getAttribute('aria-label')).toBe('Play the recording');
+      expect(el('microphone-test-play').getAttribute('aria-label')).toBe('Play the recording');
     });
 
     it('says so when the playback is not possible', async () => {
@@ -517,16 +515,16 @@ describe('ProfileMicrophoneTestComponent', () => {
       await recordAndStop();
       await answerTranscription({ text: 'x' });
 
-      await click('profile-microphone-play');
+      await click('microphone-test-play');
 
-      expect(textOf(el('profile-microphone-error'))).toBe('The playback is not possible.');
+      expect(textOf(el('microphone-test-error'))).toBe('The playback is not possible.');
     });
   });
 
-  describe('when the tile ends', () => {
+  describe('when the card ends', () => {
     it('releases the microphone and the playback, and does not touch the page afterwards', async () => {
       await create();
-      await click('profile-microphone-record');
+      await click('microphone-test-record');
 
       fixture.destroy();
 

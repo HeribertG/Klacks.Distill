@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { OwnerNotificationOverviewService } from '../../../../application/owner-notifications/owner-notification-overview.service';
 import { OwnerNotificationOverview } from '../../../../domain/models/owner-notifications/owner-notification-overview.interface';
 import { SignInEvent } from '../../../../domain/models/session/sign-in-event.interface';
@@ -53,6 +54,7 @@ describe('ProfileSignInsComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         englishTranslation(),
         { provide: OwnerNotificationOverviewService, useValue: { overview: signal(overview).asReadonly() } },
       ],
@@ -158,6 +160,9 @@ describe('ProfileSignInsComponent', () => {
     const hint = host.querySelector('#profile-sign-ins-alerts-missing');
     expect(hint?.getAttribute('role')).toBe('status');
     expect(textOf(hint)).toContain('Security alerts need a recipient');
+    const link = host.querySelector<HTMLAnchorElement>('#profile-sign-ins-notifications-link');
+    expect(textOf(link)).toBe('Settings, section «Notifications»');
+    expect(link?.getAttribute('href')).toBe('/settings#notifications');
   });
 
   it('shows no recipient warning while alerts reach the owner or before the overview is read', async () => {

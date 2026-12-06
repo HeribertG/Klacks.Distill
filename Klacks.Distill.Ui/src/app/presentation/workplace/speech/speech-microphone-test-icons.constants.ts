@@ -13,9 +13,9 @@ import {
   faSpinner,
   faStop,
 } from '@fortawesome/free-solid-svg-icons';
-import { DiagnosticState } from '../../../../domain/models/speech/diagnostic-state.type';
+import { DiagnosticState } from '../../../domain/models/speech/diagnostic-state.type';
 
-export const PROFILE_MICROPHONE_ICONS = {
+export const SPEECH_MICROPHONE_TEST_ICONS = {
   refresh: faRotateRight,
   runCheck: faClipboardCheck,
   record: faMicrophone,

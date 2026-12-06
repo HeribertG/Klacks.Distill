@@ -11,6 +11,9 @@
     @if (alertsNeedRecipient()) {
       <p id="profile-sign-ins-alerts-missing" class="alerts-missing" role="status">
         {{ 'profile.sign-ins.alerts-missing' | translate }}
+        <a id="profile-sign-ins-notifications-link" [routerLink]="settingsPath" [fragment]="notificationsFragment">{{
+          'profile.sign-ins.alerts-missing-link' | translate
+        }}</a>
       </p>
     }
 
