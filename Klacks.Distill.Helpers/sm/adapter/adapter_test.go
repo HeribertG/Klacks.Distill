@@ -184,7 +184,10 @@ func TestLinkFailures(t *testing.T) {
 		close     bool
 		want      string
 	}{
-		{"cancelled by Distill", cancelled, nil, false, "linkFailed cancelled"},
+		{"cancelled by Distill", cancelled, nil, true, "linkFailed cancelled"},
+		{"cancelled, the library still errs", cancelled, []signalmeow.ProvisioningResponse{
+			{State: signalmeow.StateProvisioningError, Err: context.Canceled},
+		}, false, "linkFailed cancelled"},
 		{"provisioning deadline", context.Background(), []signalmeow.ProvisioningResponse{
 			{State: signalmeow.StateProvisioningError, Err: errors.Join(errors.New("read"), context.DeadlineExceeded)},
 		}, false, "linkFailed expired"},
@@ -214,6 +217,65 @@ func TestLinkFailures(t *testing.T) {
 	}
 }
 
+func TestACancelAtTheEndOfProvisioningStillReportsTheStoredDevice(t *testing.T) {
+	p := startParams(t)
+	a, rec, _ := openAdapter(t, p)
+	aci := uuid.New()
+	putDevice(t, p, aci)
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	responses := make(chan signalmeow.ProvisioningResponse, 1)
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningDataReceived, ProvisioningData: &store.DeviceData{ACI: aci}}
+		close(responses)
+	}()
+	a.followProvisioning(cancelled, responses)
+	if got := joined(rec.list()); got != "linked 42 | state idle" {
+		t.Fatalf("calls %q, want the late device reported as linked", got)
+	}
+	if a.ownACI() != aci {
+		t.Fatal("the late device was not adopted")
+	}
+}
+
+func TestADrainThatNeverEndsIsBoundedAndCancelled(t *testing.T) {
+	ta := newTestAdapter(t)
+	timers := &fakeAfter{}
+	ta.after = timers.after
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	responses := make(chan signalmeow.ProvisioningResponse)
+	done := make(chan struct{})
+	go func() {
+		ta.followProvisioning(cancelled, responses)
+		close(done)
+	}()
+	waitFor(t, "the drain bound", func() bool { return timers.count() == 1 })
+	if timers.wait(0) != provisioningDrain {
+		t.Fatalf("drain bound %v, want %v", timers.wait(0), provisioningDrain)
+	}
+	timers.fire(0)
+	<-done
+	if got := joined(ta.rec.list()); got != "linkFailed cancelled" {
+		t.Fatalf("calls %q", got)
+	}
+}
+
+func TestA499OnTheProvisioningHandshakeFailsTheLinkAsOutdated(t *testing.T) {
+	ta := newTestAdapter(t)
+	ta.onHTTPStatus(netfilter.ProvisioningSocketPath, statusOutdated)
+	responses := make(chan signalmeow.ProvisioningResponse, 1)
+	responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningError, Err: errors.New("handshake")}
+	ta.followProvisioning(context.Background(), responses)
+	if got := joined(ta.rec.list()); got != "linkFailed outdated" {
+		t.Fatalf("calls %q", got)
+	}
+	if ta.outdatedSeen.Load() {
+		t.Fatal("a provisioning 499 stopped the account as outdated")
+	}
+}
+
 func TestACodeLinkIsRefused(t *testing.T) {
 	ta := newTestAdapter(t)
 	ta.linkDevice(context.Background(), contract.LinkCode, "+41790000042")
@@ -234,13 +296,6 @@ func TestUnlinkForgetsOnlyAfterTheServerConfirmed(t *testing.T) {
 		if (forgot == 1) != confirmed {
 			t.Fatalf("confirmed %t: forget ran %d times", confirmed, forgot)
 		}
-	}
-}
-
-func TestUnlinkWithoutADeviceIsUnconfirmed(t *testing.T) {
-	ta := newTestAdapter(t)
-	if ta.unlinkDevice(context.Background()) {
-		t.Fatal("an unlinked adapter confirmed an unlink")
 	}
 }
 

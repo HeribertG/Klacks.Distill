@@ -165,7 +165,7 @@ func TestAMessageRequestIsMarkedFromTheLoadedRecipient(t *testing.T) {
 	whitelisted := false
 	ta.look.recipients[peerACI] = &types.Recipient{ACI: peerACI, ContactName: "Anna", Whitelisted: &whitelisted}
 	v, _ := extract(directText(peerACI), ownACI, adapterNow)
-	r := ta.names.local(ta.ctx, peerACI)
+	r, _ := ta.names.local(ta.ctx, peerACI)
 	ta.names.fill(ta.ctx, &v, peerACI, r)
 	if !v.MessageRequest {
 		t.Fatal("a recipient that is not whitelisted is no message request")
@@ -183,5 +183,16 @@ func TestAPanicIsAckedWithAProtocolError(t *testing.T) {
 	}
 	if !strings.Contains(ta.stderr.String(), "protocolError") {
 		t.Fatalf("stderr %q has no protocolError", ta.stderr.String())
+	}
+}
+
+func TestAnUnreadableRecipientIsDeliveredWithAStoreError(t *testing.T) {
+	ta := newTestAdapter(t)
+	ta.names.l.recipient = func(context.Context, uuid.UUID) (*types.Recipient, error) { return nil, errors.New("locked") }
+	if !ta.handle(directText(peerACI)) || ta.rec.count("deliver direct directMessage name= source=none label=") != 1 {
+		t.Fatalf("calls %q", joined(ta.rec.list()))
+	}
+	if !strings.Contains(ta.stderr.String(), "storeError") {
+		t.Fatalf("stderr %q has no storeError", ta.stderr.String())
 	}
 }

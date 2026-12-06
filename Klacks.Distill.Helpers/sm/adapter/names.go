@@ -49,13 +49,13 @@ func newNames(l lookups, now func() time.Time) *names {
 	return &names{l: l, now: now, contacts: map[uuid.UUID]time.Time{}, groups: map[string]groupEntry{}}
 }
 
-// local returns the sender's local recipient row, or nil when it cannot be read.
-func (n *names) local(ctx context.Context, aci uuid.UUID) *types.Recipient {
+// local returns the sender's local recipient row; nil with the error when it cannot be read.
+func (n *names) local(ctx context.Context, aci uuid.UUID) (*types.Recipient, error) {
 	r, err := n.l.recipient(ctx, aci)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return r
+	return r, nil
 }
 
 // fill sets the names and the message request mark of v from the local row r; only when r has no name at all does it ask the

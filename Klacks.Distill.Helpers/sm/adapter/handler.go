@@ -44,7 +44,8 @@ func (a *Adapter) ordered(work func() bool) bool {
 }
 
 // onChat forwards a remote deletion, then decides delivery without names first, so a message that is never delivered costs no
-// lookup. A blocked sender's group message is acked without delivery (the library drops only blocked direct messages). Distill's
+// lookup. A blocked sender's group message is acked without delivery (the library drops only blocked direct messages); when the
+// local row cannot be read the check fails open and a storeError code is written. Distill's
 // nack keeps the envelope at the server; the restart in redeliverLater brings it back.
 func (a *Adapter) onChat(e *events.ChatEvent) bool {
 	now := a.now()
@@ -59,7 +60,10 @@ func (a *Adapter) onChat(e *events.ChatEvent) bool {
 	if _, deliver := mapper.Decide(v, a.idKey, now); !deliver {
 		return true
 	}
-	r := a.names.local(a.ctx, e.Info.Sender)
+	r, err := a.names.local(a.ctx, e.Info.Sender)
+	if err != nil {
+		a.log.WarnCode(logsink.CodeStoreError)
+	}
 	if r != nil && r.Blocked {
 		return true
 	}

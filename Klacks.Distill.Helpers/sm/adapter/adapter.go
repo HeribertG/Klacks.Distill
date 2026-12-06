@@ -35,6 +35,7 @@ const (
 	redeliveryInterval = 5 * time.Minute
 	connectPoll        = 100 * time.Millisecond
 	forgetWait         = 3 * time.Second
+	closeWait          = 3 * time.Second
 )
 
 var (
@@ -45,8 +46,9 @@ var (
 )
 
 // Adapter is the signalmeow side of one account. Its context lives from New to Close: no delivery is bound to a connection, a
-// link or a command. conn guards the receive loops (running, gen, the restart schedule); cliMu guards only the client pointer,
-// so a reader never waits for a loop stop.
+// link or a command. Lock order: msgs, then conn, then cliMu or restartMu. conn guards the receive loops (running, gen) and is
+// held across StopReceiveLoops; cliMu guards only the client pointer and restartMu only the restart schedule, so neither is held
+// while waiting. wanted is true while Distill wants a connection; workers counts the adapter's own goroutines.
 type Adapter struct {
 	log    *logsink.Sink
 	now    func() time.Time
@@ -65,12 +67,19 @@ type Adapter struct {
 	ownDevice int
 	unlinking bool
 
-	conn           sync.Mutex
-	running        bool
-	gen            int
+	conn          sync.Mutex
+	running       bool
+	gen           int
+	connected     atomic.Bool
+	wanted        atomic.Bool
+	unlinkPending atomic.Bool
+	outdatedSeen  atomic.Bool
+	linkOutdated  atomic.Bool
+	workers       sync.WaitGroup
+
+	restartMu      sync.Mutex
 	lastRestart    time.Time
 	restartPending bool
-	connected      atomic.Bool
 
 	cliMu  sync.Mutex
 	cli    *signalmeow.Client
@@ -122,7 +131,7 @@ func (a *Adapter) Open(ctx context.Context, p session.StartParams, ev session.Ev
 		return nil, session.ErrStoreUnreadable
 	}
 	a.db, a.container, a.events, a.idKey, a.deviceName = db, container, ev, p.IDKey, p.DeviceName
-	installFilters(a.tripwire)
+	installFilters(a.tripwire, a.onHTTPStatus)
 	signalmeow.SetLogger(a.bridge.Logger(zerolog.WarnLevel))
 	if len(devices) == 0 {
 		return nil, nil
@@ -133,9 +142,11 @@ func (a *Adapter) Open(ctx context.Context, p session.StartParams, ev session.Ev
 }
 
 // installFilters puts the allow-list in front of both library HTTP clients. Every request outside it is refused before it leaves
-// and ends the helper.
-func installFilters(onRefused func()) {
-	filter := &netfilter.Filter{Base: web.SignalHTTPClient.Transport, Allowed: netfilter.ChatRules(), OnRefused: onRefused}
+// and ends the helper; the chat client's answers go to onStatus (a 499 on a handshake).
+func installFilters(onRefused func(), onStatus func(path string, code int)) {
+	filter := &netfilter.Filter{
+		Base: web.SignalHTTPClient.Transport, Allowed: netfilter.ChatRules(), OnRefused: onRefused, OnStatus: onStatus,
+	}
 	web.SignalHTTPClient.Transport = filter
 	filter = &netfilter.Filter{Base: web.SignalUploadHTTPClient.Transport, Allowed: netfilter.UploadRules(), OnRefused: onRefused}
 	web.SignalUploadHTTPClient.Transport = filter
@@ -177,7 +188,8 @@ func (a *Adapter) makeSelf(ctx context.Context) contract.Self {
 	a.cliMu.Lock()
 	device := a.device
 	a.cliMu.Unlock()
-	name := ownName(a.names.local(ctx, device.ACI))
+	r, _ := a.names.local(ctx, device.ACI)
+	name := ownName(r)
 	last2 := ""
 	if n := len(device.Number); n >= phoneLast2Length && digits(device.Number[n-phoneLast2Length:]) {
 		last2 = device.Number[n-phoneLast2Length:]
@@ -253,12 +265,23 @@ func (a *Adapter) onRequest(verb, path string) {
 	}
 }
 
-// Close ends the adapter's context first, so a handler waiting for its answer returns, then stops the loops and closes the store.
+// Close ends the adapter's context first, so a handler waiting for its answer and a pending restart return, then stops the loops,
+// waits a bounded time for the adapter's goroutines and closes the store.
 func (a *Adapter) Close() {
 	a.stop()
+	a.wanted.Store(false)
 	a.conn.Lock()
 	a.stopLocked()
 	a.conn.Unlock()
+	done := make(chan struct{})
+	go func() {
+		a.workers.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(closeWait):
+	}
 	if a.db != nil {
 		_ = a.db.Close()
 	}

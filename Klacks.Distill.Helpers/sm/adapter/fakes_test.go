@@ -5,6 +5,7 @@ package adapter
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -147,17 +148,24 @@ func (f *fakeLookups) lookups() lookups {
 
 // fakeLoops replaces the library's receive loops: every start hands out a fresh status channel.
 type fakeLoops struct {
-	mu       sync.Mutex
-	starts   int
-	stops    int
-	channels []chan signalmeow.SignalConnectionStatus
-	idle     bool
+	mu        sync.Mutex
+	starts    int
+	stops     int
+	channels  []chan signalmeow.SignalConnectionStatus
+	closed    map[int]bool
+	idle      bool
+	failStart bool
 }
+
+var errStartFailed = errors.New("start failed")
 
 func (f *fakeLoops) start(context.Context) (chan signalmeow.SignalConnectionStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.starts++
+	if f.failStart {
+		return nil, errStartFailed
+	}
 	ch := make(chan signalmeow.SignalConnectionStatus, 8)
 	f.channels = append(f.channels, ch)
 	return ch, nil
@@ -167,9 +175,18 @@ func (f *fakeLoops) stop() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stops++
-	if n := len(f.channels); n > 0 {
-		close(f.channels[n-1])
+	f.closeLocked(len(f.channels) - 1)
+}
+
+func (f *fakeLoops) closeLocked(i int) {
+	if i < 0 || f.closed[i] {
+		return
 	}
+	if f.closed == nil {
+		f.closed = map[int]bool{}
+	}
+	f.closed[i] = true
+	close(f.channels[i])
 }
 
 func (f *fakeLoops) counts() (int, int) {
@@ -266,3 +283,15 @@ func joined(calls []string) string { return strings.Join(calls, " | ") }
 func nopSink() *logsink.Sink { return logsink.New(io.Discard, time.Now) }
 
 func logsinkTo(w io.Writer) *logsink.Sink { return logsink.New(w, time.Now) }
+
+func (a *Adapter) isUnlinking() bool {
+	a.tripMu.Lock()
+	defer a.tripMu.Unlock()
+	return a.unlinking
+}
+
+func (a *Adapter) pendingRestart() bool {
+	a.restartMu.Lock()
+	defer a.restartMu.Unlock()
+	return a.restartPending
+}
