@@ -68,7 +68,8 @@ var AllowedSignalImports = map[string][]string{
 		"go.mau.fi/mautrix-signal/pkg/signalmeow/store", "go.mau.fi/util/dbutil", "time",
 	},
 	"sm/membuffer": {"sync", "time"},
-	"sm/zbridge":   {"./core/logsink", "encoding/json", "github.com/rs/zerolog"},
+	"sm/netfilter": {"errors", "net/http", "strings"},
+	"sm/zbridge":   {"./core/logsink", "encoding/json", "github.com/rs/zerolog", "strings", "sync", "time"},
 }
 
 // ReflectiveImports are the packages that can write a value's fields without naming them (json.Unmarshal(b, cli) sets the
