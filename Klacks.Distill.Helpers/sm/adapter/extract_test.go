@@ -103,6 +103,26 @@ func TestExtract(t *testing.T) {
 			}
 			return ""
 		}},
+		{"quote of self by binary aci", dmEvent(peerACI, groupChat, &signalpb.DataMessage{
+			Body: str("yes"), GroupV2: groupV2(), Quote: &signalpb.DataMessage_Quote{Id: u64(5), AuthorAciBinary: ownACI[:]},
+		}), true, func(v mapper.View) string {
+			if !v.QuotesSelf {
+				return "binary quote"
+			}
+			return ""
+		}},
+		{"edit synced from the own other device", &events.ChatEvent{
+			Info: events.MessageInfo{Sender: ownACI, ChatID: peerACI.String()},
+			Event: &signalpb.EditMessage{
+				TargetSentTimestamp: u64(sentMs),
+				DataMessage:         &signalpb.DataMessage{Body: str("corrected"), Timestamp: u64(sentMs + 1)},
+			},
+		}, true, func(v mapper.View) string {
+			if !v.FromMe || v.Kind != "" {
+				return "own edit"
+			}
+			return ""
+		}},
 		{"quote of another account", dmEvent(peerACI, groupChat, &signalpb.DataMessage{
 			Body: str("yes"), GroupV2: groupV2(), Quote: &signalpb.DataMessage_Quote{Id: u64(5), AuthorAci: str(otherACI.String())},
 		}), true, func(v mapper.View) string {
@@ -132,6 +152,40 @@ func TestExtract(t *testing.T) {
 		}), true, func(v mapper.View) string {
 			if v.Kind != contract.KindVoice {
 				return "voice"
+			}
+			return ""
+		}},
+		{"long text only", dmEvent(peerACI, peerACI.String(), &signalpb.DataMessage{
+			Body: str("truncated start"), Attachments: []*signalpb.AttachmentPointer{{ContentType: str("text/x-signal-plain")}},
+		}), true, func(v mapper.View) string {
+			if v.Kind != contract.KindText || v.Text != "truncated start" {
+				return "long text"
+			}
+			return ""
+		}},
+		{"long text and photo", dmEvent(peerACI, peerACI.String(), &signalpb.DataMessage{
+			Body: str("truncated start"), Attachments: []*signalpb.AttachmentPointer{
+				{ContentType: str("text/x-signal-plain")}, {ContentType: str("image/png")},
+			},
+		}), true, func(v mapper.View) string {
+			if v.Kind != contract.KindPhoto {
+				return "long text and photo"
+			}
+			return ""
+		}},
+		{"two attachments take the first media one", dmEvent(peerACI, peerACI.String(), &signalpb.DataMessage{
+			Attachments: []*signalpb.AttachmentPointer{{ContentType: str("application/pdf")}, {ContentType: str("image/png")}},
+		}), true, func(v mapper.View) string {
+			if v.Kind != contract.KindFile {
+				return "two attachments"
+			}
+			return ""
+		}},
+		{"long text without body", dmEvent(peerACI, peerACI.String(), &signalpb.DataMessage{
+			Attachments: []*signalpb.AttachmentPointer{{ContentType: str("text/x-signal-plain")}},
+		}), true, func(v mapper.View) string {
+			if v.Kind != "" {
+				return "long text without body"
 			}
 			return ""
 		}},

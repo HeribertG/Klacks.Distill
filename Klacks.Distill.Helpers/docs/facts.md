@@ -609,3 +609,9 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
 - **Honest limit.** The tripwire sees only verb and path, so it cannot tell a reply with content from a receipt to a recent sender. That
   the helper sends no content rests on the static guard (no send function is allow-listed); the tripwire promises only "no sends to
   strangers" (and no listed upload, directory, account or profile write request).
+
+### Known gaps (Task 8)
+
+- `DataMessage.AdminDelete` (a group admin removes a message) is ignored: no revoke is sent, the noted preview stays.
+- `Payment` and `GiftBadge` in a direct message produce no note (no recognised content, so no Kind).
+- A reply to the owner's story (`StoryContext`) is noted as a normal direct-message text.

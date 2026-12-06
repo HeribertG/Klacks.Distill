@@ -18,11 +18,14 @@ const (
 	imageTypePrefix = "image/"
 	videoTypePrefix = "video/"
 	audioTypePrefix = "audio/"
+
+	longTextContentType = "text/x-signal-plain"
 )
 
 // extract turns a signalmeow chat event into the mapper's view. It reports false for what is no message (typing, an unknown
 // content, a group message without a chat identifier). own is the linked account's ACI: only it counts for mention and quote.
 // An edit yields a view without a Kind: it carries a new timestamp, so a note for it would be a duplicate (design D13, L7).
+// The edit keeps its own timestamp in SentMs on purpose; no note is made for edits, so it is never used as an id.
 // Names are not filled here.
 func extract(ev *events.ChatEvent, own uuid.UUID, now time.Time) (mapper.View, bool) {
 	if ev == nil {
@@ -96,8 +99,8 @@ func kindOf(dm *signalpb.DataMessage) string {
 		return ""
 	case dm.GetSticker() != nil:
 		return contract.KindSticker
-	case len(dm.GetAttachments()) > 0:
-		return attachmentKind(dm.GetAttachments()[0])
+	case firstMedia(dm) != nil:
+		return attachmentKind(firstMedia(dm))
 	case dm.GetPollCreate() != nil:
 		return contract.KindPoll
 	case len(dm.GetContact()) > 0:
@@ -106,6 +109,17 @@ func kindOf(dm *signalpb.DataMessage) string {
 		return contract.KindText
 	}
 	return ""
+}
+
+// firstMedia returns the first attachment that is not the long-text carrier: Signal sends a body over about 2000 bytes as a
+// truncated Body plus an attachment of type longTextContentType, which is text and no media.
+func firstMedia(dm *signalpb.DataMessage) *signalpb.AttachmentPointer {
+	for _, a := range dm.GetAttachments() {
+		if !strings.EqualFold(a.GetContentType(), longTextContentType) {
+			return a
+		}
+	}
+	return nil
 }
 
 func attachmentKind(a *signalpb.AttachmentPointer) string {
