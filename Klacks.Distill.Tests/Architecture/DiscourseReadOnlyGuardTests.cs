@@ -197,6 +197,13 @@ public partial class DiscourseReadOnlyGuardTests
         HeaderAdditions(source).Count.ShouldBe(expected);
     }
 
+    [TestCase("using Microsoft.AspNetCore.Authorization;")]
+    [TestCase("[Microsoft.AspNetCore.Authorization.Authorize(Policy = name)]")]
+    public void The_namespace_of_the_route_policies_is_no_credential_header(string source)
+    {
+        UsesAnotherCredentialHeader(source).ShouldBeFalse();
+    }
+
     [TestCase("request.Headers.Authorization = new AuthenticationHeaderValue(\"Bearer\", key);")]
     [TestCase("client.DefaultRequestHeaders.Authorization = value;")]
     [TestCase("request.Headers.Add(\"Cookie\", value);")]
@@ -297,6 +304,6 @@ public partial class DiscourseReadOnlyGuardTests
     [GeneratedRegex(@"\.Headers\s*\.\s*(?:TryAddWithoutValidation|Add)\s*\(\s*(?<name>[^,)]+)")]
     private static partial Regex HeaderAdd();
 
-    [GeneratedRegex(@"\.Authorization\b|\bAuthenticationHeaderValue\b|\""(?:Cookie|Authorization|Set-Cookie)\""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<!\bAspNetCore)\.Authorization\b|\bAuthenticationHeaderValue\b|\""(?:Cookie|Authorization|Set-Cookie)\""", RegexOptions.IgnoreCase)]
     private static partial Regex CredentialHeader();
 }

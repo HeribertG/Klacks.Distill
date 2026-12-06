@@ -16,7 +16,12 @@ public sealed class UnrestrictedRouteGuardTests
     private const string AnnounceGate = "the change waits 48 hours on the recovery way (announce gate in the handler)";
     private const string StepUp = "confirms the own session only; restricted sessions stay restricted";
     private const string NormalWork = "normal work the owner decided to keep open (notes, display names, icons, the assistant)";
-    private const string Additive = "adds or reads something; a cancel of the recovery way or a deletion undoes it, nothing is lost";
+    private const string Additive =
+        "adds something new (or finishes such a start); it is not undone by a cancel of the recovery way: what a restricted session added "
+        + "stays until the owner deletes it, which needs an unrestricted session. The shared finish routes (complete, poll, code, password) "
+        + "renew an existing account only when the guarded renewal start began them";
+    private const string BudgetRaiseRefused =
+        "the note language may change; a higher daily token budget is refused to a restricted session in the action (403, same mark)";
     private const string OpenPoint = "not on the owner's list of 2026-12-06; open point for the owner";
 
     private static readonly Dictionary<string, string> AllowList = new(StringComparer.Ordinal)
@@ -80,16 +85,10 @@ public sealed class UnrestrictedRouteGuardTests
         ["POST api/telegram-sign-ins/{signInId:guid}/code/resend"] = Additive,
         ["POST api/telegram-sign-ins/{signInId:guid}/password"] = Additive,
         ["POST api/telegram-sign-ins/{signInId:guid}/cancel"] = Additive,
-        ["PUT api/settings"] = OpenPoint,
+        ["PUT api/settings"] = BudgetRaiseRefused,
         ["PUT api/settings/polling"] = OpenPoint,
         ["PUT api/speech/settings"] = OpenPoint,
         ["PUT api/profile/picture"] = OpenPoint,
-        ["POST api/linked-device-links/accounts/{accountId:guid}"] = OpenPoint,
-        ["POST api/discourse-accounts/{accountId:guid}/authorisations"] = OpenPoint,
-        ["POST api/misskey-accounts/{accountId:guid}/authorisations"] = OpenPoint,
-        ["POST api/microsoft-sign-ins/accounts/{accountId:guid}"] = OpenPoint,
-        ["POST api/microsoft-sign-ins/accounts/{accountId:guid}/open-links"] = OpenPoint,
-        ["POST api/telegram-sign-ins/accounts/{accountId:guid}"] = OpenPoint,
     };
 
     [Test]

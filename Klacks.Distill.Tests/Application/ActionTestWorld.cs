@@ -89,6 +89,8 @@ internal sealed class ActionTestWorld : IMediator
 
     internal bool PassRunning { get; set; }
 
+    internal bool RecoveryRestricted { get; set; }
+
     internal Exception? FailCommandsWith { get; set; }
 
     internal Action? OnCommand { get; set; }
@@ -113,7 +115,14 @@ internal sealed class ActionTestWorld : IMediator
     }
 
     internal AssistantActionExecutor Executor() =>
-        new(this, Notes, CurrentValues(), Audit, Transactions, Time, NullLogger<AssistantActionExecutor>.Instance);
+        new(this, Notes, CurrentValues(), Audit, Transactions, Time, Session(), NullLogger<AssistantActionExecutor>.Instance);
+
+    internal IOwnerSessionState Session()
+    {
+        var session = Substitute.For<IOwnerSessionState>();
+        session.RecoveryRestricted.Returns(_ => RecoveryRestricted);
+        return session;
+    }
 
     internal PendingAssistantActionStore Store => _store ??= new PendingAssistantActionStore(Time);
 

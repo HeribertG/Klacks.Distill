@@ -256,6 +256,8 @@ builder.Services.AddSingleton<IPendingAssistantActionStore, PendingAssistantActi
 builder.Services.AddScoped<IAssistantActionLogRepository, AssistantActionLogRepository>();
 builder.Services.AddScoped<IAssistantActionTransactions, AssistantActionTransactions>();
 builder.Services.AddScoped<AssistantActionCurrentValues>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IOwnerSessionState, HttpOwnerSessionState>();
 builder.Services.AddScoped<AssistantActionExecutor>();
 builder.Services.AddScoped<AssistantActionTurnState>();
 builder.Services.AddScoped<IAssistantActionProposer, AssistantActionProposer>();

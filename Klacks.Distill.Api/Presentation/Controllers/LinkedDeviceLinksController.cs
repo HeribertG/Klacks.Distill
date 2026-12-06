@@ -47,6 +47,7 @@ public sealed class LinkedDeviceLinksController(IMediator mediator) : Controller
     /// <response code="409">Body <c>{ kind: StillLinked }</c> (the account needs no new link), or the helper is not available as for a
     /// start.</response>
     /// <response code="429">As for a start.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("accounts/{accountId:guid}")]
     public async Task<IActionResult> Relink(Guid accountId, [FromBody] RelinkInput input, CancellationToken cancellationToken) =>
         Answer(await mediator.Send(new StartRelinkCommand(accountId, input), cancellationToken));

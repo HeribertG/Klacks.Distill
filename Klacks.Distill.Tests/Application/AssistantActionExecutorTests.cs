@@ -315,6 +315,55 @@ public class AssistantActionExecutorTests
         _world.KeptOpen.ShouldBe(ids, ignoreOrder: true);
     }
 
+    [Test]
+    public async Task A_restricted_session_may_not_raise_the_daily_token_limit_but_may_lower_it()
+    {
+        _world.RecoveryRestricted = true;
+
+        var raise = await Execute(AssistantActionKind.DailyTokenLimit, "50000");
+
+        raise.Outcome.ShouldBe(AssistantActionOutcome.Refused);
+        _world.Commands.ShouldBeEmpty();
+        _world.SettingRow!.DailyTokenBudget.ShouldBe(40_000);
+        _world.Audit.Entries.ShouldHaveSingleItem().Outcome.ShouldBe(AssistantActionOutcome.Refused);
+
+        (await Execute(AssistantActionKind.DailyTokenLimit, "1000")).Outcome.ShouldBe(AssistantActionOutcome.Executed);
+        _world.SettingRow.DailyTokenBudget.ShouldBe(1_000);
+    }
+
+    [Test]
+    public async Task A_restricted_session_may_not_switch_the_ai_on_again()
+    {
+        _world.SettingRow!.DailyTokenBudget = 0;
+        _world.RecoveryRestricted = true;
+
+        (await Execute(AssistantActionKind.DailyTokenLimit, "1")).Outcome.ShouldBe(AssistantActionOutcome.Refused);
+        _world.SettingRow.DailyTokenBudget.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_restricted_session_may_not_undo_a_lowering_of_the_daily_token_limit()
+    {
+        var lowered = await Execute(AssistantActionKind.DailyTokenLimit, "0");
+        _world.RecoveryRestricted = true;
+
+        var undo = await _world.Executor().UndoAsync(lowered.LogId!.Value, CancellationToken.None);
+
+        undo!.Outcome.ShouldBe(AssistantActionOutcome.Refused);
+        _world.SettingRow!.DailyTokenBudget.ShouldBe(0);
+        _world.RecoveryRestricted = false;
+        (await _world.Executor().UndoAsync(lowered.LogId!.Value, CancellationToken.None))!.Outcome.ShouldBe(AssistantActionOutcome.Executed);
+        _world.SettingRow.DailyTokenBudget.ShouldBe(40_000);
+    }
+
+    [Test]
+    public async Task A_restricted_session_may_still_change_other_settings()
+    {
+        _world.RecoveryRestricted = true;
+
+        (await Execute(AssistantActionKind.NoteLanguage, "fr")).Outcome.ShouldBe(AssistantActionOutcome.Executed);
+    }
+
     private Task<AssistantActionResult> Execute(
         AssistantActionKind kind, string? value, params Guid[] targets) =>
         Execute(kind, value, AssistantActionOrigin.ConfirmIcon, targets);

@@ -435,6 +435,29 @@ public class PasskeyApiTests
     }
 
     [Test]
+    public async Task A_recovery_session_may_change_the_note_language_and_lower_the_budget_but_never_raise_it()
+    {
+        const string settingsPath = "/api/settings";
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        var budget = JsonDocument.Parse(await travel.GetStringAsync(settingsPath)).RootElement.GetProperty("dailyTokenBudget").GetInt32();
+
+        var raise = await travel.PutAsJsonAsync(settingsPath, new { noteLanguage = "fr", dailyTokenBudget = budget + 1 });
+        ShouldBeRestricted(raise);
+        JsonDocument.Parse(await travel.GetStringAsync(settingsPath)).RootElement.GetProperty("noteLanguage").GetString().ShouldNotBe("fr");
+
+        (await travel.PutAsJsonAsync(settingsPath, new { noteLanguage = "fr", dailyTokenBudget = budget })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await travel.PutAsJsonAsync(settingsPath, new { noteLanguage = "fr", dailyTokenBudget = budget - 1 })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var stored = JsonDocument.Parse(await travel.GetStringAsync(settingsPath)).RootElement;
+        stored.GetProperty("noteLanguage").GetString().ShouldBe("fr");
+        stored.GetProperty("dailyTokenBudget").GetInt32().ShouldBe(budget - 1);
+
+        using var owner = await SignInWithCodeAsync(factory);
+        (await owner.PutAsJsonAsync(settingsPath, new { noteLanguage = "fr", dailyTokenBudget = budget + 1 })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
     public async Task A_passkey_in_its_wait_never_confirms_an_unrestricted_session_and_a_restricted_one_cannot_end_other_sessions()
     {
         var factory = await InternetFactoryAsync();

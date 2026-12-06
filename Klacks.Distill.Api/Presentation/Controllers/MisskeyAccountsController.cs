@@ -8,6 +8,8 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -43,6 +45,7 @@ public sealed class MisskeyAccountsController(IMediator mediator) : ControllerBa
     /// <response code="424">Body <c>{ reason }</c>.</response>
     /// <response code="429">The server rate-limited the request; header <c>Retry-After</c>.</response>
     /// <response code="502">The server could not be reached or is not usable.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("{accountId:guid}/authorisations")]
     public async Task<IActionResult> Renew(Guid accountId, CancellationToken cancellationToken) =>
         Answer(await mediator.Send(new StartMisskeyRenewalCommand(accountId), cancellationToken));

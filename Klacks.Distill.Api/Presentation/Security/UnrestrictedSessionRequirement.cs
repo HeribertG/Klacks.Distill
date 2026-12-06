@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Presentation.Security;
 /// together with a fresh sign-in; the passkey policy needs it too. The policy <see cref="SessionPolicyName"/> needs it alone (owner
 /// decision 2026-12-06): it guards what a stranger on the recovery way could destroy or redirect without a step-up being sensible,
 /// such as deleting a source account, an AI provider or model, an MCP token, the assistant history or the profile picture, replacing an
-/// account password, a processing mode or a token, ending a linked device, the alert language and the name of a passkey. Normal work
+/// account password, a processing mode or a token, renewing the sign-in of an existing account (Microsoft also for the open
+/// links, Telegram, Discourse, Misskey, a linked-device re-link), ending a linked device, the alert language and the name of a passkey. Normal work
 /// (notes, display names, icons) stays open; <c>UnrestrictedRouteGuardTests</c> keeps every other write route on a justified list. A restricted session is answered 403 with
 /// <see cref="ResponseHeaderName"/> = <see cref="ResponseHeaderValue"/> (<see cref="FreshSignInResultHandler"/>), never with the
 /// fresh-sign-in mark, because no step-up lifts the restriction.

@@ -7,6 +7,8 @@ using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -54,6 +56,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
     /// <response code="400">Malformed body, or the account is not a Telegram account.</response>
     /// <response code="404">No account has this id.</response>
     /// <response code="409">A sign-in for this account is already waiting; nothing was sent to Telegram.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("accounts/{accountId:guid}")]
     public async Task<IActionResult> Renew(Guid accountId, [FromBody] TelegramRenewSignInInput input, CancellationToken cancellationToken) =>
         Started(await mediator.Send(new StartTelegramSignInCommand(null, accountId, input.PhoneNumber), cancellationToken));

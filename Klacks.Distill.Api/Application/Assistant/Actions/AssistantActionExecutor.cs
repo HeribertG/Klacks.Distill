@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Models.Assistant;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Assistant.Actions;
@@ -22,7 +23,8 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 /// nothing is written), together with its own entry and the undone mark. Outcomes without a change (Refused, TargetGone,
 /// NothingToChange, AlreadyRunning, Failed) are logged on a best-effort basis. Only the wait for the turn is cancellable: once the
 /// executor writes, it finishes without the caller's token. Executions and undos run one at a time; logs carry kind, origin, outcome,
-/// count and duration, never a value or a note.
+/// count and duration, never a value or a note. A session restricted to the recovery way may not raise the daily token limit, neither by
+/// a confirmed card nor by an undo of a lowering (<see cref="DailyTokenBudgetRules"/>): that ends Refused and changes nothing.
 /// </summary>
 /// <param name="mediator">Sends the narrow commands</param>
 /// <param name="notes">Tells which notes the assistant may see and which of them have a fact set</param>
@@ -30,6 +32,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 /// <param name="audit">Stores the audit entries</param>
 /// <param name="transactions">Opens the transaction of a change and its audit entry</param>
 /// <param name="timeProvider">Names the time of an entry</param>
+/// <param name="session">Tells whether the session of the request is restricted to the recovery way</param>
 /// <param name="logger">Receives kind, origin, outcome, count and duration</param>
 public sealed class AssistantActionExecutor(
     IMediator mediator,
@@ -38,6 +41,7 @@ public sealed class AssistantActionExecutor(
     IAssistantActionLogRepository audit,
     IAssistantActionTransactions transactions,
     TimeProvider timeProvider,
+    IOwnerSessionState session,
     ILogger<AssistantActionExecutor> logger)
 {
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
@@ -159,6 +163,11 @@ public sealed class AssistantActionExecutor(
             return await RecordAsync(kind, origin, AssistantActionOutcome.NothingToChange, now, value);
         }
 
+        if (RaisesBudgetInRestrictedSession(kind, now, value))
+        {
+            return await RecordAsync(kind, origin, AssistantActionOutcome.Refused, now, value);
+        }
+
         await using var transaction = await transactions.BeginAsync(CancellationToken.None);
         await SendSettingAsync(kind, value);
         var entry = Entry(kind, origin, AssistantActionOutcome.Executed, [], now, value);
@@ -188,6 +197,11 @@ public sealed class AssistantActionExecutor(
                     null, entry.Kind, AssistantActionOutcome.ChangedMeanwhile, [], entry.AfterValue, entry.BeforeValue);
             }
 
+            if (RaisesBudgetInRestrictedSession(entry.Kind, entry.AfterValue, entry.BeforeValue))
+            {
+                return new AssistantActionResult(null, entry.Kind, AssistantActionOutcome.Refused, [], entry.AfterValue, entry.BeforeValue);
+            }
+
             await using var transaction = await transactions.BeginAsync(CancellationToken.None);
             var changed = IsNoteKind(entry.Kind)
                 ? await SendFactsAsync(entry.TargetIds, FactOf(entry.Kind), AssistantActionValueRules.IsTrue(entry.BeforeValue))
@@ -207,6 +221,13 @@ public sealed class AssistantActionExecutor(
             return new AssistantActionResult(null, entry.Kind, AssistantActionOutcome.Failed, [], entry.AfterValue, entry.BeforeValue);
         }
     }
+
+    private bool RaisesBudgetInRestrictedSession(AssistantActionKind kind, string? from, string? to) =>
+        kind == AssistantActionKind.DailyTokenLimit
+        && session.RecoveryRestricted
+        && (!AssistantActionValueRules.TryParseBudget(from, out var current)
+            || !AssistantActionValueRules.TryParseBudget(to, out var wanted)
+            || !DailyTokenBudgetRules.MayChange(recoveryRestricted: true, current, wanted));
 
     private async Task<bool> StillAsSetAsync(AssistantActionLogEntry entry)
     {

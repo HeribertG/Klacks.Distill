@@ -4,6 +4,8 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Klacks.Distill.Api.Presentation.Security;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
@@ -52,6 +54,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     /// <response code="429">Three sign-ins are already waiting.</response>
     /// <response code="412">Microsoft rejected the configured application (wrong client id or app registration); nothing was started.</response>
     /// <response code="502">Microsoft refused the request for another reason or could not be reached.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("accounts/{accountId:guid}")]
     public Task<IActionResult> Renew(Guid accountId, CancellationToken cancellationToken) =>
         StartAsync(new StartMicrosoftSignInCommand(null, accountId), cancellationToken);
@@ -69,6 +72,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     /// <response code="424">The mailbox needs a new Microsoft sign-in first ("Neu anmelden"); nothing was sent to Microsoft.</response>
     /// <response code="429">Three sign-ins are already waiting.</response>
     /// <response code="502">Microsoft refused the request for another reason or could not be reached.</response>
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("accounts/{accountId:guid}/open-links")]
     public Task<IActionResult> StartOpenLinks(Guid accountId, CancellationToken cancellationToken) =>
         StartAsync(new StartMicrosoftSignInCommand(null, accountId, MicrosoftSignInPurpose.OpenLinks), cancellationToken);

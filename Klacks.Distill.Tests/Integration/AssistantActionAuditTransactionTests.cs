@@ -12,6 +12,7 @@ using Klacks.Distill.Tests.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using NSubstitute;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -20,7 +21,8 @@ namespace Klacks.Distill.Tests.Integration;
 /// The fail-closed audit on the real application and the guarded test database (<c>distill_test</c>): a confirmed action stores its
 /// change and its audit row together; when the audit row cannot be stored, the change is rolled back and the outcome is Failed; an
 /// undo whose audit fails after it wrote rolls back the inverse change, the mark and its row; a fetch that finds a pass running keeps
-/// no Executed row, only its AlreadyRunning row; a second undo of the same entry is refused and changes nothing.
+/// no Executed row, only its AlreadyRunning row; a second undo of the same entry is refused and changes nothing. The undo tests run as
+/// an unrestricted session: outside a request the executor counts as restricted and would refuse the raise an undo of a lowering is.
 /// </summary>
 [TestFixture]
 public class AssistantActionAuditTransactionTests
@@ -71,6 +73,7 @@ public class AssistantActionAuditTransactionTests
     {
         using var factory = new DistillApiFactory(services =>
         {
+            AsUnrestrictedSession(services);
             services.RemoveAll<IAssistantActionLogRepository>();
             services.AddScoped<IAssistantActionLogRepository>(provider => new FailingUndoAuditLog(
                 new AssistantActionLogRepository(provider.GetRequiredService<DistillDbContext>(), TimeProvider.System)));
@@ -111,7 +114,7 @@ public class AssistantActionAuditTransactionTests
     [Test]
     public async Task A_second_undo_of_the_same_entry_is_refused_and_changes_nothing()
     {
-        using var factory = new DistillApiFactory();
+        using var factory = new DistillApiFactory(AsUnrestrictedSession);
         var confirmed = await ConfirmAsync(factory);
         var first = await UndoAsync(factory, confirmed.Result.LogId!.Value);
         await using (var context = TestDatabase.CreateContext())
@@ -152,6 +155,12 @@ public class AssistantActionAuditTransactionTests
         using var scope = factory.Services.CreateScope();
         var actions = scope.ServiceProvider.GetRequiredService<IAssistantActionService>();
         return (await actions.ConfirmAsync(action.Id, AssistantActionOrigin.ConfirmIcon, CancellationToken.None)).ShouldNotBeNull();
+    }
+
+    private static void AsUnrestrictedSession(IServiceCollection services)
+    {
+        services.RemoveAll<IOwnerSessionState>();
+        services.AddSingleton(Substitute.For<IOwnerSessionState>());
     }
 
     private static Task<int?> BudgetAsync(DistillDbContext context) =>
