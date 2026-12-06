@@ -6,16 +6,16 @@
  * In the local mode the API signs in at once and the dashboard opens. Both fields are emptied when the request is sent, whatever
  * the answer. When someone else set the password meanwhile (409, or 404 in the internet mode), the page says so and offers the
  * sign-in instead. In the internet mode (the API reports setupCodeRequired) the setup needs the one-time setup code. The setup link
- * of the installation carries it in the fragment (/setup#code=…): the page takes it from there, removes the fragment at once from the
- * address bar and history, hides the code field and shows the server as confirmed. Without a valid code in the link the first step
- * asks the owner to confirm the server with the code. The code is checked only when the authenticator starts: a wrong code (403) or a
+ * of the installation carries it in the fragment (/setup#code=…); SetupLinkCodeService took it out of the address before the router
+ * started, and the page takes it from there once: then the code field is hidden and a line says that the code came from the link
+ * (nothing is checked yet). Without a valid code in the link the first step asks the owner to confirm the server with the code. The code is checked only when the authenticator starts: a wrong code (403) or a
  * block after too many wrong codes (429, the wait in minutes) brings back the code step with the field. Then come the authenticator
  * (QR code and the key to type by hand, confirmed by one current code; the password and the setup code wait in memory only until the
  * setup is sent) and the recovery codes, shown once, which the owner confirms having kept before the dashboard opens. A waiting
  * authenticator that expired (409) sends the owner back to the password. When the browser supports passkeys, a last step offers to add
  * the first passkey (recommended, "Skip" opens the dashboard without one).
  */
-import { ChangeDetectionStrategy, Component, computed, DOCUMENT, ElementRef, inject, OnDestroy, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnDestroy, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -36,13 +36,13 @@ import { passkeyErrorKey } from '../../../application/session/passkey-error.help
 import { PASSKEY_LABEL_MAX_LENGTH } from '../../../domain/constants/passkey.constants';
 import { passkeyLabelOf } from '../../../domain/helpers/passkey-label.helper';
 import { SessionService } from '../../../application/session/session.service';
+import { SetupLinkCodeService } from '../../../application/session/setup-link-code.service';
 import { lockedWaitMinutes } from '../../../application/shared/lock-wait.helper';
 import { statusOf } from '../../../application/shared/http-status.helper';
 import { DEFAULT_SIGNED_IN_URL, LOGIN_URL } from '../../../domain/constants/app-paths.constants';
 import { SETUP_CODE_MAX_LENGTH } from '../../../domain/constants/setup-code.constants';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
 import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
-import { setupCodeFromFragment } from '../../../domain/helpers/setup-code-fragment.helper';
 import { groupTotpKey } from '../../../domain/helpers/totp-key.helper';
 import { TotpEnrolment } from '../../../domain/models/session/totp-enrolment.interface';
 import { CodeInputComponent } from '../../shared/code-input/code-input.component';
@@ -68,7 +68,7 @@ export class SetupComponent implements OnDestroy {
   private readonly firstField = viewChild<PasswordInputComponent>('firstField');
   private readonly codeField = viewChild(CodeInputComponent);
   private readonly setupCodeField = viewChild<ElementRef<HTMLInputElement>>('setupCodeField');
-  private readonly linkCode = this.takeCodeFromLink();
+  private readonly linkCode = inject(SetupLinkCodeService).take();
   private heldPassword = '';
   private heldSetupCode = '';
 
@@ -178,14 +178,6 @@ export class SetupComponent implements OnDestroy {
     }
     this.errorKey.set(null);
     this.phase.set('password');
-  }
-
-  private takeCodeFromLink(): string | null {
-    const { location, defaultView } = inject(DOCUMENT);
-    const hash = location.hash;
-    if (hash === '') return null;
-    defaultView?.history.replaceState(defaultView.history.state, '', location.pathname + location.search);
-    return setupCodeFromFragment(hash);
   }
 
   private backToCode(): void {

@@ -6,11 +6,14 @@
 # WhatsApp helper and Klacks.Stt there under the runner's heavy lock; the archive comes back to THIS computer and goes on to the
 # server (the server's key never leaves this computer, the runner never talks to the server); install-release.sh on the server
 # writes an encrypted dump first, unpacks, switches /opt/distill/current, restarts the services, checks them and switches back on a
-# failed check. Prints no secret.
+# failed check. While the first setup is open, the end of the install shows the setup link (it holds the one-time setup code); with
+# -HideSetupLink it only names `sudo distill-setup-link`. Prints no other secret.
 #
 # -RepositoryPath: the Distill working copy to build from (default: the repository this script lies in)
 # -Ref:            commit, branch or tag to build (default HEAD)
 # -SkipInstall:    only build and fetch the archive
+# -HideSetupLink:  do not print the setup link (for agents and automation, whose output is logged); the owner then runs
+#                  `sudo distill-setup-link` on the server
 
 param(
     [string]$RepositoryPath = (Split-Path $PSScriptRoot -Parent),
@@ -22,7 +25,8 @@ param(
     [string]$ServerHost = 'root@5.222.34.170',
     [string]$ServerKey = 'C:/SourceCode/Hetzner/distill_server_2026-12-04',
     [string]$LocalReleases = (Join-Path $HOME 'Klacks.Distill.Releases'),
-    [switch]$SkipInstall
+    [switch]$SkipInstall,
+    [switch]$HideSetupLink
 )
 
 Set-StrictMode -Version Latest
@@ -94,7 +98,8 @@ try {
     if (-not $SkipInstall) {
         Invoke-Remote $ServerHost $ServerKey 'install -d -m 0700 /root/distill-incoming'
         Copy-ToRemote $ServerHost $ServerKey @($archiveName, "$archiveName.sha256") '/root/distill-incoming'
-        Invoke-Remote $ServerHost $ServerKey "/usr/local/sbin/distill-install-release /root/distill-incoming/$archiveName"
+        $hideLink = if ($HideSetupLink) { 'DISTILL_HIDE_SETUP_LINK=1 ' } else { '' }
+        Invoke-Remote $ServerHost $ServerKey "$hideLink/usr/local/sbin/distill-install-release /root/distill-incoming/$archiveName"
     }
 }
 finally {

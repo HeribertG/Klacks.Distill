@@ -49,7 +49,8 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
    also a copy of `/etc/distill/keyring-certificate.pfx` and the line `Security__KeyRingCertificatePassword` of
    `/etc/distill/distill.env` (never in the same place as the backups).
 4. Deploy a release from the development PC (next section). While no account exists, its last lines show the **setup link**
-   (`https://<host>/setup#code=XXXX-XXXX-XXXX-XXXX`); keep it for step 6.
+   (`https://<host>/setup#code=XXXX-XXXX-XXXX-XXXX`); keep it for step 6. **Agents and automation** deploy with
+   `deploy.ps1 -HideSetupLink`: their output is logged, so the install then only names `sudo distill-setup-link`.
    Authorise the backup fetch key of the owner's PC (made there once with
    `ssh-keygen -t ed25519 -N "" -C distill-fetch -f C:\SourceCode\Hetzner\distill_fetch_ed25519`, then
    `icacls <key> /inheritance:r /grant:r "%USERNAME%:F"`): copy only the `.pub` file to the server and write, as root,
@@ -64,8 +65,8 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
 6. First setup: open the setup link from step 4 from an allowed address. The page takes the one-time setup code from the link
    (the part after `#` never reaches the server, so it is in no Caddy or API log), removes it from the address bar and asks only for
    the password, the authenticator and the recovery codes. Lost the link? `sudo distill-setup-link` on the server shows it again (it
-   reads `PublicOrigin` from `/etc/distill/distill.env` and the code from **`/var/lib/distill/setup-code.txt`**, 0600, user
-   `distill`). Without a link the page first asks to confirm the server with the code. The code is never written to the journal; the
+   reads `PublicOrigin` and `SetupCodePath` from `/etc/distill/distill.env`, default **`/var/lib/distill/setup-code.txt`**, 0600, user
+   `distill`, and first asks the API over its socket whether the setup is still open, so it never shows a dead link). Without a link the page first asks to confirm the server with the code. The code is never written to the journal; the
    journal only says that the setup is open and names `distill-setup-link`. Without the code file the command says whether Distill is
    set up already, not running (`systemctl status distill-api`), or needs a restart (after `distill-reset-owner`).
    **Servers prepared before 2026-12-06:** run `bash deploy/server-setup.sh <host>` once more (it never overwrites a secret); it
@@ -81,6 +82,7 @@ From the development PC (PowerShell 7), in the Distill repository:
 pwsh deploy/deploy.ps1                 # builds HEAD
 pwsh deploy/deploy.ps1 -Ref origin/main
 pwsh deploy/deploy.ps1 -SkipInstall    # only build and fetch the archive
+pwsh deploy/deploy.ps1 -HideSetupLink  # agents/automation: never print the setup link
 ```
 
 The script bundles the commit (`git bundle`, also for local branches), builds on the Hostinger runner under

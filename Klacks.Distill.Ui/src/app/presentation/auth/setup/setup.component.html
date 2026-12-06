@@ -43,8 +43,8 @@
 
       @if (phase() === 'password') {
         @if (codeRequired() && codeFromLink()) {
-          <p class="server-confirmed" id="setup-server-confirmed">
-            <span aria-hidden="true">&#10003;</span> {{ 'setup.server-confirmed' | translate }}
+          <p class="code-from-link" id="setup-code-from-link">
+            <span aria-hidden="true">&#10003;</span> {{ 'setup.code-from-link' | translate }}
           </p>
         }
         <app-username-hint />

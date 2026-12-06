@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { PlatformLocation } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MockPlatformLocation } from '@angular/common/testing';
 import { ApplicationInitStatus } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -13,6 +15,7 @@ import { DashboardComponent } from './presentation/workplace/dashboard/dashboard
 import { ProfileHomeComponent } from './presentation/workplace/profile/profile-home/profile-home.component';
 import { HEADER_SEARCH_ROUTE_DATA, MESSAGES_HEADER_SEARCH, NOTES_HEADER_SEARCH } from './presentation/surface/header/header-search.constants';
 import { SessionService } from './application/session/session.service';
+import { SetupLinkCodeService } from './application/session/setup-link-code.service';
 import { setupRequiredGuard } from './application/session/setup-required.guard';
 import { signedInGuard } from './application/session/signed-in.guard';
 import { signedOutGuard } from './application/session/signed-out.guard';
@@ -46,6 +49,19 @@ describe('appConfig', () => {
     expect(TestBed.inject(TranslateService).instant('common.save')).toBe('Speichern');
     expect(document.documentElement.lang).toBe('de');
     expect(['light', 'dark']).toContain(document.documentElement.getAttribute('data-theme'));
+  });
+
+  it('takes the setup code out of the address of the setup link before the first page', async () => {
+    const platform = new MockPlatformLocation({ startUrl: 'http://distill.test/setup#code=ABCD-EFGH-JKMN-PQRS' });
+    TestBed.configureTestingModule({
+      providers: [...appConfig.providers, provideHttpClientTesting(), { provide: PlatformLocation, useValue: platform }],
+    });
+    const init = TestBed.inject(ApplicationInitStatus);
+    TestBed.inject(HttpTestingController).match(() => true).forEach((request) => request.flush({}));
+    await init.donePromise;
+
+    expect(platform.url).toBe('/setup');
+    expect(TestBed.inject(SetupLinkCodeService).take()).toBe('ABCD-EFGH-JKMN-PQRS');
   });
 
   it('marks API requests with the request-guard header and ends the UI session on a 401', async () => {

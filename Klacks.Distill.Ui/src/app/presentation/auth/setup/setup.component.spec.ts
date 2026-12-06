@@ -1,12 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { PlatformLocation } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { importProvidersFrom } from '@angular/core';
+import { MockPlatformLocation } from '@angular/common/testing';
+import { ApplicationRef, importProvidersFrom } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, Routes } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SessionService } from '../../../application/session/session.service';
+import { SetupLinkCodeService } from '../../../application/session/setup-link-code.service';
 import { BrowserPasskeyService } from '../../../infrastructure/webauthn/browser-passkey.service';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { expectPasswordManagerOptOut, expectUsernameHint } from '../../../testing/username-hint.testing';
@@ -20,20 +23,23 @@ describe('SetupComponent', () => {
   let translate: TranslateService;
 
   let passkeyCreate: ReturnType<typeof vi.fn>;
+  let platform: MockPlatformLocation;
 
-  const create = async (codeRequired = false, passkeysEnabled = false, hash = ''): Promise<void> => {
-    history.replaceState(null, '', `/setup${hash}`);
+  const configure = (codeRequired: boolean, passkeysEnabled: boolean, hash: string, routes: Routes): void => {
+    platform = new MockPlatformLocation({ startUrl: `http://distill.test/setup${hash}` });
     passkeyCreate = vi.fn();
     TestBed.configureTestingModule({
       imports: [SetupComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
+        provideRouter(routes),
+        { provide: PlatformLocation, useValue: platform },
         { provide: BrowserPasskeyService, useValue: { supported: () => true, create: passkeyCreate, get: vi.fn() } },
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
+    TestBed.inject(SetupLinkCodeService).capture();
     translate = TestBed.inject(TranslateService);
     translate.use('en');
     const session = TestBed.inject(SessionService);
@@ -42,6 +48,10 @@ describe('SetupComponent', () => {
     session.setupCodeRequired.set(codeRequired);
     session.passkeysEnabled.set(passkeysEnabled);
     http = TestBed.inject(HttpTestingController);
+  };
+
+  const create = async (codeRequired = false, passkeysEnabled = false, hash = ''): Promise<void> => {
+    configure(codeRequired, passkeysEnabled, hash, []);
     navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     fixture = TestBed.createComponent(SetupComponent);
     fixture.detectChanges();
@@ -52,7 +62,6 @@ describe('SetupComponent', () => {
   afterEach(() => {
     http.verify();
     vi.restoreAllMocks();
-    history.replaceState(null, '', '/');
   });
 
   const input = (id: string): HTMLInputElement => host.querySelector(`#${id}`) as HTMLInputElement;
@@ -208,7 +217,7 @@ describe('SetupComponent', () => {
     expect(host.querySelector('#setup-code-hint')?.textContent).toContain('sudo distill-setup-link');
     expect(host.querySelector('#setup-code-hint')?.textContent).not.toContain('log');
     expect(host.querySelector('#setup-password')).toBeNull();
-    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+    expect(host.querySelector('#setup-code-from-link')).toBeNull();
 
     await submit();
 
@@ -225,17 +234,16 @@ describe('SetupComponent', () => {
 
     expect(host.querySelector('#setup-code')).toBeNull();
     expect(host.querySelector('#setup-password')).not.toBeNull();
-    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+    expect(host.querySelector('#setup-code-from-link')).toBeNull();
     http.expectNone('/api/session/setup/authenticator');
   });
 
   it('takes the code from the setup link, removes it from the address at once and hides the code field', async () => {
     await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
 
-    expect(location.hash).toBe('');
-    expect(location.pathname).toBe('/setup');
+    expect(platform.url).toBe('/setup');
     expect(host.querySelector('#setup-code')).toBeNull();
-    expect(host.querySelector('#setup-server-confirmed')?.textContent).toContain('Server confirmed');
+    expect(host.querySelector('#setup-code-from-link')?.textContent).toContain('Setup code taken from the link');
     await fill('a long enough password');
 
     await submit();
@@ -248,9 +256,9 @@ describe('SetupComponent', () => {
   it('ignores a malformed code in the link, still removes it from the address and asks for the code', async () => {
     await create(true, false, '#code=<b>x</b>');
 
-    expect(location.hash).toBe('');
+    expect(platform.url).toBe('/setup');
     expect(input('setup-code').value).toBe('');
-    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+    expect(host.querySelector('#setup-code-from-link')).toBeNull();
   });
 
   it('shows the code field with the error and the hint when the API refuses the code from the link (403)', async () => {
@@ -263,16 +271,53 @@ describe('SetupComponent', () => {
     expect(alertText()).toBe('This setup code does not fit. Type sudo distill-setup-link on the server and open the link it shows now (a restart of Distill makes a new code).');
     expect(input('setup-code').value).toBe('ABCD-EFGH-JKMN-PQRS');
     expect(host.querySelector('#setup-code-hint')?.textContent).toContain('sudo distill-setup-link');
-    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+    expect(host.querySelector('#setup-code-from-link')).toBeNull();
     expect(host.querySelector('#setup-password')).toBeNull();
+  });
+
+  it('ignores a code of the wrong length in the link and asks for the code', async () => {
+    await create(true, false, '#code=ABCD-EFGH');
+
+    expect(input('setup-code').value).toBe('');
+    expect(host.querySelector('#setup-code-from-link')).toBeNull();
+  });
+
+  it('gives the code from the link to the page once only', async () => {
+    await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+
+    expect(TestBed.inject(SetupLinkCodeService).take()).toBeNull();
+  });
+
+  it.each([
+    ['a cancelled navigation', '/blocked'],
+    ['a failed navigation', '/nowhere'],
+  ])('never brings the code back into the address after %s', async (_, target) => {
+    configure(true, false, '#code=ABCD-EFGH-JKMN-PQRS', [
+      { path: 'setup', component: SetupComponent },
+      { path: 'blocked', canActivate: [() => false], children: [] },
+    ]);
+    const router = TestBed.inject(Router);
+    router.initialNavigation();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(platform.url).toBe('/setup');
+
+    await router.navigateByUrl(target).catch(() => false);
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(platform.url).toBe('/setup');
+    expect(router.url).toBe('/setup');
+    platform.back();
+    expect(platform.url).not.toContain('code');
+    http.verify();
+    http = TestBed.inject(HttpTestingController);
   });
 
   it('ignores a link in the local mode', async () => {
     await create(false, false, '#code=ABCD-EFGH-JKMN-PQRS');
 
-    expect(location.hash).toBe('');
+    expect(platform.url).toBe('/setup');
     expect(host.querySelector('#setup-code')).toBeNull();
-    expect(host.querySelector('#setup-server-confirmed')).toBeNull();
+    expect(host.querySelector('#setup-code-from-link')).toBeNull();
     expect(host.querySelector('#setup-password')).not.toBeNull();
   });
 

@@ -258,7 +258,8 @@ Api hängen. Bei der Ersteinrichtung verlangt Distill im Internet-Modus einen
 Einrichtungscode. Er steht nur in der Datei `setup-code.txt` im Datenordner neben dem Schlüsselbund (nur für das Serverkonto
 lesbar; nimm sie von Backups aus), nie im Log. Auf dem Linux-Server zeigt die Installation am Ende einen Einrichtungslink
 (`https://<host>/setup#code=…`), der den Code schon enthält; `sudo distill-setup-link` zeigt ihn erneut. Ohne Link fragt die
-Einrichtungsseite zuerst nach dem Code. Der Code bleibt bis zur Einrichtung derselbe; nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
+Einrichtungsseite zuerst nach dem Code. Im Docker-Betrieb gibt es `distill-setup-link` nicht: Dort liest du den Code aus
+`setup-code.txt` im Daten-Volume und tippst ihn auf der Einrichtungsseite ein. Der Code bleibt bis zur Einrichtung derselbe; nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
 es wieder. Danach verbindet die Einrichtung im selben Ablauf die Authenticator-App (QR-Code, ein Code) und zeigt einmal die
 Wiederherstellungscodes. Nach der Einrichtung wird die Datei gelöscht. **Vor dem Update auf L4:** Ein Server im Internet-Modus,
 dessen Konto noch keine Authenticator-App hat, startet nicht mehr; setze das Konto dort mit `reset-password.ps1` zurück und richte

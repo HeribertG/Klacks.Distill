@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Tests.Architecture;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -154,6 +155,14 @@ public class InternetModeApiTests
         request.Headers.Add(HeaderNames.Origin, ForeignOrigin);
 
         (await client.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task The_session_answer_names_an_open_setup_in_the_form_the_setup_link_command_looks_for()
+    {
+        using var client = PublicClient(StartInternet());
+
+        (await client.GetStringAsync(StatePath)).ShouldContain(SetupLinkContractTests.SetupOpenMarker);
     }
 
     [Test]

@@ -3,18 +3,18 @@
 #
 # Shows the one-time setup link of Distill (installed as /usr/local/sbin/distill-setup-link by server-setup.sh, run as root; called by
 # distill-install-release at the end of an install while the setup is open). The link is <PublicOrigin>/setup#code=<code>: the code
-# stays in the fragment, which a browser never sends to the server. Reads PublicOrigin from distill.env and the code from setup-code.txt,
-# prints the link only when the code has the shape of a setup code, and prints nothing else secret. Without the code file it asks the API
-# over its unix socket (with the public Host header) whether the setup is still open, to tell "set up already" from "not running" and
-# from "restart needed" (after distill-reset-owner). The paths can be overridden for a test run (DISTILL_ENV_FILE,
-# DISTILL_SETUP_CODE_FILE, DISTILL_API_SOCKET).
+# stays in the fragment, which a browser never sends to the server. Reads PublicOrigin and the code file (SetupCodePath, default
+# /var/lib/distill/setup-code.txt) from distill.env. It first asks the API over its unix socket (with the public Host header) whether
+# the setup is still open, so it never shows a dead link: "not running", "set up already" and "restart needed" (after
+# distill-reset-owner) get their own answer. The link is printed only when the code has the shape of a setup code; nothing else
+# secret is printed. The paths can be overridden for a test run (DISTILL_ENV_FILE, DISTILL_SETUP_CODE_FILE, DISTILL_API_SOCKET).
 #
 # Usage (as root): distill-setup-link
 
 set -euo pipefail
 
 readonly env_file="${DISTILL_ENV_FILE:-/etc/distill/distill.env}"
-readonly code_file="${DISTILL_SETUP_CODE_FILE:-/var/lib/distill/setup-code.txt}"
+readonly default_code_file="/var/lib/distill/setup-code.txt"
 readonly api_socket="${DISTILL_API_SOCKET:-/run/distill/api.sock}"
 readonly api_session="http://distill/api/session"
 readonly setup_path="setup"
@@ -26,34 +26,40 @@ readonly line="=================================================================
 [[ $EUID -eq 0 ]] || { echo "Run as root: sudo distill-setup-link" >&2; exit 1; }
 [[ -r "$env_file" ]] || { echo "Distill is not installed here ($env_file is missing)." >&2; exit 1; }
 
-origin="$(sed -n 's|^Distill__Deployment__PublicOrigin=||p' "$env_file" | tail -n1 | tr -d '\r[:space:]')"
+setting() {
+  sed -n "s|^$1=||p" "$env_file" | tail -n1 | tr -d '\r'
+}
+
+origin="$(setting Distill__Deployment__PublicOrigin | tr -d '[:space:]')"
 origin="${origin%/}"
 [[ "$origin" =~ $origin_shape ]] || { echo "No valid public address in $env_file." >&2; exit 1; }
 host="${BASH_REMATCH[1]}"
-
-if [[ -f "$code_file" ]]; then
-  code="$(tr -d '[:space:]' < "$code_file")"
-  [[ "$code" =~ $code_shape ]] || { echo "The setup code file is damaged. Run: systemctl restart distill-api, then distill-setup-link again." >&2; exit 1; }
-  echo
-  echo "$line"
-  echo "  Distill is ready. Open this link to set up your account:"
-  echo
-  echo "$origin/$setup_path#code=$code"
-  echo
-  echo "  The link works once. Keep it to yourself."
-  echo "$line"
-  echo
-  exit 0
-fi
+configured_code_file="$(setting Distill__Deployment__SetupCodePath)"
+code_file="${DISTILL_SETUP_CODE_FILE:-${configured_code_file:-$default_code_file}}"
 
 if ! session="$(curl -fs --max-time 5 --unix-socket "$api_socket" -H "Host: $host" "$api_session" 2>/dev/null)"; then
   echo "No setup link yet: is distill-api running? (systemctl status distill-api)"
   exit 1
 fi
 
-if [[ "$session" == *"$setup_open"* ]]; then
+if [[ "$session" != *"$setup_open"* ]]; then
+  echo "Distill is set up already; sign in at $origin."
+  exit 0
+fi
+
+if [[ ! -f "$code_file" ]]; then
   echo "The setup is open, but there is no setup link yet. Run: systemctl restart distill-api, then distill-setup-link again."
   exit 1
 fi
 
-echo "Distill is set up already; sign in at $origin."
+code="$(tr -d '[:space:]' < "$code_file")"
+[[ "$code" =~ $code_shape ]] || { echo "The setup code file is damaged. Run: systemctl restart distill-api, then distill-setup-link again." >&2; exit 1; }
+echo
+echo "$line"
+echo "  Distill is ready. Open this link to set up your account:"
+echo
+echo "$origin/$setup_path#code=$code"
+echo
+echo "  The link works once. Keep it to yourself."
+echo "$line"
+echo
