@@ -1,12 +1,45 @@
 # distill-sm
 
-The Distill helper for the Signal network (`cmd/distill-sm`, contract lines on stdin and stdout) and `cmd/sm-probe`, the
-build probe it grew out of. The probe proves that signalmeow (mautrix-signal) and its native part `libsignal_ffi` build, link
-and run on windows/amd64, windows/arm64, linux/amd64 and linux/arm64, and whether two builds of the same inputs give the same
-bytes; it never links an account, registers, receives or sends a message. CI builds both binaries on every target. The full
-description of the helper (what it tells you, guard, tripwire) follows in the next README revision.
+`distill-sm` is the Distill helper for the Signal network: it links as an extra device of the user's Signal account (QR only,
+without the backup capability), receives messages, and hands only the ones addressed to the owner to Distill as contract
+lines on stdin and stdout (`../contract/helper-contract.md`); stderr carries fixed codes only. It never sends messages, read
+receipts or typing and never looks up contacts by phone number. What it tells the user, what the library still sends by itself,
+the tripwire, the HTTP filter and their limits are in the parent README, section "What the Signal helper tells you (statement
+S2)". The source facts behind it are in `../docs/facts.md`, section "Signal".
+
+It grew out of `cmd/sm-probe`, the build probe, which stays: it proves that signalmeow (mautrix-signal) and its native part
+`libsignal_ffi` build, link and run on windows/amd64, windows/arm64, linux/amd64 and linux/arm64, and whether two builds of the
+same inputs give the same bytes; it never links an account, registers, receives or sends a message. CI builds both binaries on
+every target.
+
+Nothing of `distill-sm` has run against Signal's network yet: the supervised run with a second phone is still open, and no
+binary leaves CI until the third-party notices exist.
 
 Not affiliated with, endorsed by or sponsored by Signal or Signal Messenger LLC.
+
+## Packages
+
+- `cmd/distill-sm`: the entry point; silences every logger it owns, checks zerolog's global level, then runs the shared
+  session engine (`../core/session`) with the adapter.
+- `adapter`: the signalmeow side of one account (store, link, connection, handler, names, the in-memory event buffer).
+- `membuffer`: the in-memory replacement of the library's event buffer, so no message text reaches the disk.
+- `zbridge`: the zerolog writer the library logs to: codes for stderr, traffic for Distill's watchdog, the senders seen, and the
+  tripwire on outgoing WebSocket requests.
+- `netfilter`: the HTTP allow-list put in front of both library HTTP clients.
+- `mapper`: the pure decision which message becomes a note, and with which names.
+- `guard`: the listening-only guard for this module (runs with cgo, see below).
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | clean end (`shutdown`, end of stdin, or the parent process is gone) |
+| 3 | protocol fault of the session (also when the Linux start hardening fails) |
+| 4 | stdout is broken |
+| 5 | tripwire: a WebSocket request on a forbidden path or to a stranger, an HTTP request outside the allow-list, an unreadable request log line, or a failed liveness check; `protocolError` is written to stderr first |
+| 6 | build defect: zerolog's global level hides Trace lines, so the tripwire would be blind; checked before stdin is read |
+
+1 and 2 are left to the Go runtime (2 is also `sm-probe`'s usage error).
 
 ## Modes of sm-probe
 
@@ -25,7 +58,8 @@ and the licence list of the helpers (`scripts/generate-third-party-licences.mjs`
 `helpers-ci.yml` still triggers on `sm/` and still covers it in two ways: `gofmt -l .` and the guard's own-tree scan
 (`TestTheOwnTreeHasNoNativeCode`: no `import "C"`, C, assembly or `.syso` file under `Klacks.Distill.Helpers/`) both read the
 whole folder. `TestNoReplaceOfALibraryModule` reads `sm/go.mod` too. The call guard (allow-list, imports, interfaces) loads
-only `core`, `wa` and `cmd`; covering the helper's code is part of the helper plan.
+only `core`, `wa` and `cmd`. The helper's own code is checked by `sm/guard` with cgo, on each build runner for that runner's
+platform only (type checking with cgo needs a C compiler for the target); it sees nothing inside `libsignal_ffi` or BoringSSL.
 
 ## Build
 
@@ -76,6 +110,11 @@ clang/libclang, CMake, Ninja and zlib, protoc from its release; protobuf-parse f
 
 AGPL-3.0-only. libsignal is AGPL-3.0-only, mautrix-signal AGPL-3.0-or-later (its licence exceptions cover only Beeper and
 Element). Anyone who distributes a binary must offer the complete corresponding source, including these scripts and pins.
+
+Through the shared core (`core/logsink`) the module also depends on whatsmeow (MPL-2.0) and `go.mau.fi/libsignal` (GPL-3.0,
+the WhatsApp side's pure-Go libsignal), so `distill-sm` links two WhatsApp-side packages it does not need
+(`whatsmeow/util/log`, `libsignal/logger`). Moving that part of `logsink` into `wa/` is an open follow-up, to be settled before
+the notices (plan B).
 
 Notices that a distributed binary still needs (not yet collected): BoringSSL (Apache-2.0 and its other licences, `LICENSE` of
 the boring `signal-v5.3.0` checkout), LLVM libc++ and libunwind (Apache-2.0 WITH LLVM-exception, from llvm-mingw), winpthreads

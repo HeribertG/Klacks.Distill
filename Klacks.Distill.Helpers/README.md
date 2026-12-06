@@ -1,8 +1,8 @@
 # Klacks Distill Helpers
 
 Listening-only helper programs, part of Klacks Distill: they live in the folder `Klacks.Distill.Helpers/` of the `Klacks.Distill`
-repository and the binaries are built from this folder. Built: `distill-wa` (WhatsApp, whatsmeow). Planned: a Signal helper
-(signalmeow, working name `distill-sm`; only its build probe exists so far, in `sm/`). Each one stays inert until the user links an account; it then acts as an extra device of that account and delivers
+repository and the binaries are built from this folder. Built: `distill-wa` (WhatsApp, whatsmeow) and `distill-sm`
+(Signal, signalmeow with Signal's libsignal; its own Go module in `sm/`, see `sm/README.md`). Each one stays inert until the user links an account; it then acts as an extra device of that account and delivers
 only messages addressed to the owner to Distill over stdin/stdout (contract: `contract/helper-contract.md`). Licence: AGPL-3.0-only.
 
 Not affiliated with, endorsed by or sponsored by WhatsApp, Meta or Signal.
@@ -46,8 +46,8 @@ could build authenticated requests from them past the library, so the review of 
 no own package does. A library value handed as `any` to a reflective decoder in a package without a library import is not seen
 either. It cannot see what the
 library does internally or by itself (receipts, retry requests, peer messages, the active signal, pre-key uploads, the daily
-report, app-data requests, the group query below), nor code reached through cgo, which the helper does not use. The Signal
-helper is type-checked on each build runner for that runner's platform only. The supervised run covers the library's own sends.
+report, app-data requests, the group query below), nor code reached through cgo, which the WhatsApp helper does not use. The
+supervised run covers the library's own sends. For the Signal helper see "The guard under cgo" below.
 
 ## What the WhatsApp helper tells you (statement S1)
 
@@ -78,6 +78,143 @@ frame, and the helper reads that log call in memory only. If the node is a prese
 message that is not a peer message to your own phone, the helper writes the code `protocolError` and ends with exit code 5; the
 node is never logged or kept. It is not a proof (the guard and the supervised run are); a library update must repeat the check
 that every frame after the handshake goes through that one function (`docs/facts.md`, Task 19).
+
+## What the Signal helper tells you (statement S2)
+
+"Distill links to your Signal account as an extra device using an unofficial open-source program (signalmeow with Signal's
+libsignal), which names itself honestly to Signal's servers. It never sends messages, read receipts or typing, and it never
+searches your contacts by phone number. It tells Signal's servers that messages arrived, and the people who write to you see
+'Delivered' as soon as Distill has received the message, also while your phone is off. It may fetch the profile name of someone
+who writes to you and the name of a group. Your phone keeps notifying you as before. Signal says use outside its own apps is
+unsupported and can unlink or block this device at any time."
+
+Not affiliated with, endorsed by or sponsored by Signal or Signal Messenger LLC.
+
+Everything below comes from reading the pinned library source (mautrix-signal `febc9a6`, `docs/facts.md`, section "Signal") and
+from the helper's own tests. Nothing has been run against Signal's network yet: the "Delivered" timing, the phone's
+notifications and the redelivery after a crash are measured only by the supervised run with a second phone, which is still
+open. The user agent is the library's own (`signalmeow/0.1.0 libsignal/<version> go/<version>`). The device is linked by QR only
+and without the backup capability (`allowBackup` is `false`), so no history from before the link is transferred.
+
+### What the library sends by itself
+
+Besides what Distill asks for, the library itself sends, as part of receiving at all:
+
+- a delivery receipt (`PUT /v1/messages/<sender>`, encrypted like a message) for every data or edit message it handled, plus the
+  sender certificate it needs for that and sometimes a key fetch for the sender's devices. It is skipped for probable message
+  requests and for blocked direct messages;
+- a retry receipt to the sender for every message it cannot decrypt (when the error is retriable), and a reply to a retry receipt
+  that someone else's device sent;
+- the device's capabilities, once per connection (`PUT /v1/devices/capabilities`);
+- a pre-key check at connect and every 36 to 60 hours, and an upload of new pre-keys when the supply runs low;
+- a storage-key request to your own devices while the store holds no master key (again after every restart of the receive loops
+  until the key has arrived);
+- a storage-service sync (reads of the manifest and of records) when your phone announces new keys or a new storage manifest;
+- a fetch of your own PNI identity key;
+- the download of the contacts blob after your phone sends a contacts sync (the helper never asks for one:
+  `SyncContactsOnConnect` stays `false`);
+- a WebSocket ping every 30 seconds.
+
+Profile and group fetches are never automatic; the helper asks for them itself, see below. This list rests on the cited reads and
+greps; it is not a proof that no other path exists.
+
+### "Delivered"
+
+The receipt above is Signal's ordinary "Delivered" mark. The sender sees it as soon as the helper has handled the message, also
+while your phone is off. For a message that Distill notes, the helper answers the library only after Distill has stored the note
+(`ack`), so the receipt follows Distill's commit. A message the helper does not deliver (group chatter, reactions, your own
+messages from other devices, a group message of a blocked sender) is handled at once, so its sender also sees "Delivered" at once.
+The read mark never goes out.
+
+### Names
+
+The sender's name is taken from the local store first (contact name, nickname, profile name). Only when the store has no name the
+helper fetches the profile (`ContactByACI`), at most once per sender per 24 hours. A group's name is read with `RetrieveGroupByID`
+(an HTTPS read of the group from Signal's storage server), at most once per group per 24 hours, and again 10 minutes after a failed
+read. These limits are kept in memory only, so after every helper restart each sender and group can be asked once more. A name
+that looks like a phone number is dropped; a phone number is never shown.
+
+### When a message can be lost (L5)
+
+The library keeps the decrypted text and the "already processed" mark of each message in an event buffer. The helper replaces the
+library's buffer (a table in the store) with one in memory only, after every load of the device, so no message text reaches the
+disk, also not encrypted. The buffer holds at most 4096 entries; when it is full, processed entries are dropped first.
+
+- Distill refuses a message (`nack`) or misses the 30-second deadline while both processes live: the helper does not answer the
+  server, the message stays queued there, and the helper reconnects at most once every 5 minutes so that the server sends it
+  again; it is then decrypted from memory.
+- The helper or Distill crashes or restarts between decryption and Distill's commit (or the entry was dropped from the full
+  buffer): the redelivered message can no longer be decrypted, because the key it needed was already used. The library then sends
+  a retry receipt, and the message comes back only if the sender's device re-sends it. If it does not, the message is lost to
+  Distill (your phone still has it). How often this happens is measured in the supervised run (R10).
+
+### Tripwire and HTTP filter, as built
+
+The library has no single place where every send passes, so the helper watches the two routes it can and leaves the rest to the
+static guard.
+
+Prevented (stopped before anything leaves the machine):
+
+- **HTTP.** Both library HTTP clients get the helper's own transport. A request passes only when scheme, host, method and exact
+  path are on the allow-list: the provisioning and chat WebSocket handshakes, the storage manifest and record reads, the group
+  read, and CDN downloads of the contacts blob. Everything else (contact discovery by phone number, uploads, group history,
+  profile writes …) is refused before it leaves; the helper writes `protocolError` and ends with exit code 5. The upload client
+  refuses everything.
+- **WebSocket requests.** The library logs every request (verb and path) before it writes the frame; the helper reads that line in
+  memory, keeps nothing of it, and decides before the write. It stops the helper (`protocolError`, exit code 5) on a forbidden
+  path (multi-recipient sends; everything under `/v1/directory`, `/v2/directory`, `/v1/attachments`, `/v4/attachments`,
+  `/v1/sticker`, `/v1/payments`, `/v1/challenge`, `/v1/accounts`, `/v1/archives` and `/v1/backup`; profile writes; everything
+  under `/v1/devices` except the capabilities and the helper's own unlink) and on `PUT /v1/messages/<dest>` when `<dest>` is
+  neither your own account nor an account that wrote to you (or whose message failed to decrypt) in the last 10 minutes. This
+  is a list of forbidden paths, not an allow-list: a request on a path that is on neither list (for example `GET /v2/config`,
+  which the library never calls by itself) only writes a warning code (`libraryWarning`) and goes out.
+- **Unknown log shape.** If a library update changes the log line (a missing, renamed or retyped verb or path field), the request
+  is judged with an empty verb or path and stops the helper (fail closed). A test reads the pinned library source and fails when the log
+  lines the tripwire relies on change.
+- **Liveness.** The library sends the capabilities request once each time the helper starts its receive loops. If the tripwire
+  has seen no allowed request 30 seconds after the first "connected" of such a start, it assumes it is blind and stops the helper
+  (exit code 5). If the connection dropped and came back before that, the request can be lost in the reconnect; a second window
+  without an allowed request then restarts the receive loops (at most once every 5 minutes) instead of stopping the helper. A
+  connection that ends within 30 seconds (a short drain) is never judged.
+- **Unreadable line.** A log line that does not decode but contains the text `Sending WS request` is treated like a request with
+  an empty verb and path, and stops the helper.
+
+Not seen at runtime:
+
+- raw writes on the provisioning socket (the link confirmation `PUT /v1/devices/link`), which are not logged;
+- gRPC: the library opens two gRPC channels to `grpc.chat.signal.org` that bypass the HTTP filter. They stay idle unless a refused
+  function (`ReportSpam`, `ResolveUsername*`) is called, which the static guard forbids; there is no runtime hook, and every pin
+  bump must check again that no automatic path uses gRPC;
+- content. A receipt and a message to someone who just wrote look the same on the wire (both encrypted `PUT /v1/messages/…`).
+  The tripwire promises only "no sends to strangers". That the helper sends no content rests on the static guard (no send
+  function is on the allow-list) and on the supervised run.
+
+### The guard under cgo
+
+The Signal helper links Signal's native library `libsignal_ffi` (Rust, with BoringSSL) through cgo. The guard (`sm/guard`) checks
+the helper's own Go code with the same rules as above, but type checking with cgo needs a C compiler for the target, so it runs
+on each build runner for that runner's platform only, not for all four platforms on one machine. It sees nothing inside
+`libsignal_ffi` or BoringSSL, nor what the Go library does internally. A provisioning test requires `allowBackup` to be the
+literal `false`, and a dependency test refuses `github.com/mattn/go-sqlite3`, `github.com/lib/pq` and `github.com/jackc/pgx`.
+
+### What the encrypted store holds
+
+The store is the same encrypted SQLite file as for WhatsApp (see the next section), and it holds no message text. It does hold the
+account's root secrets that linking hands to every device: the account entropy pool, the master key derived from it, and the
+backup keys, besides the identity, session and pre-keys of this device, and the contact and group records that the storage sync
+brings. Whoever has the store and its key has the root of your Signal account, not just your notes.
+
+### Other limits
+
+- stderr carries only the helper's fixed codes, but a Go or Rust panic, or an error line of the gRPC library's own logger, can
+  still appear there outside those codes.
+- Windows: there is no equivalent of the Linux core-file and dumpable switches. Windows Error Reporting can write a crash dump,
+  and the page file can hold memory pages; both may contain keys and message text. "No plaintext on disk" does not cover them;
+  only full-disk encryption does.
+- A group admin's deletion of a message is ignored (the noted preview stays); payments and gift badges in a direct message give
+  no note; a reply to your story is noted as a normal direct message; an edit does not update the preview (L7).
+- If a link is cancelled in its last seconds and the library fails after Signal's server already confirmed the device, your phone
+  may keep an inactive entry under "Linked devices"; remove it there.
 
 ## What the helper keeps on disk, and what it cannot
 
