@@ -15,3 +15,5 @@ How the owner cancels everything: sign in with a passkey he had before, or with 
 In the local mode there are no passkeys; only a sign-in with the password and the app cancels.
 
 Every sign-in with a recovery code, every new passkey and every announcement is a security alert of its own, never folded into a summary, so a flood of other events cannot hide it. Without a paired notification recipient no alert can reach the owner.
+
+After the reset on the server the owner checks what a stranger may have changed, because notes, mailboxes and every setting stay: the notification recipient, the AI providers and their addresses, the accounts and the MCP settings. On a server `--clear-recipient` after `--confirm` also removes the notification recipient, so a stranger's bot gets no later alert.
