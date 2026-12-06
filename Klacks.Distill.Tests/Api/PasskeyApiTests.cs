@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Models.Assistant;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Api.Presentation.Security;
@@ -455,6 +456,37 @@ public class PasskeyApiTests
 
         using var owner = await SignInWithCodeAsync(factory);
         (await owner.PutAsJsonAsync(settingsPath, new { noteLanguage = "fr", dailyTokenBudget = budget + 1 })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task A_recovery_session_confirming_a_higher_daily_token_limit_is_refused_and_the_owner_may()
+    {
+        const string settingsPath = "/api/settings";
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        var budget = JsonDocument.Parse(await travel.GetStringAsync(settingsPath)).RootElement.GetProperty("dailyTokenBudget").GetInt32();
+        var store = factory.Services.GetRequiredService<IPendingAssistantActionStore>();
+        Guid OpenRaise()
+        {
+            var action = new PendingAssistantAction(
+                Guid.NewGuid(), AssistantActionKind.DailyTokenLimit, [], (budget + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), null,
+                _time.GetUtcNow().UtcDateTime.AddMinutes(5));
+            store.Open(action);
+            return action.Id;
+        }
+
+        var refused = await travel.PostAsync($"/api/assistant/actions/{OpenRaise()}/confirm", null);
+        refused.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonDocument.Parse(await refused.Content.ReadAsStringAsync()).RootElement.GetProperty("outcome").GetString()
+            .ShouldBe(nameof(AssistantActionOutcome.Refused));
+        JsonDocument.Parse(await travel.GetStringAsync(settingsPath)).RootElement.GetProperty("dailyTokenBudget").GetInt32().ShouldBe(budget);
+
+        using var owner = await SignInWithCodeAsync(factory);
+        var executed = await owner.PostAsync($"/api/assistant/actions/{OpenRaise()}/confirm", null);
+        JsonDocument.Parse(await executed.Content.ReadAsStringAsync()).RootElement.GetProperty("outcome").GetString()
+            .ShouldBe(nameof(AssistantActionOutcome.Executed));
+        JsonDocument.Parse(await owner.GetStringAsync(settingsPath)).RootElement.GetProperty("dailyTokenBudget").GetInt32().ShouldBe(budget + 1);
     }
 
     [Test]
