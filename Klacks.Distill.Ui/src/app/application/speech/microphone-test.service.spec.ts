@@ -113,7 +113,7 @@ describe('MicrophoneTestService', () => {
   });
 
   describe('devices', () => {
-    it('lists the microphones and asks for the status when the tile starts', async () => {
+    it('lists the microphones and asks for the status when the card starts', async () => {
       create();
 
       service.start();
@@ -669,7 +669,7 @@ describe('MicrophoneTestService', () => {
     });
   });
 
-  describe('when the tile ends', () => {
+  describe('when the card ends', () => {
     it('drops the microphone, the playback, the timer and the recording', async () => {
       vi.useFakeTimers();
       create();
@@ -684,7 +684,7 @@ describe('MicrophoneTestService', () => {
       expect((service as unknown as { recording: unknown }).recording).toBeNull();
     });
 
-    it('keeps no recording after the stop either: it is only in the tile, which is gone', async () => {
+    it('keeps no recording after the stop either: it is only in the card, which is gone', async () => {
       create();
       await record();
       http.expectOne(TRANSCRIBE_URL).flush({ text: 'x' });
@@ -694,7 +694,7 @@ describe('MicrophoneTestService', () => {
       expect((service as unknown as { recording: unknown }).recording).toBeNull();
     });
 
-    it('stops the microphone that arrives after the tile ended while the permission was still asked', async () => {
+    it('stops the microphone that arrives after the card ended while the permission was still asked', async () => {
       let allow: (value: CaptureStart) => void = () => undefined;
       capture.start.mockImplementation(() => new Promise<CaptureStart>((resolve) => (allow = resolve)));
       vi.useFakeTimers();

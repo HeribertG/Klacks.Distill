@@ -30,7 +30,6 @@ export const PASSWORD_MISMATCH_KEY = 'setup.error.mismatch';
 export const PASSWORD_BLANK_KEY = 'setup.error.blank';
 export const SETUP_CODE_MISSING_KEY = 'setup.error.code-missing';
 export const SETUP_CODE_BLOCKED_KEY = 'setup.error.code-blocked';
-export const SETUP_CODE_MAX_LENGTH = 64;
 export const SETUP_EXISTS_KEY = 'setup.error.exists';
 export const STEP_UP_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.UNPROCESSABLE_ENTITY]: 'step-up.error.wrong',

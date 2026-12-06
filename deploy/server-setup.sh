@@ -14,7 +14,7 @@
 #  5. Settings: /etc/distill/distill.env and /etc/distill/stt.env with a generated speech key (0640, group of the service).
 #  6. Key ring certificate (create-keyring-certificate.sh) and the age key pair of the backups: the PUBLIC key stays on the server,
 #     the private key is written once to /root/distill-backup-identity.txt for the owner to move into his password manager.
-#  7. systemd units, the backup timer, the reset command, the Caddyfile with an EMPTY allowlist (every client gets 403). Caddy reaches
+#  7. systemd units, the backup timer, the reset and setup link commands, the Caddyfile with an EMPTY allowlist (every client gets 403). Caddy reaches
 #     the API over the unix socket /run/distill/api.sock: distill-proxy is the primary group of distill-api and caddy its only other
 #     member.
 #     An older distill.env that still trusts a loopback proxy (TrustedProxyNetwork=127.0.0.1/32) loses that line.
@@ -112,6 +112,7 @@ fi
 echo "== 7. Units, commands, Caddy"
 install -m 0755 "$here/backup.sh" /usr/local/sbin/distill-backup
 install -m 0755 "$here/distill-reset-owner" /usr/local/sbin/distill-reset-owner
+install -m 0755 "$here/distill-setup-link" /usr/local/sbin/distill-setup-link
 install -m 0755 "$here/install-release.sh" /usr/local/sbin/distill-install-release
 install -m 0755 "$here/fetch-serve.sh" /usr/local/sbin/distill-fetch-serve
 install -m 0644 "$here/systemd/distill-api.service" "$here/systemd/distill-stt.service" \
@@ -134,4 +135,4 @@ for unit in docker.service docker.socket containerd.service; do
   systemctl disable --now "$unit" >/dev/null 2>&1 || true
 done
 
-echo "Server prepared. Next: deploy a release with deploy/deploy.ps1 (it starts distill-stt and distill-api)."
+echo "Server prepared. Next: deploy a release with deploy/deploy.ps1; at its end it shows the setup link."

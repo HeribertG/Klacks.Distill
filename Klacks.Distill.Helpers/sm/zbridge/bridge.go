@@ -3,7 +3,8 @@
 // Package zbridge is the io.Writer behind the Signal library's zerolog logger: it reads only the level, the message and a few
 // routing fields of each line, turns warnings and errors into the fixed stderr codes, and reports keepalive traffic, outgoing
 // WebSocket requests and message senders to its callbacks. No field content is ever written anywhere and no reference to the
-// written bytes is kept. Parameters: sink is the stderr sink, traffic the clock tick of an authed-socket keepalive, ws the
+// written bytes is kept. ForbiddenRequest judges each outgoing request (the tripwire) and Recent keeps the senders it may answer.
+// Parameters: sink is the stderr sink, traffic the clock tick of an authed-socket keepalive, ws the
 // outgoing-request hook (verb, path), seen the recent-sender hook.
 //
 // traffic, ws and seen must not be nil and must be goroutine-safe: the library calls them from its own goroutines, concurrently.

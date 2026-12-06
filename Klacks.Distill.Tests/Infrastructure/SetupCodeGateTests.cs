@@ -9,7 +9,8 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
-/// The one-time setup code of the internet mode: the code is written to its file (0600 outside Windows) and once to the log, it is
+/// The one-time setup code of the internet mode: the code is written to its file (0600 outside Windows) and never to the log (the log
+/// names the command that shows the setup link once per issue), it is
 /// accepted in any letter case and with or without separators, it is never replaced while the setup is open, six wrong codes block every
 /// check for fifteen minutes (also the right code), a failed write keeps the previous code, retiring deletes the file and never throws,
 /// and the local mode never issues, writes, accepts or deletes anything.
@@ -43,7 +44,7 @@ public class SetupCodeGateTests
     }
 
     [Test]
-    public void An_issued_code_is_in_the_file_and_once_in_the_log_and_is_accepted()
+    public void An_issued_code_is_in_the_file_and_is_accepted()
     {
         var gate = InternetGate();
 
@@ -52,10 +53,23 @@ public class SetupCodeGateTests
         var shown = ReadCode();
         shown.Length.ShouldBe(SetupCodeRules.Length + (SetupCodeRules.Length / SetupCodeRules.GroupLength) - 1);
         shown.Replace(SetupCodeRules.GroupSeparator.ToString(), string.Empty).ShouldAllBe(character => SetupCodeRules.Alphabet.Contains(character));
-        _logs.AllText.Count(text => text.Contains(shown, StringComparison.Ordinal)).ShouldBe(1);
         gate.Verify(shown).Result.ShouldBe(SetupCodeCheck.Accepted);
         gate.Verify(shown.ToLowerInvariant()).Result.ShouldBe(SetupCodeCheck.Accepted);
         gate.Verify(" " + shown.Replace(SetupCodeRules.GroupSeparator, ' ') + " ").Result.ShouldBe(SetupCodeCheck.Accepted);
+    }
+
+    [Test]
+    public void The_log_never_holds_the_code_and_names_the_setup_link_command_once_per_issue()
+    {
+        var gate = InternetGate();
+
+        gate.Issue();
+
+        var shown = ReadCode();
+        var compact = shown.Replace(SetupCodeRules.GroupSeparator.ToString(), string.Empty);
+        _logs.AllText.ShouldNotContain(text => text.Contains(shown, StringComparison.OrdinalIgnoreCase)
+            || text.Contains(compact, StringComparison.OrdinalIgnoreCase));
+        _logs.Messages.Count(message => message.Contains($"sudo {SetupCodeRules.LinkCommand}", StringComparison.Ordinal)).ShouldBe(1);
     }
 
     [Test]

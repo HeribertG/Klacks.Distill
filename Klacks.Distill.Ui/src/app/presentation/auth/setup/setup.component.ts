@@ -5,14 +5,17 @@
  * A password of only spaces is refused with its own message, as the API refuses it too.
  * In the local mode the API signs in at once and the dashboard opens. Both fields are emptied when the request is sent, whatever
  * the answer. When someone else set the password meanwhile (409, or 404 in the internet mode), the page says so and offers the
- * sign-in instead. In the internet mode (the API reports setupCodeRequired) the page also asks for the one-time setup code from the
- * server log or code file (a wrong code is 403, a block after too many wrong codes 429 with the wait in minutes), and the setup has two
- * more steps: the authenticator (QR code and the key to type by hand, confirmed by one current code; the password and the setup code
- * wait in memory only until the setup is sent) and the recovery codes, shown once, which the owner confirms having kept before the
- * dashboard opens. A waiting authenticator that expired (409) or a refused setup code sends the owner back to the first step. When the
- * browser supports passkeys, a last step offers to add the first passkey (recommended, "Skip" opens the dashboard without one).
+ * sign-in instead. In the internet mode (the API reports setupCodeRequired) the setup needs the one-time setup code. The setup link
+ * of the installation carries it in the fragment (/setup#code=…); SetupLinkCodeService took it out of the address before the router
+ * started, and the page takes it from there once: then the code field is hidden and a line says that the code came from the link
+ * (nothing is checked yet). Without a valid code in the link the first step asks the owner to confirm the server with the code. The code is checked only when the authenticator starts: a wrong code (403) or a
+ * block after too many wrong codes (429, the wait in minutes) brings back the code step with the field. Then come the authenticator
+ * (QR code and the key to type by hand, confirmed by one current code; the password and the setup code wait in memory only until the
+ * setup is sent) and the recovery codes, shown once, which the owner confirms having kept before the dashboard opens. A waiting
+ * authenticator that expired (409) sends the owner back to the password. When the browser supports passkeys, a last step offers to add
+ * the first passkey (recommended, "Skip" opens the dashboard without one).
  */
-import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnDestroy, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
@@ -23,7 +26,6 @@ import {
   PASSWORD_RULES_KEY,
   SETUP_AUTHENTICATOR_ERROR_KEYS,
   SETUP_CODE_BLOCKED_KEY,
-  SETUP_CODE_MAX_LENGTH,
   SETUP_CODE_MISSING_KEY,
   SETUP_ERROR_KEYS,
   SETUP_EXISTS_KEY,
@@ -34,9 +36,11 @@ import { passkeyErrorKey } from '../../../application/session/passkey-error.help
 import { PASSKEY_LABEL_MAX_LENGTH } from '../../../domain/constants/passkey.constants';
 import { passkeyLabelOf } from '../../../domain/helpers/passkey-label.helper';
 import { SessionService } from '../../../application/session/session.service';
+import { SetupLinkCodeService } from '../../../application/session/setup-link-code.service';
 import { lockedWaitMinutes } from '../../../application/shared/lock-wait.helper';
 import { statusOf } from '../../../application/shared/http-status.helper';
 import { DEFAULT_SIGNED_IN_URL, LOGIN_URL } from '../../../domain/constants/app-paths.constants';
+import { SETUP_CODE_MAX_LENGTH } from '../../../domain/constants/setup-code.constants';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
 import { errorKeyFor } from '../../../domain/helpers/error-key.helper';
 import { groupTotpKey } from '../../../domain/helpers/totp-key.helper';
@@ -48,7 +52,7 @@ import { RecoveryCodesListComponent } from '../../shared/recovery-codes-list/rec
 import { UsernameHintComponent } from '../../shared/username-hint/username-hint.component';
 import { SetupPhase } from './setup-phase.type';
 
-const BACK_TO_START_STATUSES: readonly number[] = [HttpStatus.CONFLICT, HttpStatus.FORBIDDEN, HttpStatus.TOO_MANY_REQUESTS];
+const BACK_TO_CODE_STATUSES: readonly number[] = [HttpStatus.FORBIDDEN, HttpStatus.TOO_MANY_REQUESTS];
 
 @Component({
   selector: 'app-setup',
@@ -63,6 +67,8 @@ export class SetupComponent implements OnDestroy {
   private readonly passkeys = inject(PasskeyService);
   private readonly firstField = viewChild<PasswordInputComponent>('firstField');
   private readonly codeField = viewChild(CodeInputComponent);
+  private readonly setupCodeField = viewChild<ElementRef<HTMLInputElement>>('setupCodeField');
+  private readonly linkCode = inject(SetupLinkCodeService).take();
   private heldPassword = '';
   private heldSetupCode = '';
 
@@ -70,8 +76,9 @@ export class SetupComponent implements OnDestroy {
   readonly maxLength = this.session.passwordMaxLength;
   readonly codeRequired = this.session.setupCodeRequired;
   readonly codeMaxLength = SETUP_CODE_MAX_LENGTH;
-  readonly phase = signal<SetupPhase>('password');
-  readonly setupCode = signal('');
+  readonly codeFromLink = signal(this.linkCode !== null);
+  readonly phase = signal<SetupPhase>(this.codeRequired() && this.linkCode === null ? 'server' : 'password');
+  readonly setupCode = signal(this.linkCode ?? '');
   readonly password = signal('');
   readonly repeat = signal('');
   readonly totpCode = signal('');
@@ -102,6 +109,10 @@ export class SetupComponent implements OnDestroy {
     }
     if (this.phase() === 'passkey') {
       this.addPasskey();
+      return;
+    }
+    if (this.phase() === 'server') {
+      this.confirmServer();
       return;
     }
     const clientKey = this.clientCheck();
@@ -160,6 +171,20 @@ export class SetupComponent implements OnDestroy {
       });
   }
 
+  private confirmServer(): void {
+    if (this.setupCode().trim() === '') {
+      this.showKey(SETUP_CODE_MISSING_KEY);
+      return;
+    }
+    this.errorKey.set(null);
+    this.phase.set('password');
+  }
+
+  private backToCode(): void {
+    this.codeFromLink.set(false);
+    this.phase.set('server');
+  }
+
   goToLogin(): void {
     void this.router.navigateByUrl(LOGIN_URL);
   }
@@ -168,7 +193,6 @@ export class SetupComponent implements OnDestroy {
     if (this.password().length > 0 && this.password().trim() === '') return PASSWORD_BLANK_KEY;
     if (!this.lengthOk()) return PASSWORD_RULES_KEY;
     if (!this.repeatOk()) return PASSWORD_MISMATCH_KEY;
-    if (this.codeRequired() && this.setupCode().trim() === '') return SETUP_CODE_MISSING_KEY;
     return null;
   }
 
@@ -217,7 +241,10 @@ export class SetupComponent implements OnDestroy {
     if (status === HttpStatus.NOT_FOUND) {
       this.forgetSecrets();
       this.ownerExists.set(true);
-    } else if (BACK_TO_START_STATUSES.includes(status)) {
+    } else if (this.codeRequired() && BACK_TO_CODE_STATUSES.includes(status)) {
+      this.forgetSecrets();
+      this.backToCode();
+    } else if (status === HttpStatus.CONFLICT) {
       this.forgetSecrets();
       this.phase.set('password');
     }
@@ -227,6 +254,7 @@ export class SetupComponent implements OnDestroy {
   private showFailure(error: unknown): void {
     const status = statusOf(error);
     this.ownerExists.set(status === HttpStatus.CONFLICT || (this.codeRequired() && status === HttpStatus.NOT_FOUND));
+    if (this.codeRequired() && BACK_TO_CODE_STATUSES.includes(status)) this.backToCode();
     const minutes = lockedWaitMinutes(error);
     if (minutes !== null) {
       this.showKey(SETUP_CODE_BLOCKED_KEY, { minutes });
@@ -248,6 +276,10 @@ export class SetupComponent implements OnDestroy {
   private showKey(key: string, params: Record<string, number> = {}): void {
     this.errorParams.set(params);
     this.errorKey.set(key);
-    queueMicrotask(() => (this.phase() === 'authenticator' ? this.codeField()?.focus() : this.firstField()?.focus()));
+    queueMicrotask(() => {
+      if (this.phase() === 'authenticator') this.codeField()?.focus();
+      else if (this.phase() === 'server') this.setupCodeField()?.nativeElement.focus();
+      else this.firstField()?.focus();
+    });
   }
 }

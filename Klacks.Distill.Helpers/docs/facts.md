@@ -556,3 +556,56 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   - Not available: global dial options (`internal.AddGlobalDialOptions`, `dialoptions.go:45-48`) are in `grpc/internal`, not importable;
     the dialer is `internal.NetDialerWithTCPKeepalive()` (`internal/transport/http2_client.go:201`) unless a `WithContextDialer` is passed,
     which only the library's own call could do.
+- **Decision (owner coordinator, Task 6, 2026-12-06): no runtime hook on `web.SignalTLSConfig`.** Setting `VerifyConnection` would be a write
+  to a library package variable and need a new `AllowedFields` entry after the guard loop was closed, and the config is shared, not
+  possibly shared: `signalTransport.TLSClientConfig = SignalTLSConfig` (`web/web.go:71-74`) serves chat, storage and CDN, so a wrong
+  `VerifyConnection` would kill every connection of the helper. **Revisit trigger:** at every pin bump of mautrix-signal re-check that no
+  automatic path (connect, receive loop, timers, allowed functions) uses `cli.GRPC`; switch to a hook only if such a path appears.
+
+### Task 6: tripwire rules and HTTP allow-list (read in the module cache, `febc9a6`, 2026-12-06)
+
+- **ID forms.** `ServiceID.String()` (`libsignalgo/serviceid.go:107-111`) writes an ACI as the bare lowercase UUID and a PNI as `PNI:<uuid>`
+  (`ServiceIDType.String` `:44,46`, uppercase type). `sender_name` (`receiving.go:538`, `Stringer`) and `sender` (`:498`) use that form;
+  both lines come after the non-ACI check (`:470-476`), so a fed sender is always an ACI. The send path is `/v1/messages/<recipient.String()>`
+  (`sending.go:975`, `recipient libsignalgo.ServiceID`), so a PNI destination is `/v1/messages/PNI:<uuid>`. `sendContent` has a branch for
+  the own PNI (`sending.go:928`); grep found no automatic caller that passes a PNI as destination (`NewPNIServiceID`/`PNIServiceID()` only at
+  `provisioning.go:272`, `receiving.go:593,956`, `username.go:70`), and the tripwire stops such a send. The automatic PNI identity fetch
+  (`receiving.go:956-965`) is `GET /v2/keys/PNI:<uuid>/1?pq=true`, allowed.
+  `zbridge.normaliseServiceID` cuts the query, lowercases, drops `aci:`, keeps `pni:` and returns `""` for anything that is not a canonical
+  UUID; `Recent.Add/Has` and the destination comparison use it, so a PNI never equals an ACI and an empty or malformed id never matches.
+- **WS call sites (every `SendRequest`, grep 2026-12-06) and the tripwire verdict:** Allow: `PUT /v1/devices/capabilities` (`provisioning.go:386`);
+  `GET /v2/keys?identity=aci|pni` (`keys.go:547-548,560`); `PUT /v2/keys?identity=…` (`keys.go:372`); `GET /v2/keys/<serviceid>/<device or *>?pq=true`
+  (`keys.go:429-436`; the device segment is a number when a specific device is asked, the serviceid may be `PNI:<uuid>`); `GET
+  /v1/certificate/delivery<query>` (`sending.go:83`); `GET /v1/certificate/auth/group?…` (`groups.go:334-335`); `GET /v1/profile/<aci>[/<version>[/<credential>?credentialType=…]]`
+  on the unauthed socket (`profile.go:266-284`, `signalID uuid.UUID`, so always the bare ACI); `GET /v1/storage/auth` (`serviceauth.go:44,61`);
+  `PUT /v1/messages/<dest>` (`sending.go:983,986`) to the own ACI or a recent sender; `DELETE /v1/devices/<id>` (`provisioning.go:394`) only
+  while unlinking and only for the own device id (`cli.Store.DeviceID`). Repeated slashes are collapsed before matching; any PUT under
+  `/v1/messages` without a valid destination (no dest, `/v1/messagesX`, a sub path) is Stop. Stop: `PUT /v1/messages/multi_recipient?…` (`senderkey.go:224,231`), `GET /v2/directory/auth` (`serviceauth.go:40`),
+  `GET /v4/attachments/form/upload?…` (`attachments.go:280-281`), `GET /v1/sticker/pack/form/<n>` (`sticker.go:205`), `PUT /v1/accounts/name`
+  (`devicename.go:65`, `UpdateDeviceName`, no caller in signalmeow), `PUT`/`DELETE /v1/accounts/<gcm|apn>` (`pushreg.go:46,48`, only from
+  `RegisterFCM`/`RegisterAPNs`, no caller); `/v1/payments`, `/v1/challenge` (only a comment at `sending.go:1189`) and `PUT /v1/profile` have no
+  call site and are listed as limits. Warn: `GET /v2/config` (`client.go:157`, `GetRemoteConfig`, no internal caller; there is no `/v1/config`),
+  `GET /v1/devices/transfer_archive?timeout=…` (`backup.go:298-299`, refused backup path). `PUT /v1/devices/link` (`provisioning.go:472`) is a
+  raw write (`web.CreateWSRequest`) on the provisioning-confirm socket, not `sendRequestInternal`, so it is never logged and never reaches the
+  tripwire. No automatic read lives under `/v1/accounts/`.
+- **HTTP host and port.** Every URL the library builds has no port: `SendHTTPRequest` and `GetAttachment` use `"https://" + host + path`
+  (`web/web.go:117,252`), the sockets `url.URL{Scheme: "wss", Host: APIHostname, Path: WebsocketPath}` (`web/signalwebsocket.go:274-279`; the
+  unauthed socket is the same URL with nil `User`, `client.go:146`; provisioning `provisioning.go:97-101,423-427`), and coder/websocket
+  v1.8.15 only swaps `wss` to `https` before `http.NewRequestWithContext` (`dial.go:194-204`, also for redirects `:88-96`). The filter therefore
+  requires scheme `https`, compares `URL.Hostname()` lowercased with port empty or `443`, matches the byte-exact `URL.EscapedPath()` (no
+  cleaning; `/v2/groups/` and `/v1/websocket` are refused) and refuses dot segments. `r.Host` is not read. CDSI is `cdsi.signal.org`
+  (`contactdiscovery.go:45,110-116`), refused. The storage manifest is two rules (exact `/v1/storage/manifest` and prefix
+  `/v1/storage/manifest/version/`, `storageservice.go:303-305`), stricter than one prefix, so `/v1/storage/manifestX` is refused.
+- **`OverrideURL`** (`web/web.go:103,118-119`) replaces the whole URL; it is set only in the upload path (`attachments.go:327,342,368`,
+  `UploadAttachment`, refused; signed upload locations on foreign hosts), which goes through `SignalUploadHTTPClient` and its empty allow-list.
+- **Preconditions for Tasks 9/10.**
+  - The bridge logger for the receive context must run at Trace: `"Decrypted message"` (`receiving.go:548`) and `"Sending WS request"`
+    (`web/signalwebsocket.go:597`) are Debug lines, and the keepalive is Trace (E4).
+  - `Bridge.Write` -> `seen` -> `Recent.Add` must run synchronously on the library's goroutine (no async or diode writer between zerolog
+    and the bridge); otherwise the delivery or retry receipt can be judged before its sender is recorded and is stopped.
+  - `Context.Own` and `Context.OwnDevice` must be set before `StartReceiveLoops`: the storage-key request to the own ACI fires right after
+    connect while `MasterKey == nil` (`receiving.go:286-288`).
+  - `Stop` ends the process synchronously inside the `ws` callback (protocolError, then exit 5 `session.ExitTripwire`).
+- **Honest limit.** The tripwire sees only verb and path, so it cannot tell a reply with content from a receipt to a recent sender. That
+  the helper sends no content rests on the static guard (no send function is allow-listed); the tripwire promises only "no sends to
+  strangers" (and no listed upload, directory, account or profile write request).

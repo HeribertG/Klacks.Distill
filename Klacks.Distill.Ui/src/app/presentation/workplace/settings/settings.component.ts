@@ -2,7 +2,7 @@
 
 /**
  * The page "Einstellungen": the AI (providers, models, general), the accounts (mailboxes, Slack, Telegram), the speech
- * recognition and the voice, the notifications and the external AI tools (MCP; a card of its own that loads on its own and takes
+ * recognition, the voice and the test of the microphone and the speech recognition, the notifications and the external AI tools (MCP; a card of its own that loads on its own and takes
  * no part in the scrolling), each in a section with a header that opens and closes it (all open when the page opens; a closed section stays in the page, only hidden, so its
  * data and open dialogs are not lost). A link to the page with the fragment "accounts" (the old accounts page, the dashboard)
  * opens the accounts section and scrolls to its card, and scrolls once more when the AI and the accounts section have their first
@@ -26,6 +26,7 @@ import { AiSettingsComponent } from '../ai-settings/ai-settings.component';
 import { AccountsCardComponent } from '../mailboxes/accounts-card.component';
 import { McpSettingsCardComponent } from '../mcp/mcp-settings-card.component';
 import { OwnerNotificationSettingsCardComponent } from '../owner-notifications/owner-notification-settings-card.component';
+import { SpeechMicrophoneTestCardComponent } from '../speech/speech-microphone-test-card.component';
 import { SpeechSettingsCardComponent } from '../speech/speech-settings-card.component';
 import { SpeechVoiceCardComponent } from '../speech/speech-voice-card.component';
 import { SettingsSection } from './settings-section.type';
@@ -41,6 +42,7 @@ const LOADING_SECTION_COUNT = 2;
     AccountsCardComponent,
     SpeechSettingsCardComponent,
     SpeechVoiceCardComponent,
+    SpeechMicrophoneTestCardComponent,
     OwnerNotificationSettingsCardComponent,
     McpSettingsCardComponent,
   ],

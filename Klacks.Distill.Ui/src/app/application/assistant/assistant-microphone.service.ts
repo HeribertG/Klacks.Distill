@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The microphone of the assistant bar. toggle starts a recording (with the microphone chosen in the profile test, else the
+ * The microphone of the assistant bar. toggle starts a recording (with the microphone chosen in the microphone test card of the settings, else the
  * system default), a second toggle ends it and sends it once to the speech recognition in the page language; the recognised text
  * goes out through transcripts (the bar puts it into the field, the owner sends it) and an empty text gives a hint instead.
  * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once

@@ -5,9 +5,10 @@
  * password changes, sign-outs, locks after wrong passwords and a reset on the server), each row with its time, address, device type
  * and browser; the steps of this browser marked, failed steps and locks set apart. Read only: the log cannot be changed here. The
  * tile provides the page service, so the data ends with it. When the notification overview of the bell says that a security alert
- * would not reach the owner (no working bot and chat), the tile warns that security alerts need a recipient.
+ * would not reach the owner (no working bot and chat), the tile warns that security alerts need a recipient and links to the section "Benachrichtigungen" of the settings, where the bot and the chat are set up.
  */
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { OwnerNotificationOverviewService } from '../../../../application/owner-notifications/owner-notification-overview.service';
 import { LanguageService } from '../../../../application/preferences/language.service';
@@ -28,6 +29,7 @@ import {
   SIGN_IN_EVENT_OUTCOME_KEYS,
   SIGN_IN_EVENT_OUTCOME_KINDS,
 } from '../../../../domain/constants/sign-in-event-keys.constants';
+import { AppPaths, SETTINGS_NOTIFICATIONS_FRAGMENT } from '../../../../domain/constants/app-paths.constants';
 import { SIGN_IN_EVENTS_PAGE_LINKS } from '../../../../domain/constants/paging.constants';
 import { formatShortTimestamp } from '../../../../domain/helpers/date-format.helper';
 import { SignInEvent } from '../../../../domain/models/session/sign-in-event.interface';
@@ -35,7 +37,7 @@ import { SimplePaginationComponent } from '../../../shared/simple-pagination/sim
 
 @Component({
   selector: 'app-profile-sign-ins',
-  imports: [TranslateModule, SimplePaginationComponent],
+  imports: [TranslateModule, RouterLink, SimplePaginationComponent],
   providers: [SignInEventsPageService],
   templateUrl: './profile-sign-ins.component.html',
   styleUrl: './profile-sign-ins.component.scss',
@@ -49,6 +51,8 @@ export class ProfileSignInsComponent implements OnInit {
   protected readonly alertsNeedRecipient = computed(() => this.overview()?.securityAlertsReady === false);
 
   protected readonly pageLinks = SIGN_IN_EVENTS_PAGE_LINKS;
+  protected readonly settingsPath = `/${AppPaths.SETTINGS}`;
+  protected readonly notificationsFragment = SETTINGS_NOTIFICATIONS_FRAGMENT;
 
   ngOnInit(): void {
     this.page.load();

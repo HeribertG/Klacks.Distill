@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Tests.Architecture;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -157,11 +158,20 @@ public class InternetModeApiTests
     }
 
     [Test]
+    public async Task The_session_answer_names_an_open_setup_in_the_form_the_setup_link_command_looks_for()
+    {
+        using var client = PublicClient(StartInternet());
+
+        (await client.GetStringAsync(StatePath)).ShouldContain(SetupLinkContractTests.SetupOpenMarker);
+    }
+
+    [Test]
     public async Task The_setup_needs_the_code_from_the_file_and_is_404_once_the_owner_exists()
     {
         using var client = PublicClient(StartInternet());
         var code = File.ReadAllText(_codeFile).Trim();
-        _factory!.Logs.AllText.Count(text => text.Contains(code, StringComparison.Ordinal)).ShouldBe(1);
+        _factory!.Logs.AllText.ShouldNotContain(text => text.Contains(code, StringComparison.Ordinal));
+        _factory.Logs.Messages.ShouldContain(message => message.Contains(SetupCodeRules.LinkCommand, StringComparison.Ordinal));
 
         (await SetupAsync(client, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await SetupAsync(client, WrongCode)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);

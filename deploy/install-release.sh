@@ -7,7 +7,9 @@
 # helper, which Distill checks before it starts the helper), switches the symlink /opt/distill/current in one rename, restarts
 # distill-stt and distill-api and checks both (Stt on 127.0.0.1, the API on its unix socket as the user caddy, so a socket Caddy
 # cannot open fails the check, with the public Host header). A failed
-# check switches back to the previous release and restarts it. A release from before the unix socket does not start with the settings
+# check switches back to the previous release and restarts it. While the first setup is open (the setup code file exists), the end of a
+# successful install shows the setup link (distill-setup-link); with DISTILL_HIDE_SETUP_LINK=1 (deploy.ps1 -HideSetupLink) it only
+# names the command. A release from before the unix socket does not start with the settings
 # of a later one (systemd unit, distill.env, Caddyfile); switching back across that change needs those files restored first. The three newest releases are kept for a manual rollback (distill-install-release --rollback).
 #
 # Usage (as root): distill-install-release <archive.tar.gz> | --rollback
@@ -22,10 +24,14 @@ readonly api_socket="/run/distill/api.sock"
 readonly api_health="http://distill/api/session"
 readonly stt_health="http://127.0.0.1:5095/health"
 readonly health_attempts=60
+readonly default_setup_code_file="/var/lib/distill/setup-code.txt"
+readonly setup_link="/usr/local/sbin/distill-setup-link"
 
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
 public_host="$(sed -n 's|^Distill__Deployment__PublicOrigin=https://||p' /etc/distill/distill.env | cut -d/ -f1 | cut -d: -f1)"
 [[ -n "$public_host" ]] || { echo "No public origin in /etc/distill/distill.env." >&2; exit 1; }
+setup_code_file="$(sed -n 's|^Distill__Deployment__SetupCodePath=||p' /etc/distill/distill.env | tail -n1 | tr -d '\r')"
+setup_code_file="${setup_code_file:-$default_setup_code_file}"
 
 switch_to() {
   ln -sfn "$1" "$current.next"
@@ -98,3 +104,10 @@ fi
 ls -1dt "$releases"/distill-* | tail -n +"$((keep + 1))" | { grep -v -x "$target" || true; } | xargs -r rm -rf
 rm -f "$archive" "$archive.sha256"
 echo "Installed $name."
+if [[ -f "$setup_code_file" && -x "$setup_link" ]]; then
+  if [[ "${DISTILL_HIDE_SETUP_LINK:-}" == "1" ]]; then
+    echo "Distill is ready for its first setup: run sudo distill-setup-link on the server to show the setup link."
+  else
+    "$setup_link" || echo "The setup link could not be shown; run: sudo distill-setup-link" >&2
+  fi
+fi

@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Logic of the tile "Mikrofon & Spracherkennung Test" of the profile page, provided by the tile, so everything ends with it.
+ * Logic of the card "Mikrofon & Spracherkennung Test" of the section "Sprache" of the settings page, provided by the card, so everything ends with it.
  * The microphone list (names appear after the microphone was allowed once) and the chosen microphone, which is kept in the
  * browser as a preference; it is used only while it is in the list (the list is empty before the first permission, so the
  * system default is used then), and a chosen microphone that is not in the list or is gone falls back to the system default
@@ -12,7 +12,7 @@
  * silence), a level meter, playback, and the transcription: the recording is encoded as mono 16-bit WAV at 16 kHz, checked
  * against the size limit of the API before anything is sent, sent once in the language of the page, and the text (or "nothing
  * recognised", or the text of the failure) is shown. The recording lives in memory only: it is replaced by the next one and
- * dropped, together with the microphone, the timer and the playback, when the tile ends (also while the permission is still
+ * dropped, together with the microphone, the timer and the playback, when the card ends (also while the permission is still
  * being asked).
  * @param devices - The microphones the browser lists
  * @param selectedDeviceId - The id of the chosen microphone as the list shows it; empty for the system default

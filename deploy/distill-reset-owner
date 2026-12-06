@@ -4,9 +4,9 @@
 # Server reset of every way into Distill (login design §7.1), installed as /usr/local/sbin/distill-reset-owner. Runs the API's own
 # command "--reset-owner" as the service user with exactly the environment of distill-api.service (same database), in a transient
 # systemd unit. Without --confirm it only tells whether an owner exists. After a reset Distill must be restarted; the start then
-# writes a new setup code to its log and to /var/lib/distill/setup-code.txt (never printed here). A reset keeps every setting; with
-# --clear-recipient it removes the notification recipient (bot and chat) too. After the new setup check the recipient, the AI providers
-# and their addresses, the accounts and the MCP settings: a stranger who was signed in may have changed them.
+# writes a new setup code to /var/lib/distill/setup-code.txt (never printed here; distill-setup-link shows it as the setup link). A reset
+# keeps every setting; with --clear-recipient it removes the notification recipient (bot and chat) too. After the new setup check the
+# recipient, the AI providers and their addresses, the accounts and the MCP settings: a stranger who was signed in may have changed them.
 #
 # Usage (as root): distill-reset-owner [--confirm [--clear-recipient]]
 
@@ -31,4 +31,5 @@ systemd-run --quiet --wait --pipe --collect \
 
 if [[ "${1:-}" == "--confirm" ]]; then
   echo "Now: systemctl restart distill-api"
+  echo "Then: distill-setup-link shows the new setup link."
 fi

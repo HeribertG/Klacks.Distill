@@ -3,6 +3,9 @@
     <h1 class="auth-title">{{ 'setup.title' | translate }}</h1>
 
     @switch (phase()) {
+      @case ('server') {
+        <p class="intro" id="setup-server-intro">{{ 'setup.server-intro' | translate }}</p>
+      }
       @case ('password') {
         <p class="intro">{{ 'setup.intro' | translate: ruleParams() }}</p>
       }
@@ -18,7 +21,32 @@
     }
 
     <form class="auth-form" (submit)="submit($event)" novalidate>
+      @if (phase() === 'server') {
+        <label class="form-label" for="setup-code">{{ 'setup.code' | translate }}</label>
+        <input
+          class="form-control"
+          type="text"
+          id="setup-code"
+          name="setup-code"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          required
+          [attr.maxlength]="codeMaxLength"
+          aria-describedby="setup-code-hint setup-error"
+          #setupCodeField
+          [value]="setupCode()"
+          (input)="setupCode.set(setupCodeField.value)"
+        />
+        <p class="code-hint" id="setup-code-hint">{{ 'setup.code-hint' | translate }}</p>
+      }
+
       @if (phase() === 'password') {
+        @if (codeRequired() && codeFromLink()) {
+          <p class="code-from-link" id="setup-code-from-link">
+            <span aria-hidden="true">&#10003;</span> {{ 'setup.code-from-link' | translate }}
+          </p>
+        }
         <app-username-hint />
         <label class="form-label" for="setup-password">{{ 'setup.password' | translate }}</label>
         <app-password-input
@@ -45,25 +73,6 @@
           [(value)]="repeat"
         />
 
-        @if (codeRequired()) {
-          <label class="form-label mt-3" for="setup-code">{{ 'setup.code' | translate }}</label>
-          <input
-            class="form-control"
-            type="text"
-            id="setup-code"
-            name="setup-code"
-            autocomplete="off"
-            autocapitalize="characters"
-            spellcheck="false"
-            required
-            [attr.maxlength]="codeMaxLength"
-            aria-describedby="setup-code-hint setup-error"
-            #codeField
-            [value]="setupCode()"
-            (input)="setupCode.set(codeField.value)"
-          />
-          <p class="code-hint" id="setup-code-hint">{{ 'setup.code-hint' | translate }}</p>
-        }
 
         <ul class="rules" id="setup-rules" aria-live="polite">
           <li [class.ok]="lengthOk()">{{ 'setup.rule.length' | translate: ruleParams() }}</li>

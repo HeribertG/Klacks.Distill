@@ -262,9 +262,9 @@ describe('AssistantMicrophoneService', () => {
   });
 
   it.each([
-    ['denied', 'profile.microphone.record.denied'],
-    ['no-device', 'profile.microphone.record.no-device'],
-    ['failed', 'profile.microphone.record.failed'],
+    ['denied', 'settings.speech.microphone.record.denied'],
+    ['no-device', 'settings.speech.microphone.record.no-device'],
+    ['failed', 'settings.speech.microphone.record.failed'],
   ] as const)('shows the text for a microphone that fails with %s', async (failure, key) => {
     capture.start.mockResolvedValue(failure);
 
@@ -279,7 +279,7 @@ describe('AssistantMicrophoneService', () => {
     await record();
     microphone.toggle();
 
-    expect(microphone.messageKey()).toBe('profile.microphone.record.nothing');
+    expect(microphone.messageKey()).toBe('settings.speech.microphone.record.nothing');
     expect(api.transcribe).not.toHaveBeenCalled();
   });
 
@@ -287,7 +287,7 @@ describe('AssistantMicrophoneService', () => {
     await record();
     onLost();
 
-    expect(microphone.messageKey()).toBe('profile.microphone.record.lost');
+    expect(microphone.messageKey()).toBe('settings.speech.microphone.record.lost');
     expect(microphone.phase()).toBe('idle');
     expect(api.transcribe).not.toHaveBeenCalled();
   });

@@ -43,7 +43,9 @@ describe('SettingsComponent', () => {
   const answerSpeech = (): void => {
     const stored = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' };
     for (const request of http.match(SPEECH_SETTINGS)) request.flush(stored);
-    http.expectOne(SPEECH_STATUS).flush({ engine: 'LocalStt', ready: true, reason: null });
+    const statusRequests = http.match(SPEECH_STATUS);
+    expect(statusRequests.length).toBe(2);
+    for (const request of statusRequests) request.flush({ engine: 'LocalStt', ready: true, reason: null });
     http.expectOne(SPEECH_VOICE).flush({ ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' });
     http.expectOne(NOTIFICATION_SETTINGS).flush(ownerNotificationSettingsOf());
     answerMcpReads(http);
@@ -107,6 +109,7 @@ describe('SettingsComponent', () => {
     expect(body('settings-section-ai').querySelector('app-ai-settings')).not.toBeNull();
     expect(body('settings-section-accounts').querySelector('app-accounts-card')).not.toBeNull();
     expect(body('settings-section-speech').querySelector('app-speech-settings-card')).not.toBeNull();
+    expect(body('settings-section-speech').querySelector('app-speech-microphone-test-card')).not.toBeNull();
     expect(body('settings-section-notifications').querySelector('app-owner-notification-settings-card')).not.toBeNull();
     expect(body('settings-section-mcp').querySelector('app-mcp-settings-card')).not.toBeNull();
   });
@@ -153,8 +156,17 @@ describe('SettingsComponent', () => {
   it('offers neither the profile nor the theme nor the page language: they stay on the profile page', async () => {
     await open();
 
-    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['general-greeting', 'speech-engine', 'voice-select']);
+    expect(Array.from(host.querySelectorAll('select')).map((select) => select.id)).toEqual(['general-greeting', 'speech-engine', 'voice-select', 'microphone-test-device']);
     expect(host.querySelector('app-profile-custom-setting, app-profile-password')).toBeNull();
+  });
+
+  it('shows the test of the microphone and the speech recognition as the third card of the speech section, in the width of the other cards', async () => {
+    await open();
+
+    const cards = Array.from(body('settings-section-speech').querySelectorAll('.container-profilline > *'));
+    expect(cards.map((card) => card.tagName.toLowerCase())).toEqual(['app-speech-settings-card', 'app-speech-voice-card', 'app-speech-microphone-test-card']);
+    expect(cards[2].classList.contains('container-setting-small')).toBe(true);
+    expect(textOf(cards[2].querySelector('h3'))).toBe('Microphone & speech recognition test');
   });
 
   it('gives the accounts card the anchor "accounts" and does not scroll without the fragment', async () => {

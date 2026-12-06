@@ -3,46 +3,51 @@
     {{ 'profile.title' | translate }}
   </h1>
 
-  <div id="profile-home-row" class="container-profilline">
+  <div id="profile-home-row" class="container-profilline profile-home-row">
     <app-profile-custom-setting
       id="profile-custom-setting"
       class="container-profile-small container-profile-login-margin first border-right-card border-bottom-card"
-    />
-    <app-profile-password
-      id="profile-password"
-      class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
-    />
-    <app-profile-second-factor
-      id="profile-second-factor"
-      class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
-    />
-    @if (passkeysEnabled()) {
-      <app-profile-passkeys
-        id="profile-passkeys"
-        class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
-      />
-    }
-    <app-profile-pending-changes
-      id="profile-pending-changes"
-      class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
-    />
-    <app-profile-devices
-      id="profile-devices"
-      class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
-    />
-    <app-profile-sign-ins
-      id="profile-sign-ins"
-      class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
     />
     <app-profile-picture
       id="profile-picture"
       class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
     />
-    <app-profile-microphone-test
-      id="profile-microphone-test"
-      class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
-    />
   </div>
+
+  <section aria-labelledby="profile-home-security-heading">
+    <h2 id="profile-home-security-heading" class="profile-home-section-heading">
+      {{ 'profile.section.security' | translate }}
+    </h2>
+
+    <div id="profile-home-security-row" class="container-profilline profile-home-row">
+      <app-profile-password
+        id="profile-password"
+        class="container-profile-small container-profile-login-margin first border-right-card border-bottom-card"
+      />
+      <app-profile-second-factor
+        id="profile-second-factor"
+        class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
+      />
+      @if (passkeysEnabled()) {
+        <app-profile-passkeys
+          id="profile-passkeys"
+          class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
+        />
+      }
+      <app-profile-pending-changes
+        id="profile-pending-changes"
+        class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
+      />
+      <app-profile-devices
+        id="profile-devices"
+        class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
+      />
+      <app-profile-sign-ins
+        id="profile-sign-ins"
+        class="container-profile-small container-profile-login-margin border-right-card border-bottom-card"
+      />
+    </div>
+  </section>
 
   <div class="bottom-border-space"></div>
 </div>
