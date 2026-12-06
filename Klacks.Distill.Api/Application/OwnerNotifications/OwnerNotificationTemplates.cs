@@ -94,7 +94,7 @@ public static class OwnerNotificationTemplates
     {
         SignInEventKind.RecoveryPathLocked => set.RecoveryLockAdvice,
         _ when SecurityAlertTriggers.IsLock(kind) => set.LockAdvice,
-        _ => set.Advice,
+        _ => set.KindAdvice.TryGetValue(kind, out var advice) ? advice : set.Advice,
     };
 
     private static bool ShowsMethod(SignInEventKind kind) => kind is SignInEventKind.SignIn or SignInEventKind.Setup;

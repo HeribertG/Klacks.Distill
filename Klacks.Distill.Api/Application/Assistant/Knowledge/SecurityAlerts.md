@@ -12,7 +12,7 @@ What is reported, each as its own message:
 
 A single wrong password, a wrong code, a lock of one address and a confirmation of the sign-in are not reported; they stand in the sign-in log only.
 
-The message has fixed words only: what happened, the way, the device type and browser (for example "iPhone Safari"), the IP address and the time in Distill's time zone, then "Not you? ... sign out everywhere and change the password". It never holds a name, a password, a code or text from outside.
+The message has fixed words only: what happened, the way, the device type and browser (for example "iPhone Safari"), the IP address and the time in Distill's time zone, then one line on what to do when it was not the owner. That line fits the kind: a new passkey asks to check the list under "My Profile", "Passkeys" and remove unknown passkeys; a new or removed authenticator app asks to connect the own app again; new recovery codes say that the old ones no longer work; a replaced recipient asks to set up the own bot and chat again; the reset on the server asks to check the server, the recipient, the AI providers and the accounts; a sign-in says "sign out everywhere and change the password". It never holds a name, a password, a code or text from outside.
 
 Rules:
 - at once, also at night: the quiet hours and the limit of one message every 2 hours do not apply, and an alert does not delay the other notifications;

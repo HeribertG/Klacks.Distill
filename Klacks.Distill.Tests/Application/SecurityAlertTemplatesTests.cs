@@ -56,6 +56,29 @@ public class SecurityAlertTemplatesTests
         }
     }
 
+    [Test]
+    public void Every_change_but_a_sign_in_has_its_own_advice_in_every_language()
+    {
+        var changes = SecurityAlertTriggers.AlertWhenSucceeded.Where(kind => kind != SignInEventKind.SignIn).ToList();
+
+        foreach (var language in OwnerNotificationLanguages.All)
+        {
+            var set = SecurityAlertTemplateTexts.ByLanguage[language];
+            changes.Where(kind => !set.KindAdvice.ContainsKey(kind)).ShouldBeEmpty(language);
+            set.KindAdvice.Values.ShouldAllBe(advice => advice != set.Advice, language);
+        }
+    }
+
+    [Test]
+    public void A_new_passkey_asks_to_check_the_passkeys_and_remove_unknown_ones()
+    {
+        var text = Render(new SecurityAlertFacts(
+            SignInEventKind.PasskeyAdded, OwnerAuthMethod.Passkey, DevicePlatform.IPhone, DeviceBrowser.Safari, "203.0.113.7", At), "en");
+
+        text.Split('\n')[1].ShouldBe(
+            "Not you? Check the list in \"My Profile\", \"Passkeys\" and remove unknown passkeys; then change the password and sign out everywhere.");
+    }
+
     [TestCase("203.0.113.7\nhttps://evil.example click", "")]
     [TestCase("<b>hi</b>", "")]
     [TestCase("fe80::1%4", "IP fe80::1, ")]
