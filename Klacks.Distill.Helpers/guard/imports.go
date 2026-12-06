@@ -71,6 +71,10 @@ var AllowedSignalImports = map[string][]string{
 		"go.mau.fi/mautrix-signal/pkg/signalmeow/store", "go.mau.fi/mautrix-signal/pkg/signalmeow/types",
 		"go.mau.fi/mautrix-signal/pkg/signalmeow/web", "go.mau.fi/util/dbutil", "strings", "sync", "sync/atomic", "time",
 	},
+	"sm/cmd/distill-sm": {
+		"./core/contract", "./core/lifetime", "./core/logsink", "./core/session", "./core/storefs", "./sm/adapter", "context",
+		"github.com/rs/zerolog", "io", "log", "log/slog", "os", "runtime/debug", "strings", "time",
+	},
 	"sm/mapper":    {"./core/contract", "./core/ids", "./core/preview", "regexp", "strconv", "time"},
 	"sm/membuffer": {"sync", "time"},
 	"sm/netfilter": {"errors", "net/http", "strings"},
