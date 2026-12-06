@@ -21,7 +21,7 @@ import { formatTimestamp } from '../../../domain/helpers/date-format.helper';
 import { pathWithoutQuery } from '../../../domain/helpers/api-url.helper';
 import { AnnouncedChange } from '../../../domain/models/session/announced-change.interface';
 import { ToastService } from '../../toast/toast.service';
-import { RecoveryWayHandledError } from './recovery-way-handled.error';
+import { RecoveryWayHandledError } from '../../../domain/errors/recovery-way-handled.error';
 
 const ANNOUNCED_KEY = 'recovery-way.announced';
 const RESTRICTED_KEY = 'recovery-way.restricted';

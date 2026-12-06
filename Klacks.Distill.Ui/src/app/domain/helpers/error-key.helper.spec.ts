@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { errorKeyFor } from './error-key.helper';
+import { HttpStatus } from '../constants/http-status.constants';
+import { errorKeyFor, RECOVERY_WAY_HANDLED_KEY } from './error-key.helper';
 
 describe('errorKeyFor', () => {
   const keys = { 409: 'setup.error.exists' };
@@ -17,5 +18,13 @@ describe('errorKeyFor', () => {
     expect(errorKeyFor(500, keys)).toBe('errors.generic');
     expect(errorKeyFor(403, keys)).toBe('errors.generic');
     expect(errorKeyFor(413, keys)).toBe('errors.generic');
+  });
+
+  it('gives the empty key, never null, for a request the recovery-way interceptor already answered', () => {
+    const key = errorKeyFor(HttpStatus.HANDLED_ON_RECOVERY_WAY, { ...keys, 403: 'some.forbidden' });
+
+    expect(key).toBe(RECOVERY_WAY_HANDLED_KEY);
+    expect(key).toBe('');
+    expect(key).not.toBeNull();
   });
 });

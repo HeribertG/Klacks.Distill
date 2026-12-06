@@ -19,7 +19,7 @@ import { SIGN_IN_EVENT_KIND_FALLBACK_KEY, SIGN_IN_EVENT_KIND_KEYS } from '../../
 import { formatTimestamp } from '../../../../domain/helpers/date-format.helper';
 import { PendingSecurityChange } from '../../../../domain/models/session/pending-security-change.interface';
 import { PendingSecurityChanges } from '../../../../domain/models/session/pending-security-changes.interface';
-import { RecoveryWayHandledError } from '../../../shared/recovery-way/recovery-way-handled.error';
+import { RecoveryWayHandledError } from '../../../../domain/errors/recovery-way-handled.error';
 import { ToastService } from '../../../toast/toast.service';
 
 const LOAD_ERROR_KEY = 'profile.pending-changes.load-error';

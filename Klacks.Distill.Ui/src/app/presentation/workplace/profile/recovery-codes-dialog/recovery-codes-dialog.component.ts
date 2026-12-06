@@ -16,7 +16,7 @@ import { CODE_MISSING_KEY } from '../../../../application/session/session-error-
 import { CodeInputComponent } from '../../../shared/code-input/code-input.component';
 import { RecoveryCodesListComponent } from '../../../shared/recovery-codes-list/recovery-codes-list.component';
 import { totpCodeErrorKey } from '../../../shared/step-up-dialog/totp-code-error.helper';
-import { RecoveryWayHandledError } from '../../../shared/recovery-way/recovery-way-handled.error';
+import { RecoveryWayHandledError } from '../../../../domain/errors/recovery-way-handled.error';
 
 @Component({
   selector: 'app-recovery-codes-dialog',

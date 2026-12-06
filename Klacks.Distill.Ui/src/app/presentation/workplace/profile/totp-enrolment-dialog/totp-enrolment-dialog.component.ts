@@ -26,7 +26,7 @@ import { QrCodeComponent } from '../../../shared/qr-code/qr-code.component';
 import { RecoveryCodesListComponent } from '../../../shared/recovery-codes-list/recovery-codes-list.component';
 import { totpCodeErrorKey } from '../../../shared/step-up-dialog/totp-code-error.helper';
 import { TotpEnrolmentPhase } from './totp-enrolment-phase.type';
-import { RecoveryWayHandledError } from '../../../shared/recovery-way/recovery-way-handled.error';
+import { RecoveryWayHandledError } from '../../../../domain/errors/recovery-way-handled.error';
 
 @Component({
   selector: 'app-totp-enrolment-dialog',

@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { ToastService } from '../../toast/toast.service';
-import { RecoveryWayHandledError } from './recovery-way-handled.error';
+import { RecoveryWayHandledError } from '../../../domain/errors/recovery-way-handled.error';
 import { recoveryWayInterceptor } from './recovery-way.interceptor';
 
 describe('recoveryWayInterceptor', () => {

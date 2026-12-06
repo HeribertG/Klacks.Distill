@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 export const HttpStatus = {
+  HANDLED_ON_RECOVERY_WAY: -1,
   UNREACHABLE: 0,
   OK: 200,
   CREATED: 201,

@@ -15,7 +15,7 @@ import { SecondFactorService } from '../../../../application/session/second-fact
 import { CODE_MISSING_KEY } from '../../../../application/session/session-error-keys.constants';
 import { CodeInputComponent } from '../../../shared/code-input/code-input.component';
 import { totpCodeErrorKey } from '../../../shared/step-up-dialog/totp-code-error.helper';
-import { RecoveryWayHandledError } from '../../../shared/recovery-way/recovery-way-handled.error';
+import { RecoveryWayHandledError } from '../../../../domain/errors/recovery-way-handled.error';
 
 @Component({
   selector: 'app-disable-totp-dialog',
