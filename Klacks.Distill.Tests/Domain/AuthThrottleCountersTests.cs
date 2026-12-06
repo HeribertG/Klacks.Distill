@@ -9,7 +9,7 @@ namespace Klacks.Distill.Tests.Domain;
 
 /// <summary>
 /// Which counters a way counts on, and the address key: IPv4 as it is, an IPv4-mapped IPv6 address as IPv4, IPv6 cut to its /64
-/// network, and an unknown or unreadable address in one shared bucket. The password way counts on the whole way and the address
+/// network (the anonymous cancel to its /48 network), and an unknown or unreadable address in one shared bucket. The password way counts on the whole way and the address
 /// and escalates only in the internet mode; the password change counts on its session alone.
 /// </summary>
 [TestFixture]
@@ -95,6 +95,31 @@ public class AuthThrottleCountersTests
         counter.Scope.ShouldBe(AuthThrottleScope.StepUp);
         counter.Key.Length.ShouldBeLessThanOrEqualTo(AuthThrottleDefaults.KeyLength);
         counter.Policy.MaxFailures.ShouldBe(AuthThrottleDefaults.StepUpMaxFailures);
+    }
+
+    [TestCase("203.0.113.7", "cx:ip:203.0.113.7")]
+    [TestCase("::ffff:203.0.113.7", "cx:ip:203.0.113.7")]
+    [TestCase("2001:db8:1:2:aaaa:bbbb:cccc:dddd", "cx:ip:2001:db8:1::/48")]
+    [TestCase(null, "cx:ip:unknown")]
+    public void The_anonymous_cancel_counts_ipv6_by_its_48_bit_network(string? ip, string expected)
+    {
+        var counter = AuthThrottleCounters.ForCancel(ip).ShouldHaveSingleItem();
+
+        counter.Key.ShouldBe(expected);
+        counter.Scope.ShouldBe(AuthThrottleScope.CancelAddress);
+        counter.Key.Length.ShouldBeLessThanOrEqualTo(AuthThrottleDefaults.KeyLength);
+    }
+
+    [Test]
+    public void Every_64_bit_network_of_one_48_bit_prefix_shares_the_cancel_counter_but_not_the_sign_in_counter()
+    {
+        string Cancel(string ip) => AuthThrottleCounters.ForCancel(ip).Single().Key;
+
+        Cancel("2001:db8:7:1::5").ShouldBe(Cancel("2001:db8:7:ffff::9"));
+        Cancel("2001:db8:7:1::5").ShouldNotBe(Cancel("2001:db8:8:1::5"));
+        AuthThrottleCounters.AddressKey("2001:db8:7:1::5").ShouldNotBe(AuthThrottleCounters.AddressKey("2001:db8:7:ffff::9"));
+        AuthThrottleCounters.ForPasskey("2001:db8:7:1::5").Single().Key.ShouldEndWith("/64");
+        AuthThrottleCounters.ForRecoveryAddress("2001:db8:7:1::5").Key.ShouldEndWith("/64");
     }
 
     [Test]

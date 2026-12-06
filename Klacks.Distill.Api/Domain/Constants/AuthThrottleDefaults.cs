@@ -15,7 +15,8 @@ namespace Klacks.Distill.Api.Domain.Constants;
 /// <see cref="RecoveryPathWindowHours"/> hours lock it for <see cref="RecoveryPathLockHours"/> hour. The step-up of one session:
 /// <see cref="StepUpMaxFailures"/> failures within <see cref="StepUpWindowMinutes"/> minutes lock it for <see cref="StepUpLockMinutes"/>
 /// minutes. The anonymous cancel of the recovery way with an authenticator code counts per address only, like the sign-in: a lock for
-/// everybody would let a stranger keep the owner's way back shut, while a guessed code only cancels. An IPv6 client counts by its first <see cref="Ipv6PrefixBits"/> bits. A key is at
+/// everybody would let a stranger keep the owner's way back shut, while a guessed code only cancels. An IPv6 client counts by its first <see cref="Ipv6PrefixBits"/> bits, on the anonymous cancel by its first
+/// <see cref="CancelIpv6PrefixBits"/> bits (one site usually gets a /48, so a guesser cannot spread over 65536 subscriber networks). A key is at
 /// most <see cref="KeyLength"/> characters. Rows without a lock, without a running window and without a lock level are deleted by the
 /// sweep.
 /// </summary>
@@ -38,5 +39,6 @@ public static class AuthThrottleDefaults
     public const int StepUpWindowMinutes = 15;
     public const int StepUpLockMinutes = 15;
     public const int Ipv6PrefixBits = 64;
+    public const int CancelIpv6PrefixBits = 48;
     public const int KeyLength = 100;
 }

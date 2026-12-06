@@ -23,8 +23,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// guessed, and a whole-way counter would let a stranger lock the main way in (login design B9); no lock of another way ever closes it.
 /// The anonymous cancel of the recovery way counts on <c>cx:ip:&lt;prefix&gt;</c> only; its lock closes nothing else.
 /// External accounts count on nothing. The address is the one the server knows (after the trusted proxy): IPv4 as it is,
-/// IPv6 cut to its /64 network (one
-/// subscriber); an unknown or unreadable address counts in one shared bucket, never in none.
+/// IPv6 cut to its /64 network (one subscriber), for the anonymous cancel to its /48 network (one site: it has no whole-way counter,
+/// so a guesser with a /48 must not get 65536 buckets); an unknown or unreadable address counts in one shared bucket, never in none.
 /// </summary>
 public static class AuthThrottleCounters
 {
@@ -39,8 +39,7 @@ public static class AuthThrottleCounters
     public const string CancelAddressKeyPrefix = "cx:ip:";
 
     private const int BitsPerByte = 8;
-
-    private static readonly string Ipv6PrefixSuffix = "/" + AuthThrottleDefaults.Ipv6PrefixBits.ToString(CultureInfo.InvariantCulture);
+    private const string PrefixLengthSeparator = "/";
 
     public static AuthThrottlePolicy AddressPolicy { get; } = new(
         AuthThrottleDefaults.AddressMaxFailures,
@@ -135,7 +134,7 @@ public static class AuthThrottleCounters
     /// stranger cannot keep the owner's way back shut)</returns>
     public static IReadOnlyList<AuthThrottleCounter> ForCancel(string? ip) =>
     [
-        new(AddressKey(ip, CancelAddressKeyPrefix), AddressPolicy, AuthThrottleScope.CancelAddress),
+        new(AddressKey(ip, CancelAddressKeyPrefix, AuthThrottleDefaults.CancelIpv6PrefixBits), AddressPolicy, AuthThrottleScope.CancelAddress),
     ];
 
     private static AuthThrottleCounter PasswordPath(DeploymentMode mode) =>
@@ -143,7 +142,8 @@ public static class AuthThrottleCounters
 
     /// <param name="ip">The client address, or null when the server does not know it</param>
     /// <param name="prefix">The key prefix of the way</param>
-    public static string AddressKey(string? ip, string prefix = AddressKeyPrefix)
+    /// <param name="ipv6PrefixBits">How many leading bits of an IPv6 address name its bucket (a multiple of 8)</param>
+    public static string AddressKey(string? ip, string prefix = AddressKeyPrefix, int ipv6PrefixBits = AuthThrottleDefaults.Ipv6PrefixBits)
     {
         if (ip is null || !IPAddress.TryParse(ip, out var address))
         {
@@ -161,7 +161,8 @@ public static class AuthThrottleCounters
         }
 
         var bytes = address.GetAddressBytes();
-        Array.Clear(bytes, AuthThrottleDefaults.Ipv6PrefixBits / BitsPerByte, bytes.Length - AuthThrottleDefaults.Ipv6PrefixBits / BitsPerByte);
-        return prefix + new IPAddress(bytes) + Ipv6PrefixSuffix;
+        var kept = ipv6PrefixBits / BitsPerByte;
+        Array.Clear(bytes, kept, bytes.Length - kept);
+        return prefix + new IPAddress(bytes) + PrefixLengthSeparator + ipv6PrefixBits.ToString(CultureInfo.InvariantCulture);
     }
 }
