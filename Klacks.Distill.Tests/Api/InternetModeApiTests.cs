@@ -161,7 +161,8 @@ public class InternetModeApiTests
     {
         using var client = PublicClient(StartInternet());
         var code = File.ReadAllText(_codeFile).Trim();
-        _factory!.Logs.AllText.Count(text => text.Contains(code, StringComparison.Ordinal)).ShouldBe(1);
+        _factory!.Logs.AllText.ShouldNotContain(text => text.Contains(code, StringComparison.Ordinal));
+        _factory.Logs.Messages.ShouldContain(message => message.Contains(SetupCodeRules.LinkCommand, StringComparison.Ordinal));
 
         (await SetupAsync(client, null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await SetupAsync(client, WrongCode)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
