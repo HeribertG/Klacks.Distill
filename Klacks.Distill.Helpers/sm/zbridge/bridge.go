@@ -14,6 +14,7 @@ package zbridge
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/rs/zerolog"
 
@@ -74,12 +75,14 @@ func (b *Bridge) Logger(level zerolog.Level) zerolog.Logger { return zerolog.New
 // Write handles one zerolog line; it never fails and returns len(p) so zerolog never reports an error for a malformed line.
 // A line whose routing fields have unexpected types still yields its warn or error code, but triggers no keepalive or sender
 // callback; if it is a "Sending WS request" line, ws gets an empty verb and path, which the tripwire stops (fail closed: a request
-// it cannot read must not leave). It is called concurrently and calls traffic, ws and seen concurrently.
+// it cannot read must not leave). A line that does not decode at all is judged by its raw bytes: any line containing the message
+// text counts as such a line. It is called concurrently and calls traffic, ws and seen concurrently.
 func (b *Bridge) Write(p []byte) (int, error) {
 	var h head
 	if err := json.Unmarshal(p, &h); err != nil {
 		var m messageOnly
-		if json.Unmarshal(p, &m) == nil && m.Message == messageSendingRequest {
+		if err := json.Unmarshal(p, &m); err == nil && m.Message == messageSendingRequest ||
+			err != nil && strings.Contains(string(p), messageSendingRequest) {
 			b.ws("", "")
 		}
 		var l levelOnly

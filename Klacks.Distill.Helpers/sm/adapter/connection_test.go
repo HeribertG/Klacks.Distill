@@ -443,7 +443,7 @@ func TestAnAllowedRequestKeepsTheGenerationAliveEvenBeforeConnected(t *testing.T
 	connected(t, ta)
 	ta.onRequest("PUT", "/v1/devices/capabilities")
 	ta.connected.Store(true)
-	ta.checkLiveness(currentGen(ta))
+	ta.checkLiveness(currentGen(ta), false)
 	if n := ta.tripped.Load(); n != 0 {
 		t.Fatalf("tripped %d times after the capabilities PUT", n)
 	}
@@ -455,7 +455,7 @@ func TestOnlyAnAllowedRequestCountsAsLiveness(t *testing.T) {
 	connected(t, ta)
 	ta.onRequest("GET", "/v2/config")
 	ta.connected.Store(true)
-	ta.checkLiveness(currentGen(ta))
+	ta.checkLiveness(currentGen(ta), false)
 	if n := ta.tripped.Load(); n != 1 {
 		t.Fatalf("tripped %d times; a warned request is no proof that the tripwire reads the allowed ones", n)
 	}
@@ -471,7 +471,7 @@ func TestANewGenerationNeedsItsOwnLivenessProof(t *testing.T) {
 	ta.startLocked()
 	ta.conn.Unlock()
 	ta.connected.Store(true)
-	ta.checkLiveness(currentGen(ta))
+	ta.checkLiveness(currentGen(ta), false)
 	if n := ta.tripped.Load(); n != 1 {
 		t.Fatalf("tripped %d times; the previous generation's request counted for the new one", n)
 	}
@@ -482,7 +482,7 @@ func TestAStaleGenerationOrAClosedAdapterEndsTheLivenessCheck(t *testing.T) {
 	ta.after = firedAfter
 	connected(t, ta)
 	ta.connected.Store(true)
-	ta.checkLiveness(currentGen(ta) - 1)
+	ta.checkLiveness(currentGen(ta)-1, false)
 	if n := ta.tripped.Load(); n != 0 {
 		t.Fatalf("a stale generation tripped %d times", n)
 	}
@@ -491,7 +491,7 @@ func TestAStaleGenerationOrAClosedAdapterEndsTheLivenessCheck(t *testing.T) {
 	connected(t, closed)
 	closed.connected.Store(true)
 	closed.stop()
-	closed.checkLiveness(currentGen(closed))
+	closed.checkLiveness(currentGen(closed), false)
 	if n := closed.tripped.Load(); n != 0 {
 		t.Fatalf("a closed adapter tripped %d times", n)
 	}
@@ -515,5 +515,31 @@ func TestADisconnectedGenerationIsDisarmedAndArmedAgainByTheNextConnected(t *tes
 	waitFor(t, "the second liveness timer", func() bool { return timers.count() == 2 })
 	waitFor(t, "connected again", func() bool { return ta.connected.Load() })
 	timers.fire(1)
-	waitFor(t, "the trip", func() bool { return ta.tripped.Load() == 1 })
+	waitFor(t, "the restart", func() bool { starts, stops := ta.loops.counts(); return starts == 2 && stops == 1 })
+	if n := ta.tripped.Load(); n != 0 {
+		t.Fatalf("a silent re-armed window tripped %d times, want a restart", n)
+	}
+	ta.loops.send(signalmeow.SignalConnectionStatus{Event: signalmeow.SignalConnectionEventConnected})
+	waitFor(t, "the new generation's liveness timer", func() bool { return timers.count() == 3 })
+	waitFor(t, "connected in the new generation", func() bool { return ta.connected.Load() })
+	timers.fire(2)
+	waitFor(t, "the trip in the first window of the new generation", func() bool { return ta.tripped.Load() == 1 })
+}
+
+func TestASilentReArmedWindowRestartsAndASilentFirstWindowTrips(t *testing.T) {
+	for _, rearmed := range []bool{false, true} {
+		ta := newTestAdapter(t)
+		ta.after = firedAfter
+		connected(t, ta)
+		ta.connected.Store(true)
+		ta.checkLiveness(currentGen(ta), rearmed)
+		if rearmed {
+			waitFor(t, "the restart", func() bool { starts, _ := ta.loops.counts(); return starts == 2 })
+		}
+		ta.Close()
+		starts, _ := ta.loops.counts()
+		if n := ta.tripped.Load(); (n == 1) == rearmed || (starts == 2) != rearmed {
+			t.Fatalf("rearmed %t: tripped %d, starts %d", rearmed, n, starts)
+		}
+	}
 }

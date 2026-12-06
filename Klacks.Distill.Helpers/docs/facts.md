@@ -652,7 +652,8 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
 
 - **Fail closed on an unknown log shape (M1).** A `"Sending WS request"` line whose `request_verb` or `request_path` is missing, renamed or
   of another type reaches the tripwire with an empty verb or path (on a JSON decode failure the bridge re-reads only `message`), and
-  `ForbiddenRequest` answers Stop for an empty verb or path. `zbridge/pin_test.go` reads the pinned library source through
+  `ForbiddenRequest` answers Stop for an empty verb or path. A line that decodes neither fully nor as `{"message"}` is judged by its raw
+  bytes: if it contains `Sending WS request`, the tripwire gets empty values and stops it. `zbridge/pin_test.go` reads the pinned library source through
   `go list -m -json go.mau.fi/mautrix-signal` and requires exactly two `Msg("Sending WS request")` sites (`web/signalwebsocket.go:590,597`)
   each with `Str("request_verb", ` and `Str("request_path", ` in its 8 preceding lines (the same fields at `:497-498` belong to
   "Received WS request" and do not count), `Msg("Sent keepalive")` (`:416`), `Msg("Recovered from ping error")` (`:414`),
@@ -666,10 +667,13 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   resets its "allowed request seen" flag when it starts a generation, sets it on every Allow verdict, and arms one check on the
   generation's first "connected": if no allowed request was seen 30 s later (`livenessWait`), it writes `protocolError` and trips
   (exit 5). A stale generation or a closed adapter ends the check. When the wait ends while not connected, the check is disarmed and the
-  next "connected" of the same generation arms it again: `pushOutgoing` (`web/signalwebsocket.go:160-177`) blocks on the unbuffered
+  next "connected" of the same generation arms it again (a re-armed window): `pushOutgoing` (`web/signalwebsocket.go:160-177`) blocks on the unbuffered
   send channel, which survives reconnects (closed only at `:211`), so the PUT is written (and logged) on the next connection; a request
   older than 1 minute is dropped by the write loop (`:580-583`), and `sendRequestInternal` retries a nil response up to 3 times with a
-  new `RequestTime` (`:663-700`). The context chain is read: `StartReceiveLoops` passes its ctx logger to `startWebsocketsInternal`
+  new `RequestTime` (`:663-700`). A re-armed window that passes without an allowed request restarts the loops through the
+  restart limiter instead of tripping: the PUT can be lost in the reconnect race and its retries dropped as too old before they are
+  logged (`:580-583,684-697`); the fresh client sends it again under a first window of its own. Only a first window that passes
+  without an allowed request trips. The context chain is read: `StartReceiveLoops` passes its ctx logger to `startWebsocketsInternal`
   (`receiving.go:111-114`), `connectAuthedWS` adds `websocket_type` to it (`client.go:126-131`) and `writeLoop` logs through
   `zerolog.Ctx` of the loop context (`web/signalwebsocket.go:379,558`).
   **Open limit:** the check judges only a generation that lives 30 s after its first "connected". A drain-mode connection ends 5 s

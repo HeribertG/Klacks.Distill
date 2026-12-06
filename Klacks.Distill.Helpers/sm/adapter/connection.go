@@ -107,6 +107,7 @@ func (a *Adapter) watch(statuses chan signalmeow.SignalConnectionStatus, gen int
 		current := a.running && a.gen == gen
 		idle := current && connected && a.primaryIdle()
 		arm := current && connected && a.liveArmed != gen
+		rearmed := a.liveRearm == gen
 		if arm {
 			a.liveArmed = gen
 		}
@@ -115,7 +116,7 @@ func (a *Adapter) watch(statuses chan signalmeow.SignalConnectionStatus, gen int
 			a.onStatus(status.Event, status.Err, idle)
 		}
 		if arm {
-			a.spawn(func() { a.checkLiveness(gen) })
+			a.spawn(func() { a.checkLiveness(gen, rearmed) })
 		}
 	}
 }
@@ -125,8 +126,11 @@ func (a *Adapter) watch(statuses chan signalmeow.SignalConnectionStatus, gen int
 // bridge no longer reads the library's request lines and the tripwire is blind (fail closed). The PUT may be logged before the
 // status arrives; seenAllow is reset in startLocked, so it counts for this generation. A stopped generation or a closed adapter
 // ends the check. Not connected when the wait ends: the PUT waits in the library's send channel for the next connection, so the
-// check is disarmed and the next "connected" of the same generation arms it again.
-func (a *Adapter) checkLiveness(gen int) {
+// check is disarmed and the next "connected" of the same generation arms it again (rearmed). A re-armed window that passes
+// without an allowed request restarts the loops instead of tripping: the PUT can be lost in the reconnect, its retries are
+// dropped as too old before they are logged (web/signalwebsocket.go:580-583,684-697), and a fresh client sends it again under a
+// first window of its own.
+func (a *Adapter) checkLiveness(gen int, rearmed bool) {
 	select {
 	case <-a.after(a.liveness):
 	case <-a.ctx.Done():
@@ -136,12 +140,18 @@ func (a *Adapter) checkLiveness(gen int) {
 	current := a.running && a.gen == gen
 	if current && !a.seenAllow.Load() && !a.connected.Load() {
 		a.liveArmed = 0
+		a.liveRearm = gen
 		current = false
 	}
 	a.conn.Unlock()
-	if current && !a.seenAllow.Load() {
-		a.tripwire()
+	if !current || a.seenAllow.Load() {
+		return
 	}
+	if rearmed {
+		a.requestRestart()
+		return
+	}
+	a.tripwire()
 }
 
 // onStatus maps the library's connection events to contract states. An idle primary is reported after "connected", because only

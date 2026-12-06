@@ -77,6 +77,7 @@ type Adapter struct {
 	running       bool
 	gen           int
 	liveArmed     int
+	liveRearm     int
 	liveness      time.Duration
 	connected     atomic.Bool
 	wanted        atomic.Bool

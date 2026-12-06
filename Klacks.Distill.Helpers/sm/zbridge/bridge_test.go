@@ -180,6 +180,27 @@ func TestAWSRequestLineWithoutVerbOrPathIsStopped(t *testing.T) {
 	}
 }
 
+func TestALineThatDoesNotDecodeIsJudgedByItsRawBytes(t *testing.T) {
+	for _, raw := range []string{
+		`{"level":"debug","message":5,"note":"Sending WS request"}`,
+		`{"level":"debug","message":"Sending WS request","request_path":`,
+		`not json Sending WS request`,
+	} {
+		b, p, _ := newBridge(t)
+		if n, err := b.Write([]byte(raw)); err != nil || n != len(raw) {
+			t.Fatalf("Write(%q) = (%d, %v)", raw, n, err)
+		}
+		if len(p.ws) != 1 || p.ws[0] != [2]string{"", ""} {
+			t.Fatalf("%q: ws calls = %v, want one with empty verb and path", raw, p.ws)
+		}
+	}
+	b, p, _ := newBridge(t)
+	_, _ = b.Write([]byte(`{"level":"debug","message":5}`))
+	if len(p.ws) != 0 {
+		t.Fatalf("an undecodable line without the message text reached ws: %v", p.ws)
+	}
+}
+
 func TestAnUnreadableLineOfAnotherMessageTriggersNoWS(t *testing.T) {
 	b, p, _ := newBridge(t)
 	l := traceLogger(b)
