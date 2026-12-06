@@ -92,7 +92,7 @@ Not affiliated with, endorsed by or sponsored by Signal or Signal Messenger LLC.
 
 Everything below comes from reading the pinned library source (mautrix-signal `febc9a6`, `docs/facts.md`, section "Signal") and
 from the helper's own tests. Nothing has been run against Signal's network yet: the "Delivered" timing, the phone's
-notifications and the redelivery after a crash are measured only by the supervised run with a second phone, which is still
+notifications and the redelivery after a refused message or a crash are measured only by the supervised run with a second phone, which is still
 open. The user agent is the library's own (`signalmeow/0.1.0 libsignal/<version> go/<version>`). The device is linked by QR only
 and without the backup capability (`allowBackup` is `false`), so no history from before the link is transferred.
 
@@ -105,10 +105,11 @@ Besides what Distill asks for, the library itself sends, as part of receiving at
   requests and for blocked direct messages;
 - a retry receipt to the sender for every message it cannot decrypt (when the error is retriable), and a reply to a retry receipt
   that someone else's device sent;
-- the device's capabilities, once per connection (`PUT /v1/devices/capabilities`);
-- a pre-key check at connect and every 36 to 60 hours, and an upload of new pre-keys when the supply runs low;
-- a storage-key request to your own devices while the store holds no master key (again after every restart of the receive loops
-  until the key has arrived);
+- the device's capabilities (`PUT /v1/devices/capabilities`), once each time the helper starts its receive loops (not on every
+  reconnect of the library);
+- a pre-key check at that same start and then every 36 to 60 hours, and an upload of new pre-keys when the supply runs low;
+- a storage-key request to your own devices at that same start while the store holds no master key (so again after every restart
+  of the receive loops until the key has arrived);
 - a storage-service sync (reads of the manifest and of records) when your phone announces new keys or a new storage manifest;
 - a fetch of your own PNI identity key;
 - the download of the contacts blob after your phone sends a contacts sync (the helper never asks for one:
@@ -122,9 +123,9 @@ greps; it is not a proof that no other path exists.
 
 The receipt above is Signal's ordinary "Delivered" mark. The sender sees it as soon as the helper has handled the message, also
 while your phone is off. For a message that Distill notes, the helper answers the library only after Distill has stored the note
-(`ack`), so the receipt follows Distill's commit. A message the helper does not deliver (group chatter, reactions, your own
-messages from other devices, a group message of a blocked sender) is handled at once, so its sender also sees "Delivered" at once.
-The read mark never goes out.
+(`ack`), so the receipt follows Distill's commit. A message the helper does not deliver (group chatter, reactions,
+a group message of a blocked sender) is handled at once, so its sender also sees "Delivered" at once. The read mark never goes
+out.
 
 ### Names
 
@@ -141,8 +142,9 @@ library's buffer (a table in the store) with one in memory only, after every loa
 disk, also not encrypted. The buffer holds at most 4096 entries; when it is full, processed entries are dropped first.
 
 - Distill refuses a message (`nack`) or misses the 30-second deadline while both processes live: the helper does not answer the
-  server, the message stays queued there, and the helper reconnects at most once every 5 minutes so that the server sends it
-  again; it is then decrypted from memory.
+  server, so the message should stay queued there, and the helper restarts its receive loops (at most once every 5 minutes) so
+  that the server is expected to send it again; it is then decrypted from memory. That the server does resend is read from the
+  library, not measured (supervised run).
 - The helper or Distill crashes or restarts between decryption and Distill's commit (or the entry was dropped from the full
   buffer): the redelivered message can no longer be decrypted, because the key it needed was already used. The library then sends
   a retry receipt, and the message comes back only if the sender's device re-sends it. If it does not, the message is lost to
@@ -155,9 +157,10 @@ static guard.
 
 Prevented (stopped before anything leaves the machine):
 
-- **HTTP.** Both library HTTP clients get the helper's own transport. A request passes only when scheme, host, method and exact
-  path are on the allow-list: the provisioning and chat WebSocket handshakes, the storage manifest and record reads, the group
-  read, and CDN downloads of the contacts blob. Everything else (contact discovery by phone number, uploads, group history,
+- **HTTP.** Both library HTTP clients get the helper's own transport. A request passes only when scheme, host, method and path
+  are on the allow-list (exact paths, except two prefixes: the storage manifest versions and `/attachments/` on the three CDN
+  hosts): the provisioning and chat WebSocket handshakes, the storage manifest and record reads, the group read, and CDN
+  downloads. Everything else (contact discovery by phone number, uploads, group history,
   profile writes …) is refused before it leaves; the helper writes `protocolError` and ends with exit code 5. The upload client
   refuses everything.
 - **WebSocket requests.** The library logs every request (verb and path) before it writes the frame; the helper reads that line in
@@ -171,20 +174,23 @@ Prevented (stopped before anything leaves the machine):
 - **Unknown log shape.** If a library update changes the log line (a missing, renamed or retyped verb or path field), the request
   is judged with an empty verb or path and stops the helper (fail closed). A test reads the pinned library source and fails when the log
   lines the tripwire relies on change.
-- **Liveness.** The library sends the capabilities request once each time the helper starts its receive loops. If the tripwire
-  has seen no allowed request 30 seconds after the first "connected" of such a start, it assumes it is blind and stops the helper
-  (exit code 5). If the connection dropped and came back before that, the request can be lost in the reconnect; a second window
-  without an allowed request then restarts the receive loops (at most once every 5 minutes) instead of stopping the helper. A
-  connection that ends within 30 seconds (a short drain) is never judged.
+- **Liveness.** The library sends the capabilities request once each time the helper starts its receive loops. 30 seconds after
+  the first "connected" of such a start, the helper checks whether the tripwire has seen an allowed request. If not, and the
+  connection is up, the tripwire is assumed blind and the helper stops (exit code 5). If the connection is down at that moment,
+  the check waits for the next "connected" and runs again 30 seconds later; if that second window passes without an allowed
+  request too (the request can be lost in a reconnect), the receive loops are restarted (at most once every 5 minutes) instead of
+  stopping the helper. Receive loops that end within 30 seconds (a short drain) are never judged.
 - **Unreadable line.** A log line that does not decode but contains the text `Sending WS request` is treated like a request with
   an empty verb and path, and stops the helper.
 
 Not seen at runtime:
 
 - raw writes on the provisioning socket (the link confirmation `PUT /v1/devices/link`), which are not logged;
-- gRPC: the library opens two gRPC channels to `grpc.chat.signal.org` that bypass the HTTP filter. They stay idle unless a refused
-  function (`ReportSpam`, `ResolveUsername*`) is called, which the static guard forbids; there is no runtime hook, and every pin
-  bump must check again that no automatic path uses gRPC;
+- which CDN download it is: the filter passes any `GET /attachments/<id>` on the CDN hosts. That only the contacts blob is fetched
+  (and no message attachment) rests on the static guard, which refuses the attachment download functions;
+- gRPC: the library creates two gRPC channels to `grpc.chat.signal.org` that bypass the HTTP filter. They never dial while idle,
+  and they leave idle only when a refused function (`ReportSpam`, `ResolveUsername*`) is called, which the static guard forbids;
+  there is no runtime hook, and every pin bump must check again that no automatic path uses gRPC;
 - content. A receipt and a message to someone who just wrote look the same on the wire (both encrypted `PUT /v1/messages/…`).
   The tripwire promises only "no sends to strangers". That the helper sends no content rests on the static guard (no send
   function is on the allow-list) and on the supervised run.
@@ -192,14 +198,15 @@ Not seen at runtime:
 ### The guard under cgo
 
 The Signal helper links Signal's native library `libsignal_ffi` (Rust, with BoringSSL) through cgo. The guard (`sm/guard`) checks
-the helper's own Go code with the same rules as above, but type checking with cgo needs a C compiler for the target, so it runs
+the helper's own Go code with the same kind of rules as above (the check that no library type satisfies an own interface is
+not wired for `sm/` yet), but type checking with cgo needs a C compiler for the target, so it runs
 on each build runner for that runner's platform only, not for all four platforms on one machine. It sees nothing inside
 `libsignal_ffi` or BoringSSL, nor what the Go library does internally. A provisioning test requires `allowBackup` to be the
 literal `false`, and a dependency test refuses `github.com/mattn/go-sqlite3`, `github.com/lib/pq` and `github.com/jackc/pgx`.
 
 ### What the encrypted store holds
 
-The store is the same encrypted SQLite file as for WhatsApp (see the next section), and it holds no message text. It does hold the
+The store is the same kind of encrypted SQLite file as for WhatsApp (one per account) (see the next section), and it holds no message text. It does hold the
 account's root secrets that linking hands to every device: the account entropy pool, the master key derived from it, and the
 backup keys, besides the identity, session and pre-keys of this device, and the contact and group records that the storage sync
 brings. Whoever has the store and its key has the root of your Signal account, not just your notes.

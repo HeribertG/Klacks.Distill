@@ -2,7 +2,7 @@
 
 `distill-sm` is the Distill helper for the Signal network: it links as an extra device of the user's Signal account (QR only,
 without the backup capability), receives messages, and hands only the ones addressed to the owner to Distill as contract
-lines on stdin and stdout (`../contract/helper-contract.md`); stderr carries fixed codes only. It never sends messages, read
+lines on stdin and stdout (`../contract/helper-contract.md`); stderr carries fixed codes only (apart from the cases the parent README lists). It never sends messages, read
 receipts or typing and never looks up contacts by phone number. What it tells the user, what the library still sends by itself,
 the tripwire, the HTTP filter and their limits are in the parent README, section "What the Signal helper tells you (statement
 S2)". The source facts behind it are in `../docs/facts.md`, section "Signal".
