@@ -255,9 +255,10 @@ Fehlt eine Angabe oder ist sie unsicher (keine https-Adresse, kein Proxy-Netz, e
 `AllowedHosts`, ein Proxy-Netz ausserhalb der privaten Bereiche, `localhost` oder ein Name ohne Punkt als Adresse), startet Distill
 nicht und nennt im Log, was fehlt. Für das Proxy-Netz empfiehlt sich ein eigenes Docker-Netz (`/24`), in dem nur Caddy und die
 Api hängen. Bei der Ersteinrichtung verlangt Distill im Internet-Modus einen
-Einrichtungscode; die Einrichtungsseite zeigt dafür ein eigenes Feld. Er steht einmal im Log (`docker compose logs distill-api`)
-und in der Datei `setup-code.txt` im Datenordner neben dem Schlüsselbund (nur für das Serverkonto lesbar; nimm sie von Backups
-aus). Der Code bleibt bis zur Einrichtung derselbe; nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
+Einrichtungscode. Er steht nur in der Datei `setup-code.txt` im Datenordner neben dem Schlüsselbund (nur für das Serverkonto
+lesbar; nimm sie von Backups aus), nie im Log. Auf dem Linux-Server zeigt die Installation am Ende einen Einrichtungslink
+(`https://<host>/setup#code=…`), der den Code schon enthält; `sudo distill-setup-link` zeigt ihn erneut. Ohne Link fragt die
+Einrichtungsseite zuerst nach dem Code. Der Code bleibt bis zur Einrichtung derselbe; nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
 es wieder. Danach verbindet die Einrichtung im selben Ablauf die Authenticator-App (QR-Code, ein Code) und zeigt einmal die
 Wiederherstellungscodes. Nach der Einrichtung wird die Datei gelöscht. **Vor dem Update auf L4:** Ein Server im Internet-Modus,
 dessen Konto noch keine Authenticator-App hat, startet nicht mehr; setze das Konto dort mit `reset-password.ps1` zurück und richte

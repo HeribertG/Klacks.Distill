@@ -48,7 +48,8 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
    on the server with `shred -u /root/distill-backup-identity.txt` (until then the server can open its own backups). Store
    also a copy of `/etc/distill/keyring-certificate.pfx` and the line `Security__KeyRingCertificatePassword` of
    `/etc/distill/distill.env` (never in the same place as the backups).
-4. Deploy a release from the development PC (next section).
+4. Deploy a release from the development PC (next section). While no account exists, its last lines show the **setup link**
+   (`https://<host>/setup#code=XXXX-XXXX-XXXX-XXXX`); keep it for step 6.
    Authorise the backup fetch key of the owner's PC (made there once with
    `ssh-keygen -t ed25519 -N "" -C distill-fetch -f C:\SourceCode\Hetzner\distill_fetch_ed25519`, then
    `icacls <key> /inheritance:r /grant:r "%USERNAME%:F"`): copy only the `.pub` file to the server and write, as root,
@@ -60,9 +61,15 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
    curl -fsS -X POST -H "Authorization: Bearer $key" http://127.0.0.1:5095/v1/models/supertonic-3-int8
    unset key
    ```
-6. First setup: the setup code is written once to the journal (`journalctl -u distill-api`) and to
-   **`/var/lib/distill/setup-code.txt`** (0600, user `distill`). Open `https://<host>` from an allowed address, enter the code, set
-   the password and the authenticator, note the recovery codes.
+6. First setup: open the setup link from step 4 from an allowed address. The page takes the one-time setup code from the link
+   (the part after `#` never reaches the server, so it is in no Caddy or API log), removes it from the address bar and asks only for
+   the password, the authenticator and the recovery codes. Lost the link? `sudo distill-setup-link` on the server shows it again (it
+   reads `PublicOrigin` from `/etc/distill/distill.env` and the code from **`/var/lib/distill/setup-code.txt`**, 0600, user
+   `distill`). Without a link the page first asks to confirm the server with the code. The code is never written to the journal; the
+   journal only says that the setup is open and names `distill-setup-link`. Without the code file the command says whether Distill is
+   set up already, not running (`systemctl status distill-api`), or needs a restart (after `distill-reset-owner`).
+   **Servers prepared before 2026-12-06:** run `bash deploy/server-setup.sh <host>` once more (it never overwrites a secret); it
+   installs `distill-setup-link` and the `distill-install-release` that calls it.
 
 ## Deploying a release (update)
 
@@ -121,7 +128,8 @@ release; not before.
 ```
 distill-reset-owner            # only says whether an owner exists, and which database it would touch
 distill-reset-owner --confirm  # removes password, authenticator, recovery codes, sessions; lifts every lock
-systemctl restart distill-api  # the start writes a new setup code to the journal and /var/lib/distill/setup-code.txt
+systemctl restart distill-api  # the start writes a new setup code to /var/lib/distill/setup-code.txt
+distill-setup-link             # shows the new setup link
 ```
 
 It runs the API's own command `--reset-owner` as the service user with the service's environment. Notes, mailboxes and settings stay.
