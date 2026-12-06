@@ -22,12 +22,16 @@ import { AssistantBarComponent } from './assistant-bar.component';
 const HISTORY_URL = '/api/assistant/history';
 const WELCOME_URL = '/api/assistant/welcome';
 const GRIP_LABEL = 'Move the assistant';
+const COLLAPSE_LABEL = 'Collapse the input';
+const EXPAND_LABEL = 'Expand the input';
 const OFFSET_KEY = 'distill.assistant-bar-offset';
+const COLLAPSED_KEY = 'distill.assistant-bar-collapsed';
 const VIEWPORT = { width: 1000, height: 800 };
 const RAIL_WIDTH = 100;
 const HEADER_HEIGHT = 65;
 const FOOTER_HEIGHT = 24;
 const DEFAULT_ROW = { left: 100, top: 700, right: 900, bottom: 760 };
+const DEFAULT_BUBBLE = { left: 846, top: 708, right: 890, bottom: 752 };
 const TRANSLATION = /translate\((-?\d+)px, (-?\d+)px\)/;
 
 describe('AssistantBarComponent', () => {
@@ -61,7 +65,7 @@ describe('AssistantBarComponent', () => {
     speakGreeting: ReturnType<typeof vi.fn>;
   };
 
-  const create = async (history: AssistantHistoryItem[] = [], welcome: StartGreetingAnswer | null = null): Promise<void> => {
+  const create = async (history: AssistantHistoryItem[] = [], welcome: StartGreetingAnswer | null = null, asksWelcome = true): Promise<void> => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     open = vi.fn(async function* (): AsyncGenerator<AssistantStreamEvent> {
       yield { kind: 'start' };
@@ -109,15 +113,19 @@ describe('AssistantBarComponent', () => {
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(history);
-    const request = http.expectOne({ method: 'POST', url: WELCOME_URL });
-    welcomeBody = request.request.body;
-    if (welcome === null) request.flush(null, { status: 204, statusText: 'No Content' });
-    else request.flush(welcome);
+    if (asksWelcome) {
+      const request = http.expectOne({ method: 'POST', url: WELCOME_URL });
+      welcomeBody = request.request.body;
+      if (welcome === null) request.flush(null, { status: 204, statusText: 'No Content' });
+      else request.flush(welcome);
+    }
     await settle(fixture);
   };
   const input = (): HTMLInputElement => host.querySelector('#assistant-input') as HTMLInputElement;
   const sendButton = (): HTMLButtonElement | null => host.querySelector('#assistant-send');
   const stopButton = (): HTMLButtonElement | null => host.querySelector('#assistant-stop');
+  const collapseButton = (): HTMLButtonElement => host.querySelector('#assistant-bar-collapse') as HTMLButtonElement;
+  const roundButton = (): HTMLButtonElement | null => host.querySelector('#assistant-bar-expand');
   const toggle = (): HTMLButtonElement => host.querySelector('#assistant-overlay-toggle') as HTMLButtonElement;
   const press = async (key: string, target: Element = input(), init: KeyboardEventInit = {}): Promise<void> => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
@@ -234,9 +242,9 @@ describe('AssistantBarComponent', () => {
     expect(input().placeholder).toBe('Ask about your notes, accounts or token budget');
     expect(input().maxLength).toBe(2000);
     const buttons = Array.from(host.querySelectorAll('button'));
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([GRIP_LABEL, 'Send question', 'Show conversation']);
-    expect(buttons.map((button) => button.getAttribute('title'))).toEqual([GRIP_LABEL, 'Send question', 'Show conversation']);
-    expect(buttons.map((button) => textOf(button))).toEqual(['', '', '']);
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([GRIP_LABEL, COLLAPSE_LABEL, 'Send question', 'Show conversation']);
+    expect(buttons.map((button) => button.getAttribute('title'))).toEqual([GRIP_LABEL, COLLAPSE_LABEL, 'Send question', 'Show conversation']);
+    expect(buttons.map((button) => textOf(button))).toEqual(['', '', '', '']);
     expect(buttons.every((button) => button.querySelector('svg') !== null)).toBe(true);
   });
 
@@ -510,6 +518,173 @@ describe('AssistantBarComponent', () => {
     });
   });
 
+  describe('collapse to the round icon', () => {
+    it('shows the field and an angle-right command to fold it while the bar is open, with a label, a tooltip and aria-expanded', async () => {
+      await create();
+
+      expect(input()).not.toBeNull();
+      expect(roundButton()).toBeNull();
+      expect(collapseButton().getAttribute('aria-label')).toBe(COLLAPSE_LABEL);
+      expect(collapseButton().getAttribute('title')).toBe(COLLAPSE_LABEL);
+      expect(collapseButton().getAttribute('aria-expanded')).toBe('true');
+      expect(collapseButton().getAttribute('aria-controls')).toBe('assistant-bar-row');
+      expect(host.querySelector('#assistant-bar-row')).not.toBeNull();
+      expect(collapseButton().disabled).toBe(false);
+      expect(textOf(collapseButton())).toBe('');
+      expect(collapseButton().querySelector('svg[data-icon="angle-right"]')).not.toBeNull();
+      expect(collapseButton().querySelector('svg[data-icon="robot"]')).toBeNull();
+    });
+
+    it('folds to only the round robot button, stores that and keeps the typed text for the next unfolding', async () => {
+      await create();
+      typeInto(input(), 'Half a question');
+      await settle(fixture);
+
+      collapseButton().click();
+      await settle(fixture);
+
+      expect(host.querySelectorAll('button').length).toBe(1);
+      expect(input()).toBeNull();
+      expect(host.querySelector('#assistant-bar-grip')).toBeNull();
+      expect(roundButton()?.getAttribute('aria-label')).toBe(EXPAND_LABEL);
+      expect(roundButton()?.getAttribute('title')).toBe(EXPAND_LABEL);
+      expect(roundButton()?.getAttribute('aria-expanded')).toBe('false');
+      expect(roundButton()?.querySelector('svg[data-icon="robot"]')).not.toBeNull();
+      expect(globalThis.localStorage.getItem(COLLAPSED_KEY)).toBe('collapsed');
+
+      roundButton()?.click();
+      await settle(fixture);
+
+      expect(input().value).toBe('Half a question');
+    });
+
+    it('puts the focus on the round button when it folds, so a keyboard user does not lose the place', async () => {
+      await create();
+
+      collapseButton().click();
+      await settle(fixture);
+
+      expect(document.activeElement).toBe(roundButton());
+    });
+
+    it('unfolds with a click on the round button and puts the focus into the field', async () => {
+      await create();
+      collapseButton().click();
+      await settle(fixture);
+
+      roundButton()?.click();
+      await settle(fixture);
+
+      expect(roundButton()).toBeNull();
+      expect(document.activeElement).toBe(input());
+      expect(globalThis.localStorage.getItem(COLLAPSED_KEY)).toBeNull();
+    });
+
+    it('closes the overlay and the greeting, ends a spoken reply and drops a listening microphone when it folds', async () => {
+      await create([], startGreetingOf({ kind: 'Short' }));
+      toggle().click();
+      await settle(fixture);
+      expect(turns.overlayOpen()).toBe(true);
+
+      collapseButton().click();
+      await settle(fixture);
+
+      expect(turns.overlayOpen()).toBe(false);
+      expect(host.querySelector('app-assistant-transcript')).toBeNull();
+      expect(host.querySelector('#assistant-greeting')).toBeNull();
+      expect(speech.stop).toHaveBeenCalled();
+      expect(mic.cancel).toHaveBeenCalled();
+    });
+
+    it('unfolds by itself when another part of the page asks the assistant a question, so the answer is not hidden', async () => {
+      await create();
+      collapseButton().click();
+      await settle(fixture);
+      expect(roundButton()).not.toBeNull();
+
+      void turns.send('Asked by a card on the page');
+      await settle(fixture);
+
+      expect(roundButton()).toBeNull();
+      expect(input()).not.toBeNull();
+      expect(host.querySelector('app-assistant-transcript')).not.toBeNull();
+      expect(stopButton()).not.toBeNull();
+      expect(globalThis.localStorage.getItem(COLLAPSED_KEY)).toBeNull();
+    });
+
+    it('starts folded when the browser has stored that, without asking for the greeting', async () => {
+      globalThis.localStorage.setItem(COLLAPSED_KEY, 'collapsed');
+
+      await create([], null, false);
+
+      expect(input()).toBeNull();
+      expect(roundButton()).not.toBeNull();
+      expect(host.querySelectorAll('button').length).toBe(1);
+    });
+
+    it('starts open when nothing is stored, and ignores any other stored value', async () => {
+      globalThis.localStorage.setItem(COLLAPSED_KEY, 'yes');
+
+      await create();
+
+      expect(input()).not.toBeNull();
+      expect(roundButton()).toBeNull();
+    });
+
+    it('cannot fold while a recording runs, the permission is asked or the audio is sent, and says so with disabled and aria-disabled', async () => {
+      await create();
+      mic.available.set(true);
+
+      for (const phase of ['starting', 'recording', 'sending'] as const) {
+        mic.phase.set(phase);
+        await settle(fixture);
+        expect(collapseButton().disabled).toBe(true);
+        expect(collapseButton().getAttribute('aria-disabled')).toBe('true');
+        collapseButton().click();
+        await settle(fixture);
+        expect(roundButton()).toBeNull();
+        expect(globalThis.localStorage.getItem(COLLAPSED_KEY)).toBeNull();
+      }
+
+      mic.phase.set('idle');
+      await settle(fixture);
+      expect(collapseButton().disabled).toBe(false);
+      expect(collapseButton().getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('cannot fold while a question is answered, and can again afterwards', async () => {
+      await create();
+      typeInto(input(), 'Question');
+      await settle(fixture);
+      await press('Enter');
+
+      expect(turns.running()).toBe(true);
+      expect(collapseButton().disabled).toBe(true);
+      expect(collapseButton().getAttribute('aria-disabled')).toBe('true');
+      collapseButton().click();
+      await settle(fixture);
+      expect(input()).not.toBeNull();
+
+      stopButton()?.click();
+      await settle(fixture);
+
+      expect(collapseButton().disabled).toBe(false);
+    });
+
+    it('refuses to fold in the handler itself even when the button is forced', async () => {
+      await create();
+      mic.phase.set('recording');
+      await settle(fixture);
+      collapseButton().disabled = false;
+
+      collapseButton().click();
+      await settle(fixture);
+
+      expect(input()).not.toBeNull();
+      expect(globalThis.localStorage.getItem(COLLAPSED_KEY)).toBeNull();
+    });
+  });
+
   it('ends the speech when it goes away', async () => {
     await create();
 
@@ -562,10 +737,13 @@ describe('AssistantBarComponent', () => {
       document.body.appendChild(main);
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
         const isRow = this.classList.contains('bar-row');
-        const applied = isRow ? shift() : { x: 0, y: 0 };
+        const isBubble = this.classList.contains('bar-bubble');
+        const applied = isRow || isBubble ? shift() : { x: 0, y: 0 };
         const row = isRow
           ? DEFAULT_ROW
-          : this === main
+          : isBubble
+            ? DEFAULT_BUBBLE
+            : this === main
             ? { left: RAIL_WIDTH, top: mainTop, right: globalThis.innerWidth, bottom: globalThis.innerHeight - FOOTER_HEIGHT }
             : { left: 0, top: 0, right: 0, bottom: 0 };
         return {
@@ -845,6 +1023,39 @@ describe('AssistantBarComponent', () => {
 
       resize(1000, 800);
       expect(shift().y).toBe(10);
+    });
+
+    it('keeps the folded icon at the bottom end whatever place the full bar was moved to, and returns to that place when unfolded', async () => {
+      globalThis.localStorage.setItem(OFFSET_KEY, '50,-200');
+      await createWithGrip();
+      expect(shift()).toEqual({ x: 50, y: -200 });
+
+      collapseButton().click();
+      await settle(fixture);
+
+      expect(roundButton()).not.toBeNull();
+      expect(host.style.transform).toBe('');
+      expect(stored()).toBe('50,-200');
+
+      roundButton()?.click();
+      await settle(fixture);
+
+      expect(shift()).toEqual({ x: 50, y: -200 });
+    });
+
+    it('keeps the folded icon inside the main area when the window gets smaller', async () => {
+      globalThis.localStorage.setItem(COLLAPSED_KEY, 'collapsed');
+      await create([], null, false);
+      expect(host.style.transform).toBe('');
+
+      resize(800, 700);
+      await settle(fixture);
+
+      expect(shift()).toEqual({ x: -90, y: -76 });
+      expect(stored()).toBeNull();
+
+      resize(VIEWPORT.width, VIEWPORT.height);
+      expect(host.style.transform).toBe('');
     });
 
     it('opens the overlay above the row at the bottom and below it near the top', async () => {

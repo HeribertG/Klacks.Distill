@@ -9,5 +9,6 @@ $assistant-bar-padding-block: 8px;
 $assistant-bar-row-padding-block: 6px;
 $assistant-bar-row-border: 1px;
 $assistant-bar-input-height: 38px;
+$assistant-bubble-size: 44px;
 $assistant-bar-row-height: $assistant-bar-input-height + 2 * ($assistant-bar-row-padding-block + $assistant-bar-row-border);
 $assistant-bar-height: $assistant-bar-row-height + 2 * $assistant-bar-padding-block;

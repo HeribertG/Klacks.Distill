@@ -11,11 +11,11 @@
  * @param rotate - Keeps the current page in the middle of the page links
  * @param ellipses - Shows ellipses for hidden pages
  * @param boundaryLinks - Shows links to the first and the last page
- * @param showSummary - Shows the total count in front of the page links
+ * @param showSummary - Shows the total count in front of the page links; a bar that is not inline hides it (kept for measuring) as soon as the count and the page links together no longer fit into its width
  * @param summaryLabel - Translation key of the label in front of the total count
  * @param inline - Takes no margin of its own and no room at the end, for a bar that stands in a row with other things (a page title)
  */
-import { afterEveryRender, ChangeDetectionStrategy, Component, ElementRef, inject, input, model } from '@angular/core';
+import { afterEveryRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, input, model, signal } from '@angular/core';
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -26,6 +26,9 @@ const LAST_KEY = 'pagination.last';
 const ITEM_SELECTOR = 'ul.pagination > li';
 const LINK_SELECTOR = 'a.page-link';
 const ARIA_LABEL = 'aria-label';
+const SUMMARY_SELECTOR = '.entry-info';
+const BAR_SELECTOR = '.pagination';
+const PAGES_SELECTOR = 'ngb-pagination';
 
 @Component({
   selector: 'app-simple-pagination',
@@ -33,10 +36,12 @@ const ARIA_LABEL = 'aria-label';
   styleUrls: ['./simple-pagination.component.scss'],
   imports: [NgbPaginationModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.inline-host]': 'inline()' },
 })
 export class SimplePaginationComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly inline = input(false);
   readonly collectionSize = input(0);
@@ -48,13 +53,34 @@ export class SimplePaginationComponent {
   readonly boundaryLinks = input(true);
   readonly showSummary = input(true);
   readonly summaryLabel = input('pagination.total');
+  protected readonly summaryFits = signal(true);
 
   constructor() {
-    afterEveryRender(() => this.nameDirectionLinks());
+    afterEveryRender(() => {
+      this.nameDirectionLinks();
+      this.measureSummary();
+    });
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => this.measureSummary());
+      observer.observe(this.host);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+    }
   }
 
   onPageChange(event: number): void {
     this.page.set(event);
+  }
+
+  private measureSummary(): void {
+    const summary = this.host.querySelector<HTMLElement>(SUMMARY_SELECTOR);
+    const bar = this.host.querySelector<HTMLElement>(BAR_SELECTOR);
+    const pages = this.host.querySelector<HTMLElement>(PAGES_SELECTOR);
+    if (this.inline() || !summary || !bar || !pages) {
+      this.summaryFits.set(true);
+      return;
+    }
+    const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+    this.summaryFits.set(summary.offsetWidth + gap + pages.scrollWidth <= this.host.clientWidth);
   }
 
   private nameDirectionLinks(): void {

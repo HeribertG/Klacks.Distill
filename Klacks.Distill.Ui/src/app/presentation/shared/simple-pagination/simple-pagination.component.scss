@@ -2,7 +2,13 @@
 @use "../../../../assets/standard-styles/standard-controls.scss";
 @use "../../../../assets/standard-styles/colors.scss";
 
+
+:host(:not(.inline-host)) {
+  display: block;
+}
+
 .pagination {
+  position: relative;
   display: flex;
   gap: 15px;
   margin-top: 1.5rem;
@@ -15,6 +21,12 @@
     font-size: 13px;
     font-weight: 500;
     color: var(--colorLabel);
+    white-space: nowrap;
+  }
+
+  .entry-info-hidden {
+    position: absolute;
+    visibility: hidden;
   }
 }
 

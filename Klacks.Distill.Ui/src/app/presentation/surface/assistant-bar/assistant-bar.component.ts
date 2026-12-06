@@ -11,13 +11,20 @@
  * returns it to its default place. It always stays inside the main content area (never over the rail, header, navigation or footer), is clamped again when the
  * window changes, and its place is remembered on this device. Above (or below) the row sits the bubble of the start greeting, which the bar asks for once when it appears and which Esc, typing and asking close. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
  * appears and forgotten when it goes away (sign-out), so a thread never stays in the memory of the page for the next owner.
+ * An angle-right button next to the grip folds the bar to a round robot icon (so it covers little of a small screen); a click on the icon
+ * unfolds the bar and puts the focus in the field (folding puts it on the icon). The folded state is remembered on this device and holds on every page. Folding is
+ * refused while a recording or a question runs; it closes the overlay and the greeting, ends a spoken reply and drops a listening
+ * microphone, so nothing runs while the bar is folded; a question that another page asks of the assistant unfolds the bar (without moving the focus), so its answer is never hidden. The folded icon keeps to the bottom end of the main area (it is not moved
+ * with the grip; the chosen place of the full bar is kept for the next unfolding) and is clamped like the row.
  * @param text - What the owner has typed so far
  * @param overlaySide - Whether the conversation overlay opens above the row or, near the top of the window, below it
+ * @param canCollapse - No recording and no question runs, so the bar may be folded
  */
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, OnInit, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
+import { AssistantBarCollapseService } from '../../../application/assistant/assistant-bar-collapse.service';
 import { AssistantBarPositionService } from '../../../application/assistant/assistant-bar-position.service';
 import { AssistantMicrophoneService } from '../../../application/assistant/assistant-microphone.service';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
@@ -52,9 +59,12 @@ export class AssistantBarComponent implements OnInit {
   protected readonly mic = inject(AssistantMicrophoneService);
   private readonly greeting = inject(StartGreetingService);
   private readonly position = inject(AssistantBarPositionService);
+  private readonly collapseState = inject(AssistantBarCollapseService);
+  private readonly injector = inject(Injector);
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
-  private readonly row = viewChild.required<ElementRef<HTMLElement>>('row');
+  private readonly row = viewChild<ElementRef<HTMLElement>>('row');
+  private readonly bubble = viewChild<ElementRef<HTMLElement>>('bubble');
   private applied: AssistantBarOffset = BAR_HOME;
   private drag: AssistantBarDrag | null = null;
   private dragMoved = false;
@@ -67,6 +77,8 @@ export class AssistantBarComponent implements OnInit {
   protected readonly text = signal('');
   protected readonly overlaySide = signal<AssistantOverlaySide>('above');
   protected readonly canSend = computed(() => !this.turns.running() && this.text().trim() !== '');
+  protected readonly collapsed = this.collapseState.collapsed;
+  protected readonly canCollapse = computed(() => !this.turns.running() && this.mic.phase() === 'idle');
 
   constructor() {
     afterNextRender(() => this.refit());
@@ -75,6 +87,9 @@ export class AssistantBarComponent implements OnInit {
       this.greeting.reset();
       this.speech.stop();
       this.mic.cancel();
+    });
+    effect(() => {
+      if (this.collapsed() && (this.turns.running() || this.turns.overlayOpen())) untracked(() => this.reveal(false));
     });
     this.mic.transcripts.pipe(takeUntilDestroyed()).subscribe((spoken) => {
       this.text.update((current) => appendTranscript(current, spoken, this.maxChars));
@@ -86,11 +101,31 @@ export class AssistantBarComponent implements OnInit {
     this.turns.loadHistory();
     this.speech.refresh();
     this.mic.refresh();
-    this.greeting.start();
+    if (!this.collapsed()) this.greeting.start();
   }
 
   protected refit(): void {
-    this.place(this.position.offset());
+    this.place(this.collapsed() ? BAR_HOME : this.position.offset());
+  }
+
+  protected fold(): void {
+    if (!this.canCollapse()) return;
+    this.greeting.dismiss();
+    this.turns.closeOverlay();
+    this.speech.stop();
+    this.mic.cancel();
+    this.collapseState.collapse();
+    afterNextRender(
+      () => {
+        this.refit();
+        this.bubble()?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected unfold(): void {
+    this.reveal(true);
   }
 
   protected onGripDown(event: PointerEvent): void {
@@ -207,6 +242,17 @@ export class AssistantBarComponent implements OnInit {
     this.field()?.nativeElement.focus();
   }
 
+  private reveal(focus: boolean): void {
+    this.collapseState.expand();
+    afterNextRender(
+      () => {
+        this.refit();
+        if (focus) this.focusField();
+      },
+      { injector: this.injector },
+    );
+  }
+
   private endDrag(): void {
     this.drag = null;
     this.position.commit();
@@ -221,8 +267,10 @@ export class AssistantBarComponent implements OnInit {
   }
 
   private place(desired: AssistantBarOffset): AssistantBarOffset {
+    const target = (this.row() ?? this.bubble())?.nativeElement;
+    if (target === undefined) return this.applied;
     const bounds = this.bounds();
-    const base = shiftBarRect(this.row().nativeElement.getBoundingClientRect(), { x: -this.applied.x, y: -this.applied.y });
+    const base = shiftBarRect(target.getBoundingClientRect(), { x: -this.applied.x, y: -this.applied.y });
     const next = clampBarOffset(desired, base, bounds);
     this.applied = next;
     this.hostElement.style.transform = isBarHome(next) ? '' : `translate(${next.x}px, ${next.y}px)`;
