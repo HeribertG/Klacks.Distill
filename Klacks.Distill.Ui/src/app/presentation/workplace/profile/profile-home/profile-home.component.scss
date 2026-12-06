@@ -7,8 +7,6 @@ ng-container {
 .container-headline {
   justify-content: flex-start space-around;
   flex-direction: column;
-  padding-inline-start: 80px;
-  padding-top: 70px;
   font-size: 23px;
   font-weight: 600;
   color: var(--colorHeadline);
@@ -17,17 +15,31 @@ ng-container {
   margin: 0;
 }
 
+$offset-wide: 80px;
+$offset-medium: 30px;
+$offset-narrow: 0;
+$breakpoint-medium: 1369px;
+$breakpoint-narrow: 1320px;
+
 .profile-home-row {
   flex-wrap: wrap;
   row-gap: 20px;
-  padding-inline-start: 80px;
+  padding-inline-start: $offset-wide;
+
+  @media screen and (max-width: $breakpoint-medium) {
+    padding-inline-start: $offset-medium;
+  }
+
+  @media screen and (max-width: $breakpoint-narrow) {
+    padding-inline-start: $offset-narrow;
+  }
 }
 
 .profile-home-section-heading {
   box-sizing: border-box;
-  max-width: min(940px, calc(100% - 80px));
+  max-width: min(940px, calc(100% - #{$offset-wide}));
   margin: 48px 0 20px;
-  margin-inline-start: 80px;
+  margin-inline-start: $offset-wide;
   padding: 0 0 4px;
   border-bottom: 1px solid var(--cardBorderColor);
   font-size: var(--fontSizeCardHeader);
@@ -35,6 +47,16 @@ ng-container {
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: var(--colorWorkplaceHeadline);
+
+  @media screen and (max-width: $breakpoint-medium) {
+    max-width: min(940px, calc(100% - #{$offset-medium}));
+    margin-inline-start: $offset-medium;
+  }
+
+  @media screen and (max-width: $breakpoint-narrow) {
+    max-width: min(940px, 100%);
+    margin-inline-start: $offset-narrow;
+  }
 }
 
 .first {
@@ -55,4 +77,8 @@ ng-container {
 
 .container-profile-login-margin {
   margin-inline-end: 140px;
+
+  @media screen and (max-width: $breakpoint-narrow) {
+    margin-inline-end: 20px;
+  }
 }
