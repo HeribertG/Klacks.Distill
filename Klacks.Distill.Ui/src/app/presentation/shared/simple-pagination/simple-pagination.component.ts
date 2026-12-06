@@ -11,7 +11,7 @@
  * @param rotate - Keeps the current page in the middle of the page links
  * @param ellipses - Shows ellipses for hidden pages
  * @param boundaryLinks - Shows links to the first and the last page
- * @param showSummary - Shows the total count in front of the page links
+ * @param showSummary - Shows the total count in front of the page links; a bar that is not inline hides it when its own width drops below 480px (the room of a card)
  * @param summaryLabel - Translation key of the label in front of the total count
  * @param inline - Takes no margin of its own and no room at the end, for a bar that stands in a row with other things (a page title)
  */
@@ -33,6 +33,7 @@ const ARIA_LABEL = 'aria-label';
   styleUrls: ['./simple-pagination.component.scss'],
   imports: [NgbPaginationModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.inline-host]': 'inline()' },
 })
 export class SimplePaginationComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

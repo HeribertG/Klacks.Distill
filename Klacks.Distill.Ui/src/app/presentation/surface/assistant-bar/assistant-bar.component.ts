@@ -11,7 +11,7 @@
  * returns it to its default place. It always stays inside the main content area (never over the rail, header, navigation or footer), is clamped again when the
  * window changes, and its place is remembered on this device. Above (or below) the row sits the bubble of the start greeting, which the bar asks for once when it appears and which Esc, typing and asking close. The overlay itself is the transcript component, shown above the bar. The thread is read once when the bar
  * appears and forgotten when it goes away (sign-out), so a thread never stays in the memory of the page for the next owner.
- * A round robot icon next to the grip folds the bar to just that icon (so it covers little of a small screen); a click on the icon
+ * An angle-right button next to the grip folds the bar to a round robot icon (so it covers little of a small screen); a click on the icon
  * unfolds the bar and puts the focus in the field (folding puts it on the icon). The folded state is remembered on this device and holds on every page. Folding is
  * refused while a recording or a question runs; it closes the overlay and the greeting, ends a spoken reply and drops a listening
  * microphone, so nothing runs while the bar is folded; a question that another page asks of the assistant unfolds the bar (without moving the focus), so its answer is never hidden. The folded icon keeps to the bottom end of the main area (it is not moved

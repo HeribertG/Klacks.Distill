@@ -20,6 +20,7 @@ $offset-medium: 30px;
 $offset-narrow: 0;
 $breakpoint-medium: 1369px;
 $breakpoint-narrow: 1320px;
+$breakpoint-phone: 480px;
 
 .profile-home-row {
   flex-wrap: wrap;
@@ -80,5 +81,9 @@ $breakpoint-narrow: 1320px;
 
   @media screen and (max-width: $breakpoint-narrow) {
     margin-inline-end: 20px;
+  }
+
+  @media screen and (max-width: $breakpoint-phone) {
+    margin-inline-end: 0;
   }
 }

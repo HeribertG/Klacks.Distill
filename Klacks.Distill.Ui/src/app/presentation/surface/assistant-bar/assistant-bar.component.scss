@@ -24,6 +24,10 @@
   margin-inline: 0;
 }
 
+.bar-fold-icon:dir(rtl) {
+  transform: scaleX(-1);
+}
+
 .bar-transcript {
   pointer-events: auto;
   position: absolute;

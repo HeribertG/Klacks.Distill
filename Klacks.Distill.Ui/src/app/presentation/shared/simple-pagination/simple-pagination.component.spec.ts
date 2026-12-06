@@ -22,6 +22,17 @@ describe('SimplePaginationComponent', () => {
     return { fixture, host: fixture.nativeElement as HTMLElement };
   };
 
+  it('marks the host as inline only for an inline bar, so only the other bars measure their own width to hide the count', () => {
+    const { fixture, host } = create();
+
+    expect(host.classList.contains('inline-host')).toBe(false);
+
+    fixture.componentRef.setInput('inline', true);
+    fixture.detectChanges();
+
+    expect(host.classList.contains('inline-host')).toBe(true);
+  });
+
   it('shows the translated label with the total count', () => {
     const { host } = create();
 

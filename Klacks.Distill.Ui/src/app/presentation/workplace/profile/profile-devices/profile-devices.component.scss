@@ -1,5 +1,6 @@
 @use "../../../../../assets/standard-styles/standard-card-interior.scss";
 @use "../../../../../assets/standard-styles/modal-buttons.scss";
+@use "../../page";
 
 .container-header {
   margin: 0;
@@ -56,4 +57,8 @@
   font-size: var(--fontSizeLabel);
   color: var(--colorLabel);
   overflow-wrap: anywhere;
+}
+
+.icon-command {
+  @include page.icon-command;
 }

@@ -519,7 +519,7 @@ describe('AssistantBarComponent', () => {
   });
 
   describe('collapse to the round icon', () => {
-    it('shows the field and a round robot command to fold it while the bar is open, with a label, a tooltip and aria-expanded', async () => {
+    it('shows the field and an angle-right command to fold it while the bar is open, with a label, a tooltip and aria-expanded', async () => {
       await create();
 
       expect(input()).not.toBeNull();
@@ -531,7 +531,8 @@ describe('AssistantBarComponent', () => {
       expect(host.querySelector('#assistant-bar-row')).not.toBeNull();
       expect(collapseButton().disabled).toBe(false);
       expect(textOf(collapseButton())).toBe('');
-      expect(collapseButton().querySelector('svg[data-icon="robot"]')).not.toBeNull();
+      expect(collapseButton().querySelector('svg[data-icon="angle-right"]')).not.toBeNull();
+      expect(collapseButton().querySelector('svg[data-icon="robot"]')).toBeNull();
     });
 
     it('folds to only the round robot button, stores that and keeps the typed text for the next unfolding', async () => {

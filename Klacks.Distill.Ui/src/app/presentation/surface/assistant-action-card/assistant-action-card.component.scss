@@ -1,3 +1,5 @@
+@use "../../workplace/page";
+
 :host {
   display: block;
 }
@@ -35,4 +37,8 @@
   flex: 1;
   font-size: var(--fontSizeLabel);
   color: var(--colorLabel);
+}
+
+.icon-command {
+  @include page.icon-command;
 }

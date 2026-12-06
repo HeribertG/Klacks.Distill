@@ -2,6 +2,13 @@
 @use "../../../../assets/standard-styles/standard-controls.scss";
 @use "../../../../assets/standard-styles/colors.scss";
 
+$summary-min-width: 480px;
+
+:host(:not(.inline-host)) {
+  display: block;
+  container-type: inline-size;
+}
+
 .pagination {
   display: flex;
   gap: 15px;
@@ -15,6 +22,13 @@
     font-size: 13px;
     font-weight: 500;
     color: var(--colorLabel);
+    white-space: nowrap;
+  }
+}
+
+@container (max-width: #{$summary-min-width}) {
+  .pagination .entry-info {
+    display: none;
   }
 }
 
