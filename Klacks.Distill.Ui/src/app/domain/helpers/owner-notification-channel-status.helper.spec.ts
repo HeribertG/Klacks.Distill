@@ -12,6 +12,7 @@ const settings = (change: Partial<OwnerNotificationSettings>): OwnerNotification
   chatIdEnding: null,
   language: 'de',
   linkBaseUrl: null,
+  linkBaseUrlFixed: false,
   channelState: 'NotConfigured',
   lastSentUtc: null,
   quietHours: '22:00-07:00',
