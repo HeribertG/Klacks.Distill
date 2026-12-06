@@ -1,117 +1,145 @@
-<div class="bar" role="group" [attr.aria-label]="'assistant.title' | translate" (keydown.escape)="onEscape()">
-  @if (turns.overlayOpen()) {
-    <app-assistant-transcript class="bar-transcript" [class.bar-transcript-below]="overlaySide() === 'below'" />
-  }
-  <app-assistant-greeting-bubble class="bar-greeting" [class.bar-greeting-below]="overlaySide() === 'below'" (closed)="focusField()" />
-  @if (mic.messageKey(); as key) {
-    <p class="bar-hint" id="assistant-microphone-hint" role="status">{{ key | translate }}</p>
-  }
-  <div class="bar-row" #row>
+<div class="bar" [class.bar-collapsed]="collapsed()" role="group" [attr.aria-label]="'assistant.title' | translate" (keydown.escape)="onEscape()">
+  @if (collapsed()) {
     <button
       appIconCommand
       type="button"
-      class="bar-grip"
-      id="assistant-bar-grip"
-      [label]="'assistant.bar.move' | translate"
-      aria-describedby="assistant-bar-grip-hint"
-      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"
-      (pointerdown)="onGripDown($event)"
-      (pointermove)="onGripMove($event)"
-      (pointerup)="onGripEnd($event)"
-      (pointercancel)="onGripEnd($event)"
-      (lostpointercapture)="onGripEnd($event)"
-      (keydown)="onGripKey($event)"
-      (dblclick)="onGripDoubleClick()"
+      class="bar-bubble"
+      id="assistant-bar-expand"
+      #bubble
+      [label]="'assistant.bar.expand' | translate"
+      aria-expanded="false"
+      (click)="unfold()"
     >
-      <fa-icon [icon]="icons.grip" aria-hidden="true" />
+      <fa-icon [icon]="icons.robot" aria-hidden="true" />
     </button>
-    <span class="visually-hidden" id="assistant-bar-grip-hint">{{ 'assistant.bar.move-hint' | translate }}</span>
-    <input
-      class="form-control bar-input"
-      type="text"
-      id="assistant-input"
-      name="assistant-question"
-      autocomplete="off"
-      [maxLength]="maxChars"
-      [value]="text()"
-      [placeholder]="'assistant.input.placeholder' | translate"
-      [attr.aria-label]="'assistant.input.label' | translate"
-      #field
-      (input)="onInput(field.value)"
-      (keydown.enter)="onEnter($event)"
-    />
-    @if (mic.available()) {
+  } @else {
+    @if (turns.overlayOpen()) {
+      <app-assistant-transcript class="bar-transcript" [class.bar-transcript-below]="overlaySide() === 'below'" />
+    }
+    <app-assistant-greeting-bubble class="bar-greeting" [class.bar-greeting-below]="overlaySide() === 'below'" (closed)="focusField()" />
+    @if (mic.messageKey(); as key) {
+      <p class="bar-hint" id="assistant-microphone-hint" role="status">{{ key | translate }}</p>
+    }
+    <div class="bar-row" id="assistant-bar-row" #row>
       <button
         appIconCommand
         type="button"
-        id="assistant-microphone"
-        [tone]="mic.phase() === 'recording' ? 'attention' : mic.listening() ? 'active' : 'default'"
-        [label]="micLabelKey() | translate: { seconds: recordingSeconds }"
-        [disabled]="(turns.running() && mic.phase() !== 'recording') || mic.phase() === 'starting' || mic.phase() === 'sending'"
-        (click)="mic.toggle()"
+        class="bar-grip"
+        id="assistant-bar-grip"
+        [label]="'assistant.bar.move' | translate"
+        aria-describedby="assistant-bar-grip-hint"
+        aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"
+        (pointerdown)="onGripDown($event)"
+        (pointermove)="onGripMove($event)"
+        (pointerup)="onGripEnd($event)"
+        (pointercancel)="onGripEnd($event)"
+        (lostpointercapture)="onGripEnd($event)"
+        (keydown)="onGripKey($event)"
+        (dblclick)="onGripDoubleClick()"
       >
-        <fa-icon
-          [icon]="mic.phase() === 'recording' ? icons.recording : mic.phase() === 'idle' ? icons.microphone : icons.working"
-          [animation]="mic.phase() === 'starting' || mic.phase() === 'sending' ? 'spin' : undefined"
-          aria-hidden="true"
-        />
+        <fa-icon [icon]="icons.grip" aria-hidden="true" />
       </button>
-      @if (mic.phase() === 'recording') {
-        <div
-          class="meter"
-          id="assistant-microphone-meter"
-          role="meter"
-          aria-valuemin="0"
-          [attr.aria-valuemax]="meterMax"
-          [attr.aria-valuenow]="mic.level()"
-          [attr.aria-label]="'assistant.microphone.level' | translate"
+      <span class="visually-hidden" id="assistant-bar-grip-hint">{{ 'assistant.bar.move-hint' | translate }}</span>
+      <button
+        appIconCommand
+        type="button"
+        id="assistant-bar-collapse"
+        [label]="'assistant.bar.collapse' | translate"
+        aria-expanded="true"
+        aria-controls="assistant-bar-row"
+        [disabled]="!canCollapse()"
+        [attr.aria-disabled]="!canCollapse()"
+        (click)="fold()"
+      >
+        <fa-icon [icon]="icons.robot" aria-hidden="true" />
+      </button>
+      <input
+        class="form-control bar-input"
+        type="text"
+        id="assistant-input"
+        name="assistant-question"
+        autocomplete="off"
+        [maxLength]="maxChars"
+        [value]="text()"
+        [placeholder]="'assistant.input.placeholder' | translate"
+        [attr.aria-label]="'assistant.input.label' | translate"
+        #field
+        (input)="onInput(field.value)"
+        (keydown.enter)="onEnter($event)"
+      />
+      @if (mic.available()) {
+        <button
+          appIconCommand
+          type="button"
+          id="assistant-microphone"
+          [tone]="mic.phase() === 'recording' ? 'attention' : mic.listening() ? 'active' : 'default'"
+          [label]="micLabelKey() | translate: { seconds: recordingSeconds }"
+          [disabled]="(turns.running() && mic.phase() !== 'recording') || mic.phase() === 'starting' || mic.phase() === 'sending'"
+          (click)="mic.toggle()"
         >
-          @for (bar of meterBars; track bar) {
-            <span class="meter-bar" [class.lit]="bar < mic.level()"></span>
-          }
-        </div>
+          <fa-icon
+            [icon]="mic.phase() === 'recording' ? icons.recording : mic.phase() === 'idle' ? icons.microphone : icons.working"
+            [animation]="mic.phase() === 'starting' || mic.phase() === 'sending' ? 'spin' : undefined"
+            aria-hidden="true"
+          />
+        </button>
+        @if (mic.phase() === 'recording') {
+          <div
+            class="meter"
+            id="assistant-microphone-meter"
+            role="meter"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="meterMax"
+            [attr.aria-valuenow]="mic.level()"
+            [attr.aria-label]="'assistant.microphone.level' | translate"
+          >
+            @for (bar of meterBars; track bar) {
+              <span class="meter-bar" [class.lit]="bar < mic.level()"></span>
+            }
+          </div>
+        }
       }
-    }
-    @if (speech.speaking()) {
+      @if (speech.speaking()) {
+        <button
+          appIconCommand
+          type="button"
+          id="assistant-speech-stop"
+          tone="attention"
+          [label]="'assistant.speech.stop' | translate"
+          (click)="stopSpeaking()"
+        >
+          <fa-icon [icon]="icons.stopSpeaking" aria-hidden="true" />
+        </button>
+      }
+      @if (turns.running()) {
+        <button appIconCommand type="button" id="assistant-stop" tone="attention" [label]="'assistant.stop' | translate" (click)="stop()">
+          <fa-icon [icon]="icons.stop" aria-hidden="true" />
+        </button>
+      } @else {
+        <button
+          appIconCommand
+          type="button"
+          id="assistant-send"
+          [tone]="canSend() ? 'active' : 'default'"
+          [label]="'assistant.send' | translate"
+          [disabled]="!canSend()"
+          (click)="send()"
+        >
+          <fa-icon [icon]="icons.send" aria-hidden="true" />
+        </button>
+      }
       <button
         appIconCommand
         type="button"
-        id="assistant-speech-stop"
-        tone="attention"
-        [label]="'assistant.speech.stop' | translate"
-        (click)="stopSpeaking()"
+        id="assistant-overlay-toggle"
+        [tone]="turns.overlayOpen() ? 'active' : 'default'"
+        [label]="(turns.overlayOpen() ? 'assistant.overlay.close' : 'assistant.overlay.open') | translate"
+        [attr.aria-expanded]="turns.overlayOpen()"
+        [attr.aria-controls]="turns.overlayOpen() ? 'assistant-log' : null"
+        (click)="turns.toggleOverlay()"
       >
-        <fa-icon [icon]="icons.stopSpeaking" aria-hidden="true" />
+        <fa-icon [icon]="icons.overlay" aria-hidden="true" />
       </button>
-    }
-    @if (turns.running()) {
-      <button appIconCommand type="button" id="assistant-stop" tone="attention" [label]="'assistant.stop' | translate" (click)="stop()">
-        <fa-icon [icon]="icons.stop" aria-hidden="true" />
-      </button>
-    } @else {
-      <button
-        appIconCommand
-        type="button"
-        id="assistant-send"
-        [tone]="canSend() ? 'active' : 'default'"
-        [label]="'assistant.send' | translate"
-        [disabled]="!canSend()"
-        (click)="send()"
-      >
-        <fa-icon [icon]="icons.send" aria-hidden="true" />
-      </button>
-    }
-    <button
-      appIconCommand
-      type="button"
-      id="assistant-overlay-toggle"
-      [tone]="turns.overlayOpen() ? 'active' : 'default'"
-      [label]="(turns.overlayOpen() ? 'assistant.overlay.close' : 'assistant.overlay.open') | translate"
-      [attr.aria-expanded]="turns.overlayOpen()"
-      [attr.aria-controls]="turns.overlayOpen() ? 'assistant-log' : null"
-      (click)="turns.toggleOverlay()"
-    >
-      <fa-icon [icon]="icons.overlay" aria-hidden="true" />
-    </button>
-  </div>
+    </div>
+  }
 </div>

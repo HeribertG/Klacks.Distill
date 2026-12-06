@@ -2,6 +2,8 @@
 
 The assistant is the input bar at the bottom of every Distill page. The owner types a question (or speaks it with the microphone icon, see "microphone input") and the answer streams in an overlay; it can also be read aloud (see "spoken replies").
 
+The bar can be folded to a small round icon with a robot head (the robot button next to the grip at its start), which leaves more room on a small screen; a click on that icon opens the bar again and puts the cursor in the field. Folding is not possible while a recording or an answer is running, and it ends a spoken reply and closes the overlay. Distill remembers the folded state on this device, for every page; when an answer starts on its own (for example a question from the notification settings), the bar opens by itself and stays open.
+
 It can:
 - list and search the owner's notes (the distilled summaries of messages), and show one note in detail;
 - count the owner's notes (numbers only, by state, kind, importance, account, deadline and day; a day is the owner's local day, so "today" means today in the installation's time zone);

@@ -8,6 +8,8 @@ export const AssistantBarPosition = {
   OVERLAY_SPACE_VARIABLE: '--assistant-overlay-space',
 } as const;
 
+export const ASSISTANT_BAR_COLLAPSED_MARK = 'collapsed';
+
 export const AssistantBarMoveKeys = {
   ArrowLeft: { x: -1, y: 0 },
   ArrowRight: { x: 1, y: 0 },

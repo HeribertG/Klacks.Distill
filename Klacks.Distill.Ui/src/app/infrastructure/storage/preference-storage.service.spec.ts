@@ -82,6 +82,15 @@ describe('PreferenceStorageService', () => {
     expect(storage.read(StorageKeys.ASSISTANT_BAR_OFFSET)).toBeNull();
   });
 
+  it('writes, reads and removes the folded state of the assistant bar', () => {
+    storage.write(StorageKeys.ASSISTANT_BAR_COLLAPSED, 'collapsed');
+    expect(storage.read(StorageKeys.ASSISTANT_BAR_COLLAPSED)).toBe('collapsed');
+
+    storage.remove(StorageKeys.ASSISTANT_BAR_COLLAPSED);
+
+    expect(storage.read(StorageKeys.ASSISTANT_BAR_COLLAPSED)).toBeNull();
+  });
+
   it('writes and reads the marker that the note language was aligned', () => {
     storage.write(StorageKeys.NOTE_LANGUAGE_ALIGNED, 'aligned');
 
