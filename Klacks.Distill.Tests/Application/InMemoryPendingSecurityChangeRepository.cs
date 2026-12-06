@@ -74,7 +74,8 @@ internal sealed class InMemoryPendingSecurityChangeRepository(InMemoryOwnerSessi
 
     public Task<int> CancelAllAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {
-        var changes = Rows.Count;
+        var open = PendingSecurityChange.OpenAt(nowUtc).Compile();
+        var changes = Rows.Count(row => open(row) && row.Kind != SignInEventKind.PasskeyAdded);
         Rows.Clear();
         var restricted = sessions.Rows.Where(row => row.RecoveryRestricted && row.IsActiveAt(nowUtc)).ToList();
         foreach (var session in restricted)

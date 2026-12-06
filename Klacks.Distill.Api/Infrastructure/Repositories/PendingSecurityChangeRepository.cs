@@ -93,7 +93,10 @@ public sealed class PendingSecurityChangeRepository(DistillDbContext context) : 
         await context.Database
             .SqlQueryRaw<string>(OwnerSessionCheckConstraints.OwnerRowLockSql, SingleRowIds.OwnerAccount)
             .ToListAsync(cancellationToken);
-        var changes = await context.PendingSecurityChanges.ExecuteDeleteAsync(cancellationToken);
+        var changes = await context.PendingSecurityChanges
+            .Where(PendingSecurityChange.OpenAt(nowUtc))
+            .CountAsync(change => change.Kind != SignInEventKind.PasskeyAdded, cancellationToken);
+        await context.PendingSecurityChanges.ExecuteDeleteAsync(cancellationToken);
         var passkeys = await context.OwnerPasskeys
             .Where(passkey => passkey.UntrustedUntilUtc != null && passkey.UntrustedUntilUtc > nowUtc)
             .ExecuteDeleteAsync(cancellationToken);

@@ -456,6 +456,31 @@ public class PasskeyApiTests
     }
 
     [Test]
+    public async Task A_passkey_whose_wait_ended_signs_in_unrestricted_without_a_cancel_in_the_log()
+    {
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var stranger = new SoftwarePasskey();
+        using (var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]))
+        {
+            var options = await travel.PostAsync(RegistrationOptionsPath, null);
+            (await travel.PostAsync(PasskeysPath, JsonContent.Create(new { label = "later", credential = stranger.Register(await options.Content.ReadAsStringAsync(), PublicOrigin, PublicHost) })))
+                .StatusCode.ShouldBe(HttpStatusCode.Created);
+        }
+
+        _time.Advance(TimeSpan.FromHours(RecoveryRestrictionDefaults.WaitHours));
+        using var later = PublicClient(factory);
+        (await PasskeySignInAsync(later, stranger)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var pending = JsonDocument.Parse(await later.GetStringAsync(PendingPath)).RootElement;
+        pending.GetProperty("recoveryRestricted").GetBoolean().ShouldBeFalse();
+        pending.GetProperty("changes").GetArrayLength().ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SignInEvents.CountAsync(row => row.Kind == SignInEventKind.PendingChangesCancelled)).ShouldBe(0);
+        (await check.OwnerPasskeys.CountAsync()).ShouldBe(1);
+    }
+
+    [Test]
     public async Task After_the_wait_a_new_recovery_sign_in_does_the_announced_change_once()
     {
         var factory = await InternetFactoryAsync();
