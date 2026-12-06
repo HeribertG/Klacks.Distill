@@ -9,17 +9,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
+
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contracttest"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/logsink"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session/sessiontest"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/sm/zbridge"
 )
 
 const (
 	canaryPhone  = "+99900000042"
 	canaryDigits = "99900000042"
 	canaryText   = "Geheimer Text"
-	canaryName   = "Anna Muster"
+	canaryFirst  = "Anna"
+	canaryLast   = "Muster"
+	canaryName   = canaryFirst + " " + canaryLast
 	canaryGroup  = "Familie"
 	pairingCode  = "ABCD-EFGH"
 	previewField = "previewSource"
@@ -40,6 +45,8 @@ func TestNoCanaryReachesStderrAndTheTextStaysInThePreviewField(t *testing.T) {
 	h.send(`{"t":"link","method":"code","phone":"` + canaryPhone + `"}`)
 	h.next()
 	h.next()
+
+	logThroughTheBridge(h.sink)
 
 	delivered := make(chan bool, 1)
 	go func() {
@@ -68,15 +75,13 @@ func TestNoCanaryReachesStderrAndTheTextStaysInThePreviewField(t *testing.T) {
 	}
 
 	stderr := h.stderr.String()
-	for _, secret := range []string{"Geheimer", canaryText, canaryDigits, canaryPhone, canaryName, canaryGroup, pairingCode, storeKeyText[:8]} {
+	for _, secret := range []string{"Geheimer", canaryText, canaryDigits, canaryPhone, canaryFirst, canaryLast, canaryGroup, pairingCode, storeKeyText[:8], "/v1/messages"} {
 		if strings.Contains(stderr, secret) {
 			t.Errorf("stderr leaks %q: %s", secret, stderr)
 		}
 	}
+	codes := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(stderr), "\n") {
-		if line == "" {
-			continue
-		}
 		var l map[string]any
 		if err := json.Unmarshal([]byte(line), &l); err != nil {
 			t.Fatalf("stderr carries a line that is no JSON: %q", line)
@@ -86,6 +91,13 @@ func TestNoCanaryReachesStderrAndTheTextStaysInThePreviewField(t *testing.T) {
 				t.Errorf("stderr field %q is not in the contract: %s", key, line)
 			}
 		}
+		codes[l["code"].(string)] = true
+	}
+	if !codes["libraryWarning"] || !codes["libraryError"] {
+		t.Errorf("the library's warnings and errors must arrive as codes: %v", codes)
+	}
+	if codes["protocolError"] {
+		t.Errorf("the bridge tripped: %s", stderr)
 	}
 
 	schema := contracttest.Schema(t, "helper-to-distill.schema.json")
@@ -116,22 +128,17 @@ func TestNoCanaryReachesStderrAndTheTextStaysInThePreviewField(t *testing.T) {
 	}
 }
 
-func TestTheSinkCarriesOnlyFixedCodes(t *testing.T) {
-	var h *helperRun
-	fake := &sessiontest.Fake{Self: owner}
-	fake.AfterOpen = func(*sessiontest.Fake) {
-		h.sink.Warn(logsink.CodeLibraryWarning, 3)
-		h.sink.Error(logsink.CodeLibraryError)
-	}
-	h = startHelper(t, fake)
-	h.next()
-	h.send(startLine)
-	h.next()
-	h.send(`{"t":"shutdown"}`)
-	h.next()
-	h.exit()
-	stderr := h.stderr.String()
-	if !strings.Contains(stderr, `"code":"libraryWarning"`) || !strings.Contains(stderr, `"code":"libraryError"`) {
-		t.Fatalf("stderr %q", stderr)
-	}
+// logThroughTheBridge writes lines that carry canaries at every level through the bridge the adapter builds for the library's
+// zerolog logger; the callbacks do nothing, so no line trips the helper. Nothing but the fixed codes may reach stderr.
+func logThroughTheBridge(sink *logsink.Sink) {
+	bridge := zbridge.New(sink, func() {}, func(string, string) {}, func(string) {})
+	library := bridge.Logger(zerolog.TraceLevel)
+	library.Trace().Str("phone", canaryPhone).Str("text", canaryText).Msg("Sent keepalive " + canaryPhone)
+	library.Debug().Str("phone", canaryPhone).Msg("text " + canaryText)
+	library.Info().Str("name", canaryName).Msg("chat " + canaryGroup)
+	library.Debug().Str("sender_name", canaryName).Str("text", canaryText).Msg("Decrypted message")
+	library.Warn().Str("phone", canaryPhone).Str("name", canaryFirst).Msg("failed for " + canaryLast)
+	library.Warn().Str("request_verb", "PUT").Str("request_path", "/v1/messages/"+canaryDigits).Msg("Sending WS request")
+	library.Error().Str("key", storeKeyText).Str("code", pairingCode).Msg("key " + storeKeyText)
+	library.Error().Str("sender", canaryName).Msg("Decryption error with known sender")
 }

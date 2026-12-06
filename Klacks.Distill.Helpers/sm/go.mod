@@ -6,7 +6,6 @@ toolchain go1.27.4
 
 require (
 	github.com/coder/websocket v1.8.15 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/mattn/go-pointer v0.0.1 // indirect
@@ -35,6 +34,7 @@ require (
 
 require (
 	github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers v0.0.0-00010101000000-000000000000
+	github.com/google/uuid v1.6.0
 	github.com/rs/zerolog v1.35.1
 	go.mau.fi/mautrix-signal v0.2611.1-0.20261127142423-febc9a661a62
 	go.mau.fi/util v0.11.2-0.20261123232031-42f343a1bef8

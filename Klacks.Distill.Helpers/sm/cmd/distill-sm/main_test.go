@@ -28,6 +28,7 @@ import (
 
 const (
 	wait            = 3 * time.Second
+	settle          = 100 * time.Millisecond
 	storeKeyText    = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 	stayLines       = 8
 	heartbeatTypeID = "heartbeat"
@@ -191,6 +192,16 @@ func replay(t *testing.T, name string, fake *sessiontest.Fake, limit int) {
 			fake.Release(heartbeatTypeID)
 		}
 	}
+	if limit == 0 && contracttest.Type(steps[len(steps)-1].Msg) == "bye" {
+		if code := h.exit(); code != session.ExitOK {
+			t.Fatalf("%s: exit %d", name, code)
+		}
+		select {
+		case extra := <-h.lines:
+			t.Fatalf("%s: a line after bye: %s", name, extra)
+		case <-time.After(settle):
+		}
+	}
 }
 
 func sameBuild(t *testing.T, got, want map[string]any) map[string]any {
@@ -274,13 +285,22 @@ func TestTheProbeGetsHelloAndByeFromTheRealAdapterAndAnEmptyStderr(t *testing.T)
 	}
 }
 
-func TestTheTripFunctionEndsTheHelperWithExitCodeFive(t *testing.T) {
-	var h *helperRun
-	fake := &sessiontest.Fake{Self: owner}
-	fake.AfterOpen = func(*sessiontest.Fake) { h.sink.Error(logsink.CodeProtocolError); h.trip() }
-	h = startHelper(t, fake)
+func TestTheTripFunctionOfTheAdapterFactoryExitsWithCodeFive(t *testing.T) {
+	h := startHelper(t, &sessiontest.Fake{})
 	h.next()
-	h.send(startLine)
+	go h.trip()
+	expectTripExit(t, h)
+}
+
+func TestTheSinkTripwireExitsWithCodeFive(t *testing.T) {
+	h := startHelper(t, &sessiontest.Fake{})
+	h.next()
+	go h.sink.WhatsAppLogger().Sub("Send").Debugf("%s", `<presence type="available"/>`)
+	expectTripExit(t, h)
+}
+
+func expectTripExit(t *testing.T, h *helperRun) {
+	t.Helper()
 	select {
 	case code := <-h.exits:
 		if code != session.ExitTripwire || session.ExitTripwire != 5 {
@@ -289,8 +309,20 @@ func TestTheTripFunctionEndsTheHelperWithExitCodeFive(t *testing.T) {
 	case <-time.After(wait):
 		t.Fatal("the tripwire did not end the helper")
 	}
-	if got := h.stderr.String(); !strings.Contains(got, `"code":"protocolError"`) {
-		t.Fatalf("stderr %q", got)
+}
+
+func TestTheStandardLoggersAreSilencedAfterRunWith(t *testing.T) {
+	h := startHelper(t, &sessiontest.Fake{})
+	h.next()
+	_ = h.stdin.Close()
+	if code := h.exit(); code != session.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if log.Writer() != io.Discard {
+		t.Fatal("the standard log package must write nowhere: it would write to stderr")
+	}
+	if slog.Default().Enabled(context.Background(), slog.LevelError) {
+		t.Fatal("the default slog logger must be silent")
 	}
 }
 

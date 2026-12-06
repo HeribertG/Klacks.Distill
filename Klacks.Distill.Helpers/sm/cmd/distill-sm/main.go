@@ -59,8 +59,8 @@ func newSignal(sink *logsink.Sink, trip func()) session.Adapter {
 // contract. slog.SetDefault comes first: it also redirects the standard logger, which log.SetOutput then discards again.
 // Signal's Rust logs reach Go through the adapter's SetLogger in Open, so logsink.SilenceLibsignal (the WhatsApp libsignal)
 // is not needed. exit ends the process when the library is about to send what the helper must never send (the tripwire); it
-// must not return in production, and the adapter gets the same function as its trip. zerolog's global level is only read,
-// never set.
+// must not return in production; trip blocks if it does (fail closed), and the adapter gets the same function. zerolog's
+// global level is only read, never set.
 func runWith(stdin io.Reader, stdout, stderr io.Writer, newAdapter func(*logsink.Sink, func()) session.Adapter, exit func(int)) int {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
 	log.SetOutput(io.Discard)
@@ -69,7 +69,10 @@ func runWith(stdin io.Reader, stdout, stderr io.Writer, newAdapter func(*logsink
 		sink.Error(logsink.CodeProtocolError)
 		return exitBuildDefect
 	}
-	trip := func() { exit(session.ExitTripwire) }
+	trip := func() {
+		exit(session.ExitTripwire)
+		select {}
+	}
 	sink.SetTripwire(trip)
 	ticks, stopTicks := heartbeatTicks()
 	defer stopTicks()

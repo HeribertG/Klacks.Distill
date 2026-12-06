@@ -641,5 +641,6 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   stored as `linked`. If the library itself fails after the server confirmed the device, the phone may keep an inactive entry under
   "Linked devices".
 - **zerolog global level:** Open refuses a level above Trace (the bridge would be blind); it surfaces as `internal` plus `storeError`. It is a
-  build defect, not a runtime condition; Task 10 checks it in `main`.
+  build defect, not a runtime condition; `cmd/distill-sm` checks it before it reads stdin: it writes one `protocolError` line and exits
+  with code 6 (`exitBuildDefect`; the session's codes are 0 clean, 3 protocol fault, 4 output broken, 5 tripwire).
 - **Not emitted:** `alreadyLinked` (in the schema, not in `core/contract`): the engine refuses `link` while linked.

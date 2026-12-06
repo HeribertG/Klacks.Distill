@@ -247,7 +247,7 @@ func (a *Adapter) libraryLookups() lookups {
 // tripwire ends the helper: one fixed code, then the injected exit. It runs synchronously on the library goroutine that is about
 // to send, so the request never leaves.
 func (a *Adapter) tripwire() {
-	a.log.WarnCode(logsink.CodeProtocolError)
+	a.log.Error(logsink.CodeProtocolError)
 	a.trip()
 }
 

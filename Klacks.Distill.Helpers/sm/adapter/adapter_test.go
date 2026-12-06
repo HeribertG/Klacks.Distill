@@ -20,6 +20,7 @@ import (
 
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/contract"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/ids"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/logsink"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/sm/mapper"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/sm/netfilter"
@@ -113,6 +114,29 @@ func TestARefusedRequestTripsTheHelper(t *testing.T) {
 	}
 	if tripped != 1 || !strings.Contains(stderr.String(), "protocolError") {
 		t.Fatalf("tripped %d, stderr %q", tripped, stderr.String())
+	}
+}
+
+func TestTheTripwireLineSurvivesTheErrorLogLevelAndPrecedesTheTrip(t *testing.T) {
+	keepTransports(t)
+	stderr := &syncBuffer{}
+	sink := logsinkTo(stderr)
+	sink.SetLevel(logsink.LevelError)
+	written := ""
+	a := New(sink, time.Now, func() { written = stderr.String() })
+	t.Cleanup(a.Close)
+	if _, err := a.Open(context.Background(), startParams(t), newRecorder()); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, "https://chat.signal.org/v1/accounts/attributes", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := web.SignalHTTPClient.Transport.RoundTrip(req); !errors.Is(err, netfilter.ErrRefused) {
+		t.Fatalf("RoundTrip error %v, want refused", err)
+	}
+	if !strings.Contains(written, `"code":"protocolError"`) || !strings.Contains(written, `"level":"error"`) {
+		t.Fatalf("stderr at the time of the trip: %q", written)
 	}
 }
 
