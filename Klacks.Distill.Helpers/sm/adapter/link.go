@@ -41,6 +41,8 @@ func (a *Adapter) linkDevice(ctx context.Context, method, _ string) {
 		return
 	}
 	a.linkOutdated.Store(false)
+	a.linking.Store(true)
+	defer a.linking.Store(false)
 	a.events.State(contract.StateLinking)
 	provisioningCtx := a.bridge.Logger(zerolog.WarnLevel).WithContext(ctx)
 	a.followProvisioning(ctx, signalmeow.PerformProvisioning(provisioningCtx, a.container, a.deviceName, false))

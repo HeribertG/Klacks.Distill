@@ -350,3 +350,34 @@ func connectWhenStarted(ta *testAdapter) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+func TestNoWorkStartsOnceCloseHasBegun(t *testing.T) {
+	ta := newTestAdapter(t)
+	connected(t, ta)
+	ta.Close()
+	ran := false
+	if ta.spawn(func() { ran = true }) || ran {
+		t.Fatal("spawn ran work after Close")
+	}
+	ta.onHTTPStatus(netfilter.ChatSocketPath, statusOutdated)
+	ta.workers.Wait()
+	if got := joined(ta.rec.list()); got != "" {
+		t.Fatalf("calls %q after Close", got)
+	}
+	ta.wanted.Store(true)
+	ta.requestRestart()
+	if ta.pendingRestart() {
+		t.Fatal("a restart stayed pending after Close")
+	}
+	ta.cli = &signalmeow.Client{}
+	ta.conn.Lock()
+	ta.startLocked()
+	running := ta.running
+	ta.conn.Unlock()
+	if running {
+		t.Fatal("loops started after Close")
+	}
+	if starts, stops := ta.loops.counts(); starts != 2 || stops != 2 {
+		t.Fatalf("starts %d stops %d, want the late start stopped again", starts, stops)
+	}
+}

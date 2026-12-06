@@ -55,14 +55,13 @@ func (a *Adapter) startLocked() {
 		a.requestRestart()
 		return
 	}
+	gen := a.gen + 1
+	if !a.spawn(func() { a.watch(statuses, gen) }) {
+		a.stopLib()
+		return
+	}
 	a.running = true
-	a.gen++
-	gen := a.gen
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
-		a.watch(statuses, gen)
-	}()
+	a.gen = gen
 }
 
 func (a *Adapter) stopLocked() {
@@ -150,21 +149,37 @@ func outdated(err error) bool {
 
 // onHTTPStatus sees every answered request of the library's HTTP client (netfilter.Filter.OnStatus). The status channel forwards
 // only changes of event type (receiving.go:252), so a 499 after another error never arrives there; the handshake answer does.
-// It runs on the library's connect loop, which StopReceiveLoops waits for, so the stop runs on its own goroutine.
+// It runs on the library's connect loop, which StopReceiveLoops waits for, so the stop runs on its own goroutine. While a link
+// runs, a 499 on the provisioning socket or on the link-confirm socket (provisioning.go:423-426, the chat path) fails the link as
+// outdated; no account is linked then, so there are no loops to stop.
 func (a *Adapter) onHTTPStatus(path string, code int) {
 	if code != statusOutdated {
 		return
 	}
-	switch path {
-	case netfilter.ChatSocketPath:
-		a.workers.Add(1)
-		go func() {
-			defer a.workers.Done()
-			a.stopOutdated()
-		}()
-	case netfilter.ProvisioningSocketPath:
-		a.linkOutdated.Store(true)
+	switch {
+	case a.linking.Load():
+		if path == netfilter.ChatSocketPath || path == netfilter.ProvisioningSocketPath {
+			a.linkOutdated.Store(true)
+		}
+	case path == netfilter.ChatSocketPath:
+		a.spawn(a.stopOutdated)
 	}
+}
+
+// spawn runs work on a goroutine counted by workers, unless Close has begun: then the work is skipped and spawn reports false.
+// The closing check and Add share workersMu, so no Add can race Close's Wait.
+func (a *Adapter) spawn(work func()) bool {
+	a.workersMu.Lock()
+	defer a.workersMu.Unlock()
+	if a.closing {
+		return false
+	}
+	a.workers.Add(1)
+	go func() {
+		defer a.workers.Done()
+		work()
+	}()
+	return true
 }
 
 // stopOutdated reports outdated once and stops the loops for good.
@@ -208,9 +223,7 @@ func (a *Adapter) requestRestart() {
 		}
 	}
 	a.restartMu.Unlock()
-	a.workers.Add(1)
-	go func() {
-		defer a.workers.Done()
+	started := a.spawn(func() {
 		if wait != nil {
 			select {
 			case <-wait:
@@ -220,7 +233,10 @@ func (a *Adapter) requestRestart() {
 			}
 		}
 		a.restart()
-	}()
+	})
+	if !started {
+		a.endRestart(false)
+	}
 }
 
 func (a *Adapter) endRestart(restarted bool) {

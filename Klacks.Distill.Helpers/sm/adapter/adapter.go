@@ -48,7 +48,8 @@ var (
 // Adapter is the signalmeow side of one account. Its context lives from New to Close: no delivery is bound to a connection, a
 // link or a command. Lock order: msgs, then conn, then cliMu or restartMu. conn guards the receive loops (running, gen) and is
 // held across StopReceiveLoops; cliMu guards only the client pointer and restartMu only the restart schedule, so neither is held
-// while waiting. wanted is true while Distill wants a connection; workers counts the adapter's own goroutines.
+// while waiting. wanted is true while Distill wants a connection; workers counts the adapter's own goroutines (started only
+// through spawn); linking is true while a link runs.
 type Adapter struct {
 	log    *logsink.Sink
 	now    func() time.Time
@@ -75,6 +76,9 @@ type Adapter struct {
 	unlinkPending atomic.Bool
 	outdatedSeen  atomic.Bool
 	linkOutdated  atomic.Bool
+	linking       atomic.Bool
+	workersMu     sync.Mutex
+	closing       bool
 	workers       sync.WaitGroup
 
 	restartMu      sync.Mutex
@@ -270,6 +274,9 @@ func (a *Adapter) onRequest(verb, path string) {
 func (a *Adapter) Close() {
 	a.stop()
 	a.wanted.Store(false)
+	a.workersMu.Lock()
+	a.closing = true
+	a.workersMu.Unlock()
 	a.conn.Lock()
 	a.stopLocked()
 	a.conn.Unlock()

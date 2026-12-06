@@ -265,6 +265,11 @@ func TestADrainThatNeverEndsIsBoundedAndCancelled(t *testing.T) {
 func TestA499OnTheProvisioningHandshakeFailsTheLinkAsOutdated(t *testing.T) {
 	ta := newTestAdapter(t)
 	ta.onHTTPStatus(netfilter.ProvisioningSocketPath, statusOutdated)
+	if ta.linkOutdated.Load() {
+		t.Fatal("a 499 outside a link marked the link outdated")
+	}
+	ta.linking.Store(true)
+	ta.onHTTPStatus(netfilter.ProvisioningSocketPath, statusOutdated)
 	responses := make(chan signalmeow.ProvisioningResponse, 1)
 	responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningError, Err: errors.New("handshake")}
 	ta.followProvisioning(context.Background(), responses)
@@ -273,6 +278,19 @@ func TestA499OnTheProvisioningHandshakeFailsTheLinkAsOutdated(t *testing.T) {
 	}
 	if ta.outdatedSeen.Load() {
 		t.Fatal("a provisioning 499 stopped the account as outdated")
+	}
+}
+
+func TestA499OnTheLinkConfirmSocketFailsTheLinkAsOutdated(t *testing.T) {
+	ta := newTestAdapter(t)
+	ta.linking.Store(true)
+	ta.onHTTPStatus(netfilter.ChatSocketPath, statusOutdated)
+	responses := make(chan signalmeow.ProvisioningResponse, 1)
+	responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningError, Err: errors.New("confirm")}
+	ta.followProvisioning(context.Background(), responses)
+	ta.Close()
+	if got := joined(ta.rec.list()); got != "linkFailed outdated" {
+		t.Fatalf("calls %q, want only the outdated link failure", got)
 	}
 }
 
