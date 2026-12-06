@@ -28,6 +28,7 @@ import {
   SIGN_IN_EVENT_METHOD_KEYS,
   SIGN_IN_EVENT_OUTCOME_KEYS,
   SIGN_IN_EVENT_OUTCOME_KINDS,
+  SIGN_IN_EVENT_REMINDER,
 } from '../../../../domain/constants/sign-in-event-keys.constants';
 import { AppPaths, SETTINGS_NOTIFICATIONS_FRAGMENT } from '../../../../domain/constants/app-paths.constants';
 import { SIGN_IN_EVENTS_PAGE_LINKS } from '../../../../domain/constants/paging.constants';
@@ -72,7 +73,8 @@ export class ProfileSignInsComponent implements OnInit {
   }
 
   protected outcomeKey(event: SignInEvent): string | null {
-    if (event.outcome === SIGN_IN_EVENT_ANNOUNCED) return SIGN_IN_EVENT_OUTCOME_KEYS[SIGN_IN_EVENT_ANNOUNCED];
+    if (event.outcome === SIGN_IN_EVENT_ANNOUNCED || event.outcome === SIGN_IN_EVENT_REMINDER)
+      return SIGN_IN_EVENT_OUTCOME_KEYS[event.outcome];
     return SIGN_IN_EVENT_OUTCOME_KINDS.includes(event.kind) ? (SIGN_IN_EVENT_OUTCOME_KEYS[event.outcome] ?? null) : null;
   }
 

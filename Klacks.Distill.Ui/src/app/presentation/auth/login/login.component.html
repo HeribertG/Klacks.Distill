@@ -67,6 +67,10 @@
       }
     </form>
 
+    @if (secondFactorRequired() && phase() === 'password') {
+      <app-pending-changes-cancel />
+    }
+
     <p class="forgot-hint">{{ 'login.forgot' | translate }}</p>
     <p class="licence-hint">
       <a id="login-imprint-link" [routerLink]="imprintPath">{{ 'footer.imprint' | translate }}</a>

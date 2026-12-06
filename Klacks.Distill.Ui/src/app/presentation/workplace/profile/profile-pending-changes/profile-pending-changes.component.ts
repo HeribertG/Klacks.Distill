@@ -3,7 +3,7 @@
 /**
  * Tile "Announced changes" of the profile page (security review 2026-12-06): shown only when a change waits or this session was signed
  * in with a recovery code. It lists every change a session signed in with a recovery code announced, with the time from when it may be
- * done, and offers "Cancel all" to a session that is not restricted (that also signs out every restricted session). A restricted
+ * done (a passkey added there: from when it counts as the owner's), and offers "Cancel all" to a session that is not restricted (that also signs out every restricted session). A restricted
  * session sees why its changes wait and that only the owner's passkey or authenticator cancels them.
  * @param state - The last answer of the list; null until it is loaded or when loading failed
  * @param busy - The cancel is being sent
@@ -25,6 +25,9 @@ import { ToastService } from '../../../toast/toast.service';
 const LOAD_ERROR_KEY = 'profile.pending-changes.load-error';
 const CANCEL_ERROR_KEY = 'profile.pending-changes.cancel-error';
 const CANCELLED_KEY = 'profile.pending-changes.cancelled';
+const EFFECTIVE_KEY = 'profile.pending-changes.effective';
+const TRUSTED_FROM_KEY = 'profile.pending-changes.trusted-from';
+const PASSKEY_ADDED_KIND = 'PasskeyAdded';
 
 @Component({
   selector: 'app-profile-pending-changes',
@@ -55,6 +58,10 @@ export class ProfilePendingChangesComponent implements OnInit {
 
   protected kindKey(change: PendingSecurityChange): string {
     return SIGN_IN_EVENT_KIND_KEYS[change.kind] ?? SIGN_IN_EVENT_KIND_FALLBACK_KEY;
+  }
+
+  protected detailKey(change: PendingSecurityChange): string {
+    return change.kind === PASSKEY_ADDED_KIND ? TRUSTED_FROM_KEY : EFFECTIVE_KEY;
   }
 
   protected time(value: string): string {

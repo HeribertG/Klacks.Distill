@@ -103,6 +103,15 @@ describe('ProfileSignInsComponent', () => {
     expect(details[4]).toContain('· Unknown device · other browser');
   });
 
+  it('names a reminder of the recovery way and a refused cancel with an app code', async () => {
+    const reminder: SignInEvent = { ...SIGN_OUT, kind: 'PasskeyAdded', outcome: 'Reminder' };
+    const refusedCancel: SignInEvent = { ...FAILED, kind: 'PendingChangesCancelled', method: null };
+    await create(pageOf([reminder, refusedCancel]));
+
+    const names = rows().map((row) => textOf(row.querySelector('.sign-in-name')));
+    expect(names).toEqual(['Passkey added · reminder', 'Announced changes cancelled · failed']);
+  });
+
   it('sets failed steps and locks apart and leaves the others plain', async () => {
     await create(pageOf([SIGN_IN, FAILED, LOCK, SIGN_OUT]));
 

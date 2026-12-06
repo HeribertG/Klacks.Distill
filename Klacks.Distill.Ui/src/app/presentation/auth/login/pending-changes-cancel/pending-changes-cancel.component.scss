@@ -1,0 +1,32 @@
+.cancel-pending {
+  display: flex;
+  flex-direction: column;
+}
+
+.toggle {
+  align-self: flex-start;
+  padding-inline: 0;
+}
+
+.cancel-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.cancel-hint {
+  margin: 0 0 8px;
+  font-size: 0.875em;
+}
+
+.cancel-message {
+  min-height: 1.5em;
+  margin-top: 4px;
+}
+
+.cancel-error {
+  color: var(--bs-danger);
+}
+
+.cancel-done {
+  color: var(--bs-success);
+}

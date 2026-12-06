@@ -56,6 +56,12 @@ describe('ProfilePendingChangesComponent', () => {
     expect(host.classList.contains('d-none')).toBe(true);
   });
 
+  it("names from when a passkey added on the recovery way counts as the owner's", async () => {
+    await create({ recoveryRestricted: false, changes: [{ ...CHANGE, kind: 'PasskeyAdded', passkeyId: 'b1' }] });
+
+    expect(textOf(host.querySelector('#profile-pending-changes-list'))).toContain('counts as your passkey from');
+  });
+
   it('explains the wait to a restricted session and offers no cancel', async () => {
     await create({ recoveryRestricted: true, changes: [CHANGE] });
 

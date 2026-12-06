@@ -17,7 +17,7 @@
             @for (change of current.changes; track change.kind + (change.passkeyId ?? '')) {
               <li class="pending-change">
                 <span class="pending-name">{{ kindKey(change) | translate }}</span>
-                <span class="pending-detail">{{ 'profile.pending-changes.effective' | translate: { time: time(change.effectiveUtc) } }}</span>
+                <span class="pending-detail">{{ detailKey(change) | translate: { time: time(change.effectiveUtc) } }}</span>
               </li>
             }
           </ul>

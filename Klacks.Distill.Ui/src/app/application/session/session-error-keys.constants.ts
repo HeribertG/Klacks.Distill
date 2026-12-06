@@ -64,6 +64,11 @@ export const SETUP_AUTHENTICATOR_ERROR_KEYS: Readonly<Partial<Record<number, str
 
 export const LOGIN_WITH_CODE_WRONG_KEY = 'login.error.wrong-with-code';
 export const CODE_MISSING_KEY = 'second-factor.error.code-missing';
+export const CANCEL_WITH_CODE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: CODE_MISSING_KEY,
+  [HttpStatus.CONFLICT]: 'login.cancel-pending.not-possible',
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'login.cancel-pending.wrong',
+};
 export const SECOND_FACTOR_LOAD_ERROR_KEY = 'second-factor.error.load';
 
 export const PASSKEY_FAILURE_KEYS: Readonly<Record<PasskeyFailure, string>> = {

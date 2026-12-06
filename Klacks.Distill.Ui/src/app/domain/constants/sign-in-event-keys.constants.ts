@@ -43,14 +43,26 @@ export const SIGN_IN_EVENT_LOCK_KINDS: readonly string[] = [
   'StepUpLocked',
 ];
 
-export const SIGN_IN_EVENT_OUTCOME_KINDS: readonly string[] = ['SignIn', 'Setup', 'PasswordChange', 'StepUp', 'TotpEnabled', 'TotpDisabled', 'PasskeyAdded'];
+export const SIGN_IN_EVENT_OUTCOME_KINDS: readonly string[] = [
+  'SignIn',
+  'Setup',
+  'PasswordChange',
+  'StepUp',
+  'TotpEnabled',
+  'TotpDisabled',
+  'PasskeyAdded',
+  'PendingChangesCancelled',
+];
 
 export const SIGN_IN_EVENT_FAILED = 'Failed';
 
 export const SIGN_IN_EVENT_ANNOUNCED = 'Announced';
 
+export const SIGN_IN_EVENT_REMINDER = 'Reminder';
+
 export const SIGN_IN_EVENT_OUTCOME_KEYS: Readonly<Record<string, string>> = {
   Succeeded: 'profile.sign-ins.outcome.succeeded',
   Failed: 'profile.sign-ins.outcome.failed',
   Announced: 'profile.sign-ins.outcome.announced',
+  Reminder: 'profile.sign-ins.outcome.reminder',
 };

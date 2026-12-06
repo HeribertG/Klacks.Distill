@@ -1,0 +1,56 @@
+<section class="cancel-pending" id="login-cancel-pending">
+  <button
+    type="button"
+    class="btn btn-link toggle"
+    id="login-cancel-pending-toggle"
+    [attr.aria-expanded]="open()"
+    aria-controls="login-cancel-pending-form"
+    (click)="toggle()"
+  >
+    {{ "login.cancel-pending.open" | translate }}
+  </button>
+
+  @if (open()) {
+    <form
+      class="cancel-form"
+      id="login-cancel-pending-form"
+      (submit)="submit($event)"
+      novalidate
+    >
+      <p class="cancel-hint" id="login-cancel-pending-hint">
+        {{ "login.cancel-pending.hint" | translate }}
+      </p>
+      <label class="form-label" for="login-cancel-pending-code">{{
+        "second-factor.code" | translate
+      }}</label>
+      <app-code-input
+        inputId="login-cancel-pending-code"
+        kind="totp"
+        [focusOnOpen]="true"
+        [invalid]="messageKey() !== null && !done()"
+        describedBy="login-cancel-pending-hint login-cancel-pending-message"
+        [(value)]="code"
+      />
+      <div
+        class="cancel-message"
+        id="login-cancel-pending-message"
+        role="status"
+        aria-live="polite"
+        [class.cancel-done]="done()"
+        [class.cancel-error]="!done()"
+      >
+        @if (messageKey(); as key) {
+          {{ key | translate: messageParams() }}
+        }
+      </div>
+      <button
+        type="submit"
+        class="btn normal-btn mt-2"
+        id="login-cancel-pending-submit"
+        [disabled]="busy()"
+      >
+        {{ "login.cancel-pending.submit" | translate }}
+      </button>
+    </form>
+  }
+</section>
