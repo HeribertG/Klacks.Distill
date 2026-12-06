@@ -172,9 +172,10 @@ func TestNowStandsInForAMissingReceivedTime(t *testing.T) {
 func TestRevoke(t *testing.T) {
 	v := base()
 	v.Kind, v.DeleteTargetMs = "", 1795853100001
-	id, ok := Revoke(v, idKey)
-	if !ok || !contract.ValidExternalID(id) {
-		t.Fatalf("%q %v", id, ok)
+	r, ok := Revoke(v, idKey)
+	id := r.ExternalID
+	if !ok || !r.Direct || !contract.ValidExternalID(id) {
+		t.Fatalf("%+v %v", r, ok)
 	}
 	original := base()
 	original.SentMs = v.DeleteTargetMs
@@ -187,16 +188,19 @@ func TestRevoke(t *testing.T) {
 	}
 }
 
-func TestRevokeInAGroup(t *testing.T) {
+func TestRevokeFlagsWhetherTheChatIsDirect(t *testing.T) {
 	v := base()
 	inGroup(&v)
 	v.Kind, v.DeleteTargetMs = "", 1795853100001
 	direct := base()
 	direct.DeleteTargetMs = v.DeleteTargetMs
-	inGroupID, ok := Revoke(v, idKey)
-	directID, _ := Revoke(direct, idKey)
-	if !ok || inGroupID != directID {
-		t.Fatalf("the id is keyed by sender and time only: %q %q", inGroupID, directID)
+	groupChat, ok := Revoke(v, idKey)
+	directChat, _ := Revoke(direct, idKey)
+	if !ok || groupChat.Direct || !directChat.Direct {
+		t.Fatalf("direct flags: group %v, direct %v", groupChat.Direct, directChat.Direct)
+	}
+	if groupChat.ExternalID != directChat.ExternalID {
+		t.Fatalf("the id is keyed by sender and time only: %q %q", groupChat.ExternalID, directChat.ExternalID)
 	}
 }
 
@@ -211,8 +215,8 @@ func TestRevokeIsDroppedWhenItCannotName(t *testing.T) {
 			v := base()
 			v.DeleteTargetMs = 1795853100001
 			mutate(&v)
-			if id, ok := Revoke(v, idKey); ok || id != "" {
-				t.Fatalf("%q %v", id, ok)
+			if r, ok := Revoke(v, idKey); ok || r != (Revocation{}) {
+				t.Fatalf("%+v %v", r, ok)
 			}
 		})
 	}

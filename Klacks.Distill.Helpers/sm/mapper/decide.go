@@ -61,13 +61,19 @@ func Decide(v View, idKey []byte, now time.Time) (contract.Message, bool) {
 	}, true
 }
 
-// Revoke returns the external id of the message a remote deletion removes; only the sender can delete, so it is keyed by the
-// deleting sender.
-func Revoke(v View, idKey []byte) (string, bool) {
+// Revocation is a remote deletion the adapter may forward: the external id of the removed note, and whether the chat is direct
+// (core/session forwards a revoke of a direct chat at once and of a group only if the note was acked).
+type Revocation struct {
+	ExternalID string
+	Direct     bool
+}
+
+// Revoke returns the revocation a remote deletion causes; only the sender can delete, so the id is keyed by the deleting sender.
+func Revoke(v View, idKey []byte) (Revocation, bool) {
 	if v.FromMe || v.SenderACI == "" || !validMs(v.DeleteTargetMs) {
-		return "", false
+		return Revocation{}, false
 	}
-	return externalID(ids.Key(idKey, Network, v.SenderACI), v.DeleteTargetMs), true
+	return Revocation{ExternalID: externalID(ids.Key(idKey, Network, v.SenderACI), v.DeleteTargetMs), Direct: v.GroupID == ""}, true
 }
 
 func validMs(ms uint64) bool { return ms != 0 && ms <= maxMs }
