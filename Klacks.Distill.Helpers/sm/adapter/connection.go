@@ -101,17 +101,17 @@ func (a *Adapter) watch(statuses chan signalmeow.SignalConnectionStatus, gen int
 	}
 }
 
-// onStatus maps the library's connection events to contract states. The library retries a plain error by itself, but a 499 is
+// onStatus maps the library's connection events to contract states. An idle primary is reported after "connected", because only
+// that state marks the session as connected (a drain would otherwise wait for its window). The library retries a plain error by itself, but a 499 is
 // final: it would hammer the server every 10-60 s. Limit: the library forwards only changes of event type (receiving.go:252), so
 // a 499 right after another error is not seen here.
 func (a *Adapter) onStatus(event signalmeow.SignalConnectionEvent, err error) {
 	switch event {
 	case signalmeow.SignalConnectionEventConnected:
 		a.connected.Store(true)
+		a.events.State(contract.StateConnected)
 		if a.primaryIdle() {
 			a.events.State(contract.StatePrimaryIdle)
-		} else {
-			a.events.State(contract.StateConnected)
 		}
 	case signalmeow.SignalConnectionEventDisconnected:
 		a.connected.Store(false)
@@ -147,10 +147,15 @@ func (a *Adapter) stopLoops() {
 // redeliverLater brings a nacked envelope back: the server redelivers it only on a new connection and Distill does not reconnect
 // after a nack (plan Step 5b), so the loops are restarted once, at most every redeliveryInterval. A nack inside the interval is
 // folded into one restart at the earliest allowed time, so no envelope waits for a reconnect that never comes.
+// It runs on the library's request goroutine, so the scheduling moves to its own goroutine: conn is held across StopReceiveLoops.
 func (a *Adapter) redeliverLater() {
 	if a.ctx.Err() != nil {
 		return
 	}
+	go a.scheduleRestart()
+}
+
+func (a *Adapter) scheduleRestart() {
 	a.conn.Lock()
 	if a.restartPending || !a.running {
 		a.conn.Unlock()
@@ -164,19 +169,17 @@ func (a *Adapter) redeliverLater() {
 		}
 	}
 	a.conn.Unlock()
-	go func() {
-		if wait != nil {
-			select {
-			case <-wait:
-			case <-a.ctx.Done():
-				a.conn.Lock()
-				a.restartPending = false
-				a.conn.Unlock()
-				return
-			}
+	if wait != nil {
+		select {
+		case <-wait:
+		case <-a.ctx.Done():
+			a.conn.Lock()
+			a.restartPending = false
+			a.conn.Unlock()
+			return
 		}
-		a.restart()
-	}()
+	}
+	a.restart()
 }
 
 func (a *Adapter) restart() {

@@ -179,12 +179,21 @@ func (a *Adapter) makeSelf(ctx context.Context) contract.Self {
 	a.cliMu.Unlock()
 	name := ownName(a.names.local(ctx, device.ACI))
 	last2 := ""
-	if n := len(device.Number); n >= phoneLast2Length {
+	if n := len(device.Number); n >= phoneLast2Length && digits(device.Number[n-phoneLast2Length:]) {
 		last2 = device.Number[n-phoneLast2Length:]
 	}
 	return contract.Self{
 		Key: ids.Key(a.idKey, mapper.Network, device.ACI.String()), Name: preview.Cut(name, contract.MaxLabelRunes), PhoneLast2: last2,
 	}
+}
+
+func digits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *Adapter) libraryLookups() lookups {

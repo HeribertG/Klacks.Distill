@@ -35,7 +35,7 @@ func TestConnectionStatusesBecomeContractStates(t *testing.T) {
 		stopped bool
 	}{
 		{"connected", false, signalmeow.SignalConnectionStatus{Event: signalmeow.SignalConnectionEventConnected}, "state connected", false},
-		{"connected with an idle primary", true, signalmeow.SignalConnectionStatus{Event: signalmeow.SignalConnectionEventConnected}, "state primaryIdle", false},
+		{"connected with an idle primary", true, signalmeow.SignalConnectionStatus{Event: signalmeow.SignalConnectionEventConnected}, "state connected | state primaryIdle", false},
 		{"disconnected", false, signalmeow.SignalConnectionStatus{Event: signalmeow.SignalConnectionEventDisconnected}, "state connecting", false},
 		{"logged out", false, signalmeow.SignalConnectionStatus{Event: signalmeow.SignalConnectionEventLoggedOut}, "terminal loggedOut", false},
 		{"499 is outdated and stops", false, signalmeow.SignalConnectionStatus{Event: signalmeow.SignalConnectionEventError, Err: outdatedErr}, "terminal outdated", true},

@@ -41,7 +41,8 @@ func (a *Adapter) linkDevice(ctx context.Context, method, _ string) {
 	a.followProvisioning(ctx, signalmeow.PerformProvisioning(provisioningCtx, a.container, a.deviceName, false))
 }
 
-// followProvisioning reports the QR, then either the linked account or exactly one failure reason.
+// followProvisioning reports the QR, then either the linked account or exactly one failure reason. A linked account is idle: the
+// engine keeps the last state after "linked", and no connection follows the link by itself (unlike WhatsApp).
 func (a *Adapter) followProvisioning(ctx context.Context, responses chan signalmeow.ProvisioningResponse) {
 	for {
 		select {
@@ -62,6 +63,7 @@ func (a *Adapter) followProvisioning(ctx context.Context, responses chan signalm
 					return
 				}
 				a.events.Linked(a.makeSelf(ctx))
+				a.events.State(contract.StateIdle)
 				return
 			default:
 				a.events.LinkFailed(linkFailureReason(ctx.Err(), r.Err))

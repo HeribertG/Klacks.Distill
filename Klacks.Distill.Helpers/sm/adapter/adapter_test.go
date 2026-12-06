@@ -162,7 +162,7 @@ func TestALinkReloadsTheDeviceAndAssignsTheMemoryBufferAgain(t *testing.T) {
 	a.followProvisioning(context.Background(), responses)
 
 	calls := rec.list()
-	if len(calls) != 2 || !strings.HasPrefix(calls[0], "linkStep qr sgnl://linkdevice?uuid=x ") || calls[1] != "linked 42" {
+	if len(calls) != 3 || !strings.HasPrefix(calls[0], "linkStep qr sgnl://linkdevice?uuid=x ") || calls[1] != "linked 42" || calls[2] != "state idle" {
 		t.Fatalf("calls %q", joined(calls))
 	}
 	cli := a.client()
@@ -288,5 +288,41 @@ func TestTheTripwireJudgesEveryOutgoingRequest(t *testing.T) {
 	ta.onRequest("GET", "/v2/config")
 	if n := ta.tripped.Load(); n != 2 || !strings.Contains(ta.stderr.String(), "libraryWarning") {
 		t.Fatalf("a warn request tripped or wrote no warning: %q", ta.stderr.String())
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The name lookups (E9) reach the network only through requests the tripwire and the allow-list pass: the profile read on the
+// unauthed socket, the group credentials on the authed socket and the group read over HTTP.
+func TestTheNameLookupsPassTheTripwireAndTheAllowList(t *testing.T) {
+	keepTransports(t)
+	passed := 0
+	web.SignalHTTPClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		passed++
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+	})
+	stderr := &syncBuffer{}
+	tripped := 0
+	a := New(logsinkTo(stderr), time.Now, func() { tripped++ })
+	t.Cleanup(a.Close)
+	if _, err := a.Open(context.Background(), startParams(t), newRecorder()); err != nil {
+		t.Fatal(err)
+	}
+	a.onRequest(http.MethodGet, "/v1/profile/"+peerACI.String())
+	a.onRequest(http.MethodGet, "/v1/profile/"+peerACI.String()+"/abc/def?credentialType=expiringProfileKey")
+	a.onRequest(http.MethodGet, "/v1/certificate/auth/group?redemptionStartSeconds=1&redemptionEndSeconds=2")
+	a.onRequest(http.MethodGet, "/v1/storage/auth")
+	req, err := http.NewRequest(http.MethodGet, "https://storage.signal.org/v2/groups", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := web.SignalHTTPClient.Transport.RoundTrip(req); err != nil {
+		t.Fatalf("group read refused: %v", err)
+	}
+	if tripped != 0 || passed != 1 || stderr.String() != "" {
+		t.Fatalf("tripped %d, passed %d, stderr %q", tripped, passed, stderr.String())
 	}
 }
