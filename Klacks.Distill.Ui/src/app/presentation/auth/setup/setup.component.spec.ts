@@ -260,7 +260,7 @@ describe('SetupComponent', () => {
 
     await authenticatorAnswer(403);
 
-    expect(alertText()).toBe('This setup code does not fit. Open the setup link again, or type the code exactly as it is in the link.');
+    expect(alertText()).toBe('This setup code does not fit. Type sudo distill-setup-link on the server and open the link it shows now (a restart of Distill makes a new code).');
     expect(input('setup-code').value).toBe('ABCD-EFGH-JKMN-PQRS');
     expect(host.querySelector('#setup-code-hint')?.textContent).toContain('sudo distill-setup-link');
     expect(host.querySelector('#setup-server-confirmed')).toBeNull();
@@ -402,7 +402,7 @@ describe('SetupComponent', () => {
 
     await authenticatorAnswer(403);
 
-    expect(alertText()).toBe('This setup code does not fit. Open the setup link again, or type the code exactly as it is in the link.');
+    expect(alertText()).toBe('This setup code does not fit. Type sudo distill-setup-link on the server and open the link it shows now (a restart of Distill makes a new code).');
     expect(input('setup-code').value).toBe('abcd-efgh-jkmn-pqrs');
     expect((host.querySelector('#setup-submit') as HTMLButtonElement).disabled).toBe(false);
   });
@@ -416,7 +416,7 @@ describe('SetupComponent', () => {
 
     expect(host.querySelector('#setup-manual-key')).toBeNull();
     expect(input('setup-code')).not.toBeNull();
-    expect(alertText()).toBe('This setup code does not fit. Open the setup link again, or type the code exactly as it is in the link.');
+    expect(alertText()).toBe('This setup code does not fit. Type sudo distill-setup-link on the server and open the link it shows now (a restart of Distill makes a new code).');
   });
 
   it('shows the wait in minutes on 429 with Retry-After, and a plain text without it', async () => {

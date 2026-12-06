@@ -70,6 +70,8 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
    set up already, not running (`systemctl status distill-api`), or needs a restart (after `distill-reset-owner`).
    **Servers prepared before 2026-12-06:** run `bash deploy/server-setup.sh <host>` once more (it never overwrites a secret); it
    installs `distill-setup-link` and the `distill-install-release` that calls it.
+   Every restart of Distill before the setup (also another deploy) makes a new code, so an older link stops working; `sudo
+   distill-setup-link` always shows the current one.
 
 ## Deploying a release (update)
 

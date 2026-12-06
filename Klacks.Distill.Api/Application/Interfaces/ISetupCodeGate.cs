@@ -14,8 +14,8 @@ public interface ISetupCodeGate
     bool IsRequired { get; }
 
     /// <summary>
-    /// Makes the code, writes it to the code file and then once to the log; the code becomes valid only after the file was written,
-    /// so a failed write throws and keeps the previous state. Does nothing in the local mode.
+    /// Makes the code and writes it to the code file only (the log names the setup link command, never the code); the code becomes
+    /// valid only after the file was written, so a failed write throws and keeps the previous state. Does nothing in the local mode.
     /// </summary>
     void Issue();
 

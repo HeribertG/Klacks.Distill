@@ -1917,7 +1917,7 @@
   "setup.error.code-blocked": "Too many wrong codes. The setup is blocked for {{minutes}} min; try again afterwards.",
   "setup.error.code-blocked-unknown": "Too many wrong codes. The setup is blocked for a while; try again later.",
   "setup.error.code-missing": "Enter the setup code, or open the setup link from the installation.",
-  "setup.error.code-wrong": "This setup code does not fit. Open the setup link again, or type the code exactly as it is in the link.",
+  "setup.error.code-wrong": "This setup code does not fit. Type sudo distill-setup-link on the server and open the link it shows now (a restart of Distill makes a new code).",
   "setup.error.exists": "Distill is already set up. Sign in with your password.",
   "setup.error.mismatch": "The two entries differ.",
   "setup.error.rules": "The password must be {{min}} to {{max}} characters long.",

@@ -1917,7 +1917,7 @@
   "setup.error.code-blocked": "Zu viele falsche Codes. Die Einrichtung ist {{minutes}} Min. gesperrt; versuch es danach noch einmal.",
   "setup.error.code-blocked-unknown": "Zu viele falsche Codes. Die Einrichtung ist eine Weile gesperrt; versuch es später noch einmal.",
   "setup.error.code-missing": "Gib den Einrichtungscode ein oder öffne den Einrichtungslink der Installation.",
-  "setup.error.code-wrong": "Dieser Einrichtungscode passt nicht. Öffne den Einrichtungslink noch einmal oder gib den Code genau so ein, wie er im Link steht.",
+  "setup.error.code-wrong": "Dieser Einrichtungscode passt nicht. Gib auf dem Server sudo distill-setup-link ein und öffne den Link, der jetzt erscheint (ein Neustart von Distill macht einen neuen Code).",
   "setup.error.exists": "Distill ist schon eingerichtet. Melde dich mit deinem Passwort an.",
   "setup.error.mismatch": "Die beiden Eingaben sind verschieden.",
   "setup.error.rules": "Das Passwort muss {{min}} bis {{max}} Zeichen lang sein.",

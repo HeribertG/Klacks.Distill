@@ -1917,7 +1917,7 @@
   "setup.error.code-blocked": "Troppi codici sbagliati. La configurazione è bloccata per {{minutes}} min; riprova dopo.",
   "setup.error.code-blocked-unknown": "Troppi codici sbagliati. La configurazione è bloccata per un po’; riprova più tardi.",
   "setup.error.code-missing": "Inserisci il codice di configurazione oppure apri il link di configurazione dell'installazione.",
-  "setup.error.code-wrong": "Questo codice di configurazione non è corretto. Apri di nuovo il link di configurazione oppure inserisci il codice esattamente come appare nel link.",
+  "setup.error.code-wrong": "Questo codice di configurazione non è corretto. Sul server digita sudo distill-setup-link e apri il link che compare ora (un riavvio di Distill crea un nuovo codice).",
   "setup.error.exists": "Distill è già configurato. Accedi con la tua password.",
   "setup.error.mismatch": "I due inserimenti sono diversi.",
   "setup.error.rules": "La password deve avere da {{min}} a {{max}} caratteri.",
