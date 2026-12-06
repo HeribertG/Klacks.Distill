@@ -5,6 +5,7 @@ package zbridge
 import (
 	"bytes"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -98,6 +99,81 @@ func TestWSRequestIsForwardedWithVerbAndPathOnBothSockets(t *testing.T) {
 		t.Fatalf("sink = %q, want empty", out.String())
 	}
 }
+
+func TestSlowWSRequestIsForwardedAndWritesTheLibraryWarning(t *testing.T) {
+	b, p, out := newBridge(t)
+	l := socketLogger(b, authedSocket)
+	l.Warn().Str("request_verb", requestVerb).Str("request_path", requestPath).Msg("Sending WS request")
+	if len(p.ws) != 1 || p.ws[0] != [2]string{requestVerb, requestPath} {
+		t.Fatalf("ws calls = %v", p.ws)
+	}
+	want := `{"level":"warning","code":"libraryWarning"}` + "\n"
+	if out.String() != want {
+		t.Fatalf("sink = %q, want %q", out.String(), want)
+	}
+}
+
+func TestOddlyTypedFieldsKeepTheLevelCodeAndTriggerNoCallback(t *testing.T) {
+	b, p, out := newBridge(t)
+	l := traceLogger(b)
+	l.Error().Int("sender", 42).Msg("Decryption error with known sender")
+	if p.traffic != 0 || len(p.ws) != 0 || len(p.seen) != 0 {
+		t.Fatalf("traffic=%d ws=%v seen=%v, want no callback", p.traffic, p.ws, p.seen)
+	}
+	want := `{"level":"error","code":"libraryError"}` + "\n"
+	if out.String() != want {
+		t.Fatalf("sink = %q, want %q", out.String(), want)
+	}
+}
+
+func TestConcurrentWritesAreSafe(t *testing.T) {
+	const (
+		goroutines = 8
+		perRoutine = 50
+	)
+	var out bytes.Buffer
+	var outMu sync.Mutex
+	sink := logsink.New(writerFunc(func(p []byte) (int, error) {
+		outMu.Lock()
+		defer outMu.Unlock()
+		return out.Write(p)
+	}), func() time.Time { return time.Unix(1700000000, 0) })
+	var mu sync.Mutex
+	var traffic, ws, seen int
+	b := New(sink,
+		func() { mu.Lock(); traffic++; mu.Unlock() },
+		func(_, _ string) { mu.Lock(); ws++; mu.Unlock() },
+		func(string) { mu.Lock(); seen++; mu.Unlock() })
+	l := b.Logger(zerolog.TraceLevel)
+	authed := l.With().Str("websocket_type", authedSocket).Logger()
+	var wg sync.WaitGroup
+	for i := 0; i < goroutines; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < perRoutine; j++ {
+				authed.Trace().Msg("Sent keepalive")
+				l.Debug().Str("request_verb", requestVerb).Str("request_path", requestPath).Msg("Sending WS request")
+				l.Debug().Str("sender_name", senderUUID).Msg("Decrypted message")
+				l.Warn().Msg(secretText)
+			}
+		}()
+	}
+	wg.Wait()
+	want := goroutines * perRoutine
+	if traffic != want || ws != want || seen != want {
+		t.Fatalf("traffic=%d ws=%d seen=%d, want %d each", traffic, ws, seen, want)
+	}
+	outMu.Lock()
+	defer outMu.Unlock()
+	if out.Len() == 0 {
+		t.Fatal("no warning line was written")
+	}
+}
+
+type writerFunc func(p []byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 func TestDecryptedMessageReportsTheSender(t *testing.T) {
 	b, p, out := newBridge(t)

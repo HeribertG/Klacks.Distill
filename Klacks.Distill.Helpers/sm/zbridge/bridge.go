@@ -5,6 +5,10 @@
 // WebSocket requests and message senders to its callbacks. No field content is ever written anywhere and no reference to the
 // written bytes is kept. Parameters: sink is the stderr sink, traffic the clock tick of an authed-socket keepalive, ws the
 // outgoing-request hook (verb, path), seen the recent-sender hook.
+//
+// traffic, ws and seen must not be nil and must be goroutine-safe: the library calls them from its own goroutines, concurrently.
+// The bridge sees Trace and Debug lines only while zerolog's global level stays at Trace (zerolog log.go:521 checks GlobalLevel
+// before Write), so the helper must never call zerolog.SetGlobalLevel.
 package zbridge
 
 import (
@@ -18,17 +22,23 @@ import (
 const (
 	// messageKeepalive is logged by web/signalwebsocket.go:416 (Trace) after each sent keepalive.
 	messageKeepalive = "Sent keepalive"
-	// messageRecovered is logged by the first good ping after a ping error (web/signalwebsocket.go, Debug).
+	// messageRecovered is logged by web/signalwebsocket.go:414 (Debug) by the first good ping after a ping error.
 	messageRecovered = "Recovered from ping error"
-	// messageSendingRequest is logged before a frame is written (web/signalwebsocket.go ~552-620, Debug).
+	// messageSendingRequest is logged before a frame is written: web/signalwebsocket.go:590 (Warn, request older than 10 s) and
+	// :597 (Debug).
 	messageSendingRequest = "Sending WS request"
 	// messageDecrypted is logged by receiving.go:548 (Debug); its field sender_name is the sender's service id.
 	messageDecrypted = "Decrypted message"
 	// messageDecryptionError is logged by receiving.go:493-499 (Error); its field sender is the sender's service id.
 	messageDecryptionError = "Decryption error with known sender"
-	// socketAuthed is the websocket_type of the authenticated socket (web/signalwebsocket.go:416 context field).
+	// socketAuthed is the websocket_type of the authenticated socket; the field is attached to the context logger at client.go:127
+	// (authed) and :143 (unauthed).
 	socketAuthed = "authed"
 )
+
+type levelOnly struct {
+	Level string `json:"level"`
+}
 
 type head struct {
 	Level      string `json:"level"`
@@ -57,9 +67,15 @@ func New(sink *logsink.Sink, traffic func(), ws func(verb, path string), seen fu
 func (b *Bridge) Logger(level zerolog.Level) zerolog.Logger { return zerolog.New(b).Level(level) }
 
 // Write handles one zerolog line; it never fails and returns len(p) so zerolog never reports an error for a malformed line.
+// A line whose routing fields have unexpected types still yields its warn or error code, but triggers no callback. It is called
+// concurrently and calls traffic, ws and seen concurrently.
 func (b *Bridge) Write(p []byte) (int, error) {
 	var h head
 	if err := json.Unmarshal(p, &h); err != nil {
+		var l levelOnly
+		if json.Unmarshal(p, &l) == nil {
+			b.report(l.Level)
+		}
 		return len(p), nil
 	}
 	b.route(h)
