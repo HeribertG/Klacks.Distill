@@ -669,7 +669,12 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   next "connected" of the same generation arms it again: `pushOutgoing` (`web/signalwebsocket.go:160-177`) blocks on the unbuffered
   send channel, which survives reconnects (closed only at `:211`), so the PUT is written (and logged) on the next connection; a request
   older than 1 minute is dropped by the write loop (`:580-583`), and `sendRequestInternal` retries a nil response up to 3 times with a
-  new `RequestTime` (`:663-700`).
+  new `RequestTime` (`:663-700`). The context chain is read: `StartReceiveLoops` passes its ctx logger to `startWebsocketsInternal`
+  (`receiving.go:111-114`), `connectAuthedWS` adds `websocket_type` to it (`client.go:126-131`) and `writeLoop` logs through
+  `zerolog.Ctx` of the loop context (`web/signalwebsocket.go:379,558`).
+  **Open limit:** the check judges only a generation that lives 30 s after its first "connected". A drain-mode connection ends 5 s
+  after the queue is complete (`core/session/config.go` `DrainQuiet`) or at the command's `maxSeconds`, so a helper used only in drain
+  mode with short drains is never judged; only stay-mode connections and drains longer than 30 s are.
 - **Provisioning (L3).** `sm/guard/provisioning_test.go` requires the fourth argument (`allowBackup`) of every `PerformProvisioning` call
   to be the predeclared `false` and that `false` is never redeclared.
 - **No foreign SQL driver (L4).** The same file runs `go list -deps ./cmd/distill-sm` for the runner's platform and refuses

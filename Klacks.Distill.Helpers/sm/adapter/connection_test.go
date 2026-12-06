@@ -431,6 +431,7 @@ func TestALaterConnectedOfTheSameGenerationDoesNotArmAgain(t *testing.T) {
 	waitFor(t, "all statuses", func() bool {
 		return joined(ta.rec.list()) == "state connected | state connecting | state connected"
 	})
+	ta.Close()
 	if n := timers.count(); n != 1 {
 		t.Fatalf("liveness timers = %d, want 1: the capabilities PUT is sent once per StartReceiveLoops", n)
 	}
