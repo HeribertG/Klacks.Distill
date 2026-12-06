@@ -64,8 +64,9 @@ var AllowedImports = map[string][]string{
 // fails. The task that creates a package of ./sm adds its entry here in the same change; sm/guard finds the package by itself.
 var AllowedSignalImports = map[string][]string{
 	"sm/adapter": {
-		"./core/session", "./core/sqlitestore", "./sm/membuffer", "context", "database/sql",
-		"go.mau.fi/mautrix-signal/pkg/signalmeow/store", "go.mau.fi/util/dbutil", "time",
+		"./core/contract", "./core/session", "./core/sqlitestore", "./sm/mapper", "./sm/membuffer", "context", "database/sql",
+		"github.com/google/uuid", "go.mau.fi/mautrix-signal/pkg/signalmeow/events", "go.mau.fi/mautrix-signal/pkg/signalmeow/protobuf/signalpb",
+		"go.mau.fi/mautrix-signal/pkg/signalmeow/store", "go.mau.fi/util/dbutil", "strings", "time",
 	},
 	"sm/mapper":    {"./core/contract", "./core/ids", "./core/preview", "regexp", "strconv", "time"},
 	"sm/membuffer": {"sync", "time"},
