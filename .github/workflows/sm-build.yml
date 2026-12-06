@@ -1,12 +1,15 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
-# Build probe for distill-sm (Klacks.Distill.Helpers/sm): four native targets, each built twice in the same fixed root, then
-# the hashes of libsignal_ffi.a and of the binary are compared. Manual only until the build is green.
+# distill-sm (Klacks.Distill.Helpers/sm): four native targets, each built twice (replicas 1 and 2, same fixed root), then the
+# hashes of libsignal_ffi.a, of the helper and of the probe are compared. Each build job first runs go vet, go test (with -race
+# on Linux) and the Signal guard against the freshly built libsignal_ffi.a (inside the build scripts: the tests link it), then
+# checks the helper's build info and starts it once. Only hashes are kept, never a binary (the notices are a separate plan).
+# Manual only until the build is green.
 name: sm-build
 on:
   workflow_dispatch:
     inputs:
       provisioning_check:
-        description: 'Also contact the server once per target and print only the device-link URL prefix and "ok"'
+        description: 'Also run sm-probe against the server once per target and print only the device-link URL prefix and "ok"'
         type: boolean
         default: false
 permissions:
@@ -80,24 +83,28 @@ jobs:
             arch: amd64
             root: 'C:\dsm'
             exe: distill-sm.exe
+            probe: sm-probe.exe
           - target: windows-arm64
             runner: windows-11-arm
             os: windows
             arch: arm64
             root: 'C:\dsm'
             exe: distill-sm.exe
+            probe: sm-probe.exe
           - target: linux-amd64
             runner: ubuntu-24.04
             os: linux
             arch: amd64
             root: /opt/dsm
             exe: distill-sm
+            probe: sm-probe
           - target: linux-arm64
             runner: ubuntu-24.04-arm
             os: linux
             arch: arm64
             root: /opt/dsm
             exe: distill-sm
+            probe: sm-probe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,22 +121,52 @@ jobs:
           dpkg-query -W -f='${Package} ${Version}\n' clang libclang-dev cmake ninja-build zlib1g-dev g++
           sudo mkdir -p /opt/dsm
           sudo chown "$(id -u):$(id -g)" /opt/dsm
-      - name: build (windows)
+      # BuildVcs true (also the default of both scripts): distill-sm carries the commit, its time and vcs.modified, so builtUtc in
+      # its hello is the commit time. The shallow checkout is enough for that; the scripts refuse a dirty tree.
+      - name: build, vet, test and guard (windows)
         if: matrix.os == 'windows'
         shell: pwsh
-        run: ./Klacks.Distill.Helpers/sm/scripts/build-windows.ps1 -Arch ${{ matrix.arch }} -Root '${{ matrix.root }}'
-      - name: build (linux)
+        run: ./Klacks.Distill.Helpers/sm/scripts/build-windows.ps1 -Arch ${{ matrix.arch }} -Root '${{ matrix.root }}' -BuildVcs true
+      - name: build, vet, test and guard (linux)
         if: matrix.os == 'linux'
-        run: bash Klacks.Distill.Helpers/sm/scripts/build-linux.sh ${{ matrix.arch }} /opt/dsm
+        run: bash Klacks.Distill.Helpers/sm/scripts/build-linux.sh ${{ matrix.arch }} /opt/dsm true
+      - name: helper build info (windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          $info = go version -m '${{ matrix.root }}\out\${{ matrix.exe }}'
+          if ($LASTEXITCODE -ne 0) { throw 'go version -m failed' }
+          $info | Where-Object { $_ -match '^\s+build\s' }
+          if ($info -match 'github\.com/mattn/go-sqlite3') { throw 'distill-sm links github.com/mattn/go-sqlite3: two drivers registering sqlite3 panic' }
+          if (-not ($info -match 'vcs\.modified=false')) { throw 'distill-sm has no vcs.modified=false: builtUtc would not be the commit time' }
+          if (-not ($info -match 'vcs\.time=')) { throw 'distill-sm has no vcs.time' }
+      - name: helper build info (linux)
+        if: matrix.os == 'linux'
+        run: |
+          info="$(go version -m '${{ matrix.root }}/out/${{ matrix.exe }}')"
+          grep -E '^[[:space:]]+build[[:space:]]' <<<"$info"
+          if grep -q 'github.com/mattn/go-sqlite3' <<<"$info"; then
+            echo "distill-sm links github.com/mattn/go-sqlite3: two drivers registering sqlite3 panic" >&2
+            exit 1
+          fi
+          grep -q 'vcs.modified=false' <<<"$info" || { echo "distill-sm has no vcs.modified=false: builtUtc would not be the commit time" >&2; exit 1; }
+          grep -q 'vcs.time=' <<<"$info" || { echo "distill-sm has no vcs.time" >&2; exit 1; }
+      - name: smoke, hello and bye (windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: ./Klacks.Distill.Helpers/sm/scripts/smoke.ps1 -Exe '${{ matrix.root }}\out\${{ matrix.exe }}'
+      - name: smoke, hello and bye (linux)
+        if: matrix.os == 'linux'
+        run: bash Klacks.Distill.Helpers/sm/scripts/smoke.sh '${{ matrix.root }}/out/${{ matrix.exe }}'
       - name: provisioning check (windows, prints only the URL prefix)
         if: inputs.provisioning_check && matrix.replica == 1 && matrix.os == 'windows'
         shell: pwsh
         run: |
-          & 'C:\dsm\out\distill-sm.exe' --provisioning-check
+          & '${{ matrix.root }}\out\${{ matrix.probe }}' --provisioning-check
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: provisioning check (linux, prints only the URL prefix)
         if: inputs.provisioning_check && matrix.replica == 1 && matrix.os == 'linux'
-        run: /opt/dsm/out/distill-sm --provisioning-check
+        run: ${{ matrix.root }}/out/${{ matrix.probe }} --provisioning-check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hashes-${{ matrix.target }}-r${{ matrix.replica }}
@@ -156,27 +193,28 @@ jobs:
           {
             echo "## distill-sm reproducibility"
             echo
-            echo "| target | libsignal_ffi.a r1 | r2 | binary r1 | r2 | binary size | result |"
-            echo "|---|---|---|---|---|---|---|"
+            echo "| target | libsignal_ffi.a r1 | r2 | distill-sm r1 | r2 | sm-probe r1 | r2 | distill-sm size | result |"
+            echo "|---|---|---|---|---|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
           for target in windows-amd64 windows-arm64 linux-amd64 linux-arm64; do
             f1="hashes/hashes-$target-r1/hashes.txt"
             f2="hashes/hashes-$target-r2/hashes.txt"
             ffi1="$(value "$f1" ffi_sha256)"; ffi2="$(value "$f2" ffi_sha256)"
             bin1="$(value "$f1" bin_sha256)"; bin2="$(value "$f2" bin_sha256)"
+            probe1="$(value "$f1" probe_sha256)"; probe2="$(value "$f2" probe_sha256)"
             size="$(value "$f1" bin_size)"
-            if [ -z "$bin1" ] || [ -z "$bin2" ]; then
+            if [ -z "$bin1" ] || [ -z "$bin2" ] || [ -z "$probe1" ] || [ -z "$probe2" ]; then
               result="build missing"; status=1
-            elif [ "$bin1" != "$bin2" ]; then
+            elif [ "$bin1" != "$bin2" ] || [ "$probe1" != "$probe2" ]; then
               result="binary differs"; status=1
-              echo "::error title=$target::binary differs between the two builds"
+              echo "::error title=$target::a binary differs between the two builds (distill-sm $([ "$bin1" = "$bin2" ] && echo same || echo differs), sm-probe $([ "$probe1" = "$probe2" ] && echo same || echo differs))"
             elif [ "$ffi1" != "$ffi2" ]; then
               result="binary identical, libsignal_ffi.a differs"
               echo "::warning title=$target::libsignal_ffi.a differs between the two builds, the binary is identical"
             else
               result="identical"
             fi
-            echo "| $target | $(short "$ffi1") | $(short "$ffi2") | $(short "$bin1") | $(short "$bin2") | ${size:-} | $result |" >> "$GITHUB_STEP_SUMMARY"
-            echo "$target: $result (bin $bin1 / $bin2, ffi $ffi1 / $ffi2)"
+            echo "| $target | $(short "$ffi1") | $(short "$ffi2") | $(short "$bin1") | $(short "$bin2") | $(short "$probe1") | $(short "$probe2") | ${size:-} | $result |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$target: $result (distill-sm $bin1 / $bin2, sm-probe $probe1 / $probe2, ffi $ffi1 / $ffi2)"
           done
           exit "$status"

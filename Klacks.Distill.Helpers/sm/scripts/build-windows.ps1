@@ -2,17 +2,23 @@
 
 <#
 .SYNOPSIS
-Builds distill-sm for windows/amd64 or windows/arm64 natively (host == target): libsignal_ffi.a with Rust (gnullvm host,
-llvm-mingw, no MSVC), then the Go program with cgo, then runs its offline self-test.
+Builds distill-sm (the helper) and sm-probe (the offline probe) for windows/amd64 or windows/arm64 natively (host == target):
+libsignal_ffi.a with Rust (gnullvm host, llvm-mingw, no MSVC), then vet, tests and the guard against it, then both Go programs
+with cgo, then the probe's offline self-test.
 .PARAMETER Arch
 Target and host architecture: amd64 or arm64. Must match the machine.
 .PARAMETER Root
 Fixed absolute build root. Every path that can reach an output (sources, CARGO_HOME, target dir, toolchains, Go caches) lives
 under it, so two builds in the same root are comparable byte for byte. Must not exist or be empty.
+.PARAMETER BuildVcs
+true (default) or false: embed the git commit, its time and the dirty flag in distill-sm (-buildvcs). The helper's builtUtc is
+the commit time, so a build for use needs true and a clean tree (the script refuses a dirty one). false is for a local loop
+where git is slow; builtUtc is then 1970-01-01. sm-probe never embeds it.
 #>
 param(
     [Parameter(Mandatory)][ValidateSet('amd64', 'arm64')][string]$Arch,
-    [string]$Root = 'C:\dsm'
+    [string]$Root = 'C:\dsm',
+    [ValidateSet('true', 'false')][string]$BuildVcs = 'true'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -32,6 +38,14 @@ $Triple = "$RustArch-pc-windows-gnullvm"
 $Mingw = "$MingwArch-w64-mingw32"
 $TripleUnderscore = $Triple.Replace('-', '_')
 $TripleUpper = $TripleUnderscore.ToUpper()
+
+function Assert-CleanTree([string]$When) {
+    if ($BuildVcs -ne 'true') { return }
+    $dirty = git -C $SmDir status --porcelain
+    if ($LASTEXITCODE -ne 0) { throw 'git status failed' }
+    if ($dirty) { throw "working tree not clean ($When): vcs.modified would lie; pass -BuildVcs false for a local build`n$($dirty -join "`n")" }
+}
+Assert-CleanTree 'checkout is dirty'
 
 if ((Test-Path $Root) -and (Get-ChildItem -Force $Root | Select-Object -First 1)) { throw "build root $Root is not empty" }
 $Dirs = @{}
@@ -163,6 +177,7 @@ $env:CGO_CFLAGS = "-O2 $prefixMap"
 # Static libc++/libunwind/winpthread (-l:name.a), else the exe needs libc++.dll; BoringSSL uses pthreads under mingw.
 $env:CGO_LDFLAGS = "-L$LibDir -L$($Dirs.stub) -l:libc++.a -l:libunwind.a -l:libwinpthread.a -ldbghelp -lws2_32 -lbcrypt -lntdll -luserenv -ladvapi32 -lkernel32 -lcrypt32 -lsecur32 -lncrypt -liphlpapi -lole32 -loleaut32 -lsynchronization"
 $Exe = Join-Path $Dirs.out 'distill-sm.exe'
+$Probe = Join-Path $Dirs.out 'sm-probe.exe'
 Push-Location $SmDir
 try {
     go mod download
@@ -171,23 +186,34 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'go mod verify failed' }
     go vet ./...
     if ($LASTEXITCODE -ne 0) { throw 'go vet failed' }
-    go build -trimpath -buildvcs=false -ldflags '-s -w -buildid= -extldflags=-Wl,--no-insert-timestamp' -o $Exe ./cmd/sm-probe
-    if ($LASTEXITCODE -ne 0) { throw "go build failed ($LASTEXITCODE)" }
+    # ./... includes ./guard (the Signal guard of E7, type-checked with cgo for this runner's own target).
+    if ((go list ./...) -notcontains 'github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/sm/guard') { throw 'the guard package is not part of ./...' }
+    go test -count=1 ./...
+    if ($LASTEXITCODE -ne 0) { throw "go test failed ($LASTEXITCODE)" }
+    Assert-CleanTree 'vet or tests left files'
+    $ldflags = '-s -w -buildid= -extldflags=-Wl,--no-insert-timestamp'
+    go build -trimpath "-buildvcs=$BuildVcs" -ldflags $ldflags -o $Exe ./cmd/distill-sm
+    if ($LASTEXITCODE -ne 0) { throw "go build distill-sm failed ($LASTEXITCODE)" }
+    go build -trimpath -buildvcs=false -ldflags $ldflags -o $Probe ./cmd/sm-probe
+    if ($LASTEXITCODE -ne 0) { throw "go build sm-probe failed ($LASTEXITCODE)" }
 } finally { Pop-Location }
 
-$selfTest = & $Exe --self-test
+$selfTest = & $Probe --self-test
 if ($LASTEXITCODE -ne 0) { throw "self-test failed ($LASTEXITCODE)" }
 $selfTest | Write-Host
 if ($selfTest -notcontains "libsignal $($Pins.libsignal_version.Value)") { throw "self-test does not report libsignal $($Pins.libsignal_version.Value)" }
 
 $ffiHash = (Get-FileHash -Algorithm SHA256 $Ffi).Hash.ToLowerInvariant()
 $binHash = (Get-FileHash -Algorithm SHA256 $Exe).Hash.ToLowerInvariant()
+$probeHash = (Get-FileHash -Algorithm SHA256 $Probe).Hash.ToLowerInvariant()
 @(
     "target=windows-$Arch"
     "ffi_sha256=$ffiHash"
     "ffi_size=$((Get-Item $Ffi).Length)"
     "bin_sha256=$binHash"
     "bin_size=$((Get-Item $Exe).Length)"
+    "probe_sha256=$probeHash"
+    "probe_size=$((Get-Item $Probe).Length)"
     "rust_seconds=$rustSeconds"
 ) | Set-Content -Encoding ascii (Join-Path $Dirs.out 'hashes.txt')
 Get-Content (Join-Path $Dirs.out 'hashes.txt') | Write-Host
