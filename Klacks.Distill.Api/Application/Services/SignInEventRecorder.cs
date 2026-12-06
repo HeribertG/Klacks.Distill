@@ -8,7 +8,8 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// The one place that writes the sign-in log (login design §9): a row holds the moment, the kind and outcome from closed lists, the
+/// The one place that builds the rows of the sign-in log (login design §9) and, except for the reminders (written by the pending
+/// changes together with their mark, <see cref="RecoveryReminderWriter"/>), writes them: a row holds the moment, the kind and outcome from closed lists, the
 /// sign-in method when one applies, the client address and the device as <see cref="SignInDevice"/> carries them, and the session the
 /// step concerns. Nothing else reaches a row, so no password, code, token or User-Agent can. A failed attempt that locked a counter adds
 /// one lock row per locked scope. The write does not depend on the caller's cancellation, and a failing write is logged by the type of
@@ -36,27 +37,40 @@ public sealed class SignInEventRecorder(ISignInEventRepository repository, TimeP
     {
         try
         {
-            await repository.AddAsync(
-                new SignInEvent
-                {
-                    Id = Guid.NewGuid(),
-                    OccurredUtc = time.GetUtcNow().UtcDateTime,
-                    Kind = kind,
-                    Outcome = outcome,
-                    Method = method,
-                    Ip = device.Ip,
-                    DevicePlatform = device.Platform,
-                    DeviceBrowser = device.Browser,
-                    SessionId = sessionId,
-                    EffectiveUtc = effectiveUtc,
-                },
-                CancellationToken.None);
+            await repository.AddAsync(Row(kind, outcome, method, device, sessionId, effectiveUtc), CancellationToken.None);
         }
         catch (Exception exception)
         {
             logger.LogWarning("A sign-in event could not be written to the sign-in log ({ExceptionType})", exception.GetType().Name);
         }
     }
+
+    /// <summary>Builds a row without writing it, for a caller that writes it inside its own transaction (the reminders).</summary>
+    /// <param name="kind">What happened</param>
+    /// <param name="outcome">How it ended</param>
+    /// <param name="method">The sign-in method, when one applies</param>
+    /// <param name="device">The device and address of the request</param>
+    /// <param name="sessionId">The session the step concerns, when there is one</param>
+    /// <param name="effectiveUtc">From when an announced change may be done (announcements and reminders only)</param>
+    public SignInEvent Row(
+        SignInEventKind kind,
+        SignInEventOutcome outcome,
+        OwnerAuthMethod? method,
+        SignInDevice device,
+        Guid? sessionId,
+        DateTime? effectiveUtc = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        OccurredUtc = time.GetUtcNow().UtcDateTime,
+        Kind = kind,
+        Outcome = outcome,
+        Method = method,
+        Ip = device.Ip,
+        DevicePlatform = device.Platform,
+        DeviceBrowser = device.Browser,
+        SessionId = sessionId,
+        EffectiveUtc = effectiveUtc,
+    };
 
     /// <summary>Records a failed attempt that was counted by the brake, and one lock row for every scope it locked.</summary>
     /// <param name="kind">What was attempted</param>

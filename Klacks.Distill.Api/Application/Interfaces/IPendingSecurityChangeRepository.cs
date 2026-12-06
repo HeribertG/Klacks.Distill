@@ -40,10 +40,16 @@ public interface IPendingSecurityChangeRepository
     /// <param name="nowUtc">The moment the state is taken at</param>
     Task<IReadOnlyList<PendingSecurityChange>> ListWaitingAsync(DateTime nowUtc, CancellationToken cancellationToken);
 
-    /// <summary>Marks a reminder as sent, only when no later one was marked meanwhile; true when this call marked it.</summary>
+    /// <summary>
+    /// Marks a reminder stage and writes its row of the sign-in log in one transaction, only while the change still waits (not cancelled,
+    /// its wait not over) and no later stage was marked; true when this call did both. A failure writes neither, so the next run tries
+    /// again.
+    /// </summary>
     /// <param name="id">The pending change</param>
     /// <param name="stage">The reminder stage now sent</param>
-    Task<bool> MarkRemindedAsync(Guid id, short stage, CancellationToken cancellationToken);
+    /// <param name="reminder">The row of the sign-in log</param>
+    /// <param name="nowUtc">The moment the change must still wait at</param>
+    Task<bool> RemindAsync(Guid id, short stage, SignInEvent reminder, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>The open announcements (a waiting passkey only while it waits), the soonest first.</summary>
     /// <param name="nowUtc">The moment the state is taken at</param>

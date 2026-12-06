@@ -10,12 +10,17 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The announcements of the handler tests. An announcement needs an active session in the given store, like the real one. The cancel revokes the restricted sessions of the given session store; passkeys are not
-/// kept here (the database test of the repository covers their removal).
+/// kept here (the database test of the repository covers their removal). A reminder marks its stage and adds its row to the given
+/// sign-in log together, or, while <see cref="FailReminderWrites"/> is set, throws and changes neither (as the rolled-back transaction).
 /// </summary>
 /// <param name="sessions">The sessions the cancel revokes</param>
-internal sealed class InMemoryPendingSecurityChangeRepository(InMemoryOwnerSessionRepository sessions) : IPendingSecurityChangeRepository
+/// <param name="events">The sign-in log the reminders are written to</param>
+internal sealed class InMemoryPendingSecurityChangeRepository(
+    InMemoryOwnerSessionRepository sessions, InMemorySignInEventRepository? events = null) : IPendingSecurityChangeRepository
 {
     internal List<PendingSecurityChange> Rows { get; } = [];
+
+    internal bool FailReminderWrites { get; set; }
 
     public Task<AnnouncedSecurityChange?> AnnounceAsync(
         SignInEventKind kind, Guid targetId, Guid sessionId, DateTime nowUtc, CancellationToken cancellationToken)
@@ -61,15 +66,25 @@ internal sealed class InMemoryPendingSecurityChangeRepository(InMemoryOwnerSessi
     public Task<IReadOnlyList<PendingSecurityChange>> ListWaitingAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<PendingSecurityChange>>(Rows.Where(row => row.EffectiveUtc > nowUtc).OrderBy(row => row.EffectiveUtc).ToList());
 
-    public Task<bool> MarkRemindedAsync(Guid id, short stage, CancellationToken cancellationToken)
+    public async Task<bool> RemindAsync(Guid id, short stage, SignInEvent reminder, DateTime nowUtc, CancellationToken cancellationToken)
     {
-        if (Rows.SingleOrDefault(row => row.Id == id && row.RemindersSent < stage) is not { } row)
+        if (Rows.SingleOrDefault(row => row.Id == id && row.RemindersSent < stage && row.EffectiveUtc > nowUtc) is not { } row)
         {
-            return Task.FromResult(false);
+            return false;
+        }
+
+        if (FailReminderWrites)
+        {
+            throw new InvalidOperationException("The sign-in log is unavailable in this test.");
+        }
+
+        if (events is not null)
+        {
+            await events.AddAsync(reminder, cancellationToken);
         }
 
         row.RemindersSent = stage;
-        return Task.FromResult(true);
+        return true;
     }
 
     public Task<int> CancelAllAsync(DateTime nowUtc, CancellationToken cancellationToken)

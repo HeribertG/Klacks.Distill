@@ -73,9 +73,17 @@ public class RecoveryWayRepositoryTests
             waiting.Kind.ShouldBe(SignInEventKind.PasskeyAdded);
             waiting.TargetId.ShouldBe(passkey.Id);
             waiting.EffectiveUtc.ShouldBe(passkey.UntrustedUntilUtc.Value);
-            (await repository.MarkRemindedAsync(waiting.Id, RecoveryRestrictionDefaults.FirstReminderStage, CancellationToken.None)).ShouldBeTrue();
-            (await repository.MarkRemindedAsync(waiting.Id, RecoveryRestrictionDefaults.FirstReminderStage, CancellationToken.None)).ShouldBeFalse();
-            (await repository.MarkRemindedAsync(waiting.Id, RecoveryRestrictionDefaults.LastReminderStage, CancellationToken.None)).ShouldBeTrue();
+            (await repository.RemindAsync(waiting.Id, RecoveryRestrictionDefaults.FirstReminderStage, Reminder(waiting), Now, CancellationToken.None)).ShouldBeTrue();
+            (await repository.RemindAsync(waiting.Id, RecoveryRestrictionDefaults.FirstReminderStage, Reminder(waiting), Now, CancellationToken.None)).ShouldBeFalse();
+            (await repository.RemindAsync(waiting.Id, RecoveryRestrictionDefaults.LastReminderStage, Reminder(waiting), Now, CancellationToken.None)).ShouldBeTrue();
+            (await repository.RemindAsync(
+                waiting.Id, (short)(RecoveryRestrictionDefaults.LastReminderStage + 1), Reminder(waiting), waiting.EffectiveUtc, CancellationToken.None)).ShouldBeFalse();
+        }
+
+        await using (var reminded = TestDatabase.CreateContext())
+        {
+            (await reminded.SignInEvents.CountAsync(row => row.Outcome == SignInEventOutcome.Reminder)).ShouldBe(2);
+            (await reminded.PendingSecurityChanges.SingleAsync()).RemindersSent.ShouldBe(RecoveryRestrictionDefaults.LastReminderStage);
         }
 
         await using (var context = TestDatabase.CreateContext())
@@ -135,6 +143,17 @@ public class RecoveryWayRepositoryTests
         await context.SaveChangesAsync();
         return session.Id;
     }
+
+    private static SignInEvent Reminder(PendingSecurityChange change) => new()
+    {
+        Id = Guid.NewGuid(),
+        OccurredUtc = Now,
+        Kind = change.Kind,
+        Outcome = SignInEventOutcome.Reminder,
+        DevicePlatform = DevicePlatform.Unknown,
+        DeviceBrowser = DeviceBrowser.Other,
+        EffectiveUtc = change.EffectiveUtc,
+    };
 
     private static OwnerPasskey NewPasskey() => new()
     {

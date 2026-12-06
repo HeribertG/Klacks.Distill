@@ -15,7 +15,9 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// (<see cref="OwnerSessionCheckConstraints.OwnerRowLockSql"/>), so two requests announce once and an owner removed by a reset gets
 /// none, and that checks the asking session is still active, so a request that was on its way while a cancel committed writes nothing; the unique index of kind and target backs that. A use deletes the released row in one conditional statement. The cancel
 /// takes the same owner row lock and then deletes every row, the passkeys still in their wait and revokes the restricted sessions in one
-/// transaction, so an announcement or a passkey registration that runs at the same time cannot outlast it.
+/// transaction, so an announcement or a passkey registration that runs at the same time cannot outlast it. A reminder marks its stage
+/// with a conditional update (the change still waits) and writes its row of the sign-in log in the same transaction: the update holds
+/// the row lock, so a cancel either ran before (no row, no reminder) or waits until the reminder is committed.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class PendingSecurityChangeRepository(DistillDbContext context) : IPendingSecurityChangeRepository
@@ -74,10 +76,30 @@ public sealed class PendingSecurityChangeRepository(DistillDbContext context) : 
             .ThenBy(change => change.Id)
             .ToListAsync(cancellationToken);
 
-    public async Task<bool> MarkRemindedAsync(Guid id, short stage, CancellationToken cancellationToken) =>
-        await context.PendingSecurityChanges
-            .Where(change => change.Id == id && change.RemindersSent < stage)
+    public async Task<bool> RemindAsync(Guid id, short stage, SignInEvent reminder, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var marked = await context.PendingSecurityChanges
+            .Where(change => change.Id == id && change.RemindersSent < stage && change.EffectiveUtc > nowUtc)
             .ExecuteUpdateAsync(setters => setters.SetProperty(change => change.RemindersSent, stage), cancellationToken) == 1;
+        if (!marked)
+        {
+            return false;
+        }
+
+        context.SignInEvents.Add(reminder);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        finally
+        {
+            context.Entry(reminder).State = EntityState.Detached;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
 
     public async Task<IReadOnlyList<PendingSecurityChange>> ListOpenAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
         await context.PendingSecurityChanges.AsNoTracking()

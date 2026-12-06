@@ -13,7 +13,8 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// The reminders of the recovery way: nothing in the first 24 hours, one reminder after 24 hours, one more two hours before the wait
 /// ends, never one twice and none after the end; when both are due at once only the last one is written; a cancelled change is gone and
-/// never reminded. Each reminder is a row of the sign-in log with the outcome reminder and the end of the wait.
+/// never reminded; a reminder whose write fails leaves no mark and is written at the next run. Each reminder is a row of the sign-in log
+/// with the outcome reminder and the end of the wait.
 /// </summary>
 [TestFixture]
 public class RecoveryReminderWriterTests
@@ -30,8 +31,8 @@ public class RecoveryReminderWriterTests
     public void SetUp()
     {
         _sessions = new InMemoryOwnerSessionRepository();
-        _pending = new InMemoryPendingSecurityChangeRepository(_sessions);
         _events = new InMemorySignInEventRepository();
+        _pending = new InMemoryPendingSecurityChangeRepository(_sessions, _events);
         _time = new ManualTimeProvider(Start);
         _writer = new RecoveryReminderWriter(
             _pending,
@@ -75,6 +76,22 @@ public class RecoveryReminderWriterTests
 
         (await WriteAfterAsync(TimeSpan.FromHours(RecoveryRestrictionDefaults.FirstReminderHours))).ShouldBe(0);
         _events.Rows.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_reminder_whose_write_fails_is_not_marked_and_is_written_at_the_next_run()
+    {
+        var change = Waiting(SignInEventKind.PasswordChange);
+        _pending.FailReminderWrites = true;
+
+        (await WriteAfterAsync(TimeSpan.FromHours(RecoveryRestrictionDefaults.FirstReminderHours))).ShouldBe(0);
+        change.RemindersSent.ShouldBe((short)0);
+        _events.Rows.ShouldBeEmpty();
+
+        _pending.FailReminderWrites = false;
+        (await WriteAfterAsync(TimeSpan.FromMinutes(1))).ShouldBe(1);
+        change.RemindersSent.ShouldBe(RecoveryRestrictionDefaults.FirstReminderStage);
+        _events.Rows.ShouldHaveSingleItem().Outcome.ShouldBe(SignInEventOutcome.Reminder);
     }
 
     private PendingSecurityChange Waiting(SignInEventKind kind)
