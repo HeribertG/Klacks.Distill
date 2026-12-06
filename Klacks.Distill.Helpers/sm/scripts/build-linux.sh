@@ -1,17 +1,33 @@
 #!/usr/bin/env bash
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
-# Builds distill-sm for linux/amd64 or linux/arm64 natively: libsignal_ffi.a with Rust, then the Go program with cgo, then
-# runs its offline self-test.
+# Builds distill-sm (the helper) and sm-probe (the offline probe) for linux/amd64 or linux/arm64 natively: libsignal_ffi.a with
+# Rust, then vet, tests (with -race) and the guard against it, then both Go programs with cgo, then the probe's offline self-test.
 #   $1  target architecture, amd64 or arm64 (must match the machine)
 #   $2  fixed absolute build root (default /opt/dsm); every path that can reach an output lives under it; must be empty
+#   $3  true (default) or false: embed the git commit, its time and the dirty flag in distill-sm (-buildvcs). The helper's
+#       builtUtc is the commit time, so a build for use needs true and a clean tree (the script refuses a dirty one). false is for
+#       a local loop on a drive where git is slow (WSL on /mnt/c); builtUtc is then 1970-01-01. sm-probe never embeds it.
 # Needs on PATH: git, curl, unzip, sha256sum, gcc/g++, cmake, ninja, libclang (bindgen), zlib headers, Go (go.mod toolchain).
 set -euo pipefail
 
-arch="${1:?usage: build-linux.sh amd64|arm64 [root]}"
+arch="${1:?usage: build-linux.sh amd64|arm64 [root] [true|false]}"
 root="${2:-/opt/dsm}"
+buildvcs="${3:-true}"
+case "$buildvcs" in true | false) ;; *) echo "buildvcs must be true or false, not $buildvcs" >&2; exit 2 ;; esac
 sm_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pins="$sm_dir/scripts/pins.txt"
+
+require_clean_tree() {
+  [ "$buildvcs" = true ] || return 0
+  local dirty
+  dirty="$(git -C "$sm_dir" status --porcelain)"
+  if [ -n "$dirty" ]; then
+    echo "working tree not clean ($1): vcs.modified would lie; pass false as the third argument for a local build" >&2
+    printf '%s\n' "$dirty" >&2
+    exit 1
+  fi
+}
 
 pin() { awk -v n="$1" '$1 == n { print $2 }' "$pins"; }
 pin_url() { awk -v n="$1" '$1 == n { print $3 }' "$pins"; }
@@ -31,6 +47,7 @@ triple="$rust_arch-unknown-linux-gnu"
 triple_us="${triple//-/_}"
 
 if [ -d "$root" ] && [ -n "$(ls -A "$root")" ]; then echo "build root $root is not empty" >&2; exit 1; fi
+require_clean_tree "checkout is dirty"
 for d in dl tc src cargo rustup target gomod gocache out; do mkdir -p "$root/$d"; done
 
 fetch() {
@@ -88,15 +105,22 @@ export CGO_CFLAGS="-O2 $prefix_map"
 # cflags.go of libsignalgo adds -lsignal_ffi -ldl -lm -lz -lstdc++.
 export CGO_LDFLAGS="-L$lib_dir"
 bin="$root/out/distill-sm"
+probe="$root/out/sm-probe"
 (
   cd "$sm_dir"
   go mod download
   go mod verify
   go vet ./...
-  go build -trimpath -buildvcs=false -ldflags '-s -w -buildid=' -o "$bin" ./cmd/sm-probe
+  # ./... includes ./guard (the Signal guard of E7, type-checked with cgo for this runner's own target).
+  packages="$(go list ./...)"
+  grep -qx 'github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/sm/guard' <<<"$packages" || { echo "the guard package is not part of ./..." >&2; exit 1; }
+  go test -race -count=1 ./...
+  require_clean_tree "vet or tests left files"
+  go build -trimpath -buildvcs="$buildvcs" -ldflags '-s -w -buildid=' -o "$bin" ./cmd/distill-sm
+  go build -trimpath -buildvcs=false -ldflags '-s -w -buildid=' -o "$probe" ./cmd/sm-probe
 )
 
-self_test="$("$bin" --self-test)"
+self_test="$("$probe" --self-test)"
 printf '%s\n' "$self_test"
 grep -qxF "libsignal $(pin libsignal_version)" <<<"$self_test" || { echo "self-test does not report libsignal $(pin libsignal_version)" >&2; exit 1; }
 
@@ -106,6 +130,8 @@ grep -qxF "libsignal $(pin libsignal_version)" <<<"$self_test" || { echo "self-t
   echo "ffi_size=$(stat -c %s "$ffi")"
   echo "bin_sha256=$(sha256sum "$bin" | cut -d' ' -f1)"
   echo "bin_size=$(stat -c %s "$bin")"
+  echo "probe_sha256=$(sha256sum "$probe" | cut -d' ' -f1)"
+  echo "probe_size=$(stat -c %s "$probe")"
   echo "rust_seconds=$rust_seconds"
 } > "$root/out/hashes.txt"
 cat "$root/out/hashes.txt"

@@ -64,8 +64,16 @@ var AllowedImports = map[string][]string{
 // fails. The task that creates a package of ./sm adds its entry here in the same change; sm/guard finds the package by itself.
 var AllowedSignalImports = map[string][]string{
 	"sm/adapter": {
-		"./core/session", "./core/sqlitestore", "./sm/membuffer", "context", "database/sql",
-		"go.mau.fi/mautrix-signal/pkg/signalmeow/store", "go.mau.fi/util/dbutil", "time",
+		"./core/contract", "./core/fifolock", "./core/ids", "./core/logsink", "./core/preview", "./core/session",
+		"./core/sqlitestore", "./sm/mapper", "./sm/membuffer", "./sm/netfilter", "./sm/zbridge", "context", "database/sql",
+		"errors", "github.com/google/uuid", "github.com/rs/zerolog", "go.mau.fi/mautrix-signal/pkg/signalmeow",
+		"go.mau.fi/mautrix-signal/pkg/signalmeow/events", "go.mau.fi/mautrix-signal/pkg/signalmeow/protobuf/signalpb",
+		"go.mau.fi/mautrix-signal/pkg/signalmeow/store", "go.mau.fi/mautrix-signal/pkg/signalmeow/types",
+		"go.mau.fi/mautrix-signal/pkg/signalmeow/web", "go.mau.fi/util/dbutil", "strings", "sync", "sync/atomic", "time",
+	},
+	"sm/cmd/distill-sm": {
+		"./core/contract", "./core/lifetime", "./core/logsink", "./core/session", "./core/storefs", "./sm/adapter", "context",
+		"github.com/rs/zerolog", "io", "log", "log/slog", "os", "runtime/debug", "strings", "time",
 	},
 	"sm/mapper":    {"./core/contract", "./core/ids", "./core/preview", "regexp", "strconv", "time"},
 	"sm/membuffer": {"sync", "time"},

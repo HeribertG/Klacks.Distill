@@ -231,3 +231,44 @@ func TestRuleListsAreFreshCopies(t *testing.T) {
 		t.Fatal("UploadRules must stay empty")
 	}
 }
+
+type statusBase struct{ code int }
+
+func (b statusBase) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: b.code, Body: http.NoBody}, nil
+}
+
+func TestOnStatusSeesTheAnsweredStatusAndPath(t *testing.T) {
+	var paths []string
+	var codes []int
+	f := &Filter{Base: statusBase{code: 499}, Allowed: ChatRules(), OnStatus: func(path string, code int) {
+		paths, codes = append(paths, path), append(codes, code)
+	}}
+	if _, err := f.RoundTrip(handshake(t, "https://chat.signal.org/v1/websocket/")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.RoundTrip(handshake(t, "https://chat.signal.org/v1/websocket/provisioning/")); err != nil {
+		t.Fatal(err)
+	}
+	if len(codes) != 2 || codes[0] != 499 || paths[0] != ChatSocketPath || paths[1] != ProvisioningSocketPath {
+		t.Fatalf("paths %v codes %v", paths, codes)
+	}
+}
+
+func TestOnStatusIsNotCalledForARefusalOrWithoutAResponse(t *testing.T) {
+	calls := 0
+	f := &Filter{Base: failingBase{}, Allowed: ChatRules(), OnStatus: func(string, int) { calls++ }}
+	_, _ = f.RoundTrip(request(t, http.MethodPost, "https://chat.signal.org/v1/accounts"))
+	_, _ = f.RoundTrip(handshake(t, "https://chat.signal.org/v1/websocket/"))
+	if calls != 0 {
+		t.Fatalf("OnStatus called %d times, want 0", calls)
+	}
+	f = &Filter{Base: &countingBase{}, Allowed: ChatRules()}
+	if _, err := f.RoundTrip(handshake(t, "https://chat.signal.org/v1/websocket/")); err != nil {
+		t.Fatal("a nil OnStatus must not change the result")
+	}
+}
+
+type failingBase struct{}
+
+func (failingBase) RoundTrip(*http.Request) (*http.Response, error) { return nil, errors.New("dial") }

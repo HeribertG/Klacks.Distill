@@ -609,3 +609,38 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
 - **Honest limit.** The tripwire sees only verb and path, so it cannot tell a reply with content from a receipt to a recent sender. That
   the helper sends no content rests on the static guard (no send function is allow-listed); the tripwire promises only "no sends to
   strangers" (and no listed upload, directory, account or profile write request).
+
+### Known gaps (Task 8)
+
+- `DataMessage.AdminDelete` (a group admin removes a message) is ignored: no revoke is sent, the noted preview stays.
+- `Payment` and `GiftBadge` in a direct message produce no note (no recognised content, so no Kind).
+- A reply to the owner's story (`StoryContext`) is noted as a normal direct-message text.
+
+### Task 9 notes (adapter, 2026-12-06)
+
+- **A new client for every start (corrects Step 5b above).** `StopReceiveLoops` + `StartReceiveLoops` on the same client does not work as
+  stated in Step 5b: the status combiner forwards only a status whose event differs from `cli.lastConnectionStatus` (`receiving.go:252`),
+  and that field survives `StopReceiveLoops` (`receiving.go:301-315`), so a reused client never reports `connected` again. The adapter
+  builds a fresh `signalmeow.NewClient` on the same device for every start (Connect, nack restart, restart after a fatal error or a failed
+  start). Each restart loses the client's in-memory state: `GroupCache` and `ProfileCache` (`client.go:88-99`; group labels and profiles are
+  fetched again within the adapter's own 24 h limits), the cached sender certificates (fetched again with `GET /v1/certificate/delivery`),
+  and `storageKeyRequested`, so while `MasterKey == nil` the storage-key request to the own devices is sent again after every restart
+  (`receiving.go:286-288`). The device, its stores and the memory event buffer are kept.
+- **Restarts** go through one limiter (`redeliveryInterval`, 5 min; requests inside the interval are folded into one restart at the earliest
+  allowed time): after a nack, after `FatalError` (the library stops retrying, `web/signalwebsocket.go:453-459`, and Distill reconnects only a
+  connected helper) and after a failed `StartReceiveLoops`. No restart while Distill does not want a connection (disconnect, outdated, close)
+  or while an unlink runs; a restart waits for the delivery in progress.
+- **499:** besides the status channel, the HTTP filter's `OnStatus` hook sees every handshake answer (`OpenWebsocket` goes through
+  `web.SignalHTTPClient`), so a 499 after another error is caught too. On `/v1/websocket/` the account is `outdated` and the loops stop; on
+  `/v1/websocket/provisioning/` the link fails with `outdated`.
+- **`expired`** depends on coder/websocket v1.8.15 replacing a timed-out read error with `ctx.Err()` (`read.go:255-257`), which wspb and
+  provisioning wrap with `%w`. Re-check at every pin bump.
+- **Empty `phoneLast2`** (a device without a usable number) would be rejected by Distill (`HelperLineParser.cs:420`, pattern `^[0-9]{2}$`).
+  Deferred: Signal provisioning carries the number.
+- **Cancel in the last seconds of a link:** the adapter drains the provisioning responses for up to 10 s and reports a device that was
+  stored as `linked`. If the library itself fails after the server confirmed the device, the phone may keep an inactive entry under
+  "Linked devices".
+- **zerolog global level:** Open refuses a level above Trace (the bridge would be blind); it surfaces as `internal` plus `storeError`. It is a
+  build defect, not a runtime condition; `cmd/distill-sm` checks it before it reads stdin: it writes one `protocolError` line and exits
+  with code 6 (`exitBuildDefect`; the session's codes are 0 clean, 3 protocol fault, 4 output broken, 5 tripwire).
+- **Not emitted:** `alreadyLinked` (in the schema, not in `core/contract`): the engine refuses `link` while linked.

@@ -53,6 +53,13 @@ const (
 	attachmentsPath = "/attachments/"
 )
 
+// ChatSocketPath and ProvisioningSocketPath are the handshake paths of the chat sockets and the provisioning socket, for
+// Filter.OnStatus callers.
+const (
+	ChatSocketPath         = websocketPath
+	ProvisioningSocketPath = websocketProvisioningPath
+)
+
 // chatRules is the allow-list for web.SignalHTTPClient (WS handshakes and web.SendHTTPRequest / web.GetAttachment).
 var chatRules = []Rule{
 	// provisioning socket, PerformProvisioning (provisioning.go:97-101)
