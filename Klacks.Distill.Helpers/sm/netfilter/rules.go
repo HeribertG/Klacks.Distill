@@ -2,7 +2,10 @@
 
 package netfilter
 
-import "strings"
+import (
+	"net/http"
+	"strings"
+)
 
 // MatchMode tells how a Rule's Path is compared with the request path. The zero value is Exact.
 type MatchMode int
@@ -42,9 +45,6 @@ const (
 )
 
 const (
-	methodGet = "GET"
-	methodPut = "PUT"
-
 	// websocketProvisioningPath is web.WebsocketProvisioningPath (web/signalwebsocket.go:46).
 	websocketProvisioningPath = "/v1/websocket/provisioning/"
 	// websocketPath is web.WebsocketPath (web/signalwebsocket.go:47).
@@ -53,27 +53,30 @@ const (
 	attachmentsPath = "/attachments/"
 )
 
-// ChatRules is the allow-list for web.SignalHTTPClient (WS handshakes and web.SendHTTPRequest / web.GetAttachment).
-var ChatRules = []Rule{
+// chatRules is the allow-list for web.SignalHTTPClient (WS handshakes and web.SendHTTPRequest / web.GetAttachment).
+var chatRules = []Rule{
 	// provisioning socket, PerformProvisioning (provisioning.go:97-101)
-	{chatHost, methodGet, websocketProvisioningPath, Exact},
+	{chatHost, http.MethodGet, websocketProvisioningPath, Exact},
 	// authed and unauthed chat sockets (web/signalwebsocket.go:274-279,304; client.go:131,146) and the link-confirm socket
 	// (provisioning.go:423-427); same URL, the authed one with userinfo
-	{chatHost, methodGet, websocketPath, Exact},
+	{chatHost, http.MethodGet, websocketPath, Exact},
 	// storage manifest (storageservice.go:303)
-	{storageHost, methodGet, "/v1/storage/manifest", Exact},
+	{storageHost, http.MethodGet, "/v1/storage/manifest", Exact},
 	// storage manifest newer than a version, /v1/storage/manifest/version/<n> (storageservice.go:304-305)
-	{storageHost, methodGet, "/v1/storage/manifest/version/", Prefix},
+	{storageHost, http.MethodGet, "/v1/storage/manifest/version/", Prefix},
 	// storage records, a read despite the verb (storageservice.go:415)
-	{storageHost, methodPut, "/v1/storage/read", Exact},
+	{storageHost, http.MethodPut, "/v1/storage/read", Exact},
 	// group read, fetchGroupWithMasterKey (groups.go:660); exact, /v2/groups/ and /v2/groups/logs/... are writes and history
-	{storageHost, methodGet, "/v2/groups", Exact},
+	{storageHost, http.MethodGet, "/v2/groups", Exact},
 	// contacts blob download by cdnNumber (receiving.go:810 -> attachments.go:87 -> web.GetAttachment, web/web.go:226-252)
-	{cdn1Host, methodGet, attachmentsPath, Prefix},
-	{cdn2Host, methodGet, attachmentsPath, Prefix},
-	{cdn3Host, methodGet, attachmentsPath, Prefix},
+	{cdn1Host, http.MethodGet, attachmentsPath, Prefix},
+	{cdn2Host, http.MethodGet, attachmentsPath, Prefix},
+	{cdn3Host, http.MethodGet, attachmentsPath, Prefix},
 }
 
-// UploadRules is the allow-list for web.SignalUploadHTTPClient: empty, because its only users are uploads (Upload: true at
+// ChatRules returns a fresh copy of the allow-list for web.SignalHTTPClient, so no caller can change the list another holds.
+func ChatRules() []Rule { return append([]Rule(nil), chatRules...) }
+
+// UploadRules returns the allow-list for web.SignalUploadHTTPClient: empty, because its only users are uploads (Upload: true at
 // attachments.go:347,372, UploadAttachment, refused).
-var UploadRules = []Rule{}
+func UploadRules() []Rule { return []Rule{} }

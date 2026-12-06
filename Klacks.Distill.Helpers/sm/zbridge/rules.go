@@ -2,7 +2,10 @@
 
 package zbridge
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Verdict is the tripwire's answer for one outgoing WebSocket request. The zero value is Stop, so a forgotten case fails closed.
 //
@@ -27,19 +30,20 @@ const (
 	verbDELETE = "DELETE"
 	verbAny    = ""
 
-	queryMark   = "?"
-	pathSep     = "/"
-	aciPrefix   = "aci:"
-	pniPrefix   = "pni:"
-	uuidLength  = 36
-	hexDigits   = "0123456789abcdef"
-	uuidDash    = '-'
-	digitsFirst = '0'
-	digitsLast  = '9'
+	queryMark  = "?"
+	pathSep    = "/"
+	aciPrefix  = "aci:"
+	pniPrefix  = "pni:"
+	uuidLength = 36
+	hexDigits  = "0123456789abcdef"
+	uuidDash   = '-'
+	doubleSep  = "//"
 
 	// messagesPrefix is the send path /v1/messages/<ServiceID.String()> (sending.go:975, over the unauthed socket :983 for
 	// sealed sender, else the authed one :986); the multi-recipient send (senderkey.go:224) shares the prefix.
 	messagesPrefix = "/v1/messages/"
+	// messagesRoot is messagesPrefix without the separator; any PUT starting with it that has no valid destination is stopped.
+	messagesRoot = "/v1/messages"
 	// devicesPrefix is the unlink DELETE /v1/devices/<id> (provisioning.go:394, Unlink).
 	devicesPrefix = "/v1/devices/"
 )
@@ -109,21 +113,36 @@ var allowedRequests = []wsRule{
 	{verbGET, "/v1/storage/auth", matchExact},
 }
 
+// Context is what the tripwire knows about the account. Own and OwnDevice must be set before StartReceiveLoops.
+type Context struct {
+	// Own is the account's own ACI; when it is empty, malformed or a PNI, no message is allowed.
+	Own string
+	// OwnDevice is the helper's own device id (cli.Store.DeviceID, provisioning.go:394); below 1 no unlink is allowed.
+	OwnDevice int
+	// Unlinking is true only while the helper itself runs Unlink.
+	Unlinking bool
+	// Recent reports whether an id was a sender within RecentWindow (Recent.Has); nil means none.
+	Recent func(id string) bool
+}
+
 // ForbiddenRequest judges one outgoing WebSocket request as logged by the library (verb and path of "Sending WS request").
-// Parameters: verb and path are the logged request_verb and request_path (the path may carry a query), own is the account's own
-// ACI (when it is empty, malformed or a PNI, no message is allowed), recent reports whether an id was a sender within
-// RecentWindow (Recent.Has; nil means none), unlinking is true only while the helper itself runs Unlink.
-func ForbiddenRequest(verb, path, own string, recent func(id string) bool, unlinking bool) Verdict {
+// Repeated slashes are collapsed before any rule is matched, so "//v1/messages/x" is judged as "/v1/messages/x".
+// Parameters: verb and path are the logged request_verb and request_path (the path may carry a query), c the account context.
+func ForbiddenRequest(verb, path string, c Context) Verdict {
 	v := strings.ToUpper(verb)
-	p := strings.ToLower(stripQuery(path))
-	if dest, ok := strings.CutPrefix(p, messagesPrefix); ok {
-		if v != verbPUT {
-			return Warn
+	p := collapseSlashes(strings.ToLower(stripQuery(path)))
+	if v == verbPUT && strings.HasPrefix(p, messagesRoot) {
+		dest, ok := strings.CutPrefix(p, messagesPrefix)
+		if !ok {
+			return Stop
 		}
-		return messageVerdict(dest, own, recent)
+		return messageVerdict(dest, c.Own, c.Recent)
+	}
+	if strings.HasPrefix(p, messagesPrefix) {
+		return Warn
 	}
 	if id, ok := strings.CutPrefix(p, devicesPrefix); ok && v == verbDELETE {
-		if unlinking && isDigits(id) {
+		if c.Unlinking && c.OwnDevice > 0 && id == strconv.Itoa(c.OwnDevice) {
 			return Allow
 		}
 		return Stop
@@ -194,14 +213,9 @@ func isUUID(s string) bool {
 	return true
 }
 
-func isDigits(s string) bool {
-	if s == "" {
-		return false
+func collapseSlashes(s string) string {
+	for strings.Contains(s, doubleSep) {
+		s = strings.ReplaceAll(s, doubleSep, pathSep)
 	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < digitsFirst || s[i] > digitsLast {
-			return false
-		}
-	}
-	return true
+	return s
 }

@@ -14,6 +14,7 @@ const (
 	verbPut     = "PUT"
 	verbDelete  = "DELETE"
 	verbPost    = "POST"
+	ownDeviceID = 3
 )
 
 func TestForbiddenRequest(t *testing.T) {
@@ -47,8 +48,20 @@ func TestForbiddenRequest(t *testing.T) {
 		{"multi recipient", verbPut, "/v1/messages/multi_recipient?ts=1&urgent=true&online=false", ownACI, false, Stop},
 		{"multi recipient even while unlinking", verbPut, "/v1/messages/multi_recipient", ownACI, true, Stop},
 		{"message read is not a send", verbGet, "/v1/messages/" + strangerACI, ownACI, false, Warn},
+		{"message with leading double slash to stranger", verbPut, "//v1/messages/" + strangerACI, ownACI, false, Stop},
+		{"message with leading double slash to recent sender", verbPut, "//v1/messages/" + peerACI, ownACI, false, Allow},
+		{"message with inner double slash", verbPut, "/v1//messages/" + strangerACI, ownACI, false, Stop},
+		{"message with double slash before dest", verbPut, "/v1/messages//" + strangerACI, ownACI, false, Stop},
+		{"message root without dest", verbPut, "/v1/messages", ownACI, false, Stop},
+		{"message root without dest with query", verbPut, "/v1/messages?x=1", ownACI, false, Stop},
+		{"message root look-alike", verbPut, "/v1/messagesX", ownACI, false, Stop},
+		{"message with trailing slash", verbPut, "/v1/messages/" + peerACI + "/", ownACI, false, Stop},
 
 		{"unlink while unlinking", verbDelete, "/v1/devices/3", ownACI, true, Allow},
+		{"unlink with double slash", verbDelete, "/v1//devices/3", ownACI, true, Allow},
+		{"unlink of a foreign device", verbDelete, "/v1/devices/1", ownACI, true, Stop},
+		{"unlink of a foreign device, double slash", verbDelete, "//v1/devices/1", ownACI, false, Stop},
+		{"unlink with leading zero", verbDelete, "/v1/devices/03", ownACI, true, Stop},
 		{"unlink while not unlinking", verbDelete, "/v1/devices/3", ownACI, false, Stop},
 		{"delete of another devices path", verbDelete, "/v1/devices/capabilities", ownACI, true, Stop},
 		{"delete of devices root", verbDelete, "/v1/devices/", ownACI, true, Stop},
@@ -81,6 +94,9 @@ func TestForbiddenRequest(t *testing.T) {
 		{"profile write", verbPut, "/v1/profile", ownACI, false, Stop},
 		{"profile write with query", verbPut, "/v1/profile?x=1", ownACI, false, Stop},
 		{"directory uppercase", verbGet, "/V2/DIRECTORY/auth", ownACI, false, Stop},
+		{"directory with double slash", verbGet, "//v2//directory/auth", ownACI, false, Stop},
+		{"accounts with double slash", verbPut, "/v1/accounts//name", ownACI, false, Stop},
+		{"storage auth with double slash", verbGet, "/v1//storage/auth", ownACI, false, Allow},
 
 		{"remote config", verbGet, "/v2/config", ownACI, false, Warn},
 		{"config v1 is not listed", verbGet, "/v1/config", ownACI, false, Warn},
@@ -91,7 +107,8 @@ func TestForbiddenRequest(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := ForbiddenRequest(c.verb, c.path, c.own, recent, c.unlinking); got != c.want {
+			ctx := Context{Own: c.own, OwnDevice: ownDeviceID, Unlinking: c.unlinking, Recent: recent}
+			if got := ForbiddenRequest(c.verb, c.path, ctx); got != c.want {
 				t.Fatalf("ForbiddenRequest(%q, %q) = %v, want %v", c.verb, c.path, got, c.want)
 			}
 		})
@@ -130,5 +147,21 @@ func TestNormaliseServiceID(t *testing.T) {
 		if normaliseServiceID(got) != got {
 			t.Fatalf("normaliseServiceID is not idempotent for %q", in)
 		}
+	}
+}
+
+func TestUnlinkNeedsAKnownOwnDevice(t *testing.T) {
+	for _, own := range []int{0, -1} {
+		ctx := Context{Own: ownACI, OwnDevice: own, Unlinking: true}
+		if got := ForbiddenRequest(verbDelete, "/v1/devices/0", ctx); got != Stop {
+			t.Fatalf("own device %d: verdict %v, want Stop", own, got)
+		}
+	}
+	ctx := Context{Own: ownACI, OwnDevice: 1, Unlinking: true}
+	if got := ForbiddenRequest(verbDelete, "/v1/devices/1", ctx); got != Allow {
+		t.Fatalf("own device 1: verdict %v, want Allow", got)
+	}
+	if got := ForbiddenRequest(verbDelete, "/v1/devices/3", ctx); got != Stop {
+		t.Fatalf("device 3 with own device 1: verdict %v, want Stop", got)
 	}
 }

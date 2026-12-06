@@ -66,7 +66,7 @@ func TestChatRulesPassTheLibraryRequests(t *testing.T) {
 	}
 	for _, r := range cases {
 		t.Run(r.Method+" "+r.URL.Redacted(), func(t *testing.T) {
-			f, base, refused := newFilter(ChatRules)
+			f, base, refused := newFilter(ChatRules())
 			resp, err := f.RoundTrip(r)
 			if err != nil {
 				t.Fatalf("RoundTrip: %v", err)
@@ -112,7 +112,7 @@ func TestChatRulesRefuseEverythingElse(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			f, base, refused := newFilter(ChatRules)
+			f, base, refused := newFilter(ChatRules())
 			resp, err := f.RoundTrip(c.r)
 			if resp != nil || !errors.Is(err, ErrRefused) {
 				t.Fatalf("RoundTrip = %v, %v; want nil, ErrRefused", resp, err)
@@ -131,7 +131,7 @@ func TestUploadRulesRefuseEverything(t *testing.T) {
 		request(t, http.MethodGet, "https://storage.signal.org/v1/storage/manifest"),
 		handshake(t, "https://chat.signal.org/v1/websocket/"),
 	} {
-		f, base, refused := newFilter(UploadRules)
+		f, base, refused := newFilter(UploadRules())
 		if _, err := f.RoundTrip(r); !errors.Is(err, ErrRefused) {
 			t.Fatalf("RoundTrip(%s) error = %v, want ErrRefused", r.URL, err)
 		}
@@ -142,7 +142,7 @@ func TestUploadRulesRefuseEverything(t *testing.T) {
 }
 
 func TestRefusalClosesTheBodyAndHidesTheURL(t *testing.T) {
-	f, _, refused := newFilter(ChatRules)
+	f, _, refused := newFilter(ChatRules())
 	r := request(t, http.MethodPost, "https://aci.1:secret@chat.signal.org/v1/accounts/name")
 	body := &trackedBody{Reader: strings.NewReader("x")}
 	r.Body = body
@@ -162,7 +162,7 @@ func TestRefusalClosesTheBodyAndHidesTheURL(t *testing.T) {
 }
 
 func TestOnRefusedIsCalledOncePerRefusal(t *testing.T) {
-	f, _, refused := newFilter(ChatRules)
+	f, _, refused := newFilter(ChatRules())
 	for i := 0; i < 3; i++ {
 		_, _ = f.RoundTrip(request(t, http.MethodGet, "https://cdsi.signal.org/x"))
 	}
@@ -173,7 +173,7 @@ func TestOnRefusedIsCalledOncePerRefusal(t *testing.T) {
 
 func TestNilOnRefusedStillRefuses(t *testing.T) {
 	base := &countingBase{}
-	f := &Filter{Base: base, Allowed: ChatRules}
+	f := &Filter{Base: base, Allowed: ChatRules()}
 	if _, err := f.RoundTrip(request(t, http.MethodGet, "https://cdsi.signal.org/x")); !errors.Is(err, ErrRefused) {
 		t.Fatalf("error = %v, want ErrRefused", err)
 	}
@@ -184,7 +184,7 @@ func TestNilOnRefusedStillRefuses(t *testing.T) {
 
 func TestNilBaseFailsWithoutAFallback(t *testing.T) {
 	refused := 0
-	f := &Filter{Allowed: ChatRules, OnRefused: func() { refused++ }}
+	f := &Filter{Allowed: ChatRules(), OnRefused: func() { refused++ }}
 	r := handshake(t, "https://chat.signal.org/v1/websocket/")
 	body := &trackedBody{Reader: strings.NewReader("")}
 	r.Body = body
@@ -197,11 +197,37 @@ func TestNilBaseFailsWithoutAFallback(t *testing.T) {
 }
 
 func TestNilURLIsRefused(t *testing.T) {
-	f, base, refused := newFilter(ChatRules)
+	f, base, refused := newFilter(ChatRules())
 	if _, err := f.RoundTrip(&http.Request{Method: http.MethodGet}); !errors.Is(err, ErrRefused) {
 		t.Fatalf("error = %v, want ErrRefused", err)
 	}
 	if base.calls != 0 || *refused != 1 {
 		t.Fatalf("base calls = %d, refused = %d; want 0, 1", base.calls, *refused)
+	}
+}
+
+func TestNilFilterDoesNotPanic(t *testing.T) {
+	var f *Filter
+	r := handshake(t, "https://chat.signal.org/v1/websocket/")
+	body := &trackedBody{Reader: strings.NewReader("")}
+	r.Body = body
+	if _, err := f.RoundTrip(r); !errors.Is(err, ErrNoBase) {
+		t.Fatalf("error = %v, want ErrNoBase", err)
+	}
+	if !body.closed {
+		t.Fatal("the body must be closed")
+	}
+}
+
+func TestRuleListsAreFreshCopies(t *testing.T) {
+	first := ChatRules()
+	first[0].Host = "evil.example.com"
+	if ChatRules()[0].Host == "evil.example.com" {
+		t.Fatal("changing a returned ChatRules list must not change the next one")
+	}
+	upload := UploadRules()
+	_ = append(upload, Rule{Host: chatHost})
+	if len(UploadRules()) != 0 {
+		t.Fatal("UploadRules must stay empty")
 	}
 }

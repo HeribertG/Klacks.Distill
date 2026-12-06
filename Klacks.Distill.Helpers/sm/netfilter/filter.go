@@ -3,8 +3,8 @@
 // Package netfilter is the HTTP allow-list behind the Signal library's two HTTP clients: a request passes to the previous
 // Transport only if its URL matches a Rule (scheme https, host without port or with port 443, method, path); everything else is
 // refused before any byte leaves the process. It imports no library package; the hosts and paths are own constants with the
-// library call site named beside each. Parameters: Base is the previous Transport, Allowed the rules (ChatRules or UploadRules),
-// OnRefused the hook called once per refused request.
+// library call site named beside each. Parameters: Base is the previous Transport, Allowed the rules (ChatRules() or
+// UploadRules()), OnRefused the hook called once per refused request.
 package netfilter
 
 import (
@@ -29,7 +29,9 @@ var ErrRefused = errors.New("netfilter: request refused by the allow-list")
 var ErrNoBase = errors.New("netfilter: no base transport")
 
 // Filter is an http.RoundTripper set as the library clients' Transport. The field names are binding: the guard allows the
-// previous Transport to be read only as the Base value of a Filter literal (guard.BaseReadOnlyIn).
+// previous Transport to be read only as the Base value of a Filter literal (guard.BaseReadOnlyIn). RoundTrip runs concurrently
+// for parallel requests, so OnRefused is called concurrently and must be goroutine-safe; Allowed must not change after the
+// Filter is installed.
 type Filter struct {
 	Base      http.RoundTripper
 	Allowed   []Rule
@@ -37,8 +39,12 @@ type Filter struct {
 }
 
 // RoundTrip passes an allowed request to Base unchanged and refuses every other one with ErrRefused, closing its body (the
-// RoundTripper contract) and calling OnRefused when it is set.
+// RoundTripper contract) and calling OnRefused when it is set. A nil Filter refuses with ErrNoBase.
 func (f *Filter) RoundTrip(r *http.Request) (*http.Response, error) {
+	if f == nil {
+		closeBody(r)
+		return nil, ErrNoBase
+	}
 	if !f.allows(r) {
 		closeBody(r)
 		if f.OnRefused != nil {

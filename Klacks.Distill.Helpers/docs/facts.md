@@ -579,7 +579,8 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   /v1/certificate/delivery<query>` (`sending.go:83`); `GET /v1/certificate/auth/group?…` (`groups.go:334-335`); `GET /v1/profile/<aci>[/<version>[/<credential>?credentialType=…]]`
   on the unauthed socket (`profile.go:266-284`, `signalID uuid.UUID`, so always the bare ACI); `GET /v1/storage/auth` (`serviceauth.go:44,61`);
   `PUT /v1/messages/<dest>` (`sending.go:983,986`) to the own ACI or a recent sender; `DELETE /v1/devices/<id>` (`provisioning.go:394`) only
-  while unlinking. Stop: `PUT /v1/messages/multi_recipient?…` (`senderkey.go:224,231`), `GET /v2/directory/auth` (`serviceauth.go:40`),
+  while unlinking and only for the own device id (`cli.Store.DeviceID`). Repeated slashes are collapsed before matching; any PUT under
+  `/v1/messages` without a valid destination (no dest, `/v1/messagesX`, a sub path) is Stop. Stop: `PUT /v1/messages/multi_recipient?…` (`senderkey.go:224,231`), `GET /v2/directory/auth` (`serviceauth.go:40`),
   `GET /v4/attachments/form/upload?…` (`attachments.go:280-281`), `GET /v1/sticker/pack/form/<n>` (`sticker.go:205`), `PUT /v1/accounts/name`
   (`devicename.go:65`, `UpdateDeviceName`, no caller in signalmeow), `PUT`/`DELETE /v1/accounts/<gcm|apn>` (`pushreg.go:46,48`, only from
   `RegisterFCM`/`RegisterAPNs`, no caller); `/v1/payments`, `/v1/challenge` (only a comment at `sending.go:1189`) and `PUT /v1/profile` have no
@@ -597,3 +598,14 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   `/v1/storage/manifest/version/`, `storageservice.go:303-305`), stricter than one prefix, so `/v1/storage/manifestX` is refused.
 - **`OverrideURL`** (`web/web.go:103,118-119`) replaces the whole URL; it is set only in the upload path (`attachments.go:327,342,368`,
   `UploadAttachment`, refused; signed upload locations on foreign hosts), which goes through `SignalUploadHTTPClient` and its empty allow-list.
+- **Preconditions for Tasks 9/10.**
+  - The bridge logger for the receive context must run at Trace: `"Decrypted message"` (`receiving.go:548`) and `"Sending WS request"`
+    (`web/signalwebsocket.go:597`) are Debug lines, and the keepalive is Trace (E4).
+  - `Bridge.Write` -> `seen` -> `Recent.Add` must run synchronously on the library's goroutine (no async or diode writer between zerolog
+    and the bridge); otherwise the delivery or retry receipt can be judged before its sender is recorded and is stopped.
+  - `Context.Own` and `Context.OwnDevice` must be set before `StartReceiveLoops`: the storage-key request to the own ACI fires right after
+    connect while `MasterKey == nil` (`receiving.go:286-288`).
+  - `Stop` ends the process synchronously inside the `ws` callback (protocolError, then exit 5 `session.ExitTripwire`).
+- **Honest limit.** The tripwire sees only verb and path, so it cannot tell a reply with content from a receipt to a recent sender. That
+  the helper sends no content rests on the static guard (no send function is allow-listed); the tripwire promises only "no sends to
+  strangers" (and no listed upload, directory, account or profile write request).

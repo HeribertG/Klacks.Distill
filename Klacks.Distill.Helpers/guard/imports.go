@@ -69,7 +69,7 @@ var AllowedSignalImports = map[string][]string{
 	},
 	"sm/membuffer": {"sync", "time"},
 	"sm/netfilter": {"errors", "net/http", "strings"},
-	"sm/zbridge":   {"./core/logsink", "encoding/json", "github.com/rs/zerolog", "strings", "sync", "time"},
+	"sm/zbridge":   {"./core/logsink", "encoding/json", "github.com/rs/zerolog", "strconv", "strings", "sync", "time"},
 }
 
 // ReflectiveImports are the packages that can write a value's fields without naming them (json.Unmarshal(b, cli) sets the
