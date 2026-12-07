@@ -7,14 +7,16 @@ namespace Klacks.Distill.Api.Domain.Constants;
 /// <summary>
 /// The reviewed table of services Distill recognises in mail (design D9/D10): code constants, changed only through a code and
 /// security review. Twelve services: GitHub, Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest,
-/// Tumblr and Teams. A table change applies to new mail only; a reference keeps the verdict it got. meta.com is not entered: a Meta account mail is neither "Facebook" nor "Instagram", a label would be wrong.
-/// e.linkedin.com could not be resolved (SERVFAIL on 2026-11-29), so its policy is entered non-enforcing and a dmarc=fail there never
-/// warns; the parent policy of linkedin.com applies to every other sub-domain. Teams is only teams.mail.microsoft: mail.microsoft is
-/// shared by several Microsoft services, a "Teams" label on all of it would be wrong. Tumblr's policy is quarantine, which enforces
-/// like reject. The sender lists of the four social services and of the seven services added on 2026-12-07 are empty until the
-/// owner's genuine mails confirm them. Look-alikes: IDNA maps full-width letters (for example "ｇｉｔｈｕｂ.com") to their
-/// ASCII form, so such a From domain may count as claiming the service. It can at most get the warning, never the label: the label
-/// needs the provider's DMARC or DKIM pass for the real domain, which no one but the service can earn.
+/// Tumblr and Teams. A table change applies to new mail only; a reference keeps the verdict it got. meta.com is not entered: a Meta
+/// account mail is neither "Facebook" nor "Instagram", a label would be wrong. e.linkedin.com could not be resolved (SERVFAIL on
+/// 2026-11-29), so its policy is entered non-enforcing and a dmarc=fail there never warns; the parent policy of linkedin.com applies
+/// to every other sub-domain. Teams is only teams.mail.microsoft: mail.microsoft is shared by several Microsoft services, a "Teams"
+/// label on all of it would be wrong. Tumblr's policy is quarantine, which enforces like reject. The sender lists of the four social
+/// services are empty until the owner's genuine mails confirm them; for the seven services added on 2026-12-07 no sender list was
+/// researched at all (their proving domains come from DNS only), so their lists are empty too.
+/// Look-alikes: IDNA maps full-width letters (for example "ｇｉｔｈｕｂ.com") to their ASCII form, so such a From domain may count as
+/// claiming the service. It can at most get the warning, never the label: the label needs the provider's DMARC or DKIM pass for the
+/// real domain, which no one but the service can earn.
 /// </summary>
 public static class KnownServices
 {
@@ -82,16 +84,17 @@ public static class KnownServices
     private const string TumblrPolicySource = "DNS TXT _dmarc.tumblr.com: v=DMARC1; p=quarantine; rua=… (sp and pct derived per RFC 7489 6.3)";
     private const string TeamsPolicySource = "DNS TXT _dmarc.teams.mail.microsoft: v=DMARC1; p=reject; pct=100; rua=…; ruf=…; fo=1 (sp derived per RFC 7489 6.3)";
     private const string SocialSendersSource = "no official sender list found (web, 2026-11-29); filled from the owner's genuine mails in the supervised check";
+    private const string UnresearchedSendersSource = "sender list not researched (2026-12-07); proving domains from DNS only";
     private const int CheckedYear = 2026;
     private const int CheckedMonth = 11;
     private const int CheckedDay = 28;
     private const int SocialServicesCheckedDay = 29;
-    private const int MoreServicesCheckedMonth = 12;
-    private const int MoreServicesCheckedDay = 7;
+    private const int DnsOnlyServicesCheckedMonth = 12;
+    private const int DnsOnlyServicesCheckedDay = 7;
 
     private static readonly DateOnly GitHubCheckedOn = new(CheckedYear, CheckedMonth, CheckedDay);
     private static readonly DateOnly SocialServicesCheckedOn = new(CheckedYear, CheckedMonth, SocialServicesCheckedDay);
-    private static readonly DateOnly MoreServicesCheckedOn = new(CheckedYear, MoreServicesCheckedMonth, MoreServicesCheckedDay);
+    private static readonly DateOnly DnsOnlyServicesCheckedOn = new(CheckedYear, DnsOnlyServicesCheckedMonth, DnsOnlyServicesCheckedDay);
 
     public static IReadOnlyList<KnownService> All { get; } =
     [
@@ -145,21 +148,21 @@ public static class KnownServices
             SocialSendersSource,
             SocialServicesCheckedOn),
         new(DiscordKey, DiscordDisplayName, [DiscordDomain, DiscordAppDomain],
-            [Reject(DiscordDomain, DiscordPolicySource, MoreServicesCheckedOn), Reject(DiscordAppDomain, DiscordAppPolicySource, MoreServicesCheckedOn)],
-            [], SocialSendersSource, MoreServicesCheckedOn),
+            [Reject(DiscordDomain, DiscordPolicySource, DnsOnlyServicesCheckedOn), Reject(DiscordAppDomain, DiscordAppPolicySource, DnsOnlyServicesCheckedOn)],
+            [], UnresearchedSendersSource, DnsOnlyServicesCheckedOn),
         new(TikTokKey, TikTokDisplayName, [TikTokDomain],
-            [Reject(TikTokDomain, TikTokPolicySource, MoreServicesCheckedOn), Reject(TikTokAccountDomain, TikTokAccountPolicySource, MoreServicesCheckedOn)],
-            [], SocialSendersSource, MoreServicesCheckedOn),
+            [Reject(TikTokDomain, TikTokPolicySource, DnsOnlyServicesCheckedOn), Reject(TikTokAccountDomain, TikTokAccountPolicySource, DnsOnlyServicesCheckedOn)],
+            [], UnresearchedSendersSource, DnsOnlyServicesCheckedOn),
         new(SnapchatKey, SnapchatDisplayName, [SnapchatDomain],
-            [Reject(SnapchatDomain, SnapchatPolicySource, MoreServicesCheckedOn)], [], SocialSendersSource, MoreServicesCheckedOn),
+            [Reject(SnapchatDomain, SnapchatPolicySource, DnsOnlyServicesCheckedOn)], [], UnresearchedSendersSource, DnsOnlyServicesCheckedOn),
         new(QuoraKey, QuoraDisplayName, [QuoraDomain],
-            [Reject(QuoraDomain, QuoraPolicySource, MoreServicesCheckedOn)], [], SocialSendersSource, MoreServicesCheckedOn),
+            [Reject(QuoraDomain, QuoraPolicySource, DnsOnlyServicesCheckedOn)], [], UnresearchedSendersSource, DnsOnlyServicesCheckedOn),
         new(PinterestKey, PinterestDisplayName, [PinterestDomain],
-            [Reject(PinterestDomain, PinterestPolicySource, MoreServicesCheckedOn)], [], SocialSendersSource, MoreServicesCheckedOn),
+            [Reject(PinterestDomain, PinterestPolicySource, DnsOnlyServicesCheckedOn)], [], UnresearchedSendersSource, DnsOnlyServicesCheckedOn),
         new(TumblrKey, TumblrDisplayName, [TumblrDomain],
-            [Quarantine(TumblrDomain, TumblrPolicySource, MoreServicesCheckedOn)], [], SocialSendersSource, MoreServicesCheckedOn),
+            [Quarantine(TumblrDomain, TumblrPolicySource, DnsOnlyServicesCheckedOn)], [], UnresearchedSendersSource, DnsOnlyServicesCheckedOn),
         new(TeamsKey, TeamsDisplayName, [TeamsDomain],
-            [Reject(TeamsDomain, TeamsPolicySource, MoreServicesCheckedOn)], [], SocialSendersSource, MoreServicesCheckedOn),
+            [Reject(TeamsDomain, TeamsPolicySource, DnsOnlyServicesCheckedOn)], [], UnresearchedSendersSource, DnsOnlyServicesCheckedOn),
     ];
 
     public static KnownService? ByKey(string? key) =>

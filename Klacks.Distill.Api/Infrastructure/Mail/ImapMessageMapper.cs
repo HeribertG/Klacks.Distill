@@ -22,7 +22,7 @@ internal static class ImapMessageMapper
     {
         var sender = message.From.Mailboxes.FirstOrDefault();
         var address = sender?.Address ?? string.Empty;
-        var platform = PlatformDetector.Detect(address);
+        var platform = PlatformDetector.Detect(message.From.Mailboxes.Select(mailbox => mailbox.Address ?? string.Empty).ToList());
 
         return new SourceMessage(
             uid,

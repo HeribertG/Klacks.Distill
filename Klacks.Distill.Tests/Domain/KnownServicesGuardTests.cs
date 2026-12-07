@@ -1,7 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.Mail;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Domain;
@@ -16,6 +18,7 @@ public class KnownServicesGuardTests
 {
     private const int MaxFactAgeMonths = 12;
     private const string DnsRecordPrefix = "DNS TXT _dmarc.";
+    private const string SenderLocalPart = "someone";
 
     [Test]
     public void Every_service_fact_has_a_source_and_a_fresh_date()
@@ -62,6 +65,27 @@ public class KnownServicesGuardTests
             claimed.ShouldNotBeNull($"{domain} claims no service");
             claimed.DisplayName.ShouldBe(platform.ToString());
         }
+    }
+
+    [Test]
+    public void Every_proving_domain_of_a_service_with_a_platform_name_is_detected_as_that_platform()
+    {
+        var checkedServices = 0;
+        foreach (var service in KnownServices.All)
+        {
+            if (!Enum.TryParse<MessagePlatform>(service.DisplayName, ignoreCase: false, out var platform))
+            {
+                continue;
+            }
+
+            checkedServices++;
+            foreach (var domain in service.ProvingDomains)
+            {
+                PlatformDetector.Detect($"{SenderLocalPart}@{domain}").ShouldBe(platform, $"{domain} of {service.Key}");
+            }
+        }
+
+        checkedServices.ShouldBeGreaterThan(0);
     }
 
     [Test]

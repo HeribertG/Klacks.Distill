@@ -26,11 +26,25 @@ public class PlatformDetectorTests
     [TestCase("someone@meta.com", MessagePlatform.Mail)]
     [TestCase("no-reply@mail.microsoft", MessagePlatform.Mail)]
     [TestCase("someone@discord.gg", MessagePlatform.Mail)]
+    [TestCase("noreply@Discord.COM.", MessagePlatform.Discord)]
+    [TestCase("x@a_b.discord.com", MessagePlatform.Mail)]
+    [TestCase("x@a..discord.com", MessagePlatform.Mail)]
+    [TestCase("x@-a.discord.com", MessagePlatform.Mail)]
     [TestCase("someone@example.org", MessagePlatform.Mail)]
     [TestCase("someone@notlinkedin.com", MessagePlatform.Mail)]
     [TestCase("", MessagePlatform.Mail)]
     public void The_sender_domain_decides_the_platform(string address, MessagePlatform expected)
     {
         PlatformDetector.Detect(address).ShouldBe(expected);
+    }
+
+    [Test]
+    public void Only_a_single_from_address_gives_a_platform()
+    {
+        PlatformDetector.Detect(["noreply@discord.com"]).ShouldBe(MessagePlatform.Discord);
+        PlatformDetector.Detect(["a@discord.com", "b@evil.example"]).ShouldBe(MessagePlatform.Mail);
+        PlatformDetector.Detect(["b@evil.example", "a@discord.com"]).ShouldBe(MessagePlatform.Mail);
+        PlatformDetector.Detect(["a@discord.com", "b@discord.com"]).ShouldBe(MessagePlatform.Mail);
+        PlatformDetector.Detect([]).ShouldBe(MessagePlatform.Mail);
     }
 }

@@ -59,6 +59,31 @@ public class ImapMessageMapperTests
     }
 
     [Test]
+    public void A_mail_with_a_second_from_address_gets_no_platform_and_takes_the_bulk_check()
+    {
+        var message = NewMessage("Discord", "notifications@discord.com", "News", new TextPart("plain") { Text = "x" });
+        message.From.Add(new MailboxAddress("Other", "someone@evil.example"));
+        message.Headers.Add("List-Unsubscribe", "<mailto:leave@discord.com>");
+
+        var mapped = ImapMessageMapper.Map(message, UidValidity, Uid);
+
+        mapped.Platform.ShouldBe(MessagePlatform.Mail);
+        mapped.IsBulk.ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_sender_domain_the_normalisation_refuses_gets_no_platform_and_takes_the_bulk_check()
+    {
+        var message = NewMessage("Discord", "notifications@a_b.discord.com", "News", new TextPart("plain") { Text = "x" });
+        message.Headers.Add("List-Unsubscribe", "<mailto:leave@discord.com>");
+
+        var mapped = ImapMessageMapper.Map(message, UidValidity, Uid);
+
+        mapped.Platform.ShouldBe(MessagePlatform.Mail);
+        mapped.IsBulk.ShouldBeTrue();
+    }
+
+    [Test]
     public void A_platform_notification_is_not_treated_as_bulk_even_with_list_headers()
     {
         var message = NewMessage("LinkedIn", "messages-noreply@linkedin.com", "New message", new TextPart("plain") { Text = "x" });

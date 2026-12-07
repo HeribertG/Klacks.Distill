@@ -205,7 +205,7 @@ misslungener Lauf nennt im Protokoll nur den Fehlertyp, nie einen Text. `POST /a
 ## Erkannte Dienste in Mails (GitHub, Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest, Tumblr, Teams)
 
 Distill erkennt Mails von GitHub, Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest, Tumblr und
-Microsoft Teams mit einer festen Regel, nicht mit KI. Das Beispiel unten nennt GitHub; für die anderen elf gilt dasselbe. Massgebend
+Teams (Microsoft) mit einer festen Regel, nicht mit KI. Das Beispiel unten nennt GitHub; für die anderen elf gilt dasselbe. Massgebend
 ist nur das Prüfergebnis, das dein eigener Mailanbieter in die Mail geschrieben hat.
 
 - Bestätigt dein Anbieter, dass die Mail von GitHub kommt, merkt sich Distill das bei der Notiz. Benachrichtigungen von GitHub
@@ -221,8 +221,11 @@ Die Mail kommt wirklich von GitHub. Ob ihr Inhalt vertrauenswürdig ist, sagt er
 
 Die elf Dienste ausser GitHub erkennt Distill zusätzlich an der Absenderadresse (zum Beispiel `linkedin.com`, `facebookmail.com`,
 `discord.com` oder `teams.mail.microsoft`). Solche Mails werden immer zu einer Notiz und kommen nie in die Vorprüfung auf
-Massenmail, auch Werbung und Hinweise dieser Dienste. Die Absenderadresse allein beweist nichts: Eine erkannte Fälschung gilt als
-gewöhnliche Mail mit Warnung. Die Weboberfläche zeigt bei Mails noch keinen Dienstnamen an.
+Massenmail, auch Werbung und Hinweise dieser Dienste. Das gilt nur, wenn die Mail genau einen Absender nennt. Die Absenderadresse
+allein beweist nichts: Die Zuordnung richtet sich nur nach dem angegebenen Absender. Eine gefälschte Mail, die zum Beispiel einen
+Facebook-Absender vorgibt, wird deshalb ebenfalls zur Notiz, statt in die Vorprüfung auf Massenmail zu gehen. Die Betrugswarnung
+erscheint nur bei einer erkannten Fälschung, und das geht erst, wenn das Prüfergebnis deines Mailanbieters ausgewertet wird (siehe
+unten). Die Weboberfläche zeigt bei Mails noch keinen Dienstnamen an.
 
 Noch ist kein Mailanbieter freigeschaltet: Jeder Anbieter wird erst nach einer gemeinsamen, nur lesenden Prüfung echter Mails
 aufgenommen, die du selbst aus deinem Postfach exportierst; die Mails verlassen deinen Rechner dabei nicht. Bis dahin beurteilt
