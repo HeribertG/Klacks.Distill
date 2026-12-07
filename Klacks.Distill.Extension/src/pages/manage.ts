@@ -5,7 +5,8 @@
  * password (create, unlock, change, lock) and the logins (list, add, edit, delete). It keeps no vault state of its own: every command
  * goes to the service worker and the state is read again afterwards. A host permission is asked for inside the click, before anything
  * is sent, for exactly the Distill host or exactly the login host. A stored password is never shown; an empty password field keeps
- * the stored one. Every password field is cleared as soon as its value is sent. Texts from the server or the vault are set as text.
+ * the stored one only while login address and sites stay the same (the service worker decides). Every password field is cleared as
+ * soon as its value is sent. Texts from the server or the vault are set as text.
  */
 import { hostPattern, toDistillOrigin, toServiceOrigin } from '../origin/origin-rules.js';
 import type { EntrySummary } from '../shared/entry-summary.interface.js';

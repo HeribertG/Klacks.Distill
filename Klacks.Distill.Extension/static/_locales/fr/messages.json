@@ -114,7 +114,7 @@
     "message": "Nom d'utilisateur"
   },
   "password": {
-    "message": "Mot de passe (laissez vide lors de la modification : il reste inchangé)"
+    "message": "Mot de passe (laissez vide si vous ne modifiez que le nom d'utilisateur)"
   },
   "save": {
     "message": "Enregistrer les identifiants"
@@ -220,5 +220,8 @@
   },
   "errorDuplicate": {
     "message": "Il existe deux identifiants pour ce service. Supprimez d'abord l'un des deux."
+  },
+  "errorPasswordRequired": {
+    "message": "Saisissez à nouveau le mot de passe lorsque vous modifiez l'adresse de connexion ou les autres adresses."
   }
 }

@@ -341,6 +341,8 @@ describe('manage page: logins', () => {
     ['needs-unlock', 'errorConflict'],
     ['invalid-entry', 'errorInvalid'],
     ['pairing-invalid', 'errorUnauthorized'],
+    ['password-required', 'errorPasswordRequired'],
+    ['duplicate-entry', 'errorDuplicate'],
   ])('shows the refusal %s as %s and keeps what was typed', async (error, key) => {
     answers['save-entry'] = { ok: false, error };
     await loadPage('manage');

@@ -21,4 +21,5 @@ export const ANSWER_ERRORS = {
   passwordTooShort: 'password-too-short',
   invalidEntry: 'invalid-entry',
   duplicateEntry: 'duplicate-entry',
+  passwordRequired: 'password-required',
 } as const;

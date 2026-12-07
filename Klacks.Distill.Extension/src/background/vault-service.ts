@@ -72,6 +72,14 @@ function siteOriginsOf(draft: EntryDraft): string[] | null {
   return unique.every((origin): origin is string => origin !== null) && unique.length <= MAX_SITE_ORIGINS ? unique : null;
 }
 
+function hasSameTarget(previous: EntrySecret, loginUrl: string, siteOrigins: readonly string[]): boolean {
+  return (
+    previous.loginUrl === loginUrl &&
+    previous.siteOrigins.length === siteOrigins.length &&
+    siteOrigins.every((origin) => previous.siteOrigins.includes(origin))
+  );
+}
+
 function isValidDraft(draft: EntryDraft): boolean {
   return (
     VAULT_SERVICE_KEYS.includes(draft.serviceKey) &&
@@ -267,6 +275,7 @@ export class VaultService {
       if (password === NO_PASSWORD) {
         const previous = existing === undefined ? null : await this.decrypt(opened, existing);
         if (previous === null) return fail(ANSWER_ERRORS.invalidEntry);
+        if (!hasSameTarget(previous, draft.loginUrl, siteOrigins)) return fail(ANSWER_ERRORS.passwordRequired);
         password = previous.password;
       }
       const entryId = existing?.id ?? (await opened.api.reserveEntry(draft.serviceKey));

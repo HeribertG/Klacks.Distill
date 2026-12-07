@@ -114,7 +114,7 @@
     "message": "Benutzername"
   },
   "password": {
-    "message": "Passwort (beim Bearbeiten leer lassen: es bleibt unverändert)"
+    "message": "Passwort (leer lassen, wenn du nur den Benutzernamen änderst)"
   },
   "save": {
     "message": "Anmeldung speichern"
@@ -220,5 +220,8 @@
   },
   "errorDuplicate": {
     "message": "Für diesen Dienst liegen zwei Anmeldungen vor. Lösche zuerst eine davon."
+  },
+  "errorPasswordRequired": {
+    "message": "Gib das Passwort neu ein, wenn du die Login-Adresse oder die weiteren Adressen änderst."
   }
 }

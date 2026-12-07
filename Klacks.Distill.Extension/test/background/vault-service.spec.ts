@@ -331,6 +331,35 @@ describe('vault service: entries', () => {
     expect(secret).toEqual({ loginUrl: LOGIN_URL, username: 'renamed@example.ch', password: draft.password, siteOrigins: [LOGIN_ORIGIN] });
   });
 
+  it.each([
+    ['a login address on another origin', { loginUrl: 'https://login.evil.example/accounts/login/' }],
+    ['another path of the same login origin', { loginUrl: 'https://www.instagram.com/accounts/signin/' }],
+    ['a further site', { siteOrigins: [HELP_ORIGIN] }],
+  ])('6. asks for the password again when the entry gets %s, and stores nothing without it', async (_name, change) => {
+    await givenUnlocked();
+    await givenEntry('instagram', LOGIN_URL);
+    expect(await service.saveEntry({ ...draft, ...change, password: '' })).toEqual({ ok: false, error: 'password-required' });
+    expect(server.count('storeEntry')).toBe(0);
+    expect(await service.saveEntry({ ...draft, ...change })).toEqual({ ok: true });
+    expect(server.count('storeEntry')).toBe(1);
+  });
+
+  it('6. asks for the password again when a site of the entry is taken away', async () => {
+    await givenUnlocked();
+    expect(await service.saveEntry({ ...draft, siteOrigins: [HELP_ORIGIN] })).toEqual({ ok: true });
+    expect(await service.saveEntry({ ...draft, siteOrigins: [], password: '' })).toEqual({ ok: false, error: 'password-required' });
+    expect(server.count('storeEntry')).toBe(1);
+  });
+
+  it('6. keeps the old password when the same sites are given again in another form or order', async () => {
+    await givenUnlocked();
+    const sites = [HELP_ORIGIN, 'https://about.instagram.com'];
+    expect(await service.saveEntry({ ...draft, siteOrigins: sites })).toEqual({ ok: true });
+    const again = ['https://about.instagram.com/x?y=1', `${HELP_ORIGIN}/`, LOGIN_ORIGIN];
+    expect(await service.saveEntry({ ...draft, username: 'renamed@example.ch', siteOrigins: again, password: '' })).toEqual({ ok: true });
+    expect(server.count('storeEntry')).toBe(2);
+  });
+
   it('6. needs a password for a new entry', async () => {
     await givenUnlocked();
     expect(await service.saveEntry({ ...draft, password: '' })).toEqual({ ok: false, error: 'invalid-entry' });
