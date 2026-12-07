@@ -225,7 +225,7 @@ function serverEntries() {
 function helperEntries() {
   if (!helpersRoot || !existsSync(join(helpersRoot, 'go.mod'))) throw new Error('Klacks.Distill.Helpers not found; pass --helpers <path>');
   const goRun = (goArgs, cwd, extra = {}) => execFileSync('go', goArgs,
-    { cwd, encoding: 'utf8', env: { ...process.env, GOFLAGS: '-mod=mod', ...extra }, maxBuffer: 64 * 1024 * 1024 });
+    { cwd, encoding: 'utf8', env: { ...process.env, GOFLAGS: '-mod=readonly', ...extra }, maxBuffer: 64 * 1024 * 1024 });
   const ownModule = goRun(['list', '-m'], helpersRoot).trim();
   const builds = [
     { cwd: helpersRoot, cgo: '0', systems: TARGET_SYSTEMS, programs: readdirSync(join(helpersRoot, 'cmd'), { withFileTypes: true })
