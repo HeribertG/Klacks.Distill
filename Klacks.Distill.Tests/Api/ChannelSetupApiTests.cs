@@ -77,6 +77,23 @@ public class ChannelSetupApiTests
     }
 
     [Test]
+    public async Task Without_a_session_every_write_is_401_and_changes_nothing()
+    {
+        await SeedDefaultModelAsync();
+        var before = (await OverviewAsync()).GetRawText();
+        using var anonymous = _factory.CreateGuardedClient();
+
+        (await anonymous.PostAsync(AutoOpenPath, null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.PostAsync(ChoosePath, Json("{\"kinds\":[\"Mastodon\"]}"))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.PostAsync(SkipPath + "Telegram", null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.PostAsync(PostponePath, null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.PostAsync(FinishPath, null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        (await OverviewAsync()).GetRawText().ShouldBe(before);
+        (await ReadAsync(await _client.PostAsync(AutoOpenPath, null))).GetProperty("claimed").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
     public async Task Without_the_request_header_a_write_is_refused_with_403()
     {
         using var client = await _factory.CreateSignedInClientAsync(guarded: false);
