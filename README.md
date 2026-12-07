@@ -248,12 +248,24 @@ schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verb
 ## Betrieb im Internet (in Vorbereitung)
 
 Standard ist der lokale Modus: Distill läuft auf deinem Rechner unter `http://127.0.0.1:5080`, daran ändert sich nichts. Für einen
-eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Er ist noch nicht für die Öffentlichkeit freigegeben:
+eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Es gibt zwei Wege:
+
+- **Eigener Server, native Installation (der Weg für eine Person):** Distill, Klacks.Stt, PostgreSQL und Caddy laufen als
+  systemd-Dienste auf einem Ubuntu-26.04-Server, ohne Docker. Der Server baut nie selbst. `deploy/server-setup.sh` richtet ihn
+  einmal ein, danach baut `deploy/deploy.ps1` auf deinem PC (PowerShell 7) ein Release und spielt es ein. Das Release enthält
+  den WhatsApp-Helfer, die Spracherkennung und den Signal-Helfer aus dem gepinnten GitHub-Release; dafür braucht der PC ein
+  angemeldetes `gh`. Caddy erreicht Distill über einen Unix-Socket, deshalb gibt es dort kein `TrustedProxyNetwork`. Alle Schritte,
+  Sicherungen und das Zurückrollen stehen in [`docs/deployment.md`](docs/deployment.md). Ein älterer Server braucht nach einem
+  Update von `deploy/` einmal `bash deploy/server-setup.sh <host>`; das Skript überschreibt kein Geheimnis.
+- **Docker (für Firmen):** Distill und Caddy in Containern hinter einem eigenen Proxy-Netz, mit der Konfiguration unten.
+
+Der Internet-Modus ist noch nicht für die Öffentlichkeit freigegeben:
 Dort meldest du dich nie mit dem Passwort allein an, sondern mit Passkey oder mit Passwort und dem Code einer Authenticator-App (oder einem Wiederherstellungscode), aber
 jemand Fremdes kann die Anmeldung mit Passwort sperren (auch mit App-Code oder Wiederherstellungscode); an der Sperre vorbei kommst du nur mit einem Passkey, der eine eigene
 Bremse hat. **Stell den Internet-Modus bis zum Gate L7 nicht
 öffentlich ins Netz:** Der Proxy lässt nur deine eigene Adresse durch, und Distill schreibt das beim Start als Warnung ins Log.
-Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
+Die Konfiguration im Docker-Betrieb (Umgebungsvariablen mit `__` statt `:`; die native Installation setzt sie selbst, ohne
+`TrustedProxyNetwork`):
 
 ```text
 Distill__Deployment__Mode=Internet
