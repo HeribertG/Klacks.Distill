@@ -835,3 +835,13 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   own unit or with `setsid` would hit the same exit 3 (applies to distill-wa as well).
 - A server whose installed `distill-install-release` predates this change writes no Signal lines (the helper stays off) until
   `deploy/server-setup.sh` is run once more.
+
+## 2026-12-07 bump procedure and monthly report (plan B, task B7)
+
+- `docs/bump.md` is the checklist for whatsmeow, mautrix-signal/libsignal, Go patches and shipping a new `distill-sm`.
+- `.github/workflows/helpers-bump-report.yml` (first of the month, 06:00 UTC, and by hand; `contents: read`, only
+  `GITHUB_TOKEN`) writes a table and fails when the pinned mautrix-signal commit is older than 30 days and a newer one exists, or
+  when the release in `deploy/distill-sm.pin` was built more than 45 days ago. The age comes from the pin's `built` line, not
+  from the GitHub release: a draft is invisible to a read-only token.
+- Local trial run on 2026-12-07 (Git Bash, the owner's token): whatsmeow `3fe87b230cba` → `f9f3b1a41006` newer; mautrix-signal
+  `febc9a661a62` (9 days) → `a4e7a61c1e2c` newer; libsignal v0.106.1, newest tag v0.109.1; Go 1.27.4 current; release 0 days. Exit 0.

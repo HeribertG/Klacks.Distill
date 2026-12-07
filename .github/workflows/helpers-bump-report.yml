@@ -1,0 +1,90 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+# Monthly report on the helpers' pinned libraries (Klacks.Distill.Helpers/docs/bump.md). Reads only: no branch, no issue, no PR.
+# Fails, so that GitHub mails the owner, when the pinned mautrix-signal commit is older than 30 days and a newer one exists, or
+# when the Signal helper release in deploy/distill-sm.pin was built more than 45 days ago (Signal stops serving it after ~90).
+name: helpers-bump-report
+on:
+  schedule:
+    - cron: '0 6 1 * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOTOOLCHAIN: local
+      GH_TOKEN: ${{ github.token }}
+      MAUTRIX_MAX_DAYS: 30
+      RELEASE_MAX_DAYS: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: compare the pins with upstream
+        run: |
+          set -euo pipefail
+          pin() { awk -v n="$1" '$1 == n { print $2 }' "$2"; }
+          days_since() { echo $(( ( $(date -u +%s) - $(date -u -d "$1" +%s) ) / 86400 )); }
+          status=0
+          rows=()
+
+          wa_now="$(cd Klacks.Distill.Helpers && go list -m -f '{{.Version}}' go.mau.fi/whatsmeow)"
+          wa_new="$(cd Klacks.Distill.Helpers && go list -m -u -f '{{with .Update}}{{.Version}}{{end}}' go.mau.fi/whatsmeow)"
+          rows+=("| whatsmeow | $wa_now | ${wa_new:-up to date} | |")
+
+          pins=Klacks.Distill.Helpers/sm/scripts/pins.txt
+          mx_now="$(pin mautrix_commit "$pins")"
+          mx_head="$(git ls-remote https://github.com/mautrix/signal HEAD | cut -f1)"
+          mx_date="$(gh api "repos/mautrix/signal/commits/$mx_now" --jq '.commit.committer.date')"
+          mx_age="$(days_since "$mx_date")"
+          mx_note="pinned commit is $mx_age days old"
+          if [ "$mx_head" != "$mx_now" ] && [ "$mx_age" -gt "$MAUTRIX_MAX_DAYS" ]; then
+            mx_note="$mx_note: update due"; status=1
+            echo "::error title=mautrix-signal::pinned commit is $mx_age days old and a newer one exists"
+          fi
+          rows+=("| mautrix-signal | ${mx_now:0:12} | $([ "$mx_head" = "$mx_now" ] && echo 'up to date' || echo "${mx_head:0:12}") | $mx_note |")
+
+          ls_now="$(pin libsignal_version "$pins")"
+          ls_new="$(git ls-remote --tags --refs https://github.com/signalapp/libsignal 'v*' | sed 's|.*refs/tags/||' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)"
+          rows+=("| libsignal | $ls_now | $([ "$ls_new" = "$ls_now" ] && echo 'up to date' || echo "$ls_new") | mautrix-signal decides which one it uses |")
+
+          go_now="$(awk '/^toolchain /{ print $2 }' Klacks.Distill.Helpers/go.mod)"
+          go_new="$(curl -fsSL 'https://go.dev/dl/?mode=json&include=all' \
+            | python3 -c "import json,sys; v=[r['version'] for r in json.load(sys.stdin) if r['stable'] and r['version'].startswith('go1.27.')]; print(max(v, key=lambda s: int(s.split('.')[2])) if v else '')")"
+          rows+=("| Go 1.27 | $go_now | $([ "$go_new" = "$go_now" ] && echo 'up to date' || echo "${go_new:-unknown}") | |")
+
+          release_pin=deploy/distill-sm.pin
+          rel_tag="$(pin tag "$release_pin")"
+          rel_built="$(pin built "$release_pin")"
+          rel_note="no built date in the pin"; rel_age=""
+          if [ -n "$rel_built" ]; then
+            rel_age="$(days_since "$rel_built")"
+            rel_note="built $rel_age days ago"
+            if [ "$rel_age" -gt "$RELEASE_MAX_DAYS" ]; then
+              rel_note="$rel_note: build and deploy a new one"; status=1
+              echo "::error title=distill-sm release::$rel_tag was built $rel_age days ago"
+            fi
+          else
+            status=1
+            echo "::error title=distill-sm release::deploy/distill-sm.pin has no built date"
+          fi
+          rows+=("| distill-sm release | $rel_tag | | $rel_note |")
+
+          {
+            echo "## Helpers: pinned versions against upstream"
+            echo
+            echo "| what | pinned | newer | note |"
+            echo "|---|---|---|---|"
+            printf '%s\n' "${rows[@]}"
+            echo
+            echo "Procedure: Klacks.Distill.Helpers/docs/bump.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "${rows[@]}"
+          exit "$status"
