@@ -81,6 +81,7 @@ public class InvalidTimeZoneApiTests
         (await client.PostAsJsonAsync(PasswordPath, passwords)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync(RunPath, null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync("/api/llm/models/sync", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await client.PostAsync("/api/llm/providers/deepseek/models/sync", null)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         (await client.PostAsync("/api/llm/providers/discover", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var microsoft = new { displayName = "Outlook", mailboxAddress = "someone@outlook.com" };
         (await client.PostAsJsonAsync(MicrosoftSignInsPath, microsoft)).StatusCode.ShouldBe(HttpStatusCode.InternalServerError);

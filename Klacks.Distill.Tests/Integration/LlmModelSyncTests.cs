@@ -542,6 +542,42 @@ public class LlmModelSyncTests
     }
 
     [Test]
+    public async Task Without_a_default_model_a_model_that_was_already_enabled_becomes_the_default_when_the_update_enabled_none()
+    {
+        await AddModelAsync("groq-known", "known", Groq, enabled: true, addedBySync: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("known");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.DefaultModelName.ShouldBe("groq-known");
+        (await ModelsAsync()).Single().IsDefault.ShouldBeTrue();
+        _endpoints.TestedModels.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_model_of_a_provider_whose_list_could_not_be_read_never_becomes_the_default()
+    {
+        await AddModelAsync("groq-known", "known", Groq, enabled: true, addedBySync: true);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.DefaultModelName.ShouldBeNull();
+        (await ModelsAsync()).Single().IsDefault.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_update_of_one_provider_does_not_name_other_providers_that_are_switched_off()
+    {
+        _context.LlmProviderSettings.Add(Provider("mistral", priority: 30, requiresApiKey: true, protectedKey: "protected", enabled: false));
+        await _context.SaveChangesAsync();
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
+
+        var result = (await SyncAsync(providerId: Groq)).ShouldNotBeNull();
+
+        result.SwitchedOffProvidersWithKey.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task A_default_model_the_owner_chose_is_never_changed()
     {
         await AddModelAsync("groq-chosen", "chosen", Groq, enabled: true, isDefault: true);

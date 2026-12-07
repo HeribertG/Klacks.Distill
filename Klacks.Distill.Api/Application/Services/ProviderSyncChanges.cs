@@ -24,6 +24,8 @@ internal sealed class ProviderSyncChanges
 
     internal bool ListIncomplete { get; set; }
 
+    internal bool ListRead { get; set; }
+
     internal bool HasChanges => NewNames.Count > 0 || FailedNames.Count > 0 || DeactivatedNames.Count > 0;
 
     internal void AddResult(string apiModelId, string modelName, ModelProbeResult probe) =>
