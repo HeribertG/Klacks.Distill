@@ -6,7 +6,7 @@
  * sent, and clearApiKey is then sent as false); the address, the name and the API version are sent only when they differ from the stored
  * ones: a blank address or name is never sent (the server keeps the stored one), but a blank API version is sent as "" when a
  * version is stored, which clears it (left out = keep); requiresApiKey and priority are always sent. The server deletes the stored key
- * when requiresApiKey is false.
+ * when requiresApiKey is false. A key that is sent switches the provider on (isEnabled true), as the server does too.
  * @param provider - The provider as the API listed it
  * @param form - The entries of the dialog
  */
@@ -19,14 +19,15 @@ export function providerUpdateRequest(provider: LlmProvider, form: ProviderForm)
   const baseUrl = form.baseUrl.trim();
   const providerName = form.providerName.trim();
   const apiVersion = form.apiVersion.trim();
+  const keySent = form.requiresApiKey && apiKey !== '' && !form.clearApiKey;
   return {
     ...(providerName !== '' && providerName !== provider.providerName ? { providerName } : {}),
-    ...(form.requiresApiKey && apiKey !== '' && !form.clearApiKey ? { apiKey } : {}),
+    ...(keySent ? { apiKey } : {}),
     clearApiKey: form.requiresApiKey && form.clearApiKey,
     requiresApiKey: form.requiresApiKey,
     ...(baseUrl !== '' && baseUrl !== (provider.baseUrl ?? '') ? { baseUrl } : {}),
     ...(apiVersion !== (provider.apiVersion ?? '') ? { apiVersion } : {}),
     priority: form.priority,
-    isEnabled: form.isEnabled,
+    isEnabled: form.isEnabled || keySent,
   };
 }

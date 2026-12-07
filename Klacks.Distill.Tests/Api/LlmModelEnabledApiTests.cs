@@ -130,6 +130,9 @@ public class LlmModelEnabledApiTests
     [Test]
     public async Task A_model_the_update_stored_and_the_owner_switched_off_is_left_alone_by_the_next_update()
     {
+        (await _client.PostAsJsonAsync(ModelsPath, new { modelId = "groq-chosen", modelName = "Chosen", apiModelId = "chosen", providerId = ProviderId }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsync($"{ModelsPath}/groq-chosen/default", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         _endpoints.Lists[ProviderId] = FakeModelEndpointClient.Listed("fresh");
         (await _client.PostAsync($"{ModelsPath}/sync", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await PutEnabledAsync("groq-fresh", false)).StatusCode.ShouldBe(HttpStatusCode.NoContent);

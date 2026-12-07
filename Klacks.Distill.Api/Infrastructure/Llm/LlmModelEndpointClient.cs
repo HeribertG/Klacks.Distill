@@ -23,7 +23,8 @@ namespace Klacks.Distill.Api.Infrastructure.Llm;
 /// <c>has_more: true</c>, a non-empty <c>nextPageToken</c> or <c>next_page_token</c> is marked incomplete; read at most <see cref="MaxListBytes"/>; OpenAI and Anthropic shape
 /// (<c>data[].id</c> with <c>name</c> or <c>display_name</c>) and Gemini shape (<c>models[].name</c> without the "models/" prefix, with
 /// <c>displayName</c>). A key that cannot be decrypted is <see cref="ModelListOutcome.NoKey"/> and nothing is sent; no answer (refused,
-/// timed out) is Unreachable; any other answer than a readable 2xx list is ProviderError.
+/// timed out) is Unreachable; 401 and 403 are <see cref="ModelListOutcome.KeyRejected"/> (the provider refused the key); any other
+/// answer than a readable 2xx list is ProviderError.
 /// The test call: the fixed prompt "Reply with ok", no system prompt, no history, at most 5 output tokens, temperature 0, at most
 /// <see cref="TestTimeout"/> (15 s). It is classified from the status the <see cref="ResponseObservingHandler"/> saw, never from the
 /// provider's text: 401 and 403 Unauthorized, 429 RateLimited, another non-2xx status Other, a 2xx answer the client could not read
@@ -82,7 +83,8 @@ public sealed class LlmModelEndpointClient(
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("The model list of provider {ProviderId} answered {StatusCode}", provider.ProviderId, (int)response.StatusCode);
-                return new ProviderModelList(ModelListOutcome.ProviderError, []);
+                var refused = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+                return new ProviderModelList(refused ? ModelListOutcome.KeyRejected : ModelListOutcome.ProviderError, []);
             }
 
             var body = await CappedBody.ReadAsync(response, MaxListBytes, timeout.Token);

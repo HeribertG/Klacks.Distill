@@ -164,6 +164,21 @@ public class CreateLlmProviderCommandHandlerTests
         (row.Kind, row.Outcome, row.Ip).ShouldBe((SignInEventKind.LlmProviderEndpointChanged, SignInEventOutcome.Succeeded, Device.Ip));
     }
 
+    [Test]
+    public async Task A_new_provider_with_a_key_is_switched_on_and_one_without_a_key_keeps_the_switch_as_sent()
+    {
+        var withKey = NewInput();
+        withKey.IsEnabled = false;
+        await _handler.Handle(new CreateLlmProviderCommand(withKey, Device, null), CancellationToken.None);
+        _added.ShouldNotBeNull().IsEnabled.ShouldBeTrue();
+
+        var withoutKey = NewInput();
+        withoutKey.ApiKey = null;
+        withoutKey.IsEnabled = false;
+        await _handler.Handle(new CreateLlmProviderCommand(withoutKey, Device, null), CancellationToken.None);
+        _added.ShouldNotBeNull().IsEnabled.ShouldBeFalse();
+    }
+
     private static LlmProviderCreateInput NewInput() => new()
     {
         ProviderId = ProviderId,

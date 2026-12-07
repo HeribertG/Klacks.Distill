@@ -104,7 +104,6 @@ public class LlmModelEndpointClientTests
         (list.Outcome, list.Models.Count, list.Incomplete).ShouldBe((ModelListOutcome.Listed, 1, incomplete));
     }
 
-    [TestCase(HttpStatusCode.Unauthorized)]
     [TestCase(HttpStatusCode.InternalServerError)]
     [TestCase(HttpStatusCode.Found)]
     public async Task A_list_answer_that_is_not_a_success_is_a_provider_error(HttpStatusCode status)
@@ -112,6 +111,15 @@ public class LlmModelEndpointClientTests
         var list = await ClientWith(Answering(status, """{"error":{"message":"secret provider text"}}""")).ListModelsAsync(Provider("groq"), CancellationToken.None);
 
         (list.Outcome, list.Models.Count).ShouldBe((ModelListOutcome.ProviderError, 0));
+    }
+
+    [TestCase(HttpStatusCode.Unauthorized)]
+    [TestCase(HttpStatusCode.Forbidden)]
+    public async Task A_list_answer_that_refuses_the_key_is_a_rejected_key(HttpStatusCode status)
+    {
+        var list = await ClientWith(Answering(status, """{"error":{"message":"secret provider text"}}""")).ListModelsAsync(Provider("groq"), CancellationToken.None);
+
+        (list.Outcome, list.Models.Count).ShouldBe((ModelListOutcome.KeyRejected, 0));
     }
 
     [TestCase("not json")]

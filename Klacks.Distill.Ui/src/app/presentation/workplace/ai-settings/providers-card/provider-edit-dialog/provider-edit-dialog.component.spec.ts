@@ -225,6 +225,37 @@ describe('ProviderEditDialogComponent', () => {
       expect(TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl)).toEqual(['Saved.']);
     });
 
+    it('shows the switch on while a key is typed for a switched-off provider, sends it switched on and closes with the provider id', async () => {
+      await open(providerOf({ isEnabled: false, hasApiKey: false }));
+      expect(field<HTMLInputElement>('provider-edit-enabled').checked).toBe(false);
+
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+      expect(field<HTMLInputElement>('provider-edit-enabled').checked).toBe(true);
+      expect(field<HTMLInputElement>('provider-edit-enabled').disabled).toBe(true);
+      expect(textOf(host.querySelector('#provider-edit-enabled-hint'))).toContain('Saving a new key switches the provider on');
+
+      await submit();
+      const request = updateRequest();
+      expect((request.request.body as { isEnabled: boolean }).isEnabled).toBe(true);
+      request.flush(null, NO_CONTENT);
+      flushReloads();
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ keySavedFor: 'deepseek' });
+    });
+
+    it('closes without a provider id when no key was saved', async () => {
+      await open();
+
+      await submit();
+      updateRequest().flush(null, NO_CONTENT);
+      flushReloads();
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ keySavedFor: null });
+    });
+
     it('sends the typed key, and the field and the model are empty after the save', async () => {
       await open();
       typeInto(keyField(), SECRET_KEY);

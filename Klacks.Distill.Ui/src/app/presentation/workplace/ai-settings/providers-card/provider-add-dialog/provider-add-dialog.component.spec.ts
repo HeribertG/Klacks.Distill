@@ -83,7 +83,7 @@ describe('ProviderAddDialogComponent', () => {
       expect(priorityField().value).toBe('10');
       expect(requiresKeyField().checked).toBe(true);
       expect(enabledField().checked).toBe(false);
-      expect(textOf(host)).toContain('A new provider is switched off at first');
+      expect(textOf(host)).toContain('A new provider without a key is switched off at first');
     });
 
     it('limits the entries to the lengths of the API', async () => {

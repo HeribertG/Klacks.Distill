@@ -21,6 +21,7 @@ public class LlmModelSyncApiTests
     private const string SyncPath = "/api/llm/models/sync";
     private const string LogPath = "/api/llm/models/sync-log";
     private const string ProviderId = "groq";
+    private const string OtherProviderId = "other";
     private const string ApiKey = "gsk-sync-api-test-key-77c1";
 
     private FakeModelEndpointClient _endpoints = null!;
@@ -72,7 +73,9 @@ public class LlmModelSyncApiTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        body.EnumerateObject().Select(property => property.Name).ShouldBe(["syncedAt", "providers"], ignoreOrder: true);
+        body.EnumerateObject().Select(property => property.Name).ShouldBe(
+            ["syncedAt", "providers", "defaultModelName", "switchedOffProvidersWithKey"], ignoreOrder: true);
+        body.GetProperty("defaultModelName").GetString().ShouldBe("Name llama");
         var provider = body.GetProperty("providers").EnumerateArray().Single();
         provider.EnumerateObject().Select(property => property.Name).ShouldBe(
             ["providerId", "newModelsCount", "failedModelsCount", "deactivatedModelsCount", "skipped", "listIncomplete"], ignoreOrder: true);
@@ -106,6 +109,9 @@ public class LlmModelSyncApiTests
     [Test]
     public async Task The_log_lists_the_newest_rows_first_with_names_and_test_results_but_no_provider_text()
     {
+        (await _client.PostAsJsonAsync("/api/llm/models", new { modelId = "groq-chosen", modelName = "Chosen", apiModelId = "chosen", providerId = ProviderId }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsync("/api/llm/models/groq-chosen/default", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         _endpoints.Lists[ProviderId] = FakeModelEndpointClient.Listed("llama", "broken");
         _endpoints.Results["broken"] = FakeModelEndpointClient.Failed(ModelTestErrorKind.RateLimited);
         await _client.PostAsync(SyncPath, null);
@@ -128,6 +134,40 @@ public class LlmModelSyncApiTests
         (await _client.GetStringAsync($"{LogPath}?limit=1")).ShouldSatisfyAllConditions(
             text => JsonDocument.Parse(text).RootElement.GetArrayLength().ShouldBe(1),
             text => text.ShouldNotContain(ApiKey));
+    }
+
+    [Test]
+    public async Task A_key_saved_for_a_switched_off_provider_switches_it_on_and_its_own_update_brings_the_models_and_a_default()
+    {
+        (await _client.PostAsJsonAsync("/api/llm/providers", new
+        {
+            providerId = OtherProviderId, providerName = "Other", requiresApiKey = true,
+            baseUrl = "https://api.other.example/v1/", isEnabled = false, priority = 2,
+        })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await _client.PutAsJsonAsync($"/api/llm/providers/{OtherProviderId}", new { apiKey = ApiKey, isEnabled = false }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        _endpoints.Lists[OtherProviderId] = FakeModelEndpointClient.Listed("other-chat");
+        _endpoints.Lists[ProviderId] = FakeModelEndpointClient.Listed("llama");
+
+        var response = await _client.PostAsync($"/api/llm/providers/{OtherProviderId}/models/sync", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        body.GetProperty("providers").EnumerateArray().Select(provider => provider.GetProperty("providerId").GetString()).ShouldBe([OtherProviderId]);
+        body.GetProperty("defaultModelName").GetString().ShouldBe("Name other-chat");
+        _endpoints.ListedProviders.ShouldBe([OtherProviderId]);
+        var provider = JsonDocument.Parse(await _client.GetStringAsync("/api/llm/providers")).RootElement.EnumerateArray()
+            .Single(entry => entry.GetProperty("providerId").GetString() == OtherProviderId);
+        provider.GetProperty("isEnabled").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task An_update_of_one_provider_while_one_runs_is_a_conflict()
+    {
+        using var running = _factory.Services.GetRequiredService<ILlmModelSyncGate>().TryEnter();
+
+        (await _client.PostAsync($"/api/llm/providers/{ProviderId}/models/sync", null)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        _endpoints.ListedProviders.ShouldBeEmpty();
     }
 
     [TestCase(0)]

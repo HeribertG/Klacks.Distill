@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Adds a provider the owner names. The name is cleaned like an untrusted name (<see cref="TextSanitizer.CleanName"/>); the endpoint
 /// must pass <see cref="ProviderBaseUrlRule"/> and is stored normalised; the key is encrypted before it is stored, and a provider that
-/// needs no key stores none (a key sent with it is dropped). Nothing is stored
+/// needs no key stores none (a key sent with it is dropped). A provider stored with a key is switched on, whatever the enabled flag says
+/// (owner decision 2026-12-07: "who enters a key, switches it on"). Nothing is stored
 /// for a name that is empty after cleaning, a refused endpoint, or an id that exists in any letter case. A provider stored with an
 /// endpoint of its own writes <see cref="SignInEventKind.LlmProviderEndpointChanged"/> to the sign-in log (a security alert: the
 /// messages go there from now on).
@@ -56,7 +57,7 @@ public sealed class CreateLlmProviderCommandHandler(
             BaseUrl = baseUrl,
             ApiVersion = string.IsNullOrEmpty(input.ApiVersion) ? null : input.ApiVersion,
             RequiresApiKey = input.RequiresApiKey,
-            IsEnabled = input.IsEnabled,
+            IsEnabled = apiKey is not null || input.IsEnabled,
             Priority = input.Priority,
         };
 

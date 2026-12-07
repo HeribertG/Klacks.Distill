@@ -67,6 +67,7 @@ public sealed class UnrestrictedRouteGuardTests
         ["POST api/mailbox-settings/proposal"] = NormalWork,
         ["POST api/llm/providers/discover"] = NormalWork,
         ["POST api/llm/models/sync"] = Additive,
+        ["POST api/llm/providers/{providerId}/models/sync"] = Additive,
         ["POST api/llm/models"] = Additive,
         ["POST api/source-accounts"] = Additive,
         ["POST api/hacker-news-accounts"] = Additive,

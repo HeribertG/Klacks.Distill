@@ -11,8 +11,22 @@
     </p>
     <p class="time">{{ 'ai-settings.sync.time' | translate: { time: (answer.syncedAt | timestamp: language()) } }}</p>
 
+    @if (answer.defaultModelName; as defaultName) {
+      <p class="default-model" id="model-sync-default">{{ 'ai-settings.sync.default-set' | translate: { name: defaultName } }}</p>
+    }
+
+    @if (switchedOffNames().length > 0) {
+      <ul class="switched-off" id="model-sync-switched-off">
+        @for (name of switchedOffNames(); track $index) {
+          <li>{{ 'ai-settings.sync.switched-off-with-key' | translate: { name } }}</li>
+        }
+      </ul>
+    }
+
     @if (lines().length === 0) {
-      <p class="empty" id="model-sync-empty">{{ 'ai-settings.sync.no-providers' | translate }}</p>
+      @if (switchedOffNames().length === 0) {
+        <p class="empty" id="model-sync-empty">{{ 'ai-settings.sync.no-providers' | translate }}</p>
+      }
     } @else {
       <ul class="providers" id="model-sync-providers">
         @for (line of lines(); track line.providerId) {

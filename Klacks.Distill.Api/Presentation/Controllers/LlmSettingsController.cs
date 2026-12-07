@@ -16,7 +16,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// LLM settings: providers with their key (create, change, delete), models, and the default model. Keys are accepted and never
 /// returned. A provider body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read. A refusal the
 /// handler decides (endpoint not allowed, name empty after cleaning) is a 400 with the problem-details key of the field. Adding and
-/// changing a provider need a fresh sign-in (its endpoint decides where the messages go); a new endpoint is a security alert.
+/// changing a provider need a fresh sign-in (its endpoint decides where the messages go); a new endpoint is a security alert. The model
+/// update runs for every enabled provider or, on the provider route, for that one provider only (the UI calls it right after a key was
+/// saved); both answer 409 while another update runs.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -101,6 +103,13 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
     public async Task<IActionResult> SyncModels(CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new SyncLlmModelsCommand(), cancellationToken);
+        return result is null ? Conflict() : Ok(result);
+    }
+
+    [HttpPost("providers/{providerId}/models/sync")]
+    public async Task<IActionResult> SyncProviderModels(string providerId, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new SyncLlmModelsCommand(providerId), cancellationToken);
         return result is null ? Conflict() : Ok(result);
     }
 

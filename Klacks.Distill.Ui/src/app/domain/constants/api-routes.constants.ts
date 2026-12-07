@@ -129,6 +129,7 @@ export const telegramResendUrl = (signInId: string): string => `${telegramCodeUr
 export const telegramPasswordUrl = (signInId: string): string => `${ApiRoutes.TELEGRAM_SIGN_INS}/${segment(signInId)}/password`;
 export const telegramCancelUrl = (signInId: string): string => `${ApiRoutes.TELEGRAM_SIGN_INS}/${segment(signInId)}/cancel`;
 export const llmProviderUrl = (providerId: string): string => `${ApiRoutes.LLM_PROVIDERS}/${segment(providerId)}`;
+export const llmProviderModelsSyncUrl = (providerId: string): string => `${llmProviderUrl(providerId)}/models/sync`;
 export const llmModelUrl = (modelId: string): string => `${ApiRoutes.LLM_MODELS}/${segment(modelId)}`;
 export const llmModelDefaultUrl = (modelId: string): string => `${llmModelUrl(modelId)}/default`;
 export const llmModelEnabledUrl = (modelId: string): string => `${llmModelUrl(modelId)}/enabled`;

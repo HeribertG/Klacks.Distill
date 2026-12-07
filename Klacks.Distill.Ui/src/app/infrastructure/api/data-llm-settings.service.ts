@@ -12,7 +12,14 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
-import { ApiRoutes, llmModelDefaultUrl, llmModelEnabledUrl, llmModelUrl, llmProviderUrl } from '../../domain/constants/api-routes.constants';
+import {
+  ApiRoutes,
+  llmModelDefaultUrl,
+  llmModelEnabledUrl,
+  llmModelUrl,
+  llmProviderModelsSyncUrl,
+  llmProviderUrl,
+} from '../../domain/constants/api-routes.constants';
 import { normalizeProvider } from '../../domain/helpers/normalize-provider.helper';
 import { normalizeProviderDiscovery } from '../../domain/helpers/normalize-provider-discovery.helper';
 import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
@@ -76,6 +83,10 @@ export class DataLlmSettingsService {
 
   syncModels(): Observable<ModelSyncResult> {
     return this.http.post<ModelSyncResult>(ApiRoutes.LLM_MODELS_SYNC, null);
+  }
+
+  syncProviderModels(providerId: string): Observable<ModelSyncResult> {
+    return this.http.post<ModelSyncResult>(llmProviderModelsSyncUrl(providerId), null);
   }
 
   syncLog(limit: number): Observable<readonly ModelSyncLogEntry[]> {

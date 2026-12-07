@@ -8,4 +8,5 @@ public enum ModelListOutcome
     NoKey = 1,
     Unreachable = 2,
     ProviderError = 3,
+    KeyRejected = 4,
 }

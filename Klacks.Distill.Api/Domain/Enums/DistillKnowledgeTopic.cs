@@ -32,4 +32,5 @@ public enum DistillKnowledgeTopic
     Passkeys,
     SecurityAlerts,
     RecoveryWay,
+    AiProvidersAndModels,
 }

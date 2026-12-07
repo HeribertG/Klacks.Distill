@@ -467,6 +467,51 @@ public class UpdateLlmProviderCommandHandlerTests
     }
 
     [Test]
+    public async Task Saving_a_new_key_switches_the_provider_on_also_when_it_was_switched_off_by_hand()
+    {
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+        _provider.IsEnabled = false;
+
+        var result = await _handler.Handle(
+            new UpdateLlmProviderCommand(LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = NewApiKey, IsEnabled = false }, Device, null),
+            CancellationToken.None);
+
+        result.ShouldBe(UpdateLlmProviderResult.Updated);
+        _provider.IsEnabled.ShouldBeTrue();
+        _protector.Unprotect(_provider.ProtectedApiKey!).ShouldBe(NewApiKey);
+    }
+
+    [Test]
+    public async Task Saving_without_a_new_key_keeps_a_provider_switched_off()
+    {
+        _provider.ProtectedApiKey = _protector.Protect(ApiKey);
+        _provider.IsEnabled = false;
+
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ProviderName = "DeepSeek EU", ApiKey = "   ", IsEnabled = false }, Device, null),
+            CancellationToken.None);
+
+        _provider.IsEnabled.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_key_that_is_not_stored_does_not_switch_the_provider_on()
+    {
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = NewApiKey, ClearApiKey = true, IsEnabled = false }, Device, null),
+            CancellationToken.None);
+        _provider.IsEnabled.ShouldBeFalse();
+
+        await _handler.Handle(
+            new UpdateLlmProviderCommand(
+                LlmProviderIds.DeepSeek, new LlmProviderUpdateInput { ApiKey = NewApiKey, RequiresApiKey = false, IsEnabled = false }, Device, null),
+            CancellationToken.None);
+        _provider.IsEnabled.ShouldBeFalse();
+    }
+
+    [Test]
     public void The_longest_accepted_secret_still_fits_the_column_once_encrypted()
     {
         var longest = new string(WidestSecretCharacter, FieldLimits.SecretInputLength);

@@ -11,6 +11,16 @@
   color: var(--colorLabel);
 }
 
+.default-model {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.switched-off {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+}
+
 .providers {
   margin: 0;
   padding: 0;

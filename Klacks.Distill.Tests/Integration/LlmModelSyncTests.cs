@@ -68,7 +68,7 @@ public class LlmModelSyncTests
             model => model.ModelName.ShouldBe("Name llama-3.3-70b"),
             model => model.ProviderId.ShouldBe(Groq),
             model => model.IsEnabled.ShouldBeTrue(),
-            model => model.IsDefault.ShouldBeFalse());
+            model => model.IsDefault.ShouldBeTrue());
         models.Single(model => model.ApiModelId == "broken-model").IsEnabled.ShouldBeFalse();
         (await UsedTokensAsync()).ShouldBe(TokensPerTest + FakeModelEndpointClient.InputTokensPerTest);
         var log = (await LogsAsync()).Single();
@@ -472,7 +472,102 @@ public class LlmModelSyncTests
         (await UsedTokensAsync()).ShouldBe(LlmModelSyncLimits.TestPrompt.Length + LlmModelSyncLimits.TestMaxOutputTokens);
     }
 
-    private async Task<LlmModelSyncResult?> SyncAsync(int budget = LargeBudget, CancellationToken cancellationToken = default)
+    [Test]
+    public async Task An_update_of_one_provider_asks_only_that_provider()
+    {
+        _context.LlmProviderSettings.Add(Provider(Local, priority: 10, requiresApiKey: false, protectedKey: null));
+        await _context.SaveChangesAsync();
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
+        _endpoints.Lists[Local] = FakeModelEndpointClient.Listed("qwen");
+
+        var result = (await SyncAsync(providerId: Groq)).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 1, 0, 0, null)]);
+        _endpoints.ListedProviders.ShouldBe([Groq]);
+        (await ModelsAsync()).Select(model => model.ApiModelId).ShouldBe(["llama"]);
+    }
+
+    [Test]
+    public async Task An_update_of_one_provider_that_is_switched_off_asks_nobody()
+    {
+        _context.LlmProviderSettings.Add(Provider(Local, priority: 10, requiresApiKey: false, protectedKey: null, enabled: false));
+        await _context.SaveChangesAsync();
+
+        var result = (await SyncAsync(providerId: Local)).ShouldNotBeNull();
+
+        result.Providers.ShouldBeEmpty();
+        _endpoints.ListedProviders.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_key_the_provider_refuses_is_reported_as_refused_and_changes_nothing()
+    {
+        _endpoints.Lists[Groq] = new ProviderModelList(ModelListOutcome.KeyRejected, []);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.Providers.ShouldBe([new ProviderSyncSummary(Groq, 0, 0, 0, ProviderSyncSkip.KeyRejected)]);
+        result.DefaultModelName.ShouldBeNull();
+        (await ModelsAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Without_a_default_model_the_first_newly_enabled_model_in_list_order_becomes_the_default()
+    {
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("broken", "llama", "mixtral");
+        _endpoints.Results["broken"] = FakeModelEndpointClient.Failed(ModelTestErrorKind.Other);
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.DefaultModelName.ShouldBe("Name llama");
+        (await ModelsAsync()).Single(model => model.IsDefault).ApiModelId.ShouldBe("llama");
+    }
+
+    [Test]
+    public async Task Without_a_default_model_the_recommended_model_of_the_provider_wins_when_it_passed()
+    {
+        _context.LlmProviderSettings.Add(new LlmProviderSetting
+        {
+            Id = Guid.NewGuid(), ProviderId = LlmProviderIds.DeepSeek, ProviderName = "DeepSeek", BaseUrl = "https://api.deepseek.com/v1/",
+            ProtectedApiKey = "protected", RequiresApiKey = true, IsEnabled = true, Priority = 5,
+        });
+        await _context.SaveChangesAsync();
+        _endpoints.Lists[LlmProviderIds.DeepSeek] = FakeModelEndpointClient.Listed("deepseek-reasoner", "deepseek-flash");
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.DefaultModelName.ShouldBe("Name deepseek-flash");
+        (await ModelsAsync()).Single(model => model.IsDefault).ApiModelId.ShouldBe("deepseek-flash");
+    }
+
+    [Test]
+    public async Task A_default_model_the_owner_chose_is_never_changed()
+    {
+        await AddModelAsync("groq-chosen", "chosen", Groq, enabled: true, isDefault: true);
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("chosen", "llama");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.DefaultModelName.ShouldBeNull();
+        (await ModelsAsync()).Single(model => model.IsDefault).ModelId.ShouldBe("groq-chosen");
+    }
+
+    [Test]
+    public async Task Providers_that_hold_a_key_but_are_switched_off_are_named_in_the_answer()
+    {
+        _context.LlmProviderSettings.Add(Provider("mistral", priority: 30, requiresApiKey: true, protectedKey: "protected", enabled: false));
+        _context.LlmProviderSettings.Add(Provider("openai", priority: 40, requiresApiKey: true, protectedKey: null, enabled: false));
+        await _context.SaveChangesAsync();
+        _endpoints.Lists[Groq] = FakeModelEndpointClient.Listed("llama");
+
+        var result = (await SyncAsync()).ShouldNotBeNull();
+
+        result.SwitchedOffProvidersWithKey.ShouldBe(["mistral"]);
+    }
+
+    private async Task<LlmModelSyncResult?> SyncAsync(
+        int budget = LargeBudget, CancellationToken cancellationToken = default, string? providerId = null)
     {
         await using var context = TestDatabase.CreateContext();
         var handler = new SyncLlmModelsCommandHandler(
@@ -485,7 +580,7 @@ public class LlmModelSyncTests
             _breaker,
             _gate,
             NullLogger<SyncLlmModelsCommandHandler>.Instance);
-        return await handler.Handle(new SyncLlmModelsCommand(), cancellationToken);
+        return await handler.Handle(new SyncLlmModelsCommand(providerId), cancellationToken);
     }
 
     private async Task AddModelAsync(

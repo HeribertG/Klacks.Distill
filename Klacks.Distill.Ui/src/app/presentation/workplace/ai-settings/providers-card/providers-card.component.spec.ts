@@ -489,6 +489,13 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
     }
   });
 
+  const flushProviderSync = async (answer: object): Promise<void> => {
+    http.expectOne({ method: 'POST', url: '/api/llm/providers/deepseek/models/sync' }).flush(answer);
+    http.match('/api/llm/models').forEach((entry) => entry.flush([]));
+    http.match('/api/llm/models/sync-log?limit=20').forEach((entry) => entry.flush([]));
+    await render();
+  };
+
   it('does not close with Esc while the save runs, and the save still ends as the owner saw it (saved, toast, closed)', async () => {
     await open();
     await openDialogAndType();
@@ -506,6 +513,64 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
     await render();
     expect(modalOpen()).toBe(false);
     expect(toastTexts()).toEqual(['Saved.']);
+    await flushProviderSync({ syncedAt: '2026-12-07T10:00:00Z', providers: [], switchedOffProvidersWithKey: [] });
+  });
+
+  it('switches the provider on with the saved key, fetches and tests its models at once and shows the result with the new default', async () => {
+    await open();
+    await openDialogAndType();
+    expect(inModal<HTMLInputElement>('#provider-edit-enabled').checked).toBe(true);
+    inModal<HTMLButtonElement>('#provider-edit-submit').click();
+    await render();
+    const request = http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' });
+    expect((request.request.body as { isEnabled: boolean }).isEnabled).toBe(true);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    http.match('/api/llm/providers').forEach((entry) => entry.flush([providerOf()]));
+    http.match('/api/llm/models').forEach((entry) => entry.flush([]));
+    await render();
+
+    await flushProviderSync({
+      syncedAt: '2026-12-07T10:00:00Z',
+      providers: [{ providerId: 'deepseek', newModelsCount: 2, failedModelsCount: 0, deactivatedModelsCount: 0, skipped: null, listIncomplete: false }],
+      defaultModelName: 'DeepSeek Flash',
+      switchedOffProvidersWithKey: [],
+    });
+
+    expect(textOf(inModal('#model-sync-default'))).toBe('Default model set to: DeepSeek Flash');
+  });
+
+  it('says in the result that the provider refused a wrong key', async () => {
+    await open();
+    await openDialogAndType();
+    inModal<HTMLButtonElement>('#provider-edit-submit').click();
+    await render();
+    http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' }).flush(null, { status: 204, statusText: 'No Content' });
+    http.match('/api/llm/providers').forEach((entry) => entry.flush([providerOf()]));
+    http.match('/api/llm/models').forEach((entry) => entry.flush([]));
+    await render();
+
+    await flushProviderSync({
+      syncedAt: '2026-12-07T10:00:00Z',
+      providers: [{ providerId: 'deepseek', newModelsCount: 0, failedModelsCount: 0, deactivatedModelsCount: 0, skipped: 'KeyRejected', listIncomplete: false }],
+      defaultModelName: null,
+      switchedOffProvidersWithKey: [],
+    });
+
+    expect(textOf(inModal('.skipped'))).toContain('The provider refused the key.');
+  });
+
+  it('fetches no models when the save carried no key', async () => {
+    await open();
+    (host.querySelector('li.provider-row button.edit-button') as HTMLButtonElement).click();
+    await render();
+    inModal<HTMLButtonElement>('#provider-edit-submit').click();
+    await render();
+    http.expectOne({ method: 'PUT', url: '/api/llm/providers/deepseek' }).flush(null, { status: 204, statusText: 'No Content' });
+    http.match('/api/llm/providers').forEach((entry) => entry.flush([providerOf()]));
+    http.match('/api/llm/models').forEach((entry) => entry.flush([]));
+    await render();
+
+    http.expectNone({ method: 'POST', url: '/api/llm/providers/deepseek/models/sync' });
   });
 
   it('closes with Esc while nothing runs, and the typed key is gone from the field and the model', async () => {
@@ -616,6 +681,10 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
       expect(toastTexts()).toEqual(['Saved.']);
       expect(host.querySelectorAll('li.provider-row').length).toBe(2);
       expect(document.body.innerHTML).not.toContain(SECRET_KEY);
+      http.expectOne({ method: 'POST', url: '/api/llm/providers/my-ai/models/sync' }).flush({ syncedAt: '2026-12-07T10:00:00Z', providers: [] });
+      http.match('/api/llm/models').forEach((entry) => entry.flush([]));
+      http.match('/api/llm/models/sync-log?limit=20').forEach((entry) => entry.flush([]));
+      await render();
     });
 
     it('closes when the page ends during the save, with no toast and no key left', async () => {

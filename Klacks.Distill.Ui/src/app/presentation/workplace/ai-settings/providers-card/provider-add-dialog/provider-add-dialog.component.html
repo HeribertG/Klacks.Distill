@@ -135,7 +135,8 @@
         type="checkbox"
         id="provider-add-enabled"
         #enabled
-        [checked]="isEnabled()"
+        [checked]="enabledShown()"
+        [disabled]="keyTyped()"
         aria-describedby="provider-add-enabled-hint"
         (change)="isEnabled.set(enabled.checked)"
       />

@@ -1,6 +1,6 @@
 # Discovering providers
 
-In the AI settings, the card of the providers has the command "Discover providers". It opens a dialog that lists known AI providers the owner has not added yet. They come from a fixed catalog that ships with Distill. For each one Distill only checks whether its address answers; it sends no key for that check. The owner ticks the providers to add. Distill adds them switched off and without a key; the owner then opens each one, enters the key and switches it on.
+In the AI settings, the card of the providers has the command "Discover providers". It opens a dialog that lists known AI providers the owner has not added yet. They come from a fixed catalog that ships with Distill. For each one Distill only checks whether its address answers; it sends no key for that check. The owner ticks the providers to add. Distill adds them switched off and without a key; the owner then opens each one and enters the key. Saving the key switches it on and fetches its models (ai_providers_and_models).
 
 The dialog can also search the web for more providers, but only when the owner clicks its globe icon. It never searches on its own. The search is made by the provider of the owner's default model, and only when that provider is one whose web search Distill supports: today DeepSeek or Anthropic, provided it is switched on and has a key. For DeepSeek, Distill always uses its model deepseek-flash for the search, because only that model can search. Other providers have no web search in Distill yet.
 

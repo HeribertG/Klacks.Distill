@@ -21,6 +21,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// travels to a host it was not entered for.
 /// Returns <see cref="UpdateLlmProviderResult.UnknownProvider"/> for an unknown provider id and
 /// <see cref="UpdateLlmProviderResult.InvalidBaseUrl"/>, changing nothing, when the resulting endpoint breaks <see cref="LlmProviderEndpointRule"/>.
+/// A key that is stored by this request switches the provider on, whatever the enabled flag says, also when the owner had switched it
+/// off by hand (owner decision 2026-12-07: "who enters a key, switches it on"); a save without a new key sets the enabled flag as sent.
 /// A new endpoint on another scheme, host or port writes <see cref="SignInEventKind.LlmProviderEndpointChanged"/> to the sign-in log (a
 /// security alert: the messages go there from now on).
 /// </summary>
@@ -87,7 +89,7 @@ public sealed class UpdateLlmProviderCommandHandler(
             provider.BaseUrl = resultingBaseUrl;
         }
 
-        provider.IsEnabled = input.IsEnabled;
+        provider.IsEnabled = newKeySent || input.IsEnabled;
         await repository.SaveChangesAsync(cancellationToken);
         if (endpointChanged)
         {

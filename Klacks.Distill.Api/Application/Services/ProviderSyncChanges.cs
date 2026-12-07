@@ -18,6 +18,8 @@ internal sealed class ProviderSyncChanges
 
     internal List<LlmModelSyncTestResult> TestResults { get; } = [];
 
+    internal List<LlmModelSetting> EnabledModels { get; } = [];
+
     internal ProviderSyncSkip? Skipped { get; set; }
 
     internal bool ListIncomplete { get; set; }

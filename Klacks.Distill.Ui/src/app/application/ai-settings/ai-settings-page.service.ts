@@ -17,6 +17,9 @@
  * a time (a second call while one runs sends nothing). When the update answered, the models and the log of the updates are
  * loaded again; so they are after every failure except 401 (the session ended) and 409 (an update already runs, nothing
  * changed), because the server may have stored models although the answer never arrived (no answer, 5xx, a proxy timeout).
+ * The update of one provider (syncProviderModels, which the provider card starts right after a key was saved) works the same
+ * way and shares the one-at-a-time rule, but while an update runs it gives the text "an update already runs" instead of nothing,
+ * so the owner learns why the models of the new key did not come.
  * A failure gives the i18n key. The log of the updates loads on its own, when the page asks for it, and its failure does not
  * count as a failure of the three lists.
  * The API key typed for a provider only passes through saveProvider and addProvider into the request body; it is never
@@ -51,6 +54,7 @@ import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-reques
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
 import { ModelSyncLogEntry } from '../../domain/models/llm/model-sync-log-entry.interface';
+import { ModelSyncResult } from '../../domain/models/llm/model-sync-result.interface';
 import { ProviderCandidate } from '../../domain/models/llm/provider-candidate.interface';
 import { ProviderAddForm } from '../../domain/models/llm/provider-add-form.interface';
 import { ProviderForm } from '../../domain/models/llm/provider-form.interface';
@@ -209,10 +213,25 @@ export class AiSettingsPageService {
   }
 
   syncModels(): Observable<ModelSyncOutcome> {
+    return defer(() => (this.syncRunning() ? EMPTY : this.runSync(this.llm.syncModels())));
+  }
+
+  syncProviderModels(providerId: string): Observable<ModelSyncOutcome> {
+    return defer(() =>
+      this.syncRunning()
+        ? of<ModelSyncOutcome>({ result: null, errorKey: errorKeyFor(HttpStatus.CONFLICT, MODEL_SYNC_ERROR_KEYS), sessionEnded: false })
+        : this.runSync(this.llm.syncProviderModels(providerId)),
+    );
+  }
+
+  saveSettings(request: UpdateDistillSettingsRequest): Observable<string | null> {
+    return this.write(this.settingsApi.update(request), SETTINGS_UPDATE_ERROR_KEYS, () => this.settingsValue.load());
+  }
+
+  private runSync(call: Observable<ModelSyncResult>): Observable<ModelSyncOutcome> {
     return defer(() => {
-      if (this.syncRunning()) return EMPTY;
       this.syncRunning.set(true);
-      return this.llm.syncModels().pipe(
+      return call.pipe(
         tap(() => this.reloadModelsAndSyncLog()),
         map((result): ModelSyncOutcome => ({ result, errorKey: null, sessionEnded: false })),
         catchError((error: unknown) => {
@@ -228,10 +247,6 @@ export class AiSettingsPageService {
         finalize(() => this.syncRunning.set(false)),
       );
     });
-  }
-
-  saveSettings(request: UpdateDistillSettingsRequest): Observable<string | null> {
-    return this.write(this.settingsApi.update(request), SETTINGS_UPDATE_ERROR_KEYS, () => this.settingsValue.load());
   }
 
   private reloadModelsAndSyncLog(): void {

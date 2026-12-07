@@ -11,7 +11,8 @@
  * stored one. The key is also emptied when the dialog is destroyed, which is what Esc and a click on the backdrop do. While
  * the save runs, the dialog cannot be closed or sent again (cancel is off and the opener refuses a dismiss), and it is no
  * longer busy when it closes itself. When the session ended (401) it closes without a text; when it is destroyed during the
- * save (also when the page ends), no toast follows. Open it with openGuardedDialog and the injector of the page, so it shares
+ * save (also when the page ends), no toast follows. A successful save closes with the id of the provider when a key was saved
+ * (ProviderDialogClose), so the card fetches and tests its models at once. Open it with openGuardedDialog and the injector of the page, so it shares
  * the page service.
  * @param provider - The provider that is edited, set by configure()
  * @param identity - The hidden user name next to the key field: the fixed text api-key: and the provider id, never the owner
@@ -23,7 +24,9 @@
  * @param priorityText - The text of the priority field; parsed when it is sent
  * @param requiresApiKey - The provider needs an API key (the key field and "delete the stored key" are hidden and the typed
  * key is wiped when it does not)
- * @param isEnabled - The enabled switch
+ * @param isEnabled - The enabled switch as the owner set it
+ * @param keyTyped - A key is typed that the save will store; saving it switches the provider on (the server does so too)
+ * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it
  * @param busy - True while the save runs
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
@@ -45,6 +48,7 @@ import { PasswordInputComponent } from '../../../../shared/password-input/passwo
 import { UsernameHintComponent } from '../../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../../toast/toast.service';
 import { ExplanationComponent } from '../../../../shared/explanation/explanation.component';
+import { ProviderDialogClose } from '../provider-dialog-close.interface';
 
 @Component({
   selector: 'app-provider-edit-dialog',
@@ -93,6 +97,8 @@ export class ProviderEditDialogComponent {
   });
 
   readonly showKeyDeleteHint = computed(() => this.provider()?.hasApiKey === true && !this.requiresApiKey());
+  readonly keyTyped = computed(() => this.requiresApiKey() && !this.clearKey() && this.apiKey().trim() !== '');
+  readonly enabledShown = computed(() => this.isEnabled() || this.keyTyped());
 
   constructor() {
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
@@ -147,6 +153,7 @@ export class ProviderEditDialogComponent {
       priority: parsePriority(this.priorityText()) ?? AiSettingsLimits.PRIORITY_DEFAULT,
       isEnabled: this.isEnabled(),
     };
+    const keySavedFor = form.apiKey.trim() !== '' && !form.clearApiKey ? provider.providerId : null;
     this.keyEmptied.set(form.apiKey.trim() !== '');
     this.apiKey.set('');
     this.busy.set(true);
@@ -159,15 +166,16 @@ export class ProviderEditDialogComponent {
       )
       .subscribe((outcome) => {
         this.busy.set(false);
-        this.finish(outcome);
+        this.finish(outcome, keySavedFor);
       });
   }
 
   /** Runs after busy is false again, because closing the dialog asks the opener, which refuses while busy() is true. */
-  private finish(outcome: ProviderSaveOutcome): void {
+  private finish(outcome: ProviderSaveOutcome, keySavedFor: string | null): void {
     if (outcome.saved) {
       this.toast.showSuccess(this.translate.instant(COMMON_SAVED_KEY));
-      this.activeModal.close(true);
+      const close: ProviderDialogClose = { keySavedFor };
+      this.activeModal.close(close);
       return;
     }
     if (outcome.errorKey === null) {

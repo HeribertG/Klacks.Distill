@@ -2,7 +2,8 @@
 
 /**
  * Dialog to add an AI provider: id (cannot be changed later), name, address, API version, priority, whether it needs a key,
- * the key and the enabled switch, which is off for a new provider so that the owner switches it on after checking it. The
+ * the key and the enabled switch, which is off for a new provider without a key; a key typed shows it on and saving the key
+ * switches the provider on (the server does so too) and closes with its id, so the card fetches and tests its models. The
  * entries are checked before they are sent, with the rules of the API; a refusal of the API is explained inside the dialog.
  * The key is write-only: it only passes into the request, the field is emptied before every request and stays empty after a
  * success, a failure or a cancel, and it is also emptied when the dialog is destroyed (Esc, a click on the backdrop). While
@@ -16,7 +17,9 @@
  * @param priorityText - The text of the priority field; parsed when it is sent
  * @param requiresApiKey - The provider needs an API key (the key field is hidden when it does not)
  * @param apiKey - The text of the key field; never kept after a save
- * @param isEnabled - The enabled switch, off at first
+ * @param isEnabled - The enabled switch as the owner set it, off at first
+ * @param keyTyped - A key is typed that the save will store
+ * @param enabledShown - What the enabled switch shows: on while a key is typed, else as the owner set it
  * @param busy - True while the save runs
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
@@ -34,6 +37,7 @@ import { PasswordInputComponent } from '../../../../shared/password-input/passwo
 import { UsernameHintComponent } from '../../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../../toast/toast.service';
 import { ExplanationComponent } from '../../../../shared/explanation/explanation.component';
+import { ProviderDialogClose } from '../provider-dialog-close.interface';
 
 @Component({
   selector: 'app-provider-add-dialog',
@@ -70,6 +74,8 @@ export class ProviderAddDialogComponent {
   readonly keyEmptied = signal(false);
 
   readonly identity = computed(() => apiKeyIdentity(this.providerId().trim()));
+  readonly keyTyped = computed(() => this.requiresApiKey() && this.apiKey().trim() !== '');
+  readonly enabledShown = computed(() => this.isEnabled() || this.keyTyped());
 
   constructor() {
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
@@ -106,6 +112,7 @@ export class ProviderAddDialogComponent {
       isEnabled: this.isEnabled(),
       priority: parsePriority(this.priorityText()) ?? AiSettingsLimits.PRIORITY_DEFAULT,
     };
+    const keySavedFor = form.apiKey.trim() !== '' ? form.providerId.trim() : null;
     this.keyEmptied.set(form.apiKey.trim() !== '');
     this.apiKey.set('');
     this.busy.set(true);
@@ -118,15 +125,16 @@ export class ProviderAddDialogComponent {
       )
       .subscribe((outcome) => {
         this.busy.set(false);
-        this.finish(outcome);
+        this.finish(outcome, keySavedFor);
       });
   }
 
   /** Runs after busy is false again, because closing the dialog asks the opener, which refuses while busy() is true. */
-  private finish(outcome: ProviderSaveOutcome): void {
+  private finish(outcome: ProviderSaveOutcome, keySavedFor: string | null): void {
     if (outcome.saved) {
       this.toast.showSuccess(this.translate.instant(COMMON_SAVED_KEY));
-      this.activeModal.close(true);
+      const close: ProviderDialogClose = { keySavedFor };
+      this.activeModal.close(close);
       return;
     }
     if (outcome.errorKey === null) {

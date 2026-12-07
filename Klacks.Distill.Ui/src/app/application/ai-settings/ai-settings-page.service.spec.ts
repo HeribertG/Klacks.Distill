@@ -300,7 +300,7 @@ describe('AiSettingsPageService', () => {
         apiKey: SECRET,
         requiresApiKey: true,
         baseUrl: 'https://api.example.org/v1/',
-        isEnabled: false,
+        isEnabled: true,
         priority: 10,
       });
       request.flush(null, NO_CONTENT);
@@ -1002,6 +1002,54 @@ describe('AiSettingsPageService', () => {
       expect(request.cancelled).toBe(true);
       expect(service.modelSyncRunning()).toBe(false);
       http.expectNone('/api/llm/models');
+    });
+  });
+
+  describe('syncProviderModels', () => {
+    const SYNC_LOG_URL = '/api/llm/models/sync-log?limit=20';
+    const PROVIDER_SYNC_URL = '/api/llm/providers/deepseek/models/sync';
+    const answerOf = (overrides: Partial<ModelSyncResult> = {}): ModelSyncResult => ({ syncedAt: '2026-12-07T10:00:00Z', providers: [], ...overrides });
+    const startProviderSync = (): { outcome: ModelSyncOutcome | undefined } => {
+      const holder: { outcome: ModelSyncOutcome | undefined } = { outcome: undefined };
+      service.syncProviderModels('deepseek').subscribe((value) => (holder.outcome = value));
+      return holder;
+    };
+
+    it('asks only the one provider, is running meanwhile, gives the answer and reloads the models and the log', () => {
+      loadAll();
+      const holder = startProviderSync();
+
+      const request = one('POST', PROVIDER_SYNC_URL);
+      expect(request.request.body).toBeNull();
+      expect(service.modelSyncRunning()).toBe(true);
+      request.flush(answerOf({ defaultModelName: 'DeepSeek Flash' }));
+
+      expect(holder.outcome).toEqual({ result: answerOf({ defaultModelName: 'DeepSeek Flash' }), errorKey: null, sessionEnded: false });
+      expect(service.modelSyncRunning()).toBe(false);
+      one('GET', '/api/llm/models').flush([]);
+      one('GET', SYNC_LOG_URL).flush([]);
+    });
+
+    it('says in words that an update already runs instead of giving nothing, and sends nothing', () => {
+      loadAll();
+      service.syncModels().subscribe();
+      const holder = startProviderSync();
+
+      expect(holder.outcome).toEqual({ result: null, errorKey: 'ai-settings.model.error.sync-running', sessionEnded: false });
+      http.expectNone({ method: 'POST', url: PROVIDER_SYNC_URL });
+      one('POST', '/api/llm/models/sync').flush(answerOf());
+      one('GET', '/api/llm/models').flush([]);
+      one('GET', SYNC_LOG_URL).flush([]);
+    });
+
+    it('says in words that an update already runs on the server (409)', () => {
+      loadAll();
+      const holder = startProviderSync();
+
+      reply(one('POST', PROVIDER_SYNC_URL), 409);
+
+      expect(holder.outcome?.errorKey).toBe('ai-settings.model.error.sync-running');
+      expect(service.modelSyncRunning()).toBe(false);
     });
   });
 

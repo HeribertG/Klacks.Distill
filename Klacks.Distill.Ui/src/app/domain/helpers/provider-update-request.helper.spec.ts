@@ -108,4 +108,11 @@ describe('providerUpdateRequest', () => {
     expect(providerUpdateRequest(versioned, form({ apiVersion: '' })).apiVersion).toBe('');
     expect(providerUpdateRequest(versioned, form({ apiVersion: '   ' })).apiVersion).toBe('');
   });
+
+  it('switches the provider on when a key is sent, also when the switch was off, and keeps the switch otherwise', () => {
+    expect(providerUpdateRequest(provider, form({ apiKey: 'sk-test', isEnabled: false })).isEnabled).toBe(true);
+    expect(providerUpdateRequest(provider, form({ apiKey: '', isEnabled: false })).isEnabled).toBe(false);
+    expect(providerUpdateRequest(provider, form({ apiKey: 'sk-test', clearApiKey: true, isEnabled: false })).isEnabled).toBe(false);
+    expect(providerUpdateRequest(provider, form({ apiKey: 'sk-test', requiresApiKey: false, isEnabled: false })).isEnabled).toBe(false);
+  });
 });

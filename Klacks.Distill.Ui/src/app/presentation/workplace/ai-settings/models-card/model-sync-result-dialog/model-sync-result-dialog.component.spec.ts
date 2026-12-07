@@ -109,6 +109,7 @@ describe('ModelSyncResultDialogComponent', () => {
       ['ProviderError', 'The model list was not usable, or the stored address is not allowed.'],
       ['Unreachable', 'Provider does not answer'],
       ['TestLimitReached', 'Only a few new models per provider are tested in each update; the next update goes on.'],
+      ['KeyRejected', "The provider refused the key. Check the key on the provider's website and enter it again."],
       [
         'ChangedDuringSync',
         'The update for this provider was ended because it was changed, deleted or switched off in the meantime. What was already saved stays.',
@@ -165,6 +166,28 @@ describe('ModelSyncResultDialogComponent', () => {
     expect(lines().length).toBe(0);
     expect(textOf(host.querySelector('#model-sync-empty'))).toBe('No provider is switched on, so there was nothing to update.');
     expect(textOf(host.querySelector('#model-sync-summary'))).toBe('New models switched on: 0. New but switched off: 0. Switched off: 0.');
+  });
+
+  describe('the default model and providers that are switched off', () => {
+    it('names the model the update made the default', async () => {
+      await open({ ...resultOf([lineOf({ newModelsCount: 2 })]), defaultModelName: 'DeepSeek Flash' });
+
+      expect(textOf(host.querySelector('#model-sync-default'))).toBe('Default model set to: DeepSeek Flash');
+    });
+
+    it('says nothing about a default when the update set none', async () => {
+      await open({ ...resultOf([lineOf()]), defaultModelName: null });
+
+      expect(host.querySelector('#model-sync-default')).toBeNull();
+    });
+
+    it('names each provider that holds a key but is switched off, instead of the generic sentence', async () => {
+      await open({ ...resultOf([]), switchedOffProvidersWithKey: ['deepseek', 'gone-ai'] });
+
+      const offLines = Array.from(host.querySelectorAll('#model-sync-switched-off li')).map((line) => textOf(line));
+      expect(offLines).toEqual(['DeepSeek has a key but is switched off.', 'gone-ai has a key but is switched off.']);
+      expect(host.querySelector('#model-sync-empty')).toBeNull();
+    });
   });
 
   it('uses no colour alone: every note has an icon that a screen reader skips, and the text', async () => {

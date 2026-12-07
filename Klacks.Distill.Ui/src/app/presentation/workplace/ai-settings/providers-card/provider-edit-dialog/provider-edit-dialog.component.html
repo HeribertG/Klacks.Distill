@@ -28,10 +28,13 @@
         type="checkbox"
         id="provider-edit-enabled"
         #enabled
-        [checked]="isEnabled()"
+        [checked]="enabledShown()"
+        [disabled]="keyTyped()"
+        aria-describedby="provider-edit-enabled-hint"
         (change)="isEnabled.set(enabled.checked)"
       />
       <label class="form-check-label" for="provider-edit-enabled">{{ 'ai-settings.provider.enabled' | translate }}</label>
+      <div class="form-text" id="provider-edit-enabled-hint">{{ 'ai-settings.provider.key-switches-on' | translate }}</div>
     </div>
 
     @if (!clearKey() && requiresApiKey()) {

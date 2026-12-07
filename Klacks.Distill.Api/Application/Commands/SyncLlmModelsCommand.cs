@@ -8,4 +8,5 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// <summary>
 /// Runs the model update; the answer is null when another update is running.
 /// </summary>
-public sealed record SyncLlmModelsCommand : IRequest<LlmModelSyncResult?>;
+/// <param name="ProviderId">Only this provider is updated (it must be enabled); null updates every enabled provider</param>
+public sealed record SyncLlmModelsCommand(string? ProviderId = null) : IRequest<LlmModelSyncResult?>;

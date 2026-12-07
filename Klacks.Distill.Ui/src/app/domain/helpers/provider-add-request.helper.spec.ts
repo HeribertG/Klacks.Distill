@@ -52,4 +52,9 @@ describe('providerAddRequest', () => {
     expect(request.requiresApiKey).toBe(false);
     expect(request.priority).toBe(77);
   });
+
+  it('switches a new provider on when a key is sent with it', () => {
+    expect(providerAddRequest(form({ apiKey: 'sk-test', isEnabled: false })).isEnabled).toBe(true);
+    expect(providerAddRequest(form({ apiKey: 'sk-test', requiresApiKey: false, isEnabled: false })).isEnabled).toBe(false);
+  });
 });

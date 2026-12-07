@@ -17,6 +17,7 @@ const SKIPPED_TEXT_KEYS: ReadonlyMap<string, string> = new Map([
   ['Unreachable', 'ai-settings.sync.skipped.unreachable'],
   ['TestLimitReached', 'ai-settings.sync.skipped.test-limit-reached'],
   ['ChangedDuringSync', 'ai-settings.sync.skipped.changed-during-sync'],
+  ['KeyRejected', 'ai-settings.sync.skipped.key-rejected'],
 ]);
 
 const ERROR_KIND_TEXT_KEYS: ReadonlyMap<string, string> = new Map([

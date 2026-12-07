@@ -132,6 +132,21 @@ public sealed class LlmSettingsRepository(DistillDbContext context) : ILlmSettin
         return true;
     }
 
+    public async Task<bool> SetDefaultModelIfNoneAsync(string modelId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await context.LlmModelSettings
+                .Where(model => model.ModelId == modelId && model.IsEnabled && !context.LlmModelSettings.Any(other => other.IsDefault))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(model => model.IsDefault, true), cancellationToken) == 1;
+        }
+        catch (Exception exception) when ((exception as PostgresException ?? exception.InnerException as PostgresException)
+            is { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return false;
+        }
+    }
+
     public async Task<bool> RemoveNonDefaultModelAsync(string modelId, CancellationToken cancellationToken) =>
         await context.LlmModelSettings.Where(model => model.ModelId == modelId && !model.IsDefault).ExecuteDeleteAsync(cancellationToken) == 1;
 

@@ -13,8 +13,9 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// The model update, run only by the owner's button (no timer), one at a time in this process (null while another one runs). It goes
-/// through the enabled providers in list order (priority, then id). Per provider:
+/// The model update, run only by the owner's button or right after the owner saved a provider's key (no timer), one at a time in this
+/// process (null while another one runs). It goes through the enabled providers in list order (priority, then id), or only the one
+/// enabled provider the command names (<see cref="SyncLlmModelsCommand.ProviderId"/>). Per provider:
 /// - Not asked: a provider that needs a key and has none (<see cref="ProviderSyncSkip.NoKey"/>), or whose endpoint the endpoint rule
 ///   refuses (<see cref="ProviderSyncSkip.ProviderError"/>). A list that cannot be read changes nothing (NoKey for a key that cannot be
 ///   decrypted, Unreachable, ProviderError).
@@ -37,6 +38,13 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// - With a complete, non-empty list, every enabled model the update stored that is no longer listed is disabled, never the default
 ///   model; an empty list or one the provider marks as incomplete (more pages, <see cref="ProviderModelList.Incomplete"/>) disables
 ///   nothing, and the incomplete one is reported (<see cref="ProviderSyncSummary.ListIncomplete"/>).
+/// - A list the provider refuses with 401 or 403 is <see cref="ProviderSyncSkip.KeyRejected"/> (the key is wrong); nothing changes.
+/// When no model is the default after the providers, the update makes one of the models it enabled in this run the default, in one
+/// conditional statement (a default the owner set, also one set meanwhile, is never changed): first a model of
+/// <see cref="RecommendedLlmModels"/> in its order of preference, else the first enabled one in the order of the run (providers in list
+/// order, per provider in the order of the tests); its name is in <see cref="LlmModelSyncResult.DefaultModelName"/>. The answer also
+/// names the providers that hold a key but are switched off (<see cref="LlmModelSyncResult.SwitchedOffProvidersWithKey"/>), so the
+/// owner sees why they were not asked.
 /// A provider with any new, failed or disabled model gets one log row; the log keeps the newest
 /// <see cref="LlmModelSyncLimits.LogRetentionRows"/> rows. Nothing of the owner's messages is ever sent.
 /// </summary>
@@ -70,15 +78,24 @@ public sealed class SyncLlmModelsCommandHandler(
 
         var syncedAt = clock.UtcNow;
         var budget = (await distillSettings.GetAsync(cancellationToken)).DailyTokenBudget;
-        var providers = (await settings.ListProvidersAsync(cancellationToken)).Where(provider => provider.IsEnabled).ToList();
+        var stored = await settings.ListProvidersAsync(cancellationToken);
+        var providers = stored
+            .Where(provider => provider.IsEnabled && (request.ProviderId is null || provider.ProviderId == request.ProviderId))
+            .ToList();
+        var switchedOffWithKey = stored
+            .Where(provider => !provider.IsEnabled && !string.IsNullOrEmpty(provider.ProtectedApiKey))
+            .Select(provider => provider.ProviderId)
+            .ToList();
         var models = await settings.ListModelsAsync(cancellationToken);
         var run = new SyncRun(budget, models.Select(model => model.ModelId).ToHashSet(StringComparer.Ordinal));
 
         var summaries = new List<ProviderSyncSummary>();
         var logs = new List<LlmModelSyncLog>();
+        var enabledInRun = new List<(string ProviderId, LlmModelSetting Model)>();
         foreach (var provider in providers)
         {
             var changes = await SyncProviderSafelyAsync(provider, models, run, cancellationToken);
+            enabledInRun.AddRange(changes.EnabledModels.Select(model => (provider.ProviderId, model)));
             summaries.Add(new ProviderSyncSummary(
                 provider.ProviderId, changes.NewNames.Count, changes.FailedNames.Count, changes.DeactivatedNames.Count, changes.Skipped,
                 changes.ListIncomplete));
@@ -89,7 +106,51 @@ public sealed class SyncLlmModelsCommandHandler(
         }
 
         await syncLog.AddAsync(logs, LlmModelSyncLimits.LogRetentionRows, cancellationToken);
-        return new LlmModelSyncResult(syncedAt, summaries);
+        var defaultModelName = await SetDefaultWhenNoneAsync(enabledInRun, cancellationToken);
+        return new LlmModelSyncResult(syncedAt, summaries, defaultModelName, switchedOffWithKey);
+    }
+
+    private async Task<string?> SetDefaultWhenNoneAsync(
+        List<(string ProviderId, LlmModelSetting Model)> enabledInRun, CancellationToken cancellationToken)
+    {
+        if (enabledInRun.Count == 0 || await settings.FindDefaultModelAsync(cancellationToken) is not null)
+        {
+            return null;
+        }
+
+        foreach (var (_, model) in enabledInRun.OrderBy(pair => RecommendedRank(pair.ProviderId, pair.Model.ApiModelId)))
+        {
+            if (await settings.SetDefaultModelIfNoneAsync(model.ModelId, cancellationToken))
+            {
+                logger.LogInformation("The model update made model {ModelId} the default, because none was set", model.ModelId);
+                return model.ModelName;
+            }
+
+            if (await settings.FindDefaultModelAsync(cancellationToken) is not null)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static int RecommendedRank(string providerId, string apiModelId)
+    {
+        if (!RecommendedLlmModels.ByProvider.TryGetValue(providerId, out var preferred))
+        {
+            return int.MaxValue;
+        }
+
+        for (var index = 0; index < preferred.Count; index++)
+        {
+            if (string.Equals(preferred[index], apiModelId, StringComparison.OrdinalIgnoreCase))
+            {
+                return index;
+            }
+        }
+
+        return int.MaxValue;
     }
 
     private async Task<ProviderSyncChanges> SyncProviderSafelyAsync(
@@ -214,6 +275,7 @@ public sealed class SyncLlmModelsCommandHandler(
             }
             else if (probe.Passed && await settings.EnableModelAsync(existing.ModelId, cancellationToken))
             {
+                changes.EnabledModels.Add(existing);
                 changes.NewNames.Add(existing.ModelName);
                 changes.AddResult(candidate.ApiModelId, existing.ModelName, probe);
             }
@@ -231,19 +293,18 @@ public sealed class SyncLlmModelsCommandHandler(
     {
         var name = SyncedModelRules.CleanName(candidate.ModelName, candidate.ApiModelId);
         var modelId = SyncedModelRules.NewModelId(provider.ProviderId, candidate.ApiModelId, run.TakenModelIds.Contains);
-        var added = await settings.TryAddModelAsync(
-            new LlmModelSetting
-            {
-                Id = Guid.NewGuid(),
-                ModelId = modelId,
-                ModelName = name,
-                ApiModelId = candidate.ApiModelId,
-                ProviderId = provider.ProviderId,
-                IsEnabled = probe.Passed,
-                IsDefault = false,
-                AddedBySync = true,
-            },
-            cancellationToken);
+        var model = new LlmModelSetting
+        {
+            Id = Guid.NewGuid(),
+            ModelId = modelId,
+            ModelName = name,
+            ApiModelId = candidate.ApiModelId,
+            ProviderId = provider.ProviderId,
+            IsEnabled = probe.Passed,
+            IsDefault = false,
+            AddedBySync = true,
+        };
+        var added = await settings.TryAddModelAsync(model, cancellationToken);
         if (!added)
         {
             if (await settings.ReadProviderAsync(provider.ProviderId, cancellationToken) is null)
@@ -255,6 +316,11 @@ public sealed class SyncLlmModelsCommandHandler(
         }
 
         run.TakenModelIds.Add(modelId);
+        if (probe.Passed)
+        {
+            changes.EnabledModels.Add(model);
+        }
+
         (probe.Passed ? changes.NewNames : changes.FailedNames).Add(name);
         changes.AddResult(candidate.ApiModelId, name, probe);
     }
@@ -303,6 +369,7 @@ public sealed class SyncLlmModelsCommandHandler(
     {
         ModelListOutcome.NoKey => ProviderSyncSkip.NoKey,
         ModelListOutcome.Unreachable => ProviderSyncSkip.Unreachable,
+        ModelListOutcome.KeyRejected => ProviderSyncSkip.KeyRejected,
         _ => ProviderSyncSkip.ProviderError,
     };
 }

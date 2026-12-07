@@ -424,6 +424,24 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_nugget_on_providers_and_models_says_that_a_saved_key_switches_on_and_fetches_the_models()
+    {
+        _knowledge.TryParse("ai_providers_and_models", out var topic).ShouldBeTrue();
+        topic.ShouldBe(DistillKnowledgeTopic.AiProvidersAndModels);
+        var text = _knowledge.Read(DistillKnowledgeTopic.AiProvidersAndModels);
+
+        text.ShouldContain("switches the provider on");
+        text.ShouldContain("also when it was switched off by hand");
+        text.ShouldContain("tests its models at once");
+        text.ShouldContain("refused the key");
+        text.ShouldContain("never changes a default model the owner chose");
+        text.ShouldContain("deepseek-flash");
+        text.ShouldContain("has a key but is switched off");
+        text.ShouldContain("daily token budget");
+        _knowledge.Read(DistillKnowledgeTopic.ProviderDiscovery).ShouldContain("switches it on");
+    }
+
+    [Test]
     public void The_provider_discovery_nugget_names_the_rules_of_the_web_search()
     {
         _knowledge.TryParse("provider_discovery", out var topic).ShouldBeTrue();
