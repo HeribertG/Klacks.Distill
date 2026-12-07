@@ -39,7 +39,7 @@ Quelle ist jeweils die Seite unter `https://developer.chrome.com/docs/extensions
 | F1 | `scripting.executeScript` nimmt `documentIds` (Chrome 106+), nicht zusammen mit `frameIds` | bestätigt | `reference/api/scripting`: "documentIds string[] optional, Chrome 106+ … The IDs of specific documentIds to inject into. This must not be set if `frameIds` is set." und "You cannot specify both the `"frameIds"` and `"allFrames"` properties." Zur Kombination `documentIds` + `allFrames` sagt die Seite nichts; die Erweiterung setzt `allFrames` nie. |
 | F2 | `webNavigation.onCommitted` / `onDOMContentLoaded` liefern `documentId` und `frameId` | bestätigt | `reference/api/webNavigation`: "documentId … Chrome 106+ … A UUID of the document loaded." und "frameId … 0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe." |
 | F3 | `scripting.registerContentScripts`: `persistAcrossSessions` Standard true; `matches` nur mit erteilter Host-Freigabe; `runAt` | teilweise bestätigt | `reference/api/scripting`: "Specifies if this content script will persist into future sessions. The default is true." und "The preferred and default value is `document_idle`." und "allFrames … Defaults to false, meaning that only the top frame is matched." `develop/concepts/content-scripts`: "To inject a content script programmatically, your extension needs host permissions for the page it's trying to inject scripts into." **Nicht gefunden:** ein Satz, dass eine zur Laufzeit erteilte optionale Host-Freigabe für `registerContentScripts` genügt. Das entscheidet Abnahme-Prüfung 2. Die Erweiterung registriert mit `document_idle`. |
-| F4 | `storage.session` ist für Content-Scripts nicht sichtbar, solange `setAccessLevel` nie aufgerufen wird | bestätigt | `reference/api/storage`: "Session storage holds data in memory while an extension is loaded. The storage is cleared if the extension is disabled, reloaded, updated, and when the browser restarts. By default, it's not exposed to content scripts, but this behavior can be changed by calling `browser.storage.session.setAccessLevel()`." |
+| F4 | `storage.session` ist für Content-Scripts nicht sichtbar, solange `setAccessLevel` dafür nie aufgerufen wird (die Erweiterung ruft es nur für `storage.local` auf, mit `TRUSTED_CONTEXTS`) | bestätigt | `reference/api/storage`: "Session storage holds data in memory while an extension is loaded. The storage is cleared if the extension is disabled, reloaded, updated, and when the browser restarts. By default, it's not exposed to content scripts, but this behavior can be changed by calling `browser.storage.session.setAccessLevel()`." |
 | F5 | `alarms.create` mit `delayInMinutes` ≥ 0,5 (Chrome 120+) | in dieser Form nicht gefunden, ohne Folgen | `reference/api/alarms` nennt heute eine andere Grenze: "Chrome limits alarms to at most once every second but may delay them an arbitrary amount more." Die Erweiterung braucht nur 15 Minuten, das liegt über jeder genannten Grenze. |
 | F6 | `runtime.MessageSender` hat `origin` (Chrome 80+), `frameId`, `tab`, `url`, `id` | bestätigt | `reference/api/runtime`: "origin string optional, Chrome 80+ … The origin of the page or frame that opened the connection." "frameId … 0 for top-level frames, positive for child frames. This will only be set when `tab` is set." "id … The ID of the extension that opened the connection, if any." "tab … will only be present when the connection was opened from a tab (including content scripts)". "url … The URL of the page or frame that opened the connection." |
 | F7 | `idle.onStateChanged` meldet `"locked"` | bestätigt | `reference/api/idle`: "Fired when the system changes to an active, idle or locked state. The event fires with "locked" if the screen is locked or the screensaver activates, "idle" if the system is unlocked and the user has not generated any input for a specified number of seconds, and "active" when the user generates input on an idle system." Der Standard für "idle" sind 60 Sekunden ("The default interval is 60 seconds."); die Erweiterung stellt das Intervall deshalb auf die Sperrzeit von 15 Minuten. |
@@ -154,7 +154,24 @@ Ehrlich zu den Grenzen ("echter Klick"):
 
 Automatische Sperre: Neben dem Wecker (Alarm) steht beim Schlüssel ein Ablaufzeitpunkt. Er wird bei jedem Lesen geprüft, der
 Schlüssel wird also auch dann nicht mehr benutzt, wenn der Wecker ausbleibt. Lässt sich der Wecker nicht stellen, bleibt der Tresor
-gesperrt.
+gesperrt. Nach jeder Antwort des Servers wird der Schlüssel neu gelesen; ist er inzwischen weg oder ein anderer, wird nichts
+entschlüsselt, gespeichert oder aufgelistet. Jede Anfrage an Distill endet nach 15 Sekunden.
+
+Weitere Regeln seit der Sicherheitsprüfung:
+
+- Falsches Tresor-Passwort: Versuche laufen einzeln nacheinander. Ab dem fünften falschen Passwort in Folge ist das Entsperren
+  gesperrt, zuerst eine Minute, mit jedem weiteren falschen Passwort doppelt so lange, höchstens eine Stunde. Nur das richtige
+  Passwort setzt den Zähler zurück. Der Zähler liegt im lokalen Speicher der Erweiterung (eine Sperre oder ein Neustart des
+  Browsers leert den Sitzungsspeicher und würde ihn sonst zurücksetzen).
+- Ein gespeichertes Passwort bleibt bei seiner Login-Adresse und seinen Seiten: Wer eines von beiden ändert, gibt das Passwort neu
+  ein. Ein leeres Passwortfeld behält das gespeicherte nur, wenn beides gleich bleibt.
+- Ein Formular, dessen eigene Adresse (`action`) oder dessen Absende-Knopf (`formaction`) auf einen anderen Ursprung zeigt, wird nicht
+  ausgefüllt, auch nicht im Probelauf. Eine `javascript:`-Adresse zählt als anderer Ursprung. Nicht erfasst: Seiten, die das
+  Formular per Skript an einen anderen Ort senden.
+- Längen sind fest: Salt 16, Nonce 12, gewickelter Schlüssel 48 Bytes, Chiffrat eines Eintrags 17 bis 4096 Bytes. Ein Tresor mit
+  anderen Schlüssel-Längen gilt als Server-Fehler. Ein Eintrag mit anderen Längen bleibt sichtbar ("nicht lesbar") und lässt sich
+  ersetzen oder löschen. Gesendet wird nie etwas mit anderen Längen.
+- Liegen für einen Dienst zwei Einträge vor, wird nicht gespeichert, bis einer gelöscht ist. Gelesen wird weiter der erste.
 
 Was die Erweiterung dem Server glauben muss (angenommene Risiken):
 
@@ -163,7 +180,9 @@ Was die Erweiterung dem Server glauben muss (angenommene Risiken):
   älteren Gesamtstand hin; für einzelne Einträge gilt dasselbe.
 - Das Geräte-Token darf nicht nur lesen, sondern auch den gewickelten Schlüssel und Einträge überschreiben und löschen. Es liegt in
   `chrome.storage.local`; dieser Speicher ist laut Chrome-Dokumentation standardmässig auch für Content-Scripts der Erweiterung
-  sichtbar. Wer das Token hat, bekommt nur Verschlüsseltes, kann den Tresor aber zerstören und das Tresor-Passwort offline raten.
+  sichtbar. Die Erweiterung schliesst ihn deshalb bei jedem Start des Service Workers für alles ausser ihren eigenen Seiten
+  (`setAccessLevel` mit `TRUSTED_CONTEXTS`); ob das im Browser greift, zeigt die Abnahme. Wer das Token hat, bekommt nur
+  Verschlüsseltes, kann den Tresor aber zerstören und das Tresor-Passwort offline raten.
 - Host-Freigaben bleiben nach "Verbindung trennen" und nach dem Löschen einer Anmeldung bestehen; die Person entzieht sie in den
   Einstellungen der Erweiterung. Eine Freigabe gilt für alle Ports des Hosts.
 - Lokaler Betrieb über `http://localhost` oder `http://127.0.0.1`: Übernimmt ein anderes Programm auf diesem Computer den Port von
