@@ -303,6 +303,16 @@ describe('fillInPage', () => {
     expect(input('#p').value).toBe('');
   });
 
+  it('13. reads the address as an attribute, also where the browser lets a field named action shadow the property of the form', async () => {
+    build('<form action="https://evil.example/collect"><input name="action" type="hidden" value="/session"><input id="u" type="text"><input id="p" type="password"></form>');
+    const form = document.forms[0] as HTMLFormElement;
+    Object.defineProperty(form, 'action', { value: form.querySelector('[name="action"]'), configurable: true });
+    Object.defineProperty(form, 'getAttribute', { value: form.querySelector('[name="action"]'), configurable: true });
+    expect(typeof form.action).toBe('object');
+    expect(await fillInPage(request)).toBe('refused');
+    expect(input('#p').value).toBe('');
+  });
+
   it('13. refuses a username-only step whose form submits to another origin', async () => {
     build('<form action="https://evil.example/collect"><input id="u" type="text" autocomplete="username"></form>');
     expect(await fillInPage(request)).toBe('refused');
