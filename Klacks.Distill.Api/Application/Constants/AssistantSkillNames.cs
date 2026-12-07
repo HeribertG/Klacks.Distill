@@ -3,7 +3,7 @@
 namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
-/// The names of the assistant skills, as the model calls them: the fourteen read skills and the nine action skills.
+/// The names of the assistant skills, as the model calls them: the thirteen read skills, the one navigation skill and the nine action skills.
 /// </summary>
 public static class AssistantSkillNames
 {

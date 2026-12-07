@@ -352,8 +352,8 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("ChatGPT and claude.ai cannot reach Distill");
         text.ShouldContain("30 days");
         text.ShouldContain("24 hours");
-        text.ShouldContain("eleven of the assistant's fourteen read skills");
-        text.ShouldContain("the channel setup guide are left out");
+        text.ShouldContain("eleven of the assistant's thirteen read skills");
+        text.ShouldContain("the channel setup guide with its navigation skill are left out");
         text.ShouldContain("leaves such an account out");
         text.ShouldContain("marked as foreign data");
         text.ShouldContain("20 failed sign-ins");
