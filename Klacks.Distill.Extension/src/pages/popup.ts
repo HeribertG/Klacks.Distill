@@ -8,10 +8,9 @@
 import { MESSAGE_TYPES } from '../shared/messages.js';
 import { localize } from './localize.js';
 import { required, sendCommand, showMessage } from './page-tools.js';
-import { FAILED_TEXT_KEY, STATE_TEXT_KEYS } from './page-texts.js';
+import { FAILED_TEXT_KEY, outcomeTextKey, STATE_TEXT_KEYS } from './page-texts.js';
 import { unlockResultText } from './unlock-result.js';
 
-const FILLED_OUTCOMES: readonly string[] = ['filled', 'username-only'];
 const NO_PASSWORD = '';
 
 const stateLine = required<HTMLElement>(document, 'state');
@@ -48,8 +47,7 @@ async function lock(): Promise<void> {
 
 async function fillTab(): Promise<void> {
   const answer = await sendCommand(chrome, { type: MESSAGE_TYPES.fillActiveTab });
-  const filled = answer.outcome !== undefined && FILLED_OUTCOMES.includes(answer.outcome);
-  showMessage(messageLine, chrome.i18n.getMessage(filled ? 'badgeFilled' : answer.outcome === 'locked' ? 'badgeLocked' : 'badgeRefused'));
+  showMessage(messageLine, chrome.i18n.getMessage(outcomeTextKey(answer.outcome)));
   await refresh();
 }
 

@@ -92,6 +92,21 @@ describe('popup', () => {
     expect(element<HTMLInputElement>('unlock-password').value).toBe('');
   });
 
+  it.each([
+    [{ ok: true, outcome: 'filled' }, 'badgeFilled'],
+    [{ ok: true, outcome: 'username-only' }, 'badgeFilled'],
+    [{ ok: false, outcome: 'locked' }, 'badgeLocked'],
+    [{ ok: false, outcome: 'refused' }, 'badgeRefused'],
+    [{ ok: false, outcome: 'constructor' }, 'badgeRefused'],
+    [{ ok: false }, 'badgeRefused'],
+  ])('says what filling the current tab led to: %j as %s', async (answer, text) => {
+    state = 'unlocked';
+    answers['fill-active-tab'] = answer;
+    await loadPage('popup');
+    await press('fill-tab');
+    expect(element('message').textContent).toBe(text);
+  });
+
   it('locks, fills the current tab and opens the manage page from its icons', async () => {
     state = 'unlocked';
     answers['fill-active-tab'] = { ok: false, outcome: 'no-form' };

@@ -2,8 +2,10 @@
 
 /**
  * The translation keys the extension's pages build at run time: the state line, the prefix of a service label and the text for each
- * refusal word of the service worker or the Distill server. An unknown word gets the general failure text.
+ * refusal word of the service worker or the Distill server, and the text for what filling the current tab led to. An unknown refusal
+ * word gets the general failure text, an unknown or missing fill outcome the text for a refused fill.
  * @param error - The refusal word of an answer, if any
+ * @param outcome - The fill outcome of an answer, if any
  */
 import type { VaultState } from '../shared/vault-state.type.js';
 
@@ -40,6 +42,18 @@ export const ERROR_TEXT_KEYS: Readonly<Record<string, string>> = {
   TooManyEntries: 'errorTooManyEntries',
   ServiceKeyTaken: 'errorServiceTaken',
 };
+
+const REFUSED_OUTCOME_TEXT_KEY = 'badgeRefused';
+const OUTCOME_TEXT_KEYS: Readonly<Record<string, string>> = {
+  filled: 'badgeFilled',
+  'username-only': 'badgeFilled',
+  locked: 'badgeLocked',
+};
+
+export function outcomeTextKey(outcome: string | undefined): string {
+  const known = outcome !== undefined && Object.hasOwn(OUTCOME_TEXT_KEYS, outcome);
+  return known ? (OUTCOME_TEXT_KEYS[outcome] ?? REFUSED_OUTCOME_TEXT_KEY) : REFUSED_OUTCOME_TEXT_KEY;
+}
 
 export function errorTextKey(error: string | undefined): string {
   return error !== undefined && Object.hasOwn(ERROR_TEXT_KEYS, error) ? (ERROR_TEXT_KEYS[error] ?? FAILED_TEXT_KEY) : FAILED_TEXT_KEY;
