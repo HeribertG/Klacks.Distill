@@ -5,10 +5,8 @@ using Klacks.Distill.Api.Application.Assistant.Resources;
 using Klacks.Distill.Api.Application.ChannelSetup;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
-using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Assistant.Skills;
 
@@ -18,10 +16,10 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 /// changes no data and creates no account: it records the kind for the turn, which sends the event <c>navigate</c>; the owner types
 /// his data into the dialog himself. A prompt injection can therefore at most open a dialog. Hidden from MCP.
 /// </summary>
-/// <param name="overview">The handler of the overview query (availability)</param>
+/// <param name="availability">Tells which kinds can be connected here</param>
 /// <param name="navigation">The navigation of the running turn</param>
 public sealed class OpenAddAccountSkill(
-    IRequestHandler<GetChannelSetupQuery, ChannelSetupOverview> overview,
+    IChannelAvailabilityReader availability,
     AssistantNavigationTurnState navigation) : IAssistantSkill
 {
     private const string Text =
@@ -54,8 +52,8 @@ public sealed class OpenAddAccountSkill(
             return SkillResult.Failure(AssistantSkillErrors.InvalidParameter);
         }
 
-        var current = await overview.Handle(new GetChannelSetupQuery(), cancellationToken);
-        if (current.Channels.FirstOrDefault(channel => channel.Kind == kind) is not { Available: true })
+        var available = await availability.ReadAsync(cancellationToken);
+        if (!available.TryGetValue(kind, out var answer) || !answer.Available)
         {
             return SkillResult.Failure(AssistantSkillErrors.ChannelUnavailable);
         }

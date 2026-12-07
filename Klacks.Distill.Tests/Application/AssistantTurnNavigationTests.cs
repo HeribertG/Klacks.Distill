@@ -2,12 +2,12 @@
 
 using Klacks.Distill.Api.Application.Assistant.Navigation;
 using Klacks.Distill.Api.Application.Assistant.Skills;
+using Klacks.Distill.Api.Application.ChannelSetup;
 using Klacks.Distill.Api.Application.Constants;
-using Klacks.Distill.Api.Application.Queries;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
-using Klacks.Distill.Api.Infrastructure.Mediator;
 using NSubstitute;
 using Shouldly;
 using static Klacks.Distill.Tests.Application.RoundScriptProvider;
@@ -98,26 +98,17 @@ public class AssistantTurnNavigationTests
     private static AssistantTurnHarness Harness(ILLMProvider provider)
     {
         var navigation = new AssistantNavigationTurnState();
-        return new AssistantTurnHarness(provider, null, new OpenAddAccountSkill(Overview(), navigation)) { Navigation = navigation };
+        return new AssistantTurnHarness(provider, null, new OpenAddAccountSkill(Availability(), navigation)) { Navigation = navigation };
     }
 
-    private static IRequestHandler<GetChannelSetupQuery, ChannelSetupOverview> Overview()
+    private static IChannelAvailabilityReader Availability()
     {
-        var handler = Substitute.For<IRequestHandler<GetChannelSetupQuery, ChannelSetupOverview>>();
-        handler.Handle(Arg.Any<GetChannelSetupQuery>(), Arg.Any<CancellationToken>()).Returns(new ChannelSetupOverview(
-            ChannelSetupState.Guiding,
-            true,
-            true,
-            [
-                new ChannelSetupEntry(
-                    SourceKind.Telegram, "account-kind.telegram", "channel-setup.need.telegram", "channel-setup.help.telegram", true, null,
-                    null, 0, true, false, false),
-                new ChannelSetupEntry(
-                    SourceKind.WhatsApp, "account-kind.whatsapp", "channel-setup.need.whatsapp", "channel-setup.help.whatsapp", false,
-                    ChannelUnavailableReason.HelperMissing, null, 0, true, false, false),
-            ],
-            [SourceKind.Telegram],
-            []));
-        return handler;
+        var reader = Substitute.For<IChannelAvailabilityReader>();
+        reader.ReadAsync(Arg.Any<CancellationToken>()).Returns(new Dictionary<SourceKind, ChannelAvailability>
+        {
+            [SourceKind.Telegram] = new(true, null, null),
+            [SourceKind.WhatsApp] = new(false, ChannelUnavailableReason.HelperMissing, null),
+        });
+        return reader;
     }
 }
