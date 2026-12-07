@@ -138,8 +138,9 @@ Ehrlich zu den Grenzen ("echter Klick"):
 - "Echt" heisst für den Browser: irgendein Klick oder die Eingabetaste auf irgendeinem Link mit dem Attribut. Eine manipulierte
   Distill-Seite (zum Beispiel nach einem Fehler, der fremdes Skript einschleust) kann einen unsichtbaren Link über die Seite legen.
   Jeder Klick der Person kann dann eine von der Seite gewählte Adresse auf einer Seite des Dienstes öffnen und das wartende
-  Ausfüllen starten. Ausgefüllt wird trotzdem nur auf der gespeicherten Login-Adresse; die Seite liest das Ausgefüllte nicht und
-  wählt weder Ursprung noch Pfad.
+  Ausfüllen starten. Das erste Ausfüllen geschieht trotzdem nur auf der gespeicherten Login-Adresse (der Passwort-Schritt einer
+  zweistufigen Anmeldung auf dem Login-Ursprung, siehe oben); die Seite liest das Ausgefüllte nicht und wählt weder Ursprung noch
+  Pfad.
 - Die Seite erfährt pro Klick ein Bit und die Dauer: ob die Erweiterung den Link selbst geöffnet hat. Daraus lässt sich ablesen, ob
   der Tresor offen ist und ob es für (Dienst, Ursprung) einen Eintrag gibt.
 - Ein Klick, den die Erweiterung übernimmt, zählt als Benutzung und verlängert die Zeit bis zur automatischen Sperre.
@@ -158,7 +159,10 @@ Was die Erweiterung dem Server glauben muss (angenommene Risiken):
   `chrome.storage.local`; dieser Speicher ist laut Chrome-Dokumentation standardmässig auch für Content-Scripts der Erweiterung
   sichtbar. Wer das Token hat, bekommt nur Verschlüsseltes, kann den Tresor aber zerstören und das Tresor-Passwort offline raten.
 - Host-Freigaben bleiben nach "Verbindung trennen" und nach dem Löschen einer Anmeldung bestehen; die Person entzieht sie in den
-  Einstellungen der Erweiterung.
+  Einstellungen der Erweiterung. Eine Freigabe gilt für alle Ports des Hosts.
+- Lokaler Betrieb über `http://localhost` oder `http://127.0.0.1`: Übernimmt ein anderes Programm auf diesem Computer den Port von
+  Distill, erhält es das Geräte-Token und gilt für die Erweiterung als Distill-Seite. Es bekommt damit Verschlüsseltes und kann Links
+  vorschlagen, aber keine Anmeldung lesen.
 
 Für die Abnahme (E3) zusätzlich offen:
 
