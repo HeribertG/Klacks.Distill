@@ -74,7 +74,7 @@ public static class KnownServices
             FacebookKey,
             FacebookDisplayName,
             [FacebookMailDomain, FacebookDomain],
-            [Reject(FacebookMailDomain, FacebookMailPolicySource), Reject(FacebookDomain, FacebookPolicySource)],
+            [Reject(FacebookMailDomain, FacebookMailPolicySource, SocialServicesCheckedOn), Reject(FacebookDomain, FacebookPolicySource, SocialServicesCheckedOn)],
             [],
             SocialSendersSource,
             SocialServicesCheckedOn),
@@ -82,7 +82,7 @@ public static class KnownServices
             InstagramKey,
             InstagramDisplayName,
             [InstagramDomain],
-            [Reject(InstagramDomain, InstagramPolicySource), Reject(InstagramMailDomain, InstagramMailPolicySource)],
+            [Reject(InstagramDomain, InstagramPolicySource, SocialServicesCheckedOn), Reject(InstagramMailDomain, InstagramMailPolicySource, SocialServicesCheckedOn)],
             [],
             SocialSendersSource,
             SocialServicesCheckedOn),
@@ -91,7 +91,7 @@ public static class KnownServices
             LinkedInDisplayName,
             [LinkedInDomain],
             [
-                Reject(LinkedInDomain, LinkedInPolicySource),
+                Reject(LinkedInDomain, LinkedInPolicySource, SocialServicesCheckedOn),
                 new EnforcingDmarcPolicy(
                     LinkedInMarketingDomain, AuthenticationResultsTokens.None, AuthenticationResultsTokens.None,
                     AuthenticationResultsTokens.FullPercent, SocialServicesCheckedOn, LinkedInMarketingPolicySource),
@@ -103,7 +103,7 @@ public static class KnownServices
             RedditKey,
             RedditDisplayName,
             [RedditMailDomain, RedditDomain],
-            [Reject(RedditMailDomain, RedditMailPolicySource), Reject(RedditDomain, RedditPolicySource)],
+            [Reject(RedditMailDomain, RedditMailPolicySource, SocialServicesCheckedOn), Reject(RedditDomain, RedditPolicySource, SocialServicesCheckedOn)],
             [],
             SocialSendersSource,
             SocialServicesCheckedOn),
@@ -112,7 +112,11 @@ public static class KnownServices
     public static KnownService? ByKey(string? key) =>
         key is null ? null : All.FirstOrDefault(service => string.Equals(service.Key, key, StringComparison.Ordinal));
 
-    private static EnforcingDmarcPolicy Reject(string domain, string source) => new(
+    private static EnforcingDmarcPolicy Reject(string domain, string source, DateOnly checkedOn) => new(
         domain, AuthenticationResultsTokens.RejectPolicy, AuthenticationResultsTokens.RejectPolicy,
-        AuthenticationResultsTokens.FullPercent, SocialServicesCheckedOn, source);
+        AuthenticationResultsTokens.FullPercent, checkedOn, source);
+
+    private static EnforcingDmarcPolicy Quarantine(string domain, string source, DateOnly checkedOn) => new(
+        domain, AuthenticationResultsTokens.QuarantinePolicy, AuthenticationResultsTokens.QuarantinePolicy,
+        AuthenticationResultsTokens.FullPercent, checkedOn, source);
 }
