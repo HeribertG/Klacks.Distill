@@ -96,3 +96,9 @@ func plainUses(evt events.SignalEvent) bool {
 func keepContinue(r signalmeow.ProvisioningResponse) func() {
 	return r.AllowContinue
 }
+
+type aliasedResponse = signalmeow.ProvisioningResponse
+
+func keepContinueThroughAnAlias(r aliasedResponse) func() {
+	return r.AllowContinue
+}

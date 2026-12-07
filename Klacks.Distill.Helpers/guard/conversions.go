@@ -127,14 +127,14 @@ func libraryMethod(t types.Type) string {
 // libraryDeclared tells whether t is a named type of a library package outside the data packages (the call guard checks calls
 // through those; it skips the data packages, so their interfaces count as foreign).
 func libraryDeclared(t types.Type) bool {
-	named, ok := t.(*types.Named)
+	named, ok := types.Unalias(t).(*types.Named)
 	return ok && named.Obj().Pkg() != nil && isLibrary(named.Obj().Pkg().Path()) && !isData(named.Obj().Pkg().Path())
 }
 
 // dataDeclared tells whether t is a named type of a data package: an event switch on events.PermanentDisconnect is a type
 // assertion to a data interface, and the values that reach it are the library's own events.
 func dataDeclared(t types.Type) bool {
-	named, ok := t.(*types.Named)
+	named, ok := types.Unalias(t).(*types.Named)
 	return ok && named.Obj().Pkg() != nil && isData(named.Obj().Pkg().Path())
 }
 

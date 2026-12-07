@@ -218,7 +218,7 @@ func checkCompositeLit(info *types.Info, lit *ast.CompositeLit, report func(ast.
 	if !ok {
 		return
 	}
-	named, ok := tv.Type.(*types.Named)
+	named, ok := types.Unalias(tv.Type).(*types.Named)
 	if !ok || named.Obj().Pkg() == nil || !isLibrary(named.Obj().Pkg().Path()) || isData(named.Obj().Pkg().Path()) {
 		return
 	}
@@ -250,7 +250,7 @@ func qualified(obj types.Object) string {
 			if p, ok := recv.(*types.Pointer); ok {
 				recv = p.Elem()
 			}
-			if named, ok := recv.(*types.Named); ok && named.Obj().Pkg() != nil {
+			if named, ok := types.Unalias(recv).(*types.Named); ok && named.Obj().Pkg() != nil {
 				return named.Obj().Pkg().Path() + "." + named.Obj().Name() + "." + obj.Name()
 			}
 		}
@@ -316,7 +316,7 @@ func fieldName(info *types.Info, sel *ast.SelectorExpr) string {
 		if p, ok := current.(*types.Pointer); ok {
 			current = p.Elem()
 		}
-		named, _ := current.(*types.Named)
+		named, _ := types.Unalias(current).(*types.Named)
 		st, ok := current.Underlying().(*types.Struct)
 		if !ok {
 			return ""

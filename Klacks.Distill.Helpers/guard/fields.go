@@ -42,7 +42,7 @@ func writtenName(info *types.Info, e ast.Expr) string {
 
 // wholeLibraryValue returns "a whole importpath.Type value" for a named type of a library package outside the data packages.
 func wholeLibraryValue(t types.Type) string {
-	named, ok := t.(*types.Named)
+	named, ok := types.Unalias(t).(*types.Named)
 	if !ok || named.Obj().Pkg() == nil || !isLibrary(named.Obj().Pkg().Path()) || isData(named.Obj().Pkg().Path()) {
 		return ""
 	}
@@ -75,7 +75,7 @@ var BaseReadOnlyIn = map[string]bool{ownModule + "/sm/netfilter.Filter.Base": tr
 
 // CallableLibraryFuncFields are the function-valued library fields ("importpath.Type.Field") the helper may call directly, as the
 // function of a call expression; every other read of such a field (a copy, an argument, a return) stays a finding. AllowContinue
-// only closes the channel the provisioning waits on after the scan (provisioning.go:366-376); re-read it on every bump.
+// only closes the channel the provisioning waits on after the scan (provisioning.go:365-375); re-read it on every bump.
 var CallableLibraryFuncFields = map[string]bool{"go.mau.fi/mautrix-signal/pkg/signalmeow.ProvisioningResponse.AllowContinue": true}
 
 // libraryHeld returns the name of the library field or package variable through which e is reached, seen through parentheses,
@@ -123,7 +123,7 @@ func libraryStepOnPath(recv types.Type, path []int, steps int) string {
 		if !ok {
 			return found
 		}
-		if named, ok := current.(*types.Named); ok && named.Obj().Pkg() != nil {
+		if named, ok := types.Unalias(current).(*types.Named); ok && named.Obj().Pkg() != nil {
 			path := named.Obj().Pkg().Path()
 			if isLibrary(path) && !isData(path) {
 				found = path + "." + named.Obj().Name() + "." + st.Field(index).Name()
@@ -303,7 +303,7 @@ func baseValueOfFilter(info *types.Info, outer ast.Expr, parents []ast.Node) boo
 		if kv.Value != outer || !isLit || !keyed {
 			return false
 		}
-		named, ok := info.TypeOf(lit).(*types.Named)
+		named, ok := types.Unalias(info.TypeOf(lit)).(*types.Named)
 		if !ok || named.Obj().Pkg() == nil {
 			return false
 		}
@@ -320,7 +320,7 @@ func sharesStateDeep(t types.Type, seen map[types.Type]bool) bool {
 		return false
 	}
 	seen[t] = true
-	if named, ok := t.(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "time" && named.Obj().Name() == "Time" {
+	if named, ok := types.Unalias(t).(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "time" && named.Obj().Name() == "Time" {
 		return false
 	}
 	switch u := t.Underlying().(type) {
@@ -347,7 +347,7 @@ func libraryTyped(t types.Type) bool {
 	if p, ok := t.(*types.Pointer); ok {
 		t = p.Elem()
 	}
-	named, ok := t.(*types.Named)
+	named, ok := types.Unalias(t).(*types.Named)
 	if !ok || named.Obj().Pkg() == nil {
 		return false
 	}

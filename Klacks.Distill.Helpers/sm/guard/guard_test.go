@@ -284,6 +284,7 @@ func TestEverySignalBypassIsCaught(t *testing.T) {
 	t.Cleanup(func() { guard.BaseReadOnlyIn = old })
 	got := scan(t, sampleDir, "./bypass")
 	want := []string{
+		"bypass/bypass.go:103: copy of library field " + sm + ".ProvisioningResponse.AllowContinue",
 		"bypass/bypass.go:31: library value *" + sm + ".Client converted to interface{SendMessage(context.Context, " +
 			"go.mau.fi/mautrix-signal/pkg/libsignalgo.ServiceID, *" + sm + "/protobuf/signalpb.Content) " + sm + ".SendMessageResult}",
 		"bypass/bypass.go:33: library type *" + sm + ".Client as type argument of generic",
@@ -327,7 +328,8 @@ func TestTheTransportIsReadOnlyAsTheFiltersBase(t *testing.T) {
 	}
 }
 
-// TestOnlyAllowContinueMayBeCalled pins CallableLibraryFuncFields: one entry, the call in good.go passes, a copy (bypass.go:97) does not.
+// TestOnlyAllowContinueMayBeCalled pins CallableLibraryFuncFields to one entry; the calls in good.go (plain, parenthesised,
+// deferred) pass, a copy (bypass.go:97) and a copy through a type alias (bypass.go:103) are findings.
 func TestOnlyAllowContinueMayBeCalled(t *testing.T) {
 	const allowContinue = "go.mau.fi/mautrix-signal/pkg/signalmeow.ProvisioningResponse.AllowContinue"
 	if len(guard.CallableLibraryFuncFields) != 1 || !guard.CallableLibraryFuncFields[allowContinue] {

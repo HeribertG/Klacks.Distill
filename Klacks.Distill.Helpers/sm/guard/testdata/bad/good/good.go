@@ -97,5 +97,7 @@ func (*Adapter) forgetDevice(ctx context.Context, cli *signalmeow.Client, contai
 func continueAfterTheScan(r signalmeow.ProvisioningResponse) {
 	if r.AllowContinue != nil {
 		r.AllowContinue()
+		(r.AllowContinue)()
+		defer r.AllowContinue()
 	}
 }
