@@ -406,7 +406,7 @@
   "channel-setup.help.hacker-news": "Enter your user name in the dialog. Distill reads only what Hacker News shows publicly. Your account needs at least one comment or story.",
   "channel-setup.help.mail": "For well-known providers Distill suggests server and port itself. You create the app password in the security settings of your mail provider; it is not your normal password. A Microsoft account is connected with the Microsoft sign-in.",
   "channel-setup.help.mastodon": "In your instance, create your own application in the settings, section \"Development\", and copy its access token. Enter it in the dialog together with the address of your instance.",
-  "channel-setup.help.misskey": "Enter the address of your server in the dialog. Distill then opens your server, where you confirm the access. Distill may only read.",
+  "channel-setup.help.misskey": "Enter the address of your Misskey server in the dialog. The dialog then shows a link with which you open the confirmation page of your server yourself and allow Distill to read there. Then come back, the dialog continues by itself.",
   "channel-setup.help.signal": "The dialog shows a QR code. Open Signal on your phone › Settings › Linked devices › Link new device, and scan it. Signal always runs without AI.",
   "channel-setup.help.slack": "Create your own Slack app in your workspace with the \"Text for Slack\" from the dialog and install it. Slack then shows you the \"User OAuth Token\" in the app's settings. Paste it in the dialog.",
   "channel-setup.help.telegram": "You create the api_id and the api_hash on my.telegram.org under \"API development tools\". Telegram then sends a code to your phone, which you enter in the dialog. Telegram runs without AI until you switch the account yourself.",
