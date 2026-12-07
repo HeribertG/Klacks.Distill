@@ -37,7 +37,7 @@ import { statusOf } from '../shared/http-status.helper';
 
 const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
 const FIRST_POSITION = 1;
-const QUIET = false;
+const SILENT = true;
 
 @Injectable({ providedIn: 'root' })
 export class ChannelSetupGuideService {
@@ -75,7 +75,7 @@ export class ChannelSetupGuideService {
         this.state.set(answer.overview);
         this.show('selection');
       },
-      QUIET,
+      SILENT,
     );
   }
 
@@ -88,7 +88,7 @@ export class ChannelSetupGuideService {
   }
 
   loadOverview(): void {
-    this.reload(() => undefined, QUIET);
+    this.reload(() => undefined, SILENT);
   }
 
   choose(kinds: readonly SourceKind[]): void {
@@ -151,20 +151,20 @@ export class ChannelSetupGuideService {
     this.bar.expand();
   }
 
-  private reload(then: () => void, reportFailure = true): void {
+  private reload(then: () => void, silent = false): void {
     this.call(
       this.api.overview(),
       (overview) => {
         this.state.set(overview);
         then();
       },
-      reportFailure,
+      silent,
     );
   }
 
-  private call<T>(request: Observable<T>, then: (value: T) => void, reportFailure = true): void {
+  private call<T>(request: Observable<T>, then: (value: T) => void, silent = false): void {
     this.running.set(true);
-    if (reportFailure) this.failure.set(null);
+    if (!silent) this.failure.set(null);
     request.subscribe({
       next: (value) => {
         this.running.set(false);
@@ -172,7 +172,7 @@ export class ChannelSetupGuideService {
       },
       error: (error: unknown) => {
         this.running.set(false);
-        if (!reportFailure || statusOf(error) === HttpStatus.UNAUTHORIZED) return;
+        if (silent || statusOf(error) === HttpStatus.UNAUTHORIZED) return;
         this.failure.set(CHANNEL_SETUP_ERROR_KEY);
         this.bar.expand();
       },
