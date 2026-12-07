@@ -15,7 +15,7 @@ public sealed class UnrestrictedRouteGuardTests
     private const string Anonymous = "anonymous: needs no session at all (sign-in, set-up, cancel with the app code)";
     private const string AnnounceGate = "the change waits 48 hours on the recovery way (announce gate in the handler)";
     private const string StepUp = "confirms the own session only; restricted sessions stay restricted";
-    private const string NormalWork = "normal work the owner decided to keep open (notes, display names, icons, the assistant)";
+    private const string NormalWork = "normal work the owner decided to keep open (notes, display names, icons, the assistant, the channel setup guide's own state)";
     private const string Additive =
         "adds something new (or finishes such a start); it is not undone by a cancel of the recovery way: what a restricted session added "
         + "stays until the owner deletes it, which needs an unrestricted session. The shared finish routes (complete, poll, code, password) "
@@ -59,6 +59,11 @@ public sealed class UnrestrictedRouteGuardTests
         ["POST api/assistant/actions/{pendingId:guid}/confirm"] = NormalWork,
         ["DELETE api/assistant/actions/{pendingId:guid}"] = NormalWork,
         ["POST api/assistant/actions/log/{logId:guid}/undo"] = NormalWork,
+        ["POST api/channel-setup/auto-open"] = NormalWork,
+        ["POST api/channel-setup/choose"] = NormalWork,
+        ["POST api/channel-setup/skip/{kind}"] = NormalWork,
+        ["POST api/channel-setup/postpone"] = NormalWork,
+        ["POST api/channel-setup/finish"] = NormalWork,
         ["POST api/speech/transcribe"] = NormalWork,
         ["POST api/speech/synthesize"] = NormalWork,
         ["POST api/pipeline/start"] = NormalWork,
