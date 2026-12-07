@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,8 +52,8 @@ const SM_BUNDLED = {
 const GO_UPSTREAM = {
   'github.com/ncruces/go-sqlite3-wasm/v6': {
     file: 'ncruces_wasm2go.txt',
-    note: 'The translated code also contains the minimal C library of github.com/ncruces/wasm2go v0.4.22 (libc-gen, MIT, below), '
-      + 'stb_sprintf (public domain) and the malloc of Doug Lea (public domain); SQLite itself is in the public domain.',
+    note: 'The translated code also contains the minimal C library and the TLSF allocator of github.com/ncruces/wasm2go v0.4.22 '
+      + '(libc-gen, MIT, below); the rest is SQLite with its extensions (public domain) and the own code of the module (MIT-0).',
   },
 };
 const SOURCE_URL = 'https://github.com/HeribertG/Klacks.Distill';
@@ -310,7 +310,8 @@ function goLicenceTexts(moduleDir, packageDirs, upstream) {
   for (const packageDir of packageDirs) {
     for (let dir = packageDir; dir.startsWith(moduleDir) && dir !== moduleDir; dir = dirname(dir)) folders.add(dir);
   }
-  const ordered = [moduleDir, ...[...folders].filter((dir) => dir !== moduleDir).sort(byCodeUnit)];
+  const portable = (dir) => relative(moduleDir, dir).split(sep).join('/');
+  const ordered = [moduleDir, ...[...folders].filter((dir) => dir !== moduleDir).sort((a, b) => byCodeUnit(portable(a), portable(b)))];
   const texts = ordered.flatMap((dir) => [
     ...filesIn(dir, LICENCE_FILE).map(read),
     ...filesIn(dir, GO_NOTICE_FILE).map(read).map(markNotice),

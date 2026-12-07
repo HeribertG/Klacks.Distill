@@ -334,7 +334,7 @@ SOFTWARE.
 
 ................................................................................
 
-The translated code also contains the minimal C library of github.com/ncruces/wasm2go v0.4.22 (libc-gen, MIT, below), stb_sprintf (public domain) and the malloc of Doug Lea (public domain); SQLite itself is in the public domain.
+The translated code also contains the minimal C library and the TLSF allocator of github.com/ncruces/wasm2go v0.4.22 (libc-gen, MIT, below); the rest is SQLite with its extensions (public domain) and the own code of the module (MIT-0).
 
 ................................................................................
 
