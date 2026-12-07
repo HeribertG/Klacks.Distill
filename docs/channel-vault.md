@@ -1,0 +1,96 @@
+# Kanal-Tresor
+
+Der Kanal-Tresor ist eine Browser-Erweiterung (Chrome/Edge, Manifest V3), die deine Web-Anmeldungen für die Dienste speichert, deren
+Nachrichten Distill zeigt. Dieses Dokument wird mit dem Bau vervollständigt. Der erste Abschnitt hält fest, was vor dem Bau ohne
+Browser geprüft wurde.
+
+## Geprüfte Fakten (Stand 2026-12-07)
+
+Geprüft mit `curl` (Weiterleitungen) und durch Lesen der Chrome-Dokumentation im Rohtext (`….md.txt`) sowie des Chromium-Quelltexts.
+Kein Browser war beteiligt. Was nur ein echter Browser zeigen kann, steht am Ende unter "Offen für die Abnahme".
+
+### Login-Adressen und Weiterleitungen (nur HTTP)
+
+Nur HTTP; JavaScript-Weiterleitungen prüft der Owner (E3).
+
+| Start-Adresse | `Location`-Sprünge | End-Adresse | Status | End-Origin |
+|---|---|---|---|---|
+| `https://instagram.com/accounts/login/` | 301 → `https://www.instagram.com/accounts/login/` | `https://www.instagram.com/accounts/login/` | 200 | `https://www.instagram.com` |
+| `https://www.instagram.com/accounts/login/` | keine | dieselbe | 200 | `https://www.instagram.com` |
+| `https://discord.com/login` | keine | dieselbe | 200 | `https://discord.com` |
+| `https://slack.com/signin` | keine | dieselbe | 403 | nicht prüfbar mit curl |
+| `https://mastodon.social/auth/sign_in` | keine | dieselbe | 200 | `https://mastodon.social` |
+| `https://news.ycombinator.com/login` | keine | dieselbe | 200 | `https://news.ycombinator.com` |
+| `https://github.com/login` | keine | dieselbe | 200 | `https://github.com` |
+
+Folgen für die Voreinstellungen der Erweiterung (`LOGIN_PRESETS`):
+
+- Voreinstellung erhalten: `instagram` (`https://www.instagram.com/accounts/login/`, die Adresse ohne `www` leitet dorthin um),
+  `discord` (`https://discord.com/login`), `hackernews` (`https://news.ycombinator.com/login`), `github` (`https://github.com/login`).
+- Keine Voreinstellung: `slack` (curl bekommt 403, und die Anmeldung läuft ohnehin auf der Adresse des eigenen Workspace),
+  `mastodon` (jede Instanz hat ihre eigene Adresse; `mastodon.social` war nur ein Beispiel) und alle übrigen Dienste (nicht geprüft).
+
+### Chrome-Schnittstellen, auf die sich die Erweiterung stützt
+
+Quelle ist jeweils die Seite unter `https://developer.chrome.com/docs/extensions/…`, gelesen am 2026-12-07.
+
+| # | Annahme | Ergebnis | Beleg (wörtlich) |
+|---|---|---|---|
+| F1 | `scripting.executeScript` nimmt `documentIds` (Chrome 106+), nicht zusammen mit `frameIds` | bestätigt | `reference/api/scripting`: "documentIds string[] optional, Chrome 106+ … The IDs of specific documentIds to inject into. This must not be set if `frameIds` is set." und "You cannot specify both the `"frameIds"` and `"allFrames"` properties." Zur Kombination `documentIds` + `allFrames` sagt die Seite nichts; die Erweiterung setzt `allFrames` nie. |
+| F2 | `webNavigation.onCommitted` / `onDOMContentLoaded` liefern `documentId` und `frameId` | bestätigt | `reference/api/webNavigation`: "documentId … Chrome 106+ … A UUID of the document loaded." und "frameId … 0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe." |
+| F3 | `scripting.registerContentScripts`: `persistAcrossSessions` Standard true; `matches` nur mit erteilter Host-Freigabe; `runAt` | teilweise bestätigt | `reference/api/scripting`: "Specifies if this content script will persist into future sessions. The default is true." und "The preferred and default value is `document_idle`." und "allFrames … Defaults to false, meaning that only the top frame is matched." `develop/concepts/content-scripts`: "To inject a content script programmatically, your extension needs host permissions for the page it's trying to inject scripts into." **Nicht gefunden:** ein Satz, dass eine zur Laufzeit erteilte optionale Host-Freigabe für `registerContentScripts` genügt. Das entscheidet Abnahme-Prüfung 2. Die Erweiterung registriert mit `document_idle`. |
+| F4 | `storage.session` ist für Content-Scripts nicht sichtbar, solange `setAccessLevel` nie aufgerufen wird | bestätigt | `reference/api/storage`: "Session storage holds data in memory while an extension is loaded. The storage is cleared if the extension is disabled, reloaded, updated, and when the browser restarts. By default, it's not exposed to content scripts, but this behavior can be changed by calling `browser.storage.session.setAccessLevel()`." |
+| F5 | `alarms.create` mit `delayInMinutes` ≥ 0,5 (Chrome 120+) | in dieser Form nicht gefunden, ohne Folgen | `reference/api/alarms` nennt heute eine andere Grenze: "Chrome limits alarms to at most once every second but may delay them an arbitrary amount more." Die Erweiterung braucht nur 15 Minuten, das liegt über jeder genannten Grenze. |
+| F6 | `runtime.MessageSender` hat `origin` (Chrome 80+), `frameId`, `tab`, `url`, `id` | bestätigt | `reference/api/runtime`: "origin string optional, Chrome 80+ … The origin of the page or frame that opened the connection." "frameId … 0 for top-level frames, positive for child frames. This will only be set when `tab` is set." "id … The ID of the extension that opened the connection, if any." "tab … will only be present when the connection was opened from a tab (including content scripts)". "url … The URL of the page or frame that opened the connection." |
+| F7 | `idle.onStateChanged` meldet `"locked"` | bestätigt | `reference/api/idle`: "Fired when the system changes to an active, idle or locked state. The event fires with "locked" if the screen is locked or the screensaver activates, "idle" if the system is unlocked and the user has not generated any input for a specified number of seconds, and "active" when the user generates input on an idle system." Der Standard für "idle" sind 60 Sekunden ("The default interval is 60 seconds."); die Erweiterung stellt das Intervall deshalb auf die Sperrzeit von 15 Minuten. |
+| F8 | `action.setBadgeText` / `setTitle` nehmen `tabId` | bestätigt | `reference/api/action`: "tabId … Limits the change to when a particular tab is selected. Automatically resets when the tab is closed." |
+| F9 | `permissions.request` nur aus einer Nutzeraktion; Host-Muster müssen in `optional_host_permissions` stehen | bestätigt | `reference/api/permissions`: "Permissions must be requested from inside a user gesture, like a button's click handler." und "If you want to request hosts that you only discover at runtime, include `"https://*/*"` in your extension's `optional_host_permissions` field. This lets you specify any origin in `Permissions.origins` as long as it has a matching scheme." |
+| F10 | Mit Host-Freigabe unterliegt der `fetch` der Erweiterung für diesen Host nicht CORS | bestätigt | `develop/concepts/network-requests`: "Extension origins aren't so limited. A script executing in an extension service worker or foreground tab can talk to remote servers outside of its origin, as long as the extension requests host permissions." und "If the extension attempts to request content from a security origin other than its own, … this will be treated as a cross-origin request unless the extension has host permissions." Dazu der Quelltext unter F11. |
+| F11a | Ein `fetch` des Service Workers mit POST/PUT/DELETE trägt `Origin: chrome-extension://<id>` | Doku: nicht gefunden. Chromium-Quelltext: bestätigt | siehe unten |
+| F11b | Vor einer solchen Anfrage kommt kein CORS-Preflight (`OPTIONS`) | Doku: nicht gefunden. Chromium-Quelltext: bestätigt | siehe unten |
+
+Zu den Match-Mustern (für `hostPattern`): `develop/concepts/match-patterns`: "Match patterns match all ports unless an explicit
+port is specified." Ein Muster ohne Port gilt also für jeden Port des Hosts. Die Erweiterung vergleicht deshalb bei jeder Nachricht
+der Distill-Seite zusätzlich den vollständigen Origin samt Port.
+
+### F11 im Chromium-Quelltext
+
+Die Chrome-Dokumentation sagt zu `Origin`, Preflight und `Sec-Fetch-Site` bei Anfragen einer Erweiterung nichts. Gelesen wurde
+deshalb der Chromium-Quelltext, Stand `main` bei Commit `a357d31e` (2026-12-07), und zur Kontrolle derselbe Code im Stand der
+Mindestversion Chrome 120 (Tag `120.0.6099.109`).
+
+- **Host-Freigabe → Erlaubnisliste.** `extensions/common/cors_util.cc`, Zeilen 73–80: `CreateCorsOriginAccessAllowList` füllt die
+  Liste aus `extension.permissions_data()->GetEffectiveHostPermissions()`. `extensions/browser/url_loader_factory_manager.cc`,
+  Zeilen 109–125: für Erweiterungsprozesse und ihren Service Worker gilt `params->unsafe_non_webby_initiator = true`, mit dem
+  Kommentar "This will allow CORS and ORB implementations to consult `OriginAccessList` for extension-origin-specific permissions."
+- **Kein CORS-Kennzeichen, also kein Preflight (F10, F11b).** `services/network/cors/cors_url_loader.cc`, Zeilen 1566–1592:
+  `SetCorsFlagIfNeeded` kehrt zurück, ohne `fetch_cors_flag_` zu setzen, wenn `HasSpecialAccessToDestination()` gilt, und das gilt
+  bei `OriginAccessList::AccessState::kAllowed`. Zeilen 1305–1311: `CheckPreflightRequired` liefert
+  `needs_preflight.has_value() && fetch_cors_flag_`. Ohne Kennzeichen gibt es keinen Preflight, auch nicht wegen der Kopfzeilen
+  `Authorization` und `X-Distill-Request` oder des JSON-Körpers.
+- **`Origin` bei Schreibzugriffen (F11a).** Dieselbe Datei, Zeilen 1198–1254: `ShouldIncludeOriginHeader` liefert true, wenn die
+  Methode weder `GET` noch `HEAD` ist; `MaybeSetOriginHeader` setzt dann `request_.request_initiator->Serialize()`, bei einem
+  Service Worker der Erweiterung also `chrome-extension://<id>`.
+- **Chrome 120:** dieselbe Logik in `cors_url_loader.cc` (Tag `120.0.6099.109`), Zeilen 817–835 (`Origin`), 859–863 (Preflight) und
+  1188–1213 (Kennzeichen).
+
+Zwei Folgen für den Server (Aufgabe A4) und die Abnahme:
+
+1. Ein **GET** der Erweiterung trägt **kein** `Origin`. Der Server darf `Origin` auf `GET /api/vault/device/vault` nicht verlangen,
+   sondern nur prüfen, wenn die Kopfzeile da ist (so plant es V6).
+2. `Sec-Fetch-Site` ist bei diesen Anfragen voraussichtlich `none`: `services/network/sec_header_helpers.cc`, Zeilen 117–135
+   ("Privileged requests initiated from a "non-webby" context will send `Sec-Fetch-Site: None` while unprivileged ones will send
+   `Sec-Fetch-Site: cross-site`."); in Chrome 120 Zeilen 92–101.
+
+### Offen für die Abnahme (E3)
+
+Quelltext ist kein laufender Browser. Diese Punkte zeigt erst die Abnahme:
+
+- Die echten Kopfzeilen `Origin` und `Sec-Fetch-Site` von `POST /api/vault/device/pair` und `GET /api/vault/device/vault`, und dass
+  kein `OPTIONS` erscheint (Prüfung 3).
+- Lokaler Betrieb (`http://127.0.0.1` oder `http://localhost`): In Chrome 120 kann zusätzlich ein Preflight wegen "Private Network
+  Access" entstehen (`cors_url_loader.cc`, Tag `120.0.6099.109`, Zeilen 861–864), neuere Versionen kennen dafür die Freigabe
+  "Local Network Access". Ob das eine Anfrage der Erweiterung an die eigene Maschine betrifft, wurde nicht geprüft.
+- Die Registrierung des Content-Scripts mit einer zur Laufzeit erteilten Host-Freigabe (Prüfung 2).
+- Die Dauer von PBKDF2 mit 1 000 000 Runden in Chrome (Prüfung 1).
+- JavaScript-Weiterleitungen der Login-Seiten (Prüfung 4).
