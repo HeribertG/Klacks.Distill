@@ -4,15 +4,17 @@
   <div class="header-search">
     @for (config of searchOfPage(); track config.placeholderKey) {
       <div class="search-box" role="search" [attr.aria-label]="'header.search.label' | translate">
-        <app-search-input
-          inputId="header-search"
-          [value]="searchTerm()"
-          [placeholderKey]="config.placeholderKey"
-          [ariaLabelKey]="config.placeholderKey"
-          [maxLength]="searchMaxLength"
-          (valueChange)="applySearch($event)"
-          (searchSubmit)="applySearch($event)"
-        />
+        @defer (on immediate) {
+          <app-search-input
+            inputId="header-search"
+            [value]="searchTerm()"
+            [placeholderKey]="config.placeholderKey"
+            [ariaLabelKey]="config.placeholderKey"
+            [maxLength]="searchMaxLength"
+            (valueChange)="applySearch($event)"
+            (searchSubmit)="applySearch($event)"
+          />
+        }
       </div>
     }
     @if (slot.template(); as template) {

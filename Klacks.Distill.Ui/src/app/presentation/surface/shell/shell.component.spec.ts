@@ -3,7 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { importProvidersFrom } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
@@ -22,6 +22,7 @@ describe('ShellComponent', () => {
   const configure = (): void => {
     TestBed.configureTestingModule({
       imports: [ShellComponent],
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideRouter([]),
         provideHttpClient(),
@@ -32,11 +33,16 @@ describe('ShellComponent', () => {
     TestBed.inject(TranslateService).use('en');
   };
 
-  const open = (stored: string | null = 'en'): HTMLElement => {
+  const render = async (fixture: ComponentFixture<ShellComponent>): Promise<void> => {
+    fixture.detectChanges();
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+  };
+
+  const open = async (stored: string | null = 'en'): Promise<HTMLElement> => {
     shown?.destroy();
     const fixture = TestBed.createComponent(ShellComponent);
     shown = fixture;
-    fixture.detectChanges();
+    await render(fixture);
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/assistant/history').flush([]);
     http.match({ method: 'POST', url: WELCOME_URL }).forEach((request) => request.flush(null, { status: 204, statusText: 'No Content' }));
@@ -45,7 +51,7 @@ describe('ShellComponent', () => {
     return fixture.nativeElement as HTMLElement;
   };
 
-  const create = (): HTMLElement => {
+  const create = async (): Promise<HTMLElement> => {
     configure();
     return open();
   };
@@ -58,8 +64,8 @@ describe('ShellComponent', () => {
     globalThis.localStorage.clear();
   });
 
-  it('renders header, navigation, the page outlet and footer', () => {
-    const host = create();
+  it('renders header, navigation, the page outlet and footer', async () => {
+    const host = await create();
 
     expect(host.querySelector('app-header')).not.toBeNull();
     expect(host.querySelector('app-nav')).not.toBeNull();
@@ -67,51 +73,51 @@ describe('ShellComponent', () => {
     expect(host.querySelector('app-footer')).not.toBeNull();
   });
 
-  it('starts reading the open notifications once, for the bell in the header', () => {
-    const host = create();
+  it('starts reading the open notifications once, for the bell in the header', async () => {
+    const host = await create();
 
     expect(host.querySelector('app-header app-notification-bell #header-notifications')).not.toBeNull();
   });
 
-  it('stops reading the open notifications when the frame ends, and reads again for the next sign-in', () => {
-    const host = create();
+  it('stops reading the open notifications when the frame ends, and reads again for the next sign-in', async () => {
+    const host = await create();
     expect(host).not.toBeNull();
     TestBed.resetTestingModule();
     configure();
 
-    const again = open(null);
+    const again = await open(null);
 
     expect(again.querySelector('#header-notifications')).not.toBeNull();
   });
 
-  it('carries the assistant bar outside the page outlet, so it stays on every page', () => {
-    const host = create();
+  it('carries the assistant bar outside the page outlet, so it stays on every page', async () => {
+    const host = await create();
 
     expect(host.querySelector('app-assistant-bar')).not.toBeNull();
     expect(host.querySelector('main#main-content app-assistant-bar')).toBeNull();
   });
 
-  it('asks for the start greeting once per page view: not again for a new frame in the same view (a new sign-in), but again after a reload', () => {
+  it('asks for the start greeting once per page view: not again for a new frame in the same view (a new sign-in), but again after a reload', async () => {
     configure();
     const http = TestBed.inject(HttpTestingController);
     const first = TestBed.createComponent(ShellComponent);
-    first.detectChanges();
+    await render(first);
     expect(http.match({ method: 'POST', url: WELCOME_URL })).toHaveLength(1);
     first.destroy();
 
     const second = TestBed.createComponent(ShellComponent);
-    second.detectChanges();
+    await render(second);
     expect(http.match({ method: 'POST', url: WELCOME_URL })).toHaveLength(0);
     second.destroy();
 
     TestBed.resetTestingModule();
     configure();
-    TestBed.createComponent(ShellComponent).detectChanges();
+    await render(TestBed.createComponent(ShellComponent));
     expect(TestBed.inject(HttpTestingController).match({ method: 'POST', url: WELCOME_URL })).toHaveLength(1);
   });
 
-  it('puts the profile and below it the settings into the bottom group of the rail, like the sister product', () => {
-    const host = create();
+  it('puts the profile and below it the settings into the bottom group of the rail, like the sister product', async () => {
+    const host = await create();
 
     const bottom = Array.from(host.querySelectorAll('app-nav .nav-bottom a'));
     expect(bottom.map((link) => link.getAttribute('href'))).toEqual(['/profile', '/settings']);
@@ -123,11 +129,11 @@ describe('ShellComponent', () => {
   describe('note language at the first load', () => {
     const noteLanguageTexts = (): string[] => TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl as string);
 
-    it('makes the note language follow the UI language when they differ, with the stored budget', () => {
+    it('makes the note language follow the UI language when they differ, with the stored budget', async () => {
       configure();
       TestBed.inject(LanguageService).language.set('fr' satisfies UiLanguage);
 
-      open('de');
+      await open('de');
 
       const put = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: SETTINGS_URL });
       expect(put.request.body).toEqual({ noteLanguage: 'fr', dailyTokenBudget: 7 });
@@ -135,21 +141,21 @@ describe('ShellComponent', () => {
       expect(noteLanguageTexts()).toEqual([]);
     });
 
-    it('sends nothing when the stored language already is the UI language', () => {
+    it('sends nothing when the stored language already is the UI language', async () => {
       configure();
 
-      open('en-GB');
+      await open('en-GB');
 
       TestBed.inject(HttpTestingController).expectNone({ method: 'PUT', url: SETTINGS_URL });
     });
 
-    it('asks only once per browser: a second frame, even after a new page load, reads and writes nothing', () => {
+    it('asks only once per browser: a second frame, even after a new page load, reads and writes nothing', async () => {
       configure();
       TestBed.inject(LanguageService).language.set('it' satisfies UiLanguage);
-      open('de');
+      await open('de');
       TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: SETTINGS_URL }).flush(null, { status: 204, statusText: 'No Content' });
 
-      open(null);
+      await open(null);
 
       const http = TestBed.inject(HttpTestingController);
       http.expectNone({ method: 'GET', url: SETTINGS_URL });
@@ -158,20 +164,20 @@ describe('ShellComponent', () => {
       TestBed.resetTestingModule();
       configure();
       TestBed.inject(LanguageService).language.set('fr' satisfies UiLanguage);
-      open(null);
+      await open(null);
 
       TestBed.inject(HttpTestingController).expectNone({ method: 'GET', url: SETTINGS_URL });
     });
 
-    it('shows an error toast when the note language cannot be saved, and tries again at the next frame', () => {
+    it('shows an error toast when the note language cannot be saved, and tries again at the next frame', async () => {
       configure();
       TestBed.inject(LanguageService).language.set('fr' satisfies UiLanguage);
-      open('de');
+      await open('de');
       TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: SETTINGS_URL }).flush(null, { status: 500, statusText: 'Error' });
 
       expect(noteLanguageTexts().map((text) => text.slice(0, NOTE_LANGUAGE_ERROR_START.length))).toEqual([NOTE_LANGUAGE_ERROR_START]);
 
-      open('de');
+      await open('de');
       TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: SETTINGS_URL });
     });
   });

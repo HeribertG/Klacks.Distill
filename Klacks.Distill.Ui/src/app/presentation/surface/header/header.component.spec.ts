@@ -117,6 +117,12 @@ describe('HeaderComponent', () => {
       fixture.detectChanges();
     };
 
+    const askSignOut = async (fixture: ComponentFixture<HeaderComponent>, host: HTMLElement, open: ReturnType<typeof openWith>['open']): Promise<void> => {
+      (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(open).toHaveBeenCalled());
+      await settle(fixture);
+    };
+
     it('asks first, saying that every sign-in everywhere ends, then signs out and opens the sign-in page', async () => {
       const { fixture, host } = create();
       const { open, configure } = openWith(Promise.resolve(true));
@@ -124,8 +130,7 @@ describe('HeaderComponent', () => {
       const session = TestBed.inject(SessionService);
       session.state.set('SignedIn');
 
-      (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
-      await settle(fixture);
+      await askSignOut(fixture, host, open);
 
       expect(open.mock.calls[0][0]).toBe(ConfirmDialogComponent);
       expect(configure).toHaveBeenCalledWith({
@@ -143,24 +148,22 @@ describe('HeaderComponent', () => {
 
     it('does nothing when the question is cancelled', async () => {
       const { fixture, host } = create();
-      openWith(Promise.reject(new Error('dismissed')));
+      const { open } = openWith(Promise.reject(new Error('dismissed')));
 
-      (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
-      await settle(fixture);
+      await askSignOut(fixture, host, open);
 
       http.expectNone('/api/session/logout');
     });
 
     it('stays signed in and says so when the sign-out did not reach the API', async () => {
       const { fixture, host } = create();
-      openWith(Promise.resolve(true));
+      const { open } = openWith(Promise.resolve(true));
       const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
       const showError = vi.spyOn(TestBed.inject(ToastService), 'showError');
       const session = TestBed.inject(SessionService);
       session.state.set('SignedIn');
 
-      (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
-      await settle(fixture);
+      await askSignOut(fixture, host, open);
       http.expectOne('/api/session/logout').error(new ProgressEvent('error'), { status: 0, statusText: '' });
       await settle(fixture);
 
@@ -169,13 +172,25 @@ describe('HeaderComponent', () => {
       expect(session.state()).toBe('SignedIn');
     });
 
+    it('opens no question when the header ends before the dialog is loaded', async () => {
+      const { fixture, host } = create();
+      const { open } = openWith(Promise.resolve(true));
+
+      (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
+      fixture.destroy();
+      await import('../../shared/confirm-dialog/confirm-dialog.component');
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(open).not.toHaveBeenCalled();
+      http.expectNone('/api/session/logout');
+    });
+
     it('signs out only once while a sign-out runs', async () => {
       const { fixture, host } = create();
-      openWith(Promise.resolve(true));
+      const { open } = openWith(Promise.resolve(true));
       const button = host.querySelector('#header-sign-out') as HTMLButtonElement;
 
-      button.click();
-      await settle(fixture);
+      await askSignOut(fixture, host, open);
       expect(button.disabled).toBe(true);
       button.click();
       await settle(fixture);
@@ -227,6 +242,7 @@ describe('HeaderComponent with the real dialogs', () => {
     it('is named by its title and closes when the header ends', async () => {
       await create();
       (host.querySelector('#header-sign-out') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(modalIsOpen()).toBe(true));
       await renderAll(fixture);
 
       expect(modalAccessibleName()).toBe('Sign out');

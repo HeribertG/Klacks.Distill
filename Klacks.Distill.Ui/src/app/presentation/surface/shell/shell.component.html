@@ -3,5 +3,7 @@
   <app-nav class="shell-nav" [items]="navItems" [bottomItems]="navBottomItems" />
   <main class="shell-main" id="main-content"><router-outlet /></main>
   <app-footer class="shell-footer" />
-  <app-assistant-bar />
+  @defer (on immediate) {
+    <app-assistant-bar />
+  }
 </div>
