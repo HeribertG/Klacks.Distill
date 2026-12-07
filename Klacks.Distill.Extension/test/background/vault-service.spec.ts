@@ -257,6 +257,63 @@ describe('vault service: vault password', () => {
     expect((await service.unlock(PASSWORD)).ok).toBe(true);
   });
 
+  it('4. counts wrong passwords that arrive at the same moment one by one, and derives for none once unlocking is blocked', async () => {
+    await givenPaired();
+    givenInitialized();
+    const deriveKey = vi.spyOn(crypto.subtle, 'deriveKey');
+    const attempts = [1, 2, 3, 4, 5, 6, 7].map((attempt) => service.unlock(`wrong password ${attempt}`));
+    attempts.push(service.changePassword('wrong old password', NEW_PASSWORD));
+    const answers = await Promise.all(attempts);
+    expect(answers.map((answer) => answer.error)).toEqual([
+      'wrong-password',
+      'wrong-password',
+      'wrong-password',
+      'wrong-password',
+      'wrong-password',
+      'backoff',
+      'backoff',
+      'backoff',
+    ]);
+    expect(deriveKey).toHaveBeenCalledTimes(5);
+    expect(fake.storage.local.dump()['unlockBackoff']).toEqual({ failures: 5, blockedUntil: START + 60_000 });
+  });
+
+  it('4. blocks twice as long after the next wrong password, also when it comes with a password change', async () => {
+    await givenUnlocked();
+    for (let attempt = 1; attempt <= 5; attempt += 1) await service.unlock(`wrong password ${attempt}`);
+    time = START + 60_000;
+    expect(await service.changePassword('wrong old password', NEW_PASSWORD)).toEqual({ ok: false, error: 'wrong-password', retryAfterMs: 120_000 });
+    time = START + 180_000;
+    expect((await service.unlock(PASSWORD)).ok).toBe(true);
+    expect(fake.storage.local.dump()['unlockBackoff']).toEqual({ failures: 0, blockedUntil: 0 });
+  });
+
+  it('4. keeps taking attempts in turn after one of them failed for another reason', async () => {
+    await givenPaired();
+    givenInitialized();
+    server.failNext = new VaultApiError('network');
+    const answers = await Promise.all([service.unlock(PASSWORD), service.unlock(PASSWORD)]);
+    expect(answers.map((answer) => answer.error ?? 'ok')).toEqual(['network', 'ok']);
+  });
+
+  it('4. keeps taking attempts in turn after one of them broke off, for example because the storage could not be read', async () => {
+    await givenPaired();
+    givenInitialized();
+    const read = fake.storage.local.get;
+    let broken = true;
+    fake.storage.local.get = async (keys) => {
+      if (broken) {
+        broken = false;
+        throw new Error('storage is not available');
+      }
+      return read(keys);
+    };
+    const first = service.unlock(PASSWORD);
+    const second = service.unlock(PASSWORD);
+    await expect(first).rejects.toThrow('storage is not available');
+    expect((await second).ok).toBe(true);
+  });
+
   it('refuses weak derivation parameters from the server without deriving and without counting a wrong password', async () => {
     await givenPaired();
     givenInitialized();

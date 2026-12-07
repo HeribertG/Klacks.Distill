@@ -25,6 +25,7 @@ export const MIN_VAULT_PASSWORD_LENGTH = 12;
 export const AUTO_LOCK_MINUTES = 15;
 export const UNLOCK_MAX_FAILURES = 5;
 export const UNLOCK_BACKOFF_MS = 60_000;
+export const UNLOCK_BACKOFF_MAX_MS = 3_600_000;
 export const PENDING_FILL_TIMEOUT_MS = 60_000;
 export const FILL_WAIT_MS = 8_000;
 export const FILL_POLL_MS = 250;

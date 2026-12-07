@@ -5,7 +5,10 @@
  * a back-off, saving, listing and deleting logins, and decrypting one login for a fill. All encryption happens here, in the browser;
  * the server only ever receives ciphertext and the wrapped key. Before any entry is read or written the unlocked session is compared
  * with the server's vault id and key version; if they differ (vault deleted, password changed elsewhere) the vault locks and nothing is
- * encrypted or uploaded. A refused device token marks the pairing as refused. Answers carry fixed words, never a secret.
+ * encrypted or uploaded, and after every answer of the server the unlocked key is read again and must still be the same. Attempts to
+ * unlock or to change the password run one at a time, so each wrong password is counted before the next attempt is looked at. A stored
+ * password stays with its login address and sites: an empty password field keeps it only while both are unchanged. A refused device
+ * token marks the pairing as refused. Answers carry fixed words, never a secret.
  * @param chromeApi - The extension API (injected for tests)
  * @param lock - Keeps the unlocked vault key in session storage
  * @param backoff - Slows down wrong vault passwords
@@ -91,6 +94,8 @@ function isValidDraft(draft: EntryDraft): boolean {
 }
 
 export class VaultService {
+  private attempts: Promise<void> = Promise.resolve();
+
   constructor(
     private readonly chromeApi: typeof chrome,
     private readonly lock: LockController,
@@ -195,7 +200,24 @@ export class VaultService {
     }
   }
 
-  async unlock(password: string): Promise<PageCommandAnswer> {
+  unlock(password: string): Promise<PageCommandAnswer> {
+    return this.oneAttemptAtATime(() => this.unlockNow(password));
+  }
+
+  changePassword(oldPassword: string, newPassword: string): Promise<PageCommandAnswer> {
+    return this.oneAttemptAtATime(() => this.changePasswordNow(oldPassword, newPassword));
+  }
+
+  private oneAttemptAtATime(attempt: () => Promise<PageCommandAnswer>): Promise<PageCommandAnswer> {
+    const answer = this.attempts.then(attempt);
+    this.attempts = answer.then(
+      () => undefined,
+      () => undefined,
+    );
+    return answer;
+  }
+
+  private async unlockNow(password: string): Promise<PageCommandAnswer> {
     const api = await this.pairedApi();
     if (typeof api === 'string') return fail(api);
     const retryAfterMs = await this.backoff.remainingMs();
@@ -212,7 +234,7 @@ export class VaultService {
     }
   }
 
-  async changePassword(oldPassword: string, newPassword: string): Promise<PageCommandAnswer> {
+  private async changePasswordNow(oldPassword: string, newPassword: string): Promise<PageCommandAnswer> {
     if (newPassword.length < MIN_VAULT_PASSWORD_LENGTH) return fail(ANSWER_ERRORS.passwordTooShort);
     const api = await this.pairedApi();
     if (typeof api === 'string') return fail(api);

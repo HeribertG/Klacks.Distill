@@ -35,13 +35,31 @@ describe('unlock back-off', () => {
     expect(await backoff.remainingMs()).toBe(0);
   });
 
-  it('starts counting again after the block', async () => {
+  it.each([
+    [6, 2 * 60_000],
+    [7, 4 * 60_000],
+    [8, 8 * 60_000],
+    [10, 32 * 60_000],
+    [11, 60 * 60_000],
+    [12, 60 * 60_000],
+    [80, 60 * 60_000],
+    [2_000, 60 * 60_000],
+  ])('blocks longer after every further failure: after failure %d for %d ms, never longer than an hour', async (failures, blockedMs) => {
+    await fail(failures - 1);
+    time = START + 10 * 60 * 60_000;
+    await fail(1);
+    expect(await backoff.remainingMs()).toBe(blockedMs);
+  });
+
+  it('does not start counting again when a block ends: only a success forgets the failures', async () => {
     await fail(5);
     time = START + 60_000;
-    await fail(4);
     expect(await backoff.remainingMs()).toBe(0);
     await fail(1);
-    expect(await backoff.remainingMs()).toBe(60_000);
+    expect(await backoff.remainingMs()).toBe(2 * 60_000);
+    await backoff.recordSuccess();
+    await fail(4);
+    expect(await backoff.remainingMs()).toBe(0);
   });
 
   it('forgets the failures after a success', async () => {
@@ -56,7 +74,7 @@ describe('unlock back-off', () => {
     await fake.storage.session.clear();
     const restarted = new UnlockBackoff(fake.api, () => time);
     expect(await restarted.remainingMs()).toBe(60_000);
-    expect(fake.storage.local.dump()).toEqual({ unlockBackoff: { failures: 0, blockedUntil: START + 60_000 } });
+    expect(fake.storage.local.dump()).toEqual({ unlockBackoff: { failures: 5, blockedUntil: START + 60_000 } });
   });
 
   it('treats a stored value of the wrong shape as no failures', async () => {
