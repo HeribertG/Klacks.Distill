@@ -52,8 +52,8 @@ public class StartGreetingServiceTests
     private IAssistantReadRepository _notes = null!;
     private ILlmSettingsRepository _llmSettings = null!;
     private ISourceAccountRepository _sources = null!;
-    private readonly IChannelSetupRepository _channelSetup = Substitute.For<IChannelSetupRepository>();
-    private ChannelSetupGuide _guide = new() { State = ChannelSetupState.NotStarted };
+    private IChannelSetupRepository _channelSetup = null!;
+    private ChannelSetupGuide _guide = null!;
     private List<SourceAccount> _accounts = null!;
     private bool _quiet;
     private InMemoryOwnerNotificationDispatchStore _situations = null!;
@@ -105,6 +105,7 @@ public class StartGreetingServiceTests
             .Select(group => new SourceKindStat(group.Key, group.Count(), group.Max(account => account.CreatedUtc)))
             .ToList()));
         _guide = new ChannelSetupGuide { State = ChannelSetupState.NotStarted };
+        _channelSetup = Substitute.For<IChannelSetupRepository>();
         _channelSetup.FindAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_guide));
     }
 

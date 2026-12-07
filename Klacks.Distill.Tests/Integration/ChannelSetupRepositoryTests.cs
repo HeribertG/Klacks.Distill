@@ -2,8 +2,8 @@
 
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
-using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Persistence;
+using Klacks.Distill.Api.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Shouldly;
