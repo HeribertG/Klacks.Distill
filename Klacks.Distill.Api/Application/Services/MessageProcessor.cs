@@ -60,6 +60,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// process's <see cref="UsageRecordingBreaker"/> and count toward the budget; after
 /// <see cref="PipelineDefaults.FailedUsageWritesBeforeModelGateCloses"/> refusals in a row the model gate closes
 /// (<see cref="PipelineCounters.ProviderDown"/> with <see cref="ModelGateCauses.UsageNotRecordable"/>) until a usage write succeeds.
+/// A new note takes the read state the reader found when it read the message
+/// (<see cref="SourceMessage.ReadStateAtCapture"/>), with the note's creation time as read time (read or gone) and check time; a note
+/// without a message at hand, of a chat or of a linked device starts unknown.
 /// </summary>
 /// <param name="accounts">Reads a chat account's mode, preview switch and enabled flag again before each message</param>
 /// <param name="messages">Message references and notes</param>
@@ -140,7 +143,7 @@ internal sealed class MessageProcessor(
 
         if (messageRef.ServiceAuthenticity == ServiceAuthenticity.Failed)
         {
-            return await WarnAsync(messageRef, counters, cancellationToken);
+            return await WarnAsync(messageRef, message, counters, cancellationToken);
         }
 
         if (readWithoutAi || RequiresNotifyOnly(account, messageRef))
@@ -261,7 +264,7 @@ internal sealed class MessageProcessor(
         var preview = account.NotifyPreviewEnabled && message is not null ? PreviewOf(message) : null;
         messageRef.State = ProcessingState.Distilled;
         var notifyOnly = NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview);
-        var note = NewNote(messageRef, notifyOnly.Note, notifyOnly.GistKind);
+        var note = NewNote(messageRef, notifyOnly.Note, notifyOnly.GistKind, message);
         if (!await TrySaveStateAsync(messageRef, note, cancellationToken))
         {
             return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
@@ -316,7 +319,7 @@ internal sealed class MessageProcessor(
         messageRef.State = ProcessingState.Distilled;
         var preview = account.NotifyPreviewEnabled && notice == NoteNotice.None ? PreviewOf(message) : null;
         var notifyOnly = NotifyOnlyNoteFactory.Create(messageRef, noteLanguage, preview, notice == NoteNotice.DisappearingOrViewOnce);
-        var note = NewNote(messageRef, notifyOnly.Note, notifyOnly.GistKind);
+        var note = NewNote(messageRef, notifyOnly.Note, notifyOnly.GistKind, null);
         note.Notice = notice;
         return await messages.AddNotifiedRefAsync(messageRef, note, cancellationToken) switch
         {
@@ -350,11 +353,11 @@ internal sealed class MessageProcessor(
     /// no token, no expected action, no deadline. It runs before the bulk check and every LLM gate, so no model and a budget of 0
     /// never block it; it uses an attempt only when storing fails.
     /// </summary>
-    private async Task<MessageStep> WarnAsync(MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
+    private async Task<MessageStep> WarnAsync(MessageRef messageRef, SourceMessage message, PipelineCounters counters, CancellationToken cancellationToken)
     {
         var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
         messageRef.State = ProcessingState.Distilled;
-        var note = NewNote(messageRef, ServiceWarningNoteFactory.Create(messageRef.ServiceKey, noteLanguage), NoteGistKind.Template);
+        var note = NewNote(messageRef, ServiceWarningNoteFactory.Create(messageRef.ServiceKey, noteLanguage), NoteGistKind.Template, message);
         if (!await TrySaveStateAsync(messageRef, note, cancellationToken))
         {
             return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
@@ -469,7 +472,7 @@ internal sealed class MessageProcessor(
         }
 
         messageRef.State = ProcessingState.Distilled;
-        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef, outcome.Note, NoteGistKind.Summary), cancellationToken))
+        if (!await TrySaveStateAsync(messageRef, NewNote(messageRef, outcome.Note, NoteGistKind.Summary, message), cancellationToken))
         {
             return await AttemptStepAsync(messageRef, counters, cancellationToken);
         }
@@ -758,21 +761,33 @@ internal sealed class MessageProcessor(
         ServiceAuthenticity = verdict.Authenticity,
     };
 
-    private MessageNote NewNote(MessageRef messageRef, DistilledNote note, NoteGistKind gistKind) => new()
+    private MessageNote NewNote(MessageRef messageRef, DistilledNote note, NoteGistKind gistKind, SourceMessage? message)
     {
-        Id = Guid.NewGuid(),
-        MessageRefId = messageRef.Id,
-        Topic = TextSanitizer.Clean(note.Topic, FieldLimits.TopicLength, allowLineBreaks: false),
-        Gist = TextSanitizer.Clean(note.Gist, FieldLimits.GistLength, allowLineBreaks: true),
-        ExpectedAction = note.ExpectedAction is null ? null : TextSanitizer.Clean(note.ExpectedAction, FieldLimits.GistLength, allowLineBreaks: true),
-        Deadline = note.Deadline,
-        Importance = NoteImportanceFloor.Apply(note.Kind, note.Importance, messageRef.ChatContext),
-        Kind = note.Kind,
-        Reason = TextSanitizer.Clean(note.Reason, FieldLimits.ReasonLength, allowLineBreaks: false),
-        Language = TextSanitizer.Clean(note.Language, FieldLimits.LanguageLength, allowLineBreaks: false),
-        CreatedUtc = clock.UtcNow,
-        ExpiresUtc = clock.UtcNow.AddDays(PipelineDefaults.NoteRetentionDays),
-        WithoutAi = gistKind != NoteGistKind.Summary,
-        GistKind = gistKind,
-    };
+        var created = new MessageNote
+        {
+            Id = Guid.NewGuid(),
+            MessageRefId = messageRef.Id,
+            Topic = TextSanitizer.Clean(note.Topic, FieldLimits.TopicLength, allowLineBreaks: false),
+            Gist = TextSanitizer.Clean(note.Gist, FieldLimits.GistLength, allowLineBreaks: true),
+            ExpectedAction = note.ExpectedAction is null ? null : TextSanitizer.Clean(note.ExpectedAction, FieldLimits.GistLength, allowLineBreaks: true),
+            Deadline = note.Deadline,
+            Importance = NoteImportanceFloor.Apply(note.Kind, note.Importance, messageRef.ChatContext),
+            Kind = note.Kind,
+            Reason = TextSanitizer.Clean(note.Reason, FieldLimits.ReasonLength, allowLineBreaks: false),
+            Language = TextSanitizer.Clean(note.Language, FieldLimits.LanguageLength, allowLineBreaks: false),
+            CreatedUtc = clock.UtcNow,
+            ExpiresUtc = clock.UtcNow.AddDays(PipelineDefaults.NoteRetentionDays),
+            WithoutAi = gistKind != NoteGistKind.Summary,
+            GistKind = gistKind,
+        };
+        var readState = message?.ReadStateAtCapture ?? SourceReadState.Unknown;
+        if (readState != SourceReadState.Unknown)
+        {
+            created.SourceReadState = readState;
+            created.SourceReadUtc = readState == SourceReadState.Unread ? null : created.CreatedUtc;
+            created.SourceCheckedUtc = created.CreatedUtc;
+        }
+
+        return created;
+    }
 }

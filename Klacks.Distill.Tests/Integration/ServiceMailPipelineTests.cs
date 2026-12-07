@@ -285,6 +285,22 @@ public class ServiceMailPipelineTests
         await AssertOrdinaryUnverifiedAsync(result);
     }
 
+    [Test]
+    public async Task A_forged_service_mail_already_read_gets_its_warning_note_with_the_read_state()
+    {
+        Deliver(AuthenticityFixtures.GmailForged, "GitHub <notifications@github.com>");
+        var delivered = _reader.MessagesByAccount[MailAccount];
+        delivered[0] = delivered[0] with { ReadStateAtCapture = SourceReadState.Read };
+
+        var result = await RunAsync(TestRows, Budget);
+
+        result.ServiceWarnings.ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        var note = await check.MessageNotes.AsNoTracking().SingleAsync();
+        note.SourceReadState.ShouldBe(SourceReadState.Read);
+        note.SourceReadUtc.ShouldBe(note.CreatedUtc);
+    }
+
     private static async Task AssertOrdinaryUnverifiedAsync(PipelineRunResult result)
     {
         result.ServiceWarnings.ShouldBe(0);
