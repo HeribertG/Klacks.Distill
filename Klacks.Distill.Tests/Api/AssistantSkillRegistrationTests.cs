@@ -3,7 +3,12 @@
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Assistant.Navigation;
 using Klacks.Distill.Api.Application.Assistant.Skills;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Queries;
+using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +18,7 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// The assistant's skills and its catalogue are registered in the real application: a scope resolves the catalogue with the fourteen
-/// read-only skills and the nine action skills (which say they are not read-only), the proposer, the one store of the open proposal and one navigation state per scope, and the read side of the usage is the same repository the pipeline writes through.
+/// read-only skills and the nine action skills (which say they are not read-only), the proposer, the one store of the open proposal and one navigation state per scope, which the navigation skill writes and the turn reads, and the read side of the usage is the same repository the pipeline writes through.
 /// </summary>
 [TestFixture]
 public class AssistantSkillRegistrationTests
@@ -49,6 +54,22 @@ public class AssistantSkillRegistrationTests
         await using var other = _factory.Services.CreateAsyncScope();
         other.ServiceProvider.GetRequiredService<IPendingAssistantActionStore>()
             .ShouldBeSameAs(scope.ServiceProvider.GetRequiredService<IPendingAssistantActionStore>());
+    }
+
+    [Test]
+    public async Task The_navigation_skill_and_the_turn_share_the_navigation_state_of_the_scope()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var overview = await scope.ServiceProvider.GetRequiredService<IRequestHandler<GetChannelSetupQuery, ChannelSetupOverview>>()
+            .Handle(new GetChannelSetupQuery(), CancellationToken.None);
+        overview.Channels.Single(channel => channel.Kind == SourceKind.Telegram).Available.ShouldBeTrue();
+        var skill = scope.ServiceProvider.GetRequiredService<AssistantSkillCatalogue>().Find(AssistantSkillNames.OpenAddAccount);
+
+        var result = await skill.ShouldNotBeNull().ExecuteAsync(
+            new Dictionary<string, object?> { [AssistantSkillParameterNames.Kind] = nameof(SourceKind.Telegram) }, CancellationToken.None);
+
+        result.Success.ShouldBeTrue();
+        scope.ServiceProvider.GetRequiredService<AssistantNavigationTurnState>().TakePending().ShouldBe(SourceKind.Telegram);
     }
 
     [Test]
