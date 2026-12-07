@@ -4,3 +4,4 @@ docs/helper-contract/**/*.jsonl text eol=lf
 *.cs text eol=lf
 deploy/** text eol=lf
 deploy/*.ps1 text eol=crlf
+*.md text eol=lf
