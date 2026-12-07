@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mail;
 using MailKit;
 using Shouldly;
@@ -10,6 +11,10 @@ namespace Klacks.Distill.Tests.Infrastructure;
 [TestFixture]
 public class ImapReadStateMapperTests
 {
+    private const long Validity = 7;
+
+    private static readonly DateTime Received = new(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc);
+
     [Test]
     public void A_checked_mail_with_the_seen_flag_is_read_and_one_without_it_is_unread()
     {
@@ -83,4 +88,18 @@ public class ImapReadStateMapperTests
         states[11].ShouldBe(SourceReadState.Gone);
         states[10].ShouldNotBe(states[11]);
     }
+
+    [Test]
+    public void The_new_messages_carry_their_state_and_a_message_without_one_stays_unknown()
+    {
+        IReadOnlyList<SourceMessage> messages = [Message(20), Message(21)];
+
+        var marked = ImapReadStateMapper.ApplyCaptured(messages, new Dictionary<long, SourceReadState> { [20] = SourceReadState.Read });
+
+        marked.Select(message => message.ReadStateAtCapture).ShouldBe([SourceReadState.Read, SourceReadState.Unknown]);
+        marked.Select(message => message.Uid).ShouldBe([20L, 21L]);
+    }
+
+    private static SourceMessage Message(long uid) => new(
+        uid, $"{Validity}:{uid}", "Anna", "anna@example.org", "Subject", Received, "Body", false, MessagePlatform.Mail);
 }

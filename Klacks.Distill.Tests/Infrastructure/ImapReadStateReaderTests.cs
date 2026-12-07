@@ -14,8 +14,6 @@ public class ImapReadStateReaderTests
     private const long Validity = 7;
     private const long OtherValidity = 8;
 
-    private static readonly DateTime Received = new(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc);
-
     [Test]
     public void The_fetch_asks_for_the_uid_and_the_flags_and_nothing_else()
     {
@@ -109,17 +107,6 @@ public class ImapReadStateReaderTests
             (_, token) => Task.FromException<IReadOnlyList<ImapFlagAnswer>>(new OperationCanceledException(token)), cancelled.Token));
     }
 
-    [Test]
-    public void The_new_messages_carry_their_state_and_a_message_without_one_stays_unknown()
-    {
-        IReadOnlyList<SourceMessage> messages = [Message(20), Message(21)];
-
-        var marked = ImapReadStateReader.WithCaptureStates(messages, new Dictionary<long, SourceReadState> { [20] = SourceReadState.Read });
-
-        marked.Select(message => message.ReadStateAtCapture).ShouldBe([SourceReadState.Read, SourceReadState.Unknown]);
-        marked.Select(message => message.Uid).ShouldBe([20L, 21L]);
-    }
-
     private static Func<IReadOnlyList<long>, CancellationToken, Task<IReadOnlyList<ImapFlagAnswer>>> Answering(
         List<IReadOnlyList<long>> asked, params ImapFlagAnswer[] answers) =>
         (uids, _) =>
@@ -127,7 +114,4 @@ public class ImapReadStateReaderTests
             asked.Add(uids);
             return Task.FromResult<IReadOnlyList<ImapFlagAnswer>>(answers.Where(answer => uids.Contains(answer.Uid)).ToList());
         };
-
-    private static SourceMessage Message(long uid) => new(
-        uid, $"{Validity}:{uid}", "Anna", "anna@example.org", "Subject", Received, "Body", false, MessagePlatform.Mail);
 }

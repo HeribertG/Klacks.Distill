@@ -1,7 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using MailKit;
 using MailKit.Search;
@@ -56,36 +55,45 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
                 unreadableUid, account.Id, collected.UnreadableErrorType);
         }
 
-        var messages = collected.Messages;
-        IReadOnlyDictionary<long, SourceReadState>? checkedStates = null;
-        var connectionLost = false;
-        if (readState is not null)
-        {
-            var flags = await ImapReadStateReader.ReadAsync(
-                readState,
-                uidValidity,
-                messages.Select(message => message.Uid).ToList(),
-                async (ids, token) => (await folder.FetchAsync(
-                        ids.Select(id => new UniqueId((uint)id)).ToList(), ImapReadStateReader.FlagsOnly, token))
-                    .Select(summary => new ImapFlagAnswer(summary.UniqueId.Id, summary.Flags))
-                    .ToList(),
-                cancellationToken);
-            if (flags.ErrorType is { } flagsError)
-            {
-                logger.LogWarning("Read state of source account {AccountId} could not be read: {ErrorType}", account.Id, flagsError);
-            }
+        var states = await ReadStatesAsync(account, folder, readState, uidValidity, collected.Messages, cancellationToken);
+        var messages = states is null ? collected.Messages : ImapReadStateMapper.ApplyCaptured(collected.Messages, states.Captured);
 
-            messages = ImapReadStateReader.WithCaptureStates(messages, flags.Captured);
-            checkedStates = flags.Checked;
-            connectionLost = flags.ConnectionLost;
-        }
-
-        if (!connectionLost)
+        if (states?.ConnectionLost != true)
         {
             await session.DisconnectAsync(cancellationToken);
         }
 
-        return new SourceFetchResult(uidValidity, messages, collected.UnreadableUid, folderTopUid, checkedStates);
+        return new SourceFetchResult(uidValidity, messages, collected.UnreadableUid, folderTopUid, states?.Checked);
+    }
+
+    private async Task<ImapReadStateResult?> ReadStatesAsync(
+        SourceAccount account,
+        IMailFolder folder,
+        MailReadStateRequest? readState,
+        long uidValidity,
+        IReadOnlyList<SourceMessage> messages,
+        CancellationToken cancellationToken)
+    {
+        if (readState is null)
+        {
+            return null;
+        }
+
+        var states = await ImapReadStateReader.ReadAsync(
+            readState,
+            uidValidity,
+            messages.Select(message => message.Uid).ToList(),
+            async (ids, token) => (await folder.FetchAsync(
+                    ids.Select(id => new UniqueId((uint)id)).ToList(), ImapReadStateReader.FlagsOnly, token))
+                .Select(summary => new ImapFlagAnswer(summary.UniqueId.Id, summary.Flags))
+                .ToList(),
+            cancellationToken);
+        if (states.ErrorType is { } flagsError)
+        {
+            logger.LogWarning("Read state of source account {AccountId} could not be read: {ErrorType}", account.Id, flagsError);
+        }
+
+        return states;
     }
 
     public async Task<StoredMessageFetch> FetchStoredAsync(

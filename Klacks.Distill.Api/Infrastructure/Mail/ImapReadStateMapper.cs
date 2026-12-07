@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
 using MailKit;
 
 namespace Klacks.Distill.Api.Infrastructure.Mail;
@@ -9,7 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// Turns the answer of one completed flags-only fetch into read states. <c>\Seen</c> is read, its absence unread; a message flagged
 /// <c>\Deleted</c> is gone (it waits for its removal); a UID answered without flags gives no state. A UID of a stored note that the
 /// completed answer does not contain is gone: the message left the folder. A new UID the answer misses gives no state, never gone.
-/// Read and gone are always two different states.
+/// Read and gone are always two different states. <see cref="ApplyCaptured"/> puts the captured states on the messages read in the
+/// pass; a message without one keeps unknown.
 /// </summary>
 internal static class ImapReadStateMapper
 {
@@ -50,6 +52,14 @@ internal static class ImapReadStateMapper
 
         return states;
     }
+
+    /// <param name="messages">The messages read in this pass</param>
+    /// <param name="captured">Read state per UID of those messages</param>
+    internal static IReadOnlyList<SourceMessage> ApplyCaptured(
+        IReadOnlyList<SourceMessage> messages, IReadOnlyDictionary<long, SourceReadState> captured) =>
+        messages
+            .Select(message => captured.TryGetValue(message.Uid, out var state) ? message with { ReadStateAtCapture = state } : message)
+            .ToList();
 
     private static Dictionary<long, MessageFlags?> FlagsByUid(IReadOnlyList<ImapFlagAnswer> answers) =>
         answers

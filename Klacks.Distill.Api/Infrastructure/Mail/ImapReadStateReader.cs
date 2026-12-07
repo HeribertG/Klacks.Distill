@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using MailKit;
 
@@ -53,12 +52,4 @@ internal static class ImapReadStateReader
         return new ImapReadStateResult(
             ImapReadStateMapper.Checked(checkUids, answers), ImapReadStateMapper.Captured(newUids, answers), false, null);
     }
-
-    /// <param name="messages">The messages read in this pass</param>
-    /// <param name="captured">Read state per UID of those messages</param>
-    internal static IReadOnlyList<SourceMessage> WithCaptureStates(
-        IReadOnlyList<SourceMessage> messages, IReadOnlyDictionary<long, SourceReadState> captured) =>
-        messages
-            .Select(message => captured.TryGetValue(message.Uid, out var state) ? message with { ReadStateAtCapture = state } : message)
-            .ToList();
 }
