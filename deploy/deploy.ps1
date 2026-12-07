@@ -3,7 +3,9 @@
 
 # Builds a Distill release on the build runner and installs it on the Distill server (native installation, docs/deployment.md).
 # Steps: a git bundle of -Ref (works for local branches that are never pushed) goes to the runner; build-release.sh builds UI, API,
-# WhatsApp helper and Klacks.Stt there under the runner's heavy lock; the archive comes back to THIS computer and goes on to the
+# WhatsApp helper and Klacks.Stt there under the runner's heavy lock (the Signal helper distill-sm is not built: this script downloads
+# the linux-amd64 binary and its notices from the sm-build release in deploy/distill-sm.pin with the owner's gh, a draft is enough,
+# checks both against the pinned SHA-256 and sends them along); the archive comes back to THIS computer and goes on to the
 # server (the server's key never leaves this computer, the runner never talks to the server); install-release.sh on the server
 # writes an encrypted dump first, unpacks, switches /opt/distill/current, restarts the services, checks them and switches back on a
 # failed check. While the first setup is open, the end of the install shows the setup link (it holds the one-time setup code); with
@@ -25,6 +27,7 @@ param(
     [string]$ServerHost = 'root@5.222.34.170',
     [string]$ServerKey = 'C:/SourceCode/Hetzner/distill_server_2026-12-04',
     [string]$LocalReleases = (Join-Path $HOME 'Klacks.Distill.Releases'),
+    [string]$SmRepository = 'HeribertG/Klacks.Distill',
     [switch]$SkipInstall,
     [switch]$HideSetupLink
 )
@@ -67,12 +70,34 @@ finally {
     & git -C $RepositoryPath branch -D $branch | Out-Null
 }
 
+# The Signal helper comes prebuilt from the sm-build release (a draft is enough) named in deploy/distill-sm.pin of this commit.
+$smPin = @{}
+& git -C $RepositoryPath show "${commit}:deploy/distill-sm.pin" | ForEach-Object {
+    $fields = $_.Trim() -split '\s+'
+    if ($fields.Count -eq 2) { $smPin[$fields[0]] = $fields[1] }
+}
+if ($smPin['tag'] -cnotmatch '^distill-sm-v\d{4}\.\d{2}\.\d+$' -or $smPin['sha256'] -cnotmatch '^[0-9a-f]{64}$' -or
+    $smPin['notices-sha256'] -cnotmatch '^[0-9a-f]{64}$') {
+    throw 'deploy/distill-sm.pin needs tag, sha256 and notices-sha256.'
+}
+$smFiles = @{ 'distill-sm-linux-amd64' = $smPin['sha256']; 'THIRD-PARTY-NOTICES.txt' = $smPin['notices-sha256'] }
+$smFolder = Join-Path $LocalReleases 'distill-sm'
+Remove-Item -LiteralPath $smFolder -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $smFolder | Out-Null
+foreach ($name in $smFiles.Keys) {
+    & gh release download $smPin['tag'] --repo $SmRepository --pattern $name --dir $smFolder
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $smFolder $name)).Hash.ToLowerInvariant()
+    if ($hash -cne $smFiles[$name]) { throw "$name of $($smPin['tag']) differs from deploy/distill-sm.pin." }
+}
+Copy-Item -LiteralPath (Join-Path $smFolder 'distill-sm-linux-amd64') -Destination (Join-Path $LocalReleases 'distill-sm-bin') -Force
+Copy-Item -LiteralPath (Join-Path $smFolder 'THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $LocalReleases 'distill-sm-notices.txt') -Force
+
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'build-release.sh') -Destination $LocalReleases -Force
 Push-Location $LocalReleases
 try {
     Invoke-Remote $RunnerHost $RunnerKey "mkdir -p $RunnerWork/in"
-    Copy-ToRemote $RunnerHost $RunnerKey @('distill.bundle', 'build-release.sh') "$RunnerWork/in"
-    $buildOutput = Invoke-Remote $RunnerHost $RunnerKey "flock -o $RunnerLock bash $RunnerWork/in/build-release.sh $RunnerWork $RunnerWork/in/distill.bundle $commit"
+    Copy-ToRemote $RunnerHost $RunnerKey @('distill.bundle', 'build-release.sh', 'distill-sm-bin', 'distill-sm-notices.txt') "$RunnerWork/in"
+    $buildOutput = Invoke-Remote $RunnerHost $RunnerKey "flock -o $RunnerLock bash $RunnerWork/in/build-release.sh $RunnerWork $RunnerWork/in/distill.bundle $commit $RunnerWork/in/distill-sm-bin $RunnerWork/in/distill-sm-notices.txt"
     $buildOutput | Where-Object { $_ -notmatch '^RELEASE_FILE=' } | ForEach-Object { Write-Host $_ }
     $remoteArchive = ($buildOutput | Where-Object { $_ -match '^RELEASE_FILE=' } | Select-Object -Last 1) -replace '^RELEASE_FILE=', ''
     if (-not $remoteArchive) { throw 'The runner reported no release file.' }
@@ -92,7 +117,9 @@ try {
     $releaseFacts = & (Join-Path $env:SystemRoot 'System32\tar.exe') -xOzf $archiveName "$($archiveName -replace '\.tar\.gz$', '')/RELEASE"
     $builtCommit = ($releaseFacts | Where-Object { $_ -match '^commit ' } | Select-Object -First 1) -replace '^commit ', ''
     if ($builtCommit -cne $commit) { throw 'RELEASE in the archive names another commit than the one that was sent to the runner.' }
-    Remove-Item -LiteralPath $bundle, (Join-Path $LocalReleases 'build-release.sh') -Force
+    Remove-Item -LiteralPath $bundle, (Join-Path $LocalReleases 'build-release.sh'), (Join-Path $LocalReleases 'distill-sm-bin'),
+        (Join-Path $LocalReleases 'distill-sm-notices.txt') -Force
+    Remove-Item -LiteralPath $smFolder -Recurse -Force
     Write-Host "Release archive: $localArchive"
 
     if (-not $SkipInstall) {

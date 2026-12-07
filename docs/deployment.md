@@ -124,6 +124,16 @@ the pre-deploy dump for that (see "Restore").
   (TLS), it is not a hash pinned in the repository.
 - `deploy.ps1` accepts only a release file name `distill-<date>-<time>-<commit10>.tar.gz` of the commit it sent, checks the SHA-256
   after the copy and that `RELEASE` in the archive names that commit.
+- Signal helper `distill-sm`: not built by `build-release.sh`. The workflow `sm-build` builds it twice per target and, with
+  `release_tag`, puts the identical binaries, `SHA256SUMS` and `THIRD-PARTY-NOTICES.txt` into a release draft.
+  `deploy/distill-sm.pin` names that tag and the SHA-256 of `distill-sm-linux-amd64` and of the notices. `deploy.ps1` downloads both
+  with the owner's `gh` (a draft is enough), checks them against the pin of the commit it builds and sends them to the runner;
+  `build-release.sh` checks them again, puts them into `helpers/` (`distill-sm`, `THIRD-PARTY-NOTICES-distill-sm.txt`) and
+  names tag and hash in `RELEASE`; `distill-install-release` checks the hash and writes `Helpers__Signal__Path` and
+  `Helpers__Signal__Sha256` into `release.env`. A new helper version: new draft in `sm-build`, then a new pin (see
+  `Klacks.Distill.Helpers/docs/bump.md`).
+  **Servers whose `distill-install-release` is older than 2026-12-07** do not write the Signal lines (the helper stays off):
+  run `bash deploy/server-setup.sh <host>` once more, as for the setup link.
 
 ## Allowing the owner's address (until gate L7)
 

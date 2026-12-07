@@ -4,7 +4,7 @@
 # Installs one release on the Distill server (installed as /usr/local/sbin/distill-install-release, run as root by deploy/deploy.ps1):
 # checks the archive against its .sha256, writes an encrypted dump first (distill-backup pre-deploy), unpacks into
 # /opt/distill/releases/<version> (root-owned, read-only for the services), writes release.env (path and SHA-256 of the WhatsApp
-# helper, which Distill checks before it starts the helper), switches the symlink /opt/distill/current in one rename, restarts
+# helper and, when RELEASE names it, of the Signal helper distill-sm; Distill checks them before it starts a helper), switches the symlink /opt/distill/current in one rename, restarts
 # distill-stt and distill-api and checks both (Stt on 127.0.0.1, the API on its unix socket as the user caddy, so a socket Caddy
 # cannot open fails the check, with the public Host header). A failed
 # check switches back to the previous release and restarts it. While the first setup is open (the setup code file exists), the end of a
@@ -83,10 +83,18 @@ chown -R root:root "$target"
 chmod -R go-w "$target"
 helper_sha="$(awk '/^distill-wa-sha256 /{print $2}' "$target/RELEASE")"
 [[ "$(sha256sum "$target/helpers/distill-wa" | cut -d' ' -f1)" == "$helper_sha" ]] || { echo "Helper hash differs from RELEASE." >&2; exit 1; }
-cat > "$target/release.env" <<EOF
-Helpers__WhatsApp__Path=$target/helpers/distill-wa
-Helpers__WhatsApp__Sha256=$helper_sha
-EOF
+sm_sha="$(awk '/^distill-sm-sha256 /{print $2}' "$target/RELEASE")"
+if [[ -n "$sm_sha" ]]; then
+  [[ "$(sha256sum "$target/helpers/distill-sm" | cut -d' ' -f1)" == "$sm_sha" ]] || { echo "Signal helper hash differs from RELEASE." >&2; exit 1; }
+fi
+{
+  echo "Helpers__WhatsApp__Path=$target/helpers/distill-wa"
+  echo "Helpers__WhatsApp__Sha256=$helper_sha"
+  if [[ -n "$sm_sha" ]]; then
+    echo "Helpers__Signal__Path=$target/helpers/distill-sm"
+    echo "Helpers__Signal__Sha256=$sm_sha"
+  fi
+} > "$target/release.env"
 chmod 0644 "$target/release.env"
 
 switch_to "$target"

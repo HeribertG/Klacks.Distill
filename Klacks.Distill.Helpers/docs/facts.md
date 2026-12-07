@@ -820,3 +820,18 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   their own concurrency group and are not cancelled by a later dispatch.
 - Release assets carry no executable bit: the server install has to `chmod +x` the linux binary.
 - The notes link to the source tree at the commit; the link works once the repository is public.
+
+## 2026-12-07 server release with distill-sm (plan B, task B5)
+
+- First draft: `distill-sm-v2026.12.1` from sm-build 47809866040 (commit `52707d7f`), 6 assets. `gh release download` finds a
+  draft by its tag (gh 2.85, owner account); the downloaded files match `SHA256SUMS`, the notices match the committed file.
+- `deploy/distill-sm.pin` pins tag, `sha256` of `distill-sm-linux-amd64` and `notices-sha256`. `deploy.ps1` reads the pin of the
+  commit it builds, `build-release.sh` checks both hashes again, `install-release.sh` checks the binary against `RELEASE` and
+  writes the Signal lines into `release.env` only when `RELEASE` names the helper (older archives keep installing).
+- Sandbox check on the Hostinger runner (systemd 255): the CI binary under `systemd-run` with `DynamicUser=yes` and every
+  hardening property of `distill-api.service` answers hello and bye, exit 0. Started directly as the unit's main process it ends
+  with 3 (protocol fault) at once: the helper is a session leader there and `setpgid(0, 0)` in `lifetime.Prepare` fails with
+  EPERM. Under the API it is a child process, so the probe ran it below `/bin/sh -c`. Any launcher that starts a helper as its
+  own unit or with `setsid` would hit the same exit 3 (applies to distill-wa as well).
+- A server whose installed `distill-install-release` predates this change writes no Signal lines (the helper stays off) until
+  `deploy/server-setup.sh` is run once more.

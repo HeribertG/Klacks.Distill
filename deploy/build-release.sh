@@ -9,8 +9,10 @@
 # helper. Klacks.Stt must be exactly the commit of deploy/stt-commit (a moved tag stops the build). The UI packages install with
 # --ignore-scripts (no install script of a dependency runs on the runner). The Go archive is checked against the SHA-256 that go.dev
 # lists (trust in go.dev, not a pinned hash). Called by deploy/deploy.ps1 under the runner's heavy lock; the source comes from a git bundle (the branch is never pushed).
+# The Signal helper distill-sm is not built here: deploy.ps1 brings the linux-amd64 binary and its notices from the sm-build
+# release named in deploy/distill-sm.pin; both must match the SHA-256 values pinned there for the bundled commit.
 #
-# Usage: build-release.sh <work-folder> <bundle-file> <commit>
+# Usage: build-release.sh <work-folder> <bundle-file> <commit> <distill-sm-binary> <distill-sm-notices>
 
 set -euo pipefail
 umask 022
@@ -18,6 +20,8 @@ umask 022
 readonly work="${1:?work folder}"
 readonly bundle="${2:?git bundle}"
 readonly commit="${3:?commit}"
+readonly sm_binary="${4:?distill-sm binary}"
+readonly sm_notices="${5:?distill-sm notices}"
 readonly stt_repository="https://github.com/HeribertG/Klacks.Stt.git"
 readonly go_downloads="https://go.dev/dl"
 
@@ -70,6 +74,19 @@ echo "== WhatsApp helper"
        go build -trimpath -buildvcs=true -ldflags='-s -w -buildid=' -o "$stage/helpers/distill-wa" ./cmd/distill-wa )
 helper_sha="$(sha256sum "$stage/helpers/distill-wa" | cut -d' ' -f1)"
 
+echo "== Signal helper (prebuilt by sm-build)"
+sm_pin_file="$src/deploy/distill-sm.pin"
+sm_tag="$(awk '$1 == "tag" { print $2 }' "$sm_pin_file")"
+sm_pin="$(awk '$1 == "sha256" { print $2 }' "$sm_pin_file")"
+sm_notices_pin="$(awk '$1 == "notices-sha256" { print $2 }' "$sm_pin_file")"
+[[ "$sm_tag" =~ ^distill-sm-v[0-9]{4}\.[0-9]{2}\.[0-9]+$ && "$sm_pin" =~ ^[0-9a-f]{64}$ && "$sm_notices_pin" =~ ^[0-9a-f]{64}$ ]] \
+  || { echo "deploy/distill-sm.pin needs tag, sha256 and notices-sha256." >&2; exit 1; }
+sm_sha="$(sha256sum "$sm_binary" | cut -d' ' -f1)"
+[[ "$sm_sha" == "$sm_pin" ]] || { echo "distill-sm differs from deploy/distill-sm.pin." >&2; exit 1; }
+[[ "$(sha256sum "$sm_notices" | cut -d' ' -f1)" == "$sm_notices_pin" ]] || { echo "The distill-sm notices differ from deploy/distill-sm.pin." >&2; exit 1; }
+install -m 0755 "$sm_binary" "$stage/helpers/distill-sm"
+install -m 0644 "$sm_notices" "$stage/helpers/THIRD-PARTY-NOTICES-distill-sm.txt"
+
 echo "== Klacks.Stt $stt_version"
 git clone --quiet --depth 1 --branch "v$stt_version" "$stt_repository" "$work/stt-src"
 [[ "$(git -C "$work/stt-src" rev-parse HEAD)" == "$stt_commit" ]]   || { echo "Klacks.Stt v$stt_version is not the pinned commit of deploy/stt-commit." >&2; exit 1; }
@@ -84,6 +101,8 @@ stt $stt_version
 stt-commit $stt_commit
 go $go_version
 distill-wa-sha256 $helper_sha
+distill-sm-tag $sm_tag
+distill-sm-sha256 $sm_sha
 EOF
 
 tar -C "$out" -czf "$out/distill-$version.tar.gz" "distill-$version"
