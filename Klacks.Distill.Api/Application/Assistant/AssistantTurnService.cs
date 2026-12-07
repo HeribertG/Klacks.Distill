@@ -8,6 +8,7 @@
 /// restored on the way back. A failure is an error event with a code; a cancellation by the caller sends and stores nothing; only an
 /// answered turn is stored (the owner's message and the shown answer, in plain text). Logs carry counts, names and codes only.
 /// What happens with actions (confirmation before the model, cancel, cards, the stop at a proposal) is in AssistantTurnActionSteps.
+/// A navigation the skill asked for is sent as one navigate event after the skill calls of its round.
 /// @param resolver - Gives the default model with its masking session
 /// @param history - The stored thread
 /// @param catalogue - The skills offered to the model
@@ -19,11 +20,13 @@
 /// @param timeProvider - Drives the turn time limit and the retry backoff
 /// @param logger - Receives names, counts and codes only
 /// @param actions - The action steps of the turn
+/// @param navigation - The navigation the skills asked for in the turn
 /// </summary>
 
 using System.Text;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Assistant.Actions;
+using Klacks.Distill.Api.Application.Assistant.Navigation;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
@@ -50,7 +53,8 @@ public sealed class AssistantTurnService(
     IDistillClock clock,
     TimeProvider timeProvider,
     ILogger<AssistantTurnService> logger,
-    AssistantTurnActionSteps actions) : IAssistantTurnService
+    AssistantTurnActionSteps actions,
+    AssistantNavigationTurnState navigation) : IAssistantTurnService
 {
     private readonly AssistantUsageMeter _meter = new(usage, settings, breaker, clock, logger);
     private readonly AssistantToolRunner _tools = new(catalogue, logger, () => actions.ProposalMade);
@@ -72,6 +76,7 @@ public sealed class AssistantTurnService(
         try
         {
             actions.Begin();
+            navigation.Reset();
             if (await actions.TryConfirmAsync(request, cancellationToken) is { } confirmed)
             {
                 await sink.BeginAsync(cancellationToken);
@@ -245,6 +250,11 @@ public sealed class AssistantTurnService(
             foreach (var executed in actions.TakeExecutedEvents())
             {
                 await emit(executed);
+            }
+
+            if (navigation.TakePending() is { } kind)
+            {
+                await emit(AssistantStreamEvent.NavigateToAddAccount(kind));
             }
 
             if (actions.ProposalMade)

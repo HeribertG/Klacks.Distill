@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Application.Assistant.Navigation;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Infrastructure.Repositories;
@@ -11,13 +12,13 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The assistant's skills and its catalogue are registered in the real application: a scope resolves the catalogue with the thirteen
-/// read-only skills and the nine action skills (which say they are not read-only), the proposer and the one store of the open proposal, and the read side of the usage is the same repository the pipeline writes through.
+/// The assistant's skills and its catalogue are registered in the real application: a scope resolves the catalogue with the fourteen
+/// read-only skills and the nine action skills (which say they are not read-only), the proposer, the one store of the open proposal and one navigation state per scope, and the read side of the usage is the same repository the pipeline writes through.
 /// </summary>
 [TestFixture]
 public class AssistantSkillRegistrationTests
 {
-    private const int ReadSkillCount = 13;
+    private const int ReadSkillCount = 14;
     private const int ActionSkillCount = 9;
 
     private DistillApiFactory _factory = null!;
@@ -43,6 +44,8 @@ public class AssistantSkillRegistrationTests
         catalogue.Skills.Count(skill => !skill.IsReadOnly && skill is IAssistantActionSkill).ShouldBe(ActionSkillCount);
         catalogue.Functions.Count.ShouldBe(ReadSkillCount + ActionSkillCount);
         scope.ServiceProvider.GetRequiredService<IAssistantActionProposer>().ShouldNotBeNull();
+        scope.ServiceProvider.GetRequiredService<AssistantNavigationTurnState>()
+            .ShouldBeSameAs(scope.ServiceProvider.GetRequiredService<AssistantNavigationTurnState>());
         await using var other = _factory.Services.CreateAsyncScope();
         other.ServiceProvider.GetRequiredService<IPendingAssistantActionStore>()
             .ShouldBeSameAs(scope.ServiceProvider.GetRequiredService<IPendingAssistantActionStore>());

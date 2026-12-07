@@ -74,6 +74,11 @@ public sealed record AssistantStreamEvent(string Name, IReadOnlyDictionary<strin
                 [AssistantSseEvents.OutcomeField] = AssistantActionOutcome.Cancelled.ToString(),
             });
 
+    public static AssistantStreamEvent NavigateToAddAccount(SourceKind kind) =>
+        new(
+            AssistantSseEvents.Navigate,
+            new Dictionary<string, object> { [AssistantSseEvents.TargetField] = AssistantSseEvents.AddAccountTarget, [AssistantSseEvents.KindField] = kind.ToString() });
+
     public static AssistantStreamEvent Error(AssistantErrorCode code) =>
         new(AssistantSseEvents.Error, new Dictionary<string, object> { [AssistantSseEvents.CodeField] = code.ToString() });
 

@@ -46,6 +46,7 @@ public class AssistantToStringGuardTests
         ["AssistantStateResult.NoteLanguage"] = "the configured short language code, checked against the note language pattern",
         ["AssistantStateResult.ReplyVoice"] = "one of the ten fixed voice ids",
         ["AssistantOwnerNotificationsResult.QuietHours"] = "the fixed quiet hours of the installation, a Distill constant (22:00-07:00), no message content",
+        ["AssistantNavigationResult.Note"] = "the fixed sentence of the navigation skill, a Distill constant, no message content",
     };
 
     [Test]

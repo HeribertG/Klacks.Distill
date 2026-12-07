@@ -4,7 +4,9 @@
 /// The names of the server-sent events of an assistant turn and of the fields their data carries. The events hold nothing but the
 /// restored answer text, the name of a catalogue skill, a flag, a code or the number of successful skill calls of the turn: never a parameter, a
 /// result or a pseudonym. The two action events carry the card Distill renders: ids, the kind, the outcome, values from the fixed domain
-/// of the kind and the topics of the notes, read by id from the notes the assistant may see (never taken from the model).
+/// of the kind and the topics of the notes, read by id from the notes the assistant may see (never taken from the model). A navigate
+/// event carries the fixed target add_account and the name of one source kind (a value of the enum, never a parameter text, a URL or
+/// a result).
 /// </summary>
 
 namespace Klacks.Distill.Api.Application.Constants;
@@ -19,6 +21,7 @@ public static class AssistantSseEvents
     public const string Error = "error";
     public const string ActionProposed = "action_proposed";
     public const string ActionResult = "action_result";
+    public const string Navigate = "navigate";
 
     public const string TextField = "text";
     public const string SkillField = "skill";
@@ -36,4 +39,7 @@ public static class AssistantSseEvents
     public const string ExpiresUtcField = "expiresUtc";
     public const string NotesField = "notes";
     public const string CanUndoField = "canUndo";
+    public const string TargetField = "target";
+
+    public const string AddAccountTarget = "add_account";
 }

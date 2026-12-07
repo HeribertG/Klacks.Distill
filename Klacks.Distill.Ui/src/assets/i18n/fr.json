@@ -381,6 +381,7 @@
   "assistant.skill.list-failed-messages": "Vérifie les messages abandonnés",
   "assistant.skill.list-notes": "Lit vos notes",
   "assistant.skill.list-owner-notifications": "Vérifie les notifications ouvertes",
+  "assistant.skill.open-add-account": "Ouvre le dialogue « Ajouter un compte »",
   "assistant.skill.other": "Y travaille",
   "assistant.skill.search-notes": "Cherche dans vos notes",
   "assistant.skill.set-automatic-reading": "Prépare la lecture automatique",

@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Assistant.Actions;
+using Klacks.Distill.Api.Application.Assistant.Navigation;
 using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
@@ -41,6 +42,11 @@ internal sealed class AssistantTurnHarness
     /// skills of the test were built on another one.
     /// </summary>
     internal ActionTestWorld Actions { get; init; } = new();
+
+    /// <summary>
+    /// The navigation state of the turn; set it before the first turn when a navigation skill of the test was built on another one.
+    /// </summary>
+    internal AssistantNavigationTurnState Navigation { get; init; } = new();
 
     internal ILLMProvider Provider { get; }
 
@@ -90,5 +96,6 @@ internal sealed class AssistantTurnHarness
         Clock,
         Time,
         new CapturingLogger<AssistantTurnService>(Logs),
-        new AssistantTurnActionSteps(Actions.Store, Actions.Service(), Actions.Turn));
+        new AssistantTurnActionSteps(Actions.Store, Actions.Service(), Actions.Turn),
+        Navigation);
 }

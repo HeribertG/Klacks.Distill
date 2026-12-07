@@ -381,6 +381,7 @@
   "assistant.skill.list-failed-messages": "Prüft aufgegebene Nachrichten",
   "assistant.skill.list-notes": "Liest deine Notizen",
   "assistant.skill.list-owner-notifications": "Prüft die offenen Benachrichtigungen",
+  "assistant.skill.open-add-account": "Öffnet den Dialog «Konto hinzufügen»",
   "assistant.skill.other": "Arbeitet daran",
   "assistant.skill.search-notes": "Durchsucht deine Notizen",
   "assistant.skill.set-automatic-reading": "Bereitet das automatische Abrufen vor",
