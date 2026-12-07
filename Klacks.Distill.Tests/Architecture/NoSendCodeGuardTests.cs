@@ -8,7 +8,6 @@ namespace Klacks.Distill.Tests.Architecture;
 [TestFixture]
 public partial class NoSendCodeGuardTests
 {
-    private const string MailKitMarker = "MailKit";
     private const string OwnerNotificationContractFile = "Infrastructure/OwnerNotifications/TelegramBotApiContract.cs";
     private const string BotSendMethod = "sendMessage";
     private const string BotApiBaseAddress = "https://api.telegram.org";
@@ -352,6 +351,39 @@ public partial class NoSendCodeGuardTests
         FindForbiddenTokens("using MailKit;\n" + line).ShouldContain(token);
     }
 
+    [TestCase("Infrastructure/Mail/ImapConnectionTester.cs")]
+    [TestCase("Infrastructure\\Mail\\ImapConnectionTester.cs")]
+    public void A_write_in_the_mail_folder_is_found_without_a_mailkit_using(string relativePath)
+    {
+        FindForbiddenTokens("session.Folder.Expunge();", relativePath).ShouldBe([".Expunge("]);
+    }
+
+    [TestCase("internal static void Drop(ImapFolderSession session) => session.Folder.Expunge();")]
+    [TestCase("internal static void Drop(IMailFolder folder) => folder.Expunge();")]
+    public void A_write_in_a_file_that_names_the_folder_session_or_the_folder_type_is_found_anywhere(string source)
+    {
+        FindForbiddenTokens(source, "Infrastructure/Other/Probe.cs").ShouldBe([".Expunge("]);
+    }
+
+    [Test]
+    public void The_message_mapper_may_append_to_its_string_builder_only_while_it_names_no_mailkit_type()
+    {
+        FindForbiddenTokens("builder.Append(text);", MailCodeFiles.MessageMapperFile).ShouldBeEmpty();
+        FindForbiddenTokens("builder.Append(text);", "Infrastructure/Mail/Other.cs").ShouldBe([".Append("]);
+        FindForbiddenTokens("using MailKit;\nbuilder.Append(text);", MailCodeFiles.MessageMapperFile).ShouldBe([".Append("]);
+    }
+
+    [Test]
+    public void The_string_builder_allowance_is_still_needed()
+    {
+        MailCodeFiles.NonMailKitMembers.Keys.ShouldBe([MailCodeFiles.MessageMapperFile]);
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.ApiRoot(), MailCodeFiles.MessageMapperFile));
+
+        source.ShouldContain(
+            $".{MailCodeFiles.AppendMember}(", customMessage: "An allowance the file no longer needs must be removed from MailCodeFiles.");
+        MailCodeFiles.NamesAMarker(source).ShouldBeFalse();
+    }
+
     [Test]
     public void Every_slack_method_named_in_the_api_source_is_an_allowed_read_method()
     {
@@ -432,9 +464,10 @@ public partial class NoSendCodeGuardTests
     {
         var allowed = AllowedSendSites.TryGetValue(relativePath.Replace('\\', '/'), out var sites) ? sites : [];
         var tokens = ForbiddenTokens.Where(token => !allowed.Contains(token, StringComparer.Ordinal));
-        if (source.Contains(MailKitMarker, StringComparison.Ordinal))
+        if (MailCodeFiles.IsMailCode(relativePath, source))
         {
-            tokens = tokens.Concat(ForbiddenImapWriteMembers);
+            var allowedMembers = MailCodeFiles.AllowedNonMailKitMembers(relativePath, source).Select(member => $".{member}(").ToList();
+            tokens = tokens.Concat(ForbiddenImapWriteMembers.Where(token => !allowedMembers.Contains(token, StringComparer.Ordinal)));
         }
 
         return tokens.Where(token => source.Contains(token, StringComparison.Ordinal)).ToList();
