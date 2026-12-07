@@ -36,7 +36,17 @@ public sealed class ChannelSetupController(IMediator mediator) : ControllerBase
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> Choose([FromBody] ChooseChannelsInput input, CancellationToken cancellationToken)
     {
-        var kinds = input.Kinds!.Select(name => Enum.Parse<SourceKind>(name!)).ToList();
+        var kinds = new List<SourceKind>();
+        foreach (var name in input.Kinds ?? [])
+        {
+            if (!SourceKindNames.TryParseExact(name, out var kind))
+            {
+                return Refused(ChannelSetupErrorTexts.KindsKey, ChannelSetupErrorTexts.KindUnknown);
+            }
+
+            kinds.Add(kind);
+        }
+
         var result = await mediator.Send(new ChooseChannelsCommand(kinds), cancellationToken);
         return result == ChannelSetupWriteResult.Done
             ? NoContent()
