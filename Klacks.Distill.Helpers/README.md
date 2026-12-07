@@ -27,7 +27,7 @@ The library is `go.mau.fi/whatsmeow`, `go.mau.fi/libsignal` and `go.mau.fi/util`
 - no `replace` directive except the Signal helper's replace of the own module, and no `vendor` folder;
 - no package that imports a library package (outside the data packages) together with `encoding/json`, `encoding/gob`,
   `encoding/xml`, `encoding/asn1`, `reflect` or `unsafe`, which could write a library value's fields without naming them
-  (`json.Unmarshal(b, cli)`); `core/logsink` is excused, it encodes only its own log lines.
+  (`json.Unmarshal(b, cli)`); no package needs an excuse (`ReflectiveImportExcuses` is empty since the 2026-12-07 logsink split).
 
 The guard also refuses the ways around those checks that a review found: a library value converted to an interface that is not
 the library's own (also as a type argument for a constraint with methods, or by a type assertion to such an interface), field
@@ -226,8 +226,9 @@ brings. Whoever has the store and its key has the root of your Signal account, n
 - A group admin's deletion of a message is ignored (the noted preview stays); payments and gift badges in a direct message give
   no note; a reply to your story is noted as a normal direct message; an edit does not update the preview (L7).
 - After Signal logs the device out (`loggedOut`), neither the library nor the helper deletes the keys: the helper writes `bye` and
-  exits, and the root secrets stay in the encrypted store until Distill deletes the link folder. Distill does that as soon as the
-  helper process has ended, also when it can no longer read the account's protected secret.
+  exits, and the root secrets stay in the encrypted store until Distill deletes the link folder. Distill does that when the helper
+  process has ended, also when it can no longer read the account's protected secret; a folder whose deletion fails (a file still
+  held open) stays until the account is linked again or removed.
 - If a link is cancelled in its last seconds and the library fails after Signal's server already confirmed the device, your phone
   may keep an inactive entry under "Linked devices"; remove it there.
 

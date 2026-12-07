@@ -25,6 +25,7 @@ import (
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session/sessiontest"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/adapter"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/walog"
 )
 
 const (
@@ -154,7 +155,7 @@ func TestNoKeyPhoneNameOrTextReachesStderrAndStdoutHoldsOnlyContractLines(t *tes
 	h.next()
 	h.next()
 
-	library := h.sink.WhatsAppLogger()
+	library := walog.New(h.sink)
 	library.Warnf("failed for %s with %s", ownerPhone, senderName)
 	library.Errorf("key %s code %s", storeKeyText, pairingCode)
 	library.Infof("chat %s", groupLabel)
@@ -228,7 +229,7 @@ func TestTheTripwireEndsTheHelperWithExitCodeFive(t *testing.T) {
 	fake := &sessiontest.Fake{Self: &contract.Self{Key: "2X6XV2P3CR47AGJDN44N6BEHER", PhoneLast2: "42"}}
 	fake.AfterOpen = func(*sessiontest.Fake) {
 		node := waBinary.Node{Tag: "presence", Attrs: waBinary.Attrs{"type": "available"}}
-		h.sink.WhatsAppLogger().Sub("Send").Debugf("%s", &node)
+		walog.New(h.sink).Sub("Send").Debugf("%s", &node)
 	}
 	h = startHelper(t, fake)
 	h.next()

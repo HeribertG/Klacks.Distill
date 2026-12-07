@@ -57,9 +57,9 @@ func newSignal(sink *logsink.Sink, trip func()) session.Adapter {
 // runWith serves one helper session. stdout carries contract lines only; every other writer the process owns is silenced
 // first, because a library writing to the standard logger would write to stderr and one writing to stdout would break the
 // contract. slog.SetDefault comes first: it also redirects the standard logger, which log.SetOutput then discards again.
-// Signal's Rust logs reach Go through the adapter's SetLogger in Open, so logsink.SilenceLibsignal (the WhatsApp libsignal)
+// Signal's Rust logs reach Go through the adapter's SetLogger in Open, so the WhatsApp side's libsignal silencing (wa/walog)
 // is not needed. exit ends the process when the library is about to send what the helper must never send (the tripwire); it
-// must not return in production; trip blocks if it does (fail closed), and the adapter gets the same function. zerolog's
+// must not return in production; trip blocks if it does (fail closed), and the adapter is its only caller. zerolog's
 // global level is only read, never set.
 func runWith(stdin io.Reader, stdout, stderr io.Writer, newAdapter func(*logsink.Sink, func()) session.Adapter, exit func(int)) int {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
@@ -73,7 +73,6 @@ func runWith(stdin io.Reader, stdout, stderr io.Writer, newAdapter func(*logsink
 		exit(session.ExitTripwire)
 		select {}
 	}
-	sink.SetTripwire(trip)
 	ticks, stopTicks := heartbeatTicks()
 	defer stopTicks()
 	library, built := buildFacts()

@@ -52,15 +52,16 @@
       <div class="block-head">
         <h4 id="microphone-test-check-title" class="block-title">{{ 'settings.speech.microphone.check.title' | translate }}</h4>
         <button
-          appIconCommand
           type="button"
+          class="btn btn-sm normal-btn me-0"
           id="microphone-test-check-run"
-          [label]="'settings.speech.microphone.check.run' | translate"
+          aria-describedby="microphone-test-check-title"
+          [class.disabled]="test.diagnosing() || test.phase() !== 'idle'"
           [attr.aria-disabled]="test.diagnosing() || test.phase() !== 'idle'"
           [attr.aria-busy]="test.diagnosing()"
           (click)="test.runCheck()"
         >
-          <fa-icon [icon]="icons.runCheck" aria-hidden="true" />
+          {{ 'settings.speech.microphone.check.run' | translate }}
         </button>
       </div>
       <ul id="microphone-test-checks" class="check-list" aria-labelledby="microphone-test-check-title" aria-live="polite">

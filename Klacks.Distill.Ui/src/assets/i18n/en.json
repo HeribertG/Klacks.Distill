@@ -1873,7 +1873,7 @@
   "settings.speech.microphone.check.name-secure-context": "Secure connection",
   "settings.speech.microphone.check.name-speech": "Speech recognition",
   "settings.speech.microphone.check.pending": "Not checked yet",
-  "settings.speech.microphone.check.run": "Run the check",
+  "settings.speech.microphone.check.run": "Start",
   "settings.speech.microphone.check.running": "Checking …",
   "settings.speech.microphone.check.secure-failed": "The page runs neither on https nor on localhost; the browser then blocks the microphone.",
   "settings.speech.microphone.check.secure-ok": "The page runs on https or on localhost.",

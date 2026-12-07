@@ -16,18 +16,25 @@ func TestOnlyFixedCodesAndNoText(t *testing.T) {
 	s.SetLevel(LevelWarning)
 	s.Warn(CodeAckTimeout, 1)
 	s.Info(CodeStarted)
-	bridge := s.WhatsAppLogger()
-	bridge.Warnf("failed for +4915112345678 text %s", "secret message")
-	bridge.Errorf("boom %v", "key AAECAwQ")
+	s.WarnCode(CodeLibraryWarning)
+	s.Error(CodeLibraryError)
 	got := out.String()
 	want := "{\"level\":\"warning\",\"code\":\"ackTimeout\",\"n\":1}\n{\"level\":\"warning\",\"code\":\"libraryWarning\"}\n{\"level\":\"error\",\"code\":\"libraryError\"}\n"
 	if got != want {
 		t.Fatalf("got %q", got)
 	}
-	for _, secret := range []string{"4915112345678", "secret", "AAECAwQ"} {
-		if strings.Contains(got, secret) {
-			t.Fatalf("leaked %s", secret)
-		}
+}
+
+func TestTheTripwireIsNilUntilSetAndThenTheInstalledFunction(t *testing.T) {
+	s := New(&bytes.Buffer{}, time.Now)
+	if s.Tripwire() != nil {
+		t.Fatal("a new sink has a tripwire")
+	}
+	tripped := 0
+	s.SetTripwire(func() { tripped++ })
+	s.Tripwire()()
+	if tripped != 1 {
+		t.Fatalf("tripped %d times", tripped)
 	}
 }
 

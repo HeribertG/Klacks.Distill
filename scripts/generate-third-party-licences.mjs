@@ -3,11 +3,16 @@
 /**
  * Writes the licence texts of every third-party component that Distill ships into Klacks.Distill.Ui/src/assets/licences/:
  * web.txt (the npm packages of the web interface), server.txt (the .NET runtime and the NuGet packages of a release publish of the Api) and
- * helpers.txt (the Go modules linked into the linked-device helper programs for Windows, Linux and macOS, and the Go standard library),
+ * helpers.txt (the Go modules linked into the linked-device helper programs, and the Go standard library: the programs under cmd/ of
+ * Klacks.Distill.Helpers for Windows, Linux and macOS, and distill-sm of the module sm for Windows and Linux, each on amd64 and
+ * arm64; every module names the programs that use it),
  * plus third-party-licences.json for the page "Licences of the components used": the same components per part, each
  * distinct licence text once with the components that use it.
- * Run it after a dependency change: node scripts/generate-third-party-licences.mjs [--helpers <path of Klacks.Distill.Helpers>]
- * Needs node_modules in Klacks.Distill.Ui (npm ci), the .NET SDK and Go. It stops when a component has no licence text.
+ * Run it after a dependency change:
+ * node scripts/generate-third-party-licences.mjs [--only web|server|helpers] [--helpers <path of Klacks.Distill.Helpers>]
+ * --only rebuilds one part; the other parts are taken unchanged from the existing third-party-licences.json.
+ * Needs node_modules in Klacks.Distill.Ui (npm ci) for web, the .NET SDK for server and Go for helpers. It stops when a
+ * component has no licence text.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -25,6 +30,8 @@ const CATALOGUE_FILE = 'third-party-licences.json';
 const LABEL_SEPARATOR = ', ';
 const LICENCE_FILE = /^(licen[cs]e|copying)(\.(md|txt))?$/i;
 const TARGET_SYSTEMS = ['windows', 'linux', 'darwin'];
+const SIGNAL_TARGET_SYSTEMS = ['windows', 'linux'];
+const TARGET_ARCHITECTURES = ['amd64', 'arm64'];
 const NOTICE_FILE = /^(notice|third-party-notices)(\.(md|txt))?$/i;
 
 const NUGET_UPSTREAM = [
@@ -66,6 +73,7 @@ function classify(rawText) {
     return 'PostgreSQL';
   }
   if (/MIT No Attribution/i.test(text)) return 'MIT-0';
+  if (/GNU AFFERO GENERAL PUBLIC LICENSE\s+Version 3/i.test(text)) return 'AGPL-3.0';
   if (/GNU GENERAL PUBLIC LICENSE\s+Version 3/i.test(text)) return 'GPL-3.0';
   if (/Mozilla Public License,? Version 2\.0/i.test(text)) return 'MPL-2.0';
   if (/Apache License,?\s+Version 2\.0/i.test(text)) return 'Apache-2.0';
@@ -87,14 +95,15 @@ const read = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/\
 const filesIn = (dir, pattern) => readdirSync(dir, { withFileTypes: true })
   .filter((entry) => entry.isFile() && pattern.test(entry.name)).map((entry) => join(dir, entry.name)).sort();
 
-function entry({ name, version, licence, source, texts }) {
+function entry({ name, version, licence, source, usedBy, texts }) {
   if (texts.length === 0) throw new Error(`No licence text for ${name} ${version}`);
-  return { name, version, licence, source, texts };
+  return { name, version, licence, source, usedBy, texts };
 }
 
-function asText({ name, version, licence, source, texts }) {
+function asText({ name, version, licence, source, usedBy, texts }) {
   const head = [`Package: ${name}`, `Version: ${version}`, `License: ${licence}`];
   if (source) head.push(`Source: ${source}`);
+  if (usedBy) head.push(`Used by: ${usedBy.join(LABEL_SEPARATOR)}`);
   return `${head.join('\n')}\n\n${texts.join(`\n\n${SEPARATOR.replace(/-/g, '.')}\n\n`)}\n\n${SEPARATOR}\n`;
 }
 
@@ -215,24 +224,81 @@ function serverEntries() {
 
 function helperEntries() {
   if (!helpersRoot || !existsSync(join(helpersRoot, 'go.mod'))) throw new Error('Klacks.Distill.Helpers not found; pass --helpers <path>');
-  const env = { ...process.env, GOFLAGS: '-mod=mod' };
-  const goRun = (goArgs) => execFileSync('go', goArgs, { cwd: helpersRoot, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
-  const modules = [...new Set(goRun(['list', '-deps', '-f', '{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}', './cmd/...'])
-    .split('\n').map((line) => line.trim()).filter(Boolean))].sort();
-  const goRoot = goRun(['env', 'GOROOT']).trim();
-  const goVersion = goRun(['env', 'GOVERSION']).trim();
-  const standardLibrary = entry({ name: 'Go standard library', version: goVersion, licence: 'BSD-3-Clause', source: 'https://go.dev', texts: [read(join(goRoot, 'LICENSE'))] });
-  return [standardLibrary, ...modules.map((path) => {
-    const { Dir, Version } = JSON.parse(goRun(['list', '-m', '-json', path]));
-    const texts = [...filesIn(Dir, LICENCE_FILE).map(read), ...filesIn(Dir, NOTICE_FILE).map(read).map(markNotice)];
-    if (texts.length === 0) throw new Error(`No licence text for ${path} ${Version}`);
-    return entry({ name: path, version: Version, licence: classify(texts[0]), source: `https://pkg.go.dev/${path}`, texts });
+  const goRun = (goArgs, cwd, extra = {}) => execFileSync('go', goArgs,
+    { cwd, encoding: 'utf8', env: { ...process.env, GOFLAGS: '-mod=readonly', ...extra }, maxBuffer: 64 * 1024 * 1024 });
+  const ownModule = goRun(['list', '-m'], helpersRoot).trim();
+  const builds = [
+    { cwd: helpersRoot, cgo: '0', systems: TARGET_SYSTEMS, programs: readdirSync(join(helpersRoot, 'cmd'), { withFileTypes: true })
+      .filter((dir) => dir.isDirectory()).map((dir) => dir.name).sort() },
+    { cwd: join(helpersRoot, 'sm'), cgo: '1', systems: SIGNAL_TARGET_SYSTEMS, programs: ['distill-sm'] },
+  ];
+  const modules = new Map();
+  for (const { cwd, cgo, systems, programs } of builds) {
+    for (const program of programs) {
+      for (const system of systems) {
+        for (const architecture of TARGET_ARCHITECTURES) {
+          goRun(['list', '-deps', '-f', '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}', `./cmd/${program}`], cwd,
+            { GOOS: system, GOARCH: architecture, CGO_ENABLED: cgo })
+            .split('\n').map((line) => line.trim()).filter(Boolean).forEach((line) => {
+              const [path, version] = line.split(' ');
+              if (path === ownModule) return;
+              if (!modules.has(path)) modules.set(path, new Map());
+              if (!modules.get(path).has(version)) modules.get(path).set(version, { cwd, programs: new Set() });
+              modules.get(path).get(version).programs.add(program);
+            });
+        }
+      }
+    }
+  }
+  const allPrograms = [...new Set(builds.flatMap(({ programs }) => programs))].sort();
+  const goRoot = goRun(['env', 'GOROOT'], helpersRoot).trim();
+  const goVersion = goRun(['env', 'GOVERSION'], helpersRoot).trim();
+  const standardLibrary = entry({ name: 'Go standard library', version: goVersion, licence: 'BSD-3-Clause', source: 'https://go.dev',
+    usedBy: allPrograms, texts: [read(join(goRoot, 'LICENSE'))] });
+  const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return [standardLibrary, ...[...modules.keys()].sort(byCodeUnit).map((path) => {
+    const versions = [...modules.get(path).entries()].sort(([a], [b]) => byCodeUnit(a, b)).map(([, { cwd, programs }]) => {
+      const { Dir, Version } = JSON.parse(goRun(['list', '-m', '-json', path], cwd));
+      const texts = [...filesIn(Dir, LICENCE_FILE).map(read), ...filesIn(Dir, NOTICE_FILE).map(read).map(markNotice)];
+      if (texts.length === 0) throw new Error(`No licence text for ${path} ${Version}`);
+      return { version: Version, programs: [...programs].sort(), texts };
+    });
+    const single = versions.length === 1;
+    return entry({
+      name: path,
+      version: versions.map(({ version }) => version).join(LABEL_SEPARATOR),
+      licence: [...new Set(versions.map(({ texts }) => classify(texts[0])))].join(LABEL_SEPARATOR),
+      source: `https://pkg.go.dev/${path}`,
+      usedBy: single ? versions[0].programs : versions.map(({ version, programs }) => `${programs.join(LABEL_SEPARATOR)} (${version})`),
+      texts: [...new Set(versions.flatMap(({ texts }) => texts))],
+    });
   })];
 }
 
+function storedSections(rebuilt) {
+  const stored = JSON.parse(readFileSync(join(outputDir, CATALOGUE_FILE), 'utf8'));
+  const keptSections = stored.sections.filter(({ key }) => key !== rebuilt);
+  keptSections.flatMap(({ components }) => components.flatMap(({ textIds }) => textIds)).map((id) => stored.texts[id])
+    .filter(({ licence }) => licence === NOTICES_LABEL).forEach(({ text }) => NOTICE_TEXTS.add(text));
+  return new Map(keptSections.map(({ key, components }) => [key, components.map(({ name, version, licence, textIds }) => ({
+    name, version, licence, texts: textIds.map((id) => stored.texts[id].text),
+  }))]));
+}
+
+const PARTS = [['web', webEntries], ['server', serverEntries], ['helpers', helperEntries]];
+const onlyArg = args.indexOf('--only');
+const only = onlyArg >= 0 ? args[onlyArg + 1] : undefined;
+if (onlyArg >= 0 && !PARTS.some(([key]) => key === only)) throw new Error(`--only expects one of: ${PARTS.map(([key]) => key).join(', ')}`);
+const kept = onlyArg >= 0 ? storedSections(only) : undefined;
+
 mkdirSync(outputDir, { recursive: true });
 const sections = [];
-for (const [key, build] of [['web', webEntries], ['server', serverEntries], ['helpers', helperEntries]]) {
+for (const [key, build] of PARTS) {
+  if (kept && key !== only) {
+    if (!kept.has(key)) throw new Error(`${CATALOGUE_FILE} has no part ${key}; run the generator without --only`);
+    sections.push({ key, entries: kept.get(key) });
+    continue;
+  }
   const entries = build();
   writeFileSync(join(outputDir, `${key}.txt`), entries.map(asText).join('\n'), 'utf8');
   sections.push({ key, entries });

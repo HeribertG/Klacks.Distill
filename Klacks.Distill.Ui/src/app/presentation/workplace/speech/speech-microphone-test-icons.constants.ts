@@ -5,7 +5,6 @@ import {
   faCircle,
   faCircleCheck,
   faCircleXmark,
-  faClipboardCheck,
   faMicrophone,
   faMinus,
   faPlay,
@@ -17,7 +16,6 @@ import { DiagnosticState } from '../../../domain/models/speech/diagnostic-state.
 
 export const SPEECH_MICROPHONE_TEST_ICONS = {
   refresh: faRotateRight,
-  runCheck: faClipboardCheck,
   record: faMicrophone,
   stopRecording: faStop,
   play: faPlay,

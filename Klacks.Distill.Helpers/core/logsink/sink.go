@@ -66,3 +66,17 @@ func levelName(level Level) string {
 		return "info"
 	}
 }
+
+// SetTripwire installs the function a network side calls when its library is about to send what the helper must never send.
+func (s *Sink) SetTripwire(trip func()) {
+	s.mu.Lock()
+	s.trip = trip
+	s.mu.Unlock()
+}
+
+// Tripwire returns the function installed by SetTripwire, or nil.
+func (s *Sink) Tripwire() func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.trip
+}

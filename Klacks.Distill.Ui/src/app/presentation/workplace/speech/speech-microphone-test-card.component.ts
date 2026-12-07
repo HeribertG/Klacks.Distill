@@ -5,7 +5,8 @@
  * listed microphones, kept in the browser; the names appear after the microphone was allowed once), a check of four lines
  * (secure context, getUserMedia, a real microphone request, the speech recognition), and a recording of at most five
  * seconds with a level meter, playback and the text that the speech recognition returns for it. Commands are icons with a
- * tooltip; the state and the result are in words, never in colour alone. The hint says that the recording goes to Distill and on
+ * tooltip, except the start of the check, which is a button in words because no icon says it;
+ * the state and the result are in words, never in colour alone. The hint says that the recording goes to Distill and on
  * to Klacks.Stt on this computer and is not stored; when the speech recognition is not set up, the card says that it is switched off
  * and that the card "Spracherkennung" next to it switches it on. The page logic is in the service the card provides, which also ends the
  * microphone, the timer and the playback with the card.

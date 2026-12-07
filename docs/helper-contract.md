@@ -92,8 +92,8 @@ without waiting for a command. Distill needs no `shutdown` then and counts that 
 
 Terminal states: after `outdated`, `loggedOut`, `keysInUse` and `tempBanned` (until `until`) Distill does not restart the helper.
 After `loggedOut` the helper exits. Whether its library has already deleted the device keys in the store depends on the network
-(the `whatsapp` library does, the `signal` library does not), so Distill always deletes the store folder of the link the helper was
-started with, also when it can no longer read the account secret.
+(the `whatsapp` library does, the `signal` library does not), so Distill deletes the store folder of the link the helper was started
+with once the helper process has ended, also when it can no longer read the account secret.
 
 ## 5. The `message` line
 

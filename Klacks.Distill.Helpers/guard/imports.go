@@ -18,7 +18,7 @@ const ownModule = "github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers"
 // conscious decision: the call guard sees calls into the library, this list sees what else is pulled in.
 var AllowedImports = map[string][]string{
 	"cmd/distill-wa": {
-		"./core/contract", "./core/lifetime", "./core/logsink", "./core/session", "./core/storefs", "./wa/adapter",
+		"./core/contract", "./core/lifetime", "./core/logsink", "./core/session", "./core/storefs", "./wa/adapter", "./wa/walog",
 		"context", "io", "log", "log/slog", "os", "runtime/debug", "strings", "time",
 	},
 	"contract": {"embed"},
@@ -32,10 +32,8 @@ var AllowedImports = map[string][]string{
 	"core/ids":        {"crypto/hmac", "crypto/sha256", "encoding/base32"},
 	"core/lifetime":   {"os", "syscall", "time"},
 	"core/linereader": {"./core/contract", "bufio", "errors", "io"},
-	"core/logsink": {
-		"encoding/json", "fmt", "go.mau.fi/libsignal/logger", "go.mau.fi/whatsmeow/util/log", "io", "strings", "sync", "time",
-	},
-	"core/preview": {"strings"},
+	"core/logsink":    {"encoding/json", "io", "sync", "time"},
+	"core/preview":    {"strings"},
 	"core/session": {
 		"./core/contract", "./core/fifolock", "./core/linereader", "./core/logsink", "context", "errors", "io", "sync", "time",
 	},
@@ -51,11 +49,12 @@ var AllowedImports = map[string][]string{
 	},
 	"wa/adapter": {
 		"./core/contract", "./core/fifolock", "./core/ids", "./core/logsink", "./core/preview", "./core/session",
-		"./core/sqlitestore", "./wa/mapper", "context", "database/sql", "errors", "go.mau.fi/whatsmeow",
+		"./core/sqlitestore", "./wa/mapper", "./wa/walog", "context", "database/sql", "errors", "go.mau.fi/whatsmeow",
 		"go.mau.fi/whatsmeow/proto/waE2E", "go.mau.fi/whatsmeow/store", "go.mau.fi/whatsmeow/store/sqlstore",
 		"go.mau.fi/whatsmeow/types", "go.mau.fi/whatsmeow/types/events", "os", "runtime", "strings", "sync", "time",
 	},
 	"wa/mapper": {"./core/contract", "./core/ids", "./core/preview", "regexp", "time"},
+	"wa/walog":  {"./core/logsink", "fmt", "go.mau.fi/libsignal/logger", "go.mau.fi/whatsmeow/util/log", "strings"},
 }
 
 // AllowedSignalImports is the closed list of imports of the non-test files of the Signal helper's own packages in ./sm (every
@@ -87,9 +86,7 @@ var ReflectiveImports = []string{"encoding/json", "encoding/gob", "encoding/xml"
 
 // ReflectiveImportExcuses are the helper packages that may import a reflective package beside a library package outside the
 // data packages, each with its reason; shrink-only (a stale excuse fails TestNoPackageImportsALibraryAndAReflectiveDecoder).
-var ReflectiveImportExcuses = map[string]string{
-	"core/logsink": "encoding/json marshals the sink's own line struct; the library imports are the logger interfaces it implements",
-}
+var ReflectiveImportExcuses = map[string]string{}
 
 // ReflectiveImportFindings returns every package of lists (AllowedImports, AllowedSignalImports) that imports a library package
 // outside the data packages together with a reflective package and has no excuse, and every excuse that matches no such package.
