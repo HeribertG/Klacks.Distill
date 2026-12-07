@@ -1,0 +1,205 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { ChannelSetupAutoOpenAnswer } from '../../domain/models/channel-setup/channel-setup-auto-open-answer.interface';
+import { ChannelSetupOverview } from '../../domain/models/channel-setup/channel-setup-overview.interface';
+import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
+import { DataChannelSetupService } from '../../infrastructure/api/data-channel-setup.service';
+import { channelSetupEntryOf, channelSetupOverviewOf } from '../../testing/channel-setup.testing';
+import { AssistantBarCollapseService } from '../assistant/assistant-bar-collapse.service';
+import { AssistantTurnService } from '../assistant/assistant-turn.service';
+import { FirstStepGuideService } from '../assistant/first-step-guide.service';
+import { ChannelSetupGuideService } from './channel-setup-guide.service';
+
+const SERVER_ERROR = 500;
+
+describe('ChannelSetupGuideService', () => {
+  let guide: ChannelSetupGuideService;
+  let overviews: ChannelSetupOverview[];
+  let claimAnswer: ChannelSetupAutoOpenAnswer;
+  let chooseAnswer: () => Observable<void>;
+  let calls: string[];
+  let lead: ReturnType<typeof vi.fn>;
+  let expand: ReturnType<typeof vi.fn>;
+  let closeOverlay: ReturnType<typeof vi.fn>;
+  let navigations: Subject<SourceKind>;
+
+  const writes = (): string[] => calls.filter((call) => call !== 'overview');
+  const overviewCalls = (): number => calls.filter((call) => call === 'overview').length;
+  const walking = (open: SourceKind[]): ChannelSetupOverview => channelSetupOverviewOf({ state: 'Guiding', open });
+
+  beforeEach(() => {
+    overviews = [];
+    claimAnswer = { claimed: false, overview: null };
+    chooseAnswer = () => of(undefined);
+    calls = [];
+    lead = vi.fn();
+    expand = vi.fn();
+    closeOverlay = vi.fn();
+    navigations = new Subject<SourceKind>();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: DataChannelSetupService,
+          useValue: {
+            overview: () => {
+              calls.push('overview');
+              return of(overviews.shift() ?? channelSetupOverviewOf());
+            },
+            claimAutoOpen: () => {
+              calls.push('claim');
+              return of(claimAnswer);
+            },
+            choose: (kinds: readonly SourceKind[]) => {
+              calls.push(`choose:${kinds.join(',')}`);
+              return chooseAnswer();
+            },
+            skip: (kind: SourceKind) => {
+              calls.push(`skip:${kind}`);
+              return of(undefined);
+            },
+            postpone: () => {
+              calls.push('postpone');
+              return of(undefined);
+            },
+            finish: () => {
+              calls.push('finish');
+              return of(undefined);
+            },
+          },
+        },
+        { provide: FirstStepGuideService, useValue: { lead } },
+        { provide: AssistantBarCollapseService, useValue: { expand } },
+        { provide: AssistantTurnService, useValue: { navigations, closeOverlay } },
+      ],
+    });
+    guide = TestBed.inject(ChannelSetupGuideService);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  const startWalking = (): void => {
+    overviews.push(walking(['Telegram', 'Mastodon']));
+    guide.choose(['Telegram', 'Mastodon']);
+  };
+
+  it('offers the guide after a key only when the server lets this client claim it', () => {
+    guide.offerAfterKey();
+
+    expect(guide.view()).toBe('closed');
+    expect(expand).not.toHaveBeenCalled();
+
+    claimAnswer = { claimed: true, overview: channelSetupOverviewOf({ state: 'Choosing' }) };
+    guide.offerAfterKey();
+
+    expect(guide.view()).toBe('selection');
+    expect(expand).toHaveBeenCalledTimes(1);
+    expect(guide.overview()?.state).toBe('Choosing');
+  });
+
+  it('choosing starts with the first open kind and opens its add dialog', () => {
+    startWalking();
+
+    expect(calls).toEqual(['choose:Telegram,Mastodon', 'overview']);
+    expect(guide.view()).toBe('channel');
+    expect(guide.current()).toBe('Telegram');
+    expect(lead).toHaveBeenCalledWith('ConnectSource');
+    expect(guide.pendingAdd()).toBe('Telegram');
+  });
+
+  it('the progress counts handled kinds of the chosen ones', () => {
+    overviews.push(
+      channelSetupOverviewOf({
+        state: 'Guiding',
+        channels: [
+          channelSetupEntryOf({ chosen: true, done: true }),
+          channelSetupEntryOf({ kind: 'Telegram', nameKey: 'account-kind.telegram', chosen: true }),
+          channelSetupEntryOf({ kind: 'Mastodon', nameKey: 'account-kind.mastodon', chosen: true }),
+          channelSetupEntryOf({ kind: 'Slack', nameKey: 'account-kind.slack' }),
+        ],
+        open: ['Telegram', 'Mastodon'],
+      }),
+    );
+
+    guide.continueGuide();
+
+    expect(guide.progress()).toEqual({ index: 2, total: 3 });
+  });
+
+  it('a saved account moves on to the next kind and the last one finishes the guide', () => {
+    startWalking();
+    expect(guide.takePendingAdd()).toBe('Telegram');
+
+    overviews.push(walking(['Mastodon']));
+    guide.accountsChanged();
+
+    expect(guide.current()).toBe('Mastodon');
+    expect(guide.pendingAdd()).toBe('Mastodon');
+    expect(guide.view()).toBe('channel');
+
+    overviews.push(walking([]));
+    guide.accountsChanged();
+
+    expect(calls[calls.length - 1]).toBe('finish');
+    expect(guide.view()).toBe('finished');
+  });
+
+  it('accountsChanged does nothing while the guide is not walking a kind', () => {
+    guide.accountsChanged();
+
+    expect(guide.view()).toBe('closed');
+    expect(overviewCalls()).toBe(0);
+  });
+
+  it('skip posts the current kind and moves on', () => {
+    startWalking();
+    overviews.push(walking(['Mastodon']));
+
+    guide.skipCurrent();
+
+    expect(writes()).toEqual(['choose:Telegram,Mastodon', 'skip:Telegram']);
+    expect(guide.current()).toBe('Mastodon');
+    expect(guide.pendingAdd()).toBe('Mastodon');
+  });
+
+  it('later postpones and closes', () => {
+    startWalking();
+
+    guide.postpone();
+
+    expect(writes()).toEqual(['choose:Telegram,Mastodon', 'postpone']);
+    expect(guide.view()).toBe('closed');
+  });
+
+  it('a navigate request of the assistant opens that kind\'s dialog without changing the guide', () => {
+    navigations.next('Slack');
+
+    expect(lead).toHaveBeenCalledWith('ConnectSource');
+    expect(guide.pendingAdd()).toBe('Slack');
+    expect(calls).toEqual([]);
+    expect(closeOverlay).toHaveBeenCalledTimes(1);
+    expect(guide.view()).toBe('closed');
+  });
+
+  it('takePendingAdd hands the kind out once', () => {
+    startWalking();
+
+    expect(guide.takePendingAdd()).toBe('Telegram');
+    expect(guide.takePendingAdd()).toBeNull();
+  });
+
+  it('a failed call keeps the view and shows the error', () => {
+    guide.openSelection();
+    chooseAnswer = () => throwError(() => new HttpErrorResponse({ status: SERVER_ERROR }));
+
+    guide.choose(['Telegram']);
+
+    expect(guide.errorKey()).toBe('channel-setup.error');
+    expect(guide.view()).toBe('selection');
+    expect(guide.busy()).toBe(false);
+  });
+});

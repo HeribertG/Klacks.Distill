@@ -1,0 +1,163 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The channel setup guide in the browser. The server holds the list of kinds and the state; this service shows what GET
+ * /api/channel-setup answers and walks the open kinds in the server's order. offerAfterKey asks the server whether this client may
+ * open the guide by itself (only once per installation, the server decides); openSelection starts it with the selection at any time
+ * (button "Kanal mit Hilfe hinzufügen", the welcome of the greeting); continueGuide resumes it (the greeting's reminder). For the
+ * current kind it opens the settings at the accounts and asks the accounts card, through pendingAdd, to open the add dialog of that
+ * kind. accountsChanged (the card's account list changed) reloads the state and moves on; the last kind finishes the guide. A navigate
+ * request of the assistant only opens the dialog of that kind. The service never sees a credential.
+ * @param overview - The last answer of the server, null before the first
+ * @param view - What the bubble at the assistant bar shows
+ * @param current - The kind the guide walks now, null when none
+ * @param progress - Position of the current kind among the chosen ones
+ * @param pendingAdd - The kind whose add dialog the accounts card shall open, null when none
+ * @param busy - A call runs
+ * @param errorKey - Text key of the last failure, null when none
+ */
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable } from 'rxjs';
+import { CHANNEL_SETUP_ERROR_KEY } from '../../domain/constants/channel-setup.constants';
+import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step.type';
+import { ChannelGuideProgress } from '../../domain/models/channel-setup/channel-guide-progress.interface';
+import { ChannelGuideView } from '../../domain/models/channel-setup/channel-guide-view.type';
+import { ChannelSetupOverview } from '../../domain/models/channel-setup/channel-setup-overview.interface';
+import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
+import { DataChannelSetupService } from '../../infrastructure/api/data-channel-setup.service';
+import { AssistantBarCollapseService } from '../assistant/assistant-bar-collapse.service';
+import { AssistantTurnService } from '../assistant/assistant-turn.service';
+import { FirstStepGuideService } from '../assistant/first-step-guide.service';
+
+const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
+const FIRST_POSITION = 1;
+
+@Injectable({ providedIn: 'root' })
+export class ChannelSetupGuideService {
+  private readonly api = inject(DataChannelSetupService);
+  private readonly firstSteps = inject(FirstStepGuideService);
+  private readonly bar = inject(AssistantBarCollapseService);
+  private readonly turns = inject(AssistantTurnService);
+  private readonly state = signal<ChannelSetupOverview | null>(null);
+  private readonly shown = signal<ChannelGuideView>('closed');
+  private readonly addRequest = signal<SourceKind | null>(null);
+  private readonly running = signal(false);
+  private readonly failure = signal<string | null>(null);
+
+  readonly overview = this.state.asReadonly();
+  readonly view = this.shown.asReadonly();
+  readonly pendingAdd = this.addRequest.asReadonly();
+  readonly busy = this.running.asReadonly();
+  readonly errorKey = this.failure.asReadonly();
+  readonly current = computed<SourceKind | null>(() => this.state()?.open[0] ?? null);
+  readonly progress = computed<ChannelGuideProgress>(() => {
+    const chosen = this.state()?.channels.filter((channel) => channel.chosen) ?? [];
+    const handled = chosen.filter((channel) => channel.done || channel.skipped).length;
+    return { index: handled + FIRST_POSITION, total: chosen.length };
+  });
+
+  constructor() {
+    this.turns.navigations.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((kind) => this.openKind(kind));
+  }
+
+  offerAfterKey(): void {
+    this.call(this.api.claimAutoOpen(), (answer) => {
+      if (!answer.claimed || answer.overview === null) return;
+      this.state.set(answer.overview);
+      this.show('selection');
+    });
+  }
+
+  openSelection(): void {
+    this.reload(() => this.show('selection'));
+  }
+
+  continueGuide(): void {
+    this.reload(() => this.walkOrFinish());
+  }
+
+  loadOverview(): void {
+    this.reload(() => undefined);
+  }
+
+  choose(kinds: readonly SourceKind[]): void {
+    this.call(this.api.choose(kinds), () => this.reload(() => this.walkOrFinish()));
+  }
+
+  skipCurrent(): void {
+    const kind = this.current();
+    if (kind === null) return;
+    this.call(this.api.skip(kind), () => this.reload(() => this.walkOrFinish()));
+  }
+
+  postpone(): void {
+    this.call(this.api.postpone(), () => this.shown.set('closed'));
+  }
+
+  close(): void {
+    this.shown.set('closed');
+  }
+
+  reopenCurrent(): void {
+    const kind = this.current();
+    if (kind !== null) this.openKind(kind);
+  }
+
+  accountsChanged(): void {
+    if (this.shown() !== 'channel') return;
+    const before = this.current();
+    this.reload(() => {
+      if (this.current() === before) return;
+      this.walkOrFinish();
+    });
+  }
+
+  takePendingAdd(): SourceKind | null {
+    const kind = this.addRequest();
+    this.addRequest.set(null);
+    return kind;
+  }
+
+  private walkOrFinish(): void {
+    if (this.current() === null) {
+      this.call(this.api.finish(), () => this.show('finished'));
+      return;
+    }
+    this.show('channel');
+    this.reopenCurrent();
+  }
+
+  private openKind(kind: SourceKind): void {
+    this.turns.closeOverlay();
+    this.firstSteps.lead(ACCOUNTS_STEP);
+    this.addRequest.set(kind);
+  }
+
+  private show(view: ChannelGuideView): void {
+    this.failure.set(null);
+    this.shown.set(view);
+    this.bar.expand();
+  }
+
+  private reload(then: () => void): void {
+    this.call(this.api.overview(), (overview) => {
+      this.state.set(overview);
+      then();
+    });
+  }
+
+  private call<T>(request: Observable<T>, then: (value: T) => void): void {
+    this.running.set(true);
+    request.subscribe({
+      next: (value) => {
+        this.running.set(false);
+        then(value);
+      },
+      error: () => {
+        this.running.set(false);
+        this.failure.set(CHANNEL_SETUP_ERROR_KEY);
+      },
+    });
+  }
+}

@@ -21,6 +21,7 @@
  * @param overlayOpen - The transcript overlay is shown
  * @param clearing - The deletion of the thread is running
  * @param actionBusy - A confirm, cancel or undo of a card is running
+ * @param navigations - The kinds whose add dialog the assistant asked to open (the navigate event)
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
@@ -35,6 +36,7 @@ import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-hi
 import { AssistantMessage } from '../../domain/models/assistant/assistant-message.interface';
 import { AssistantRole } from '../../domain/models/assistant/assistant-role.type';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
+import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import { mergedCard } from '../../domain/helpers/assistant-action.helper';
 import { answeredWithoutLookup } from '../../domain/helpers/assistant-lookup-hint.helper';
 import { routeErrorCodeOf } from '../../domain/helpers/route-error-code.helper';
@@ -71,6 +73,8 @@ export class AssistantTurnService {
   readonly clearing = signal(false);
   readonly actionBusy = signal(false);
   readonly answerEvents = new Subject<AssistantAnswerEvent>();
+  private readonly navigationRequests = new Subject<SourceKind>();
+  readonly navigations = this.navigationRequests.asObservable();
 
   private openTurn: number | null = null;
   private turnCounter = 0;

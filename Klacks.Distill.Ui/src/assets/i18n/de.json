@@ -404,6 +404,7 @@
   "change-password.saved": "Das Passwort ist geändert.",
   "change-password.submit": "Passwort ändern",
   "change-password.title": "Passwort ändern",
+  "channel-setup.error": "Distill konnte die Kanal-Führung nicht laden oder speichern. Versuche es noch einmal.",
   "channel-setup.help.discourse": "Gib im Dialog die Adresse des Forums ein. Distill zeigt dir einen Code, den du im Forum bestätigst. Distill darf nur lesen.",
   "channel-setup.help.hacker-news": "Gib im Dialog deinen Benutzernamen ein. Distill liest nur, was Hacker News öffentlich zeigt. Dein Konto braucht mindestens einen Kommentar oder Beitrag.",
   "channel-setup.help.mail": "Für bekannte Anbieter schlägt Distill Server und Port selbst vor. Das App-Passwort erstellst du in den Sicherheitseinstellungen deines Mail-Anbieters, es ist nicht dein normales Passwort. Ein Microsoft-Konto verbindest du mit der Anmeldung bei Microsoft.",

@@ -404,6 +404,7 @@
   "change-password.saved": "La password è stata cambiata.",
   "change-password.submit": "Cambia password",
   "change-password.title": "Cambia password",
+  "channel-setup.error": "Distill non è riuscito a caricare o salvare la guida ai canali. Riprova.",
   "channel-setup.help.discourse": "Inserisci nel dialogo l'indirizzo del forum. Distill ti mostra un codice da confermare nel forum. Distill può solo leggere.",
   "channel-setup.help.hacker-news": "Inserisci nel dialogo il tuo nome utente. Distill legge solo ciò che Hacker News mostra pubblicamente. Il tuo account ha bisogno di almeno un commento o un post.",
   "channel-setup.help.mail": "Per i provider noti Distill propone da solo server e porta. La password per app la crei nelle impostazioni di sicurezza del tuo provider, non è la tua password normale. Un account Microsoft lo colleghi con l'accesso Microsoft.",
