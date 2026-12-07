@@ -894,7 +894,7 @@
   "linked-device.title-whatsapp": "Connect WhatsApp",
   "login.back": "Back to the password",
   "login.cancel-pending.done": "Cancelled. Now change your password and make new recovery codes.",
-  "login.cancel-pending.hint": "Did somebody sign in with a recovery code? A current code of your authenticator app cancels every announced change, removes the passkeys that still wait and signs those sessions out. It does not sign you in.",
+  "login.cancel-pending.hint": "Did somebody sign in with a recovery code? A current code of your authenticator app cancels every announced change, removes the passkeys that still wait and signs those sessions out. It does not sign you in. Without the app: sign in with your passkey, which cancels all of it as well.",
   "login.cancel-pending.not-possible": "This needs an authenticator app. Sign in with a passkey instead.",
   "login.cancel-pending.open": "Cancel announced changes",
   "login.cancel-pending.submit": "Cancel",

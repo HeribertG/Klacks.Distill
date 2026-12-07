@@ -11,7 +11,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// The configuration part of the start check of the internet mode (fail closed): it names every setting that is missing or wrong, and
 /// the start stops when it names one. The local mode is never checked. Conditions that need the database run after the migration
-/// (<c>InternetModeOwnerStartup</c>); later deliveries add theirs there (TOTP set up for an existing owner) and here (the key ring
+/// (<c>InternetModeOwnerStartup</c>); later deliveries add theirs there (an authenticator or a passkey for an existing owner) and here (the key ring
 /// protected by a certificate, checked where the key ring is registered).
 /// The reverse proxy is trusted in exactly one of two ways. A proxy on the same server reaches the API over a unix domain socket: every
 /// listener is such a socket (<see cref="DeploymentListeners.IsUnixSocketOnly"/>) and <c>TrustedProxyNetwork</c> is empty; only a

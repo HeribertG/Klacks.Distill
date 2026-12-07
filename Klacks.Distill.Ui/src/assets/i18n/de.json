@@ -894,7 +894,7 @@
   "linked-device.title-whatsapp": "WhatsApp verbinden",
   "login.back": "Zurück zum Passwort",
   "login.cancel-pending.done": "Abgebrochen. Ändere jetzt dein Passwort und erstelle neue Wiederherstellungscodes.",
-  "login.cancel-pending.hint": "Hat sich jemand mit einem Wiederherstellungscode angemeldet? Ein aktueller Code deiner Authenticator-App bricht alle angekündigten Änderungen ab, entfernt die Passkeys, die noch warten, und meldet diese Sitzungen ab. Du wirst dabei nicht angemeldet.",
+  "login.cancel-pending.hint": "Hat sich jemand mit einem Wiederherstellungscode angemeldet? Ein aktueller Code deiner Authenticator-App bricht alle angekündigten Änderungen ab, entfernt die Passkeys, die noch warten, und meldet diese Sitzungen ab. Du wirst dabei nicht angemeldet. Ohne App: Melde dich mit deinem Passkey an, das bricht ebenso alles ab.",
   "login.cancel-pending.not-possible": "Ohne Authenticator-App geht das hier nicht. Melde dich mit einem Passkey an.",
   "login.cancel-pending.open": "Angekündigte Änderungen abbrechen",
   "login.cancel-pending.submit": "Abbrechen",

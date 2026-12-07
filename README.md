@@ -245,9 +245,10 @@ schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verb
 Standard ist der lokale Modus: Distill läuft auf deinem Rechner unter `http://127.0.0.1:5080`, daran ändert sich nichts. Für einen
 eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Er ist noch nicht für die Öffentlichkeit freigegeben:
 Dort meldest du dich nie mit dem Passwort allein an, sondern mit Passkey oder mit Passwort und dem Code einer Authenticator-App (oder einem Wiederherstellungscode), aber
-jemand Fremdes kann die Anmeldung mit Passwort sperren, solange es noch keinen Passkey (L6) gibt, mit dem du an der Sperre vorbeikommst. **Stell den Internet-Modus bis dahin nicht
+jemand Fremdes kann die Anmeldung mit Passwort sperren (auch mit App-Code oder Wiederherstellungscode); an der Sperre vorbei kommst du nur mit einem Passkey, der eine eigene
+Bremse hat. **Stell den Internet-Modus bis zum Gate L7 nicht
 öffentlich ins Netz:** Der Proxy lässt nur deine eigene Adresse durch, und Distill schreibt das beim Start als Warnung ins Log.
-Passkeys folgen. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
+Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):
 
 ```text
 Distill__Deployment__Mode=Internet
@@ -264,9 +265,10 @@ lesbar; nimm sie von Backups aus), nie im Log. Auf dem Linux-Server zeigt die In
 (`https://<host>/setup#code=…`), der den Code schon enthält; `sudo distill-setup-link` zeigt ihn erneut. Ohne Link fragt die
 Einrichtungsseite zuerst nach dem Code. Im Docker-Betrieb gibt es `distill-setup-link` nicht: Dort liest du den Code aus
 `setup-code.txt` im Daten-Volume und tippst ihn auf der Einrichtungsseite ein. Der Code bleibt bis zur Einrichtung derselbe; nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
-es wieder. Danach verbindet die Einrichtung im selben Ablauf die Authenticator-App (QR-Code, ein Code) und zeigt einmal die
-Wiederherstellungscodes. Nach der Einrichtung wird die Datei gelöscht. **Vor dem Update auf L4:** Ein Server im Internet-Modus,
-dessen Konto noch keine Authenticator-App hat, startet nicht mehr; setze das Konto dort mit `reset-password.ps1` zurück und richte
+es wieder. Danach wählst du im selben Ablauf den zweiten Weg: einen Passkey (empfohlen) oder die Authenticator-App (QR-Code, ein Code);
+kann der Browser keine Passkeys, bleibt nur die App. Zum Schluss zeigt Distill einmal die
+Wiederherstellungscodes. Nach der Einrichtung wird die Datei gelöscht. Ein Server im Internet-Modus,
+dessen Konto weder eine Authenticator-App noch einen Passkey hat, startet nicht; setze das Konto dort mit `reset-password.ps1` zurück und richte
 es mit dem neuen Einrichtungscode neu ein. Externe KI-Werkzeuge (MCP) sind im Internet-Modus ausgeschaltet, bis ihre eigene Anmeldung über das Internet gebaut
 ist. Alle Schlüssel und Antworten stehen in [`docs/api.md`](docs/api.md), Abschnitt «Deployment mode».
 

@@ -7,8 +7,8 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// The warnings the start writes to the log; they never stop the start. In the internet mode: it is not ready to be open to the public
-/// before the passkeys (L6) and the gate L7 (the password way with the authenticator code can be locked from outside, and there is no
-/// passkey yet to sign in past such a lock; the recovery codes are the only way past it). In the local mode: an
+/// before the gate L7 (the password way, with the authenticator code or a recovery code, can be locked from outside; only a passkey, which
+/// has a brake of its own, signs in past such a lock, so an owner with the app alone waits for the lock to end). In the local mode: an
 /// <c>AllowedHosts</c> with <c>*</c>, or a binding that is not only this computer (a URL with another host, a wildcard host, or the
 /// port settings, which listen on every interface), makes the local API reachable from elsewhere. A unix domain socket does not warn:
 /// only processes of this computer can open it.
@@ -16,7 +16,7 @@ namespace Klacks.Distill.Api.Application.Services;
 public static class DeploymentWarnings
 {
     public const string InternetModeNotPublicWarning =
-        "Distill runs in the internet mode, which is not ready to be open to the public before the passkeys (L6) and the gate L7: anybody can lock the way in with password and authenticator code, and until passkeys exist only the recovery codes lead past such a lock. Let the reverse proxy through only the owner's address until then.";
+        "Distill runs in the internet mode, which is not ready to be open to the public before the gate L7: anybody can lock the way in with the password (with an app code or a recovery code), and only a passkey signs in past such a lock. Let the reverse proxy through only the owner's address until then.";
     public const string AllowedHostsWildcardWarning =
         "AllowedHosts contains '*': the local API answers any host name, which opens it to DNS rebinding. Use localhost;127.0.0.1.";
     public const string NonLoopbackBindingWarning =

@@ -894,7 +894,7 @@
   "linked-device.title-whatsapp": "Collega WhatsApp",
   "login.back": "Torna alla password",
   "login.cancel-pending.done": "Annullato. Ora cambia la password e crea nuovi codici di recupero.",
-  "login.cancel-pending.hint": "Qualcuno ha effettuato l'accesso con un codice di recupero? Un codice attuale della tua app di autenticazione annulla tutte le modifiche annunciate, rimuove le passkey ancora in attesa e disconnette quelle sessioni. Non ti fa accedere.",
+  "login.cancel-pending.hint": "Qualcuno ha effettuato l'accesso con un codice di recupero? Un codice attuale della tua app di autenticazione annulla tutte le modifiche annunciate, rimuove le passkey ancora in attesa e disconnette quelle sessioni. Non ti fa accedere. Senza l'app: accedi con la tua passkey, che annulla tutto allo stesso modo.",
   "login.cancel-pending.not-possible": "Serve un'app di autenticazione. Accedi invece con una passkey.",
   "login.cancel-pending.open": "Annulla le modifiche annunciate",
   "login.cancel-pending.submit": "Annulla",

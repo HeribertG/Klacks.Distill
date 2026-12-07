@@ -13,9 +13,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Removes the authenticator and every recovery code after a current code from the app, checked by <see cref="StepUpCodeCheck"/> under
-/// the step-up brake of this session. Only in the local mode: the internet mode never runs without an authenticator (it would refuse the
-/// next start and every sign-in), so there the owner replaces it instead. Every other session is revoked (login design §4.5); this one
-/// stays.
+/// the step-up brake of this session. Only in the local mode: in the internet mode a connected app is replaced, never removed, because it
+/// may be the owner's only second way in besides the password (the setup sets up the app or a passkey; without either the start is
+/// refused). Every other session is revoked (login design §4.5); this one stays.
 /// </summary>
 /// <param name="repository">Reads the owner row</param>
 /// <param name="check">Checks the code under the step-up brake</param>

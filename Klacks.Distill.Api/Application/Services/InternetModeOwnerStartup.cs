@@ -20,7 +20,7 @@ namespace Klacks.Distill.Api.Application.Services;
 public sealed class InternetModeOwnerStartup(
     IOwnerAccountRepository owners, IOwnerPasskeyRepository passkeys, ISetupCodeGate setupCode, IOptions<DeploymentOptions> options)
 {
-    public const string OwnerWithoutTotpProblem =
+    public const string OwnerWithoutSecondFactorProblem =
         "The internet mode needs an authenticator or a passkey for the existing owner, and neither is set up. Set up the authenticator in the local mode first, or reset the owner and set up again with the setup link.";
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -39,7 +39,7 @@ public sealed class InternetModeOwnerStartup(
 
         if (!owner.HasTotp && (await passkeys.ListAsync(cancellationToken)).Count == 0)
         {
-            throw new InvalidOperationException(OwnerWithoutTotpProblem);
+            throw new InvalidOperationException(OwnerWithoutSecondFactorProblem);
         }
     }
 }

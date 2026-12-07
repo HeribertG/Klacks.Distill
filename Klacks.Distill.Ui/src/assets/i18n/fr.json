@@ -894,7 +894,7 @@
   "linked-device.title-whatsapp": "Connecter WhatsApp",
   "login.back": "Retour au mot de passe",
   "login.cancel-pending.done": "Annulé. Changez maintenant votre mot de passe et créez de nouveaux codes de récupération.",
-  "login.cancel-pending.hint": "Quelqu'un s'est connecté avec un code de récupération ? Un code actuel de votre application d'authentification annule toutes les modifications annoncées, supprime les clés d'accès encore en attente et déconnecte ces sessions. Vous n'êtes pas connecté pour autant.",
+  "login.cancel-pending.hint": "Quelqu'un s'est connecté avec un code de récupération ? Un code actuel de votre application d'authentification annule toutes les modifications annoncées, supprime les clés d'accès encore en attente et déconnecte ces sessions. Vous n'êtes pas connecté pour autant. Sans application : connectez-vous avec votre clé d'accès, cela annule tout de la même façon.",
   "login.cancel-pending.not-possible": "Cela nécessite une application d'authentification. Connectez-vous plutôt avec une clé d'accès.",
   "login.cancel-pending.open": "Annuler les modifications annoncées",
   "login.cancel-pending.submit": "Annuler",

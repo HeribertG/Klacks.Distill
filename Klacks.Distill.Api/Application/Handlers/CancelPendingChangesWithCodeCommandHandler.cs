@@ -17,6 +17,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// address and for the whole way) before anything is checked; a locked attempt is refused at once. A code is accepted once (its time step
 /// is stored), so a guessed code never opens a sign-in. A wrong code is logged as a failed
 /// <see cref="SignInEventKind.PendingChangesCancelled"/>; a success always writes the cancel to the sign-in log, which is a security alert.
+/// An owner without the app (a passkey chosen at the setup) gets <see cref="SecondFactorResult.NotPossible"/>: such an owner cancels by
+/// signing in with a passkey out of its wait (<see cref="CompletePasskeySignInCommandHandler"/>). A recovery code never cancels, because it
+/// is what the stranger on the recovery way holds.
 /// </summary>
 /// <param name="owners">Reads the owner row</param>
 /// <param name="secondFactor">Checks the code</param>
