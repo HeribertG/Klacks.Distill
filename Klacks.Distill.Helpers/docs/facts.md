@@ -819,7 +819,7 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   creating, the job requires a draft with exactly 6 assets and deletes its own incomplete draft on failure. Release runs have
   their own concurrency group and are not cancelled by a later dispatch.
 - Release assets carry no executable bit: the server install has to `chmod +x` the linux binary.
-- The notes link to the source tree at the commit; the link works once the repository is public.
+- The notes link to the source tree at the commit (the repository is public, checked 2026-12-07).
 
 ## 2026-12-07 server release with distill-sm (plan B, task B5)
 
