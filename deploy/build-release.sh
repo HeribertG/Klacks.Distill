@@ -76,6 +76,7 @@ helper_sha="$(sha256sum "$stage/helpers/distill-wa" | cut -d' ' -f1)"
 
 echo "== Signal helper (prebuilt by sm-build)"
 sm_pin_file="$src/deploy/distill-sm.pin"
+[[ -f "$sm_pin_file" ]] || { echo "deploy/distill-sm.pin is missing." >&2; exit 1; }
 sm_tag="$(awk '$1 == "tag" { print $2 }' "$sm_pin_file")"
 sm_pin="$(awk '$1 == "sha256" { print $2 }' "$sm_pin_file")"
 sm_notices_pin="$(awk '$1 == "notices-sha256" { print $2 }' "$sm_pin_file")"

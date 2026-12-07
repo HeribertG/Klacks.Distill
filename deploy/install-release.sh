@@ -2,7 +2,7 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # Installs one release on the Distill server (installed as /usr/local/sbin/distill-install-release, run as root by deploy/deploy.ps1):
-# checks the archive against its .sha256, writes an encrypted dump first (distill-backup pre-deploy), unpacks into
+# checks the archive against its .sha256 (a failed check removes the unpacked folder again), writes an encrypted dump first (distill-backup pre-deploy), unpacks into
 # /opt/distill/releases/<version> (root-owned, read-only for the services), writes release.env (path and SHA-256 of the WhatsApp
 # helper and, when RELEASE names it, of the Signal helper distill-sm; Distill checks them before it starts a helper), switches the symlink /opt/distill/current in one rename, restarts
 # distill-stt and distill-api and checks both (Stt on 127.0.0.1, the API on its unix socket as the user caddy, so a socket Caddy
@@ -57,7 +57,7 @@ restart_services() {
 previous="$(readlink -f "$current" 2>/dev/null || true)"
 
 if [[ "${1:-}" == "--rollback" ]]; then
-  target="$(ls -1dt "$releases"/distill-* | { grep -v -x "$previous" || true; } | head -n1)"
+  target="$(for folder in $(ls -1dt "$releases"/distill-*); do if [[ "$folder" != "$previous" && -f "$folder/release.env" ]]; then echo "$folder"; break; fi; done)"
   [[ -n "$target" ]] || { echo "No other release to roll back to." >&2; exit 1; }
   switch_to "$target"
   restart_services
@@ -73,6 +73,7 @@ name="$(basename "$archive" .tar.gz)"
 [[ "$name" =~ ^distill-[0-9]{8}-[0-9]{6}-[0-9a-f]{10}$ ]] || { echo "Unexpected archive name $name." >&2; exit 1; }
 target="$releases/$name"
 [[ ! -e "$target" ]] || { echo "$name is installed already." >&2; exit 1; }
+trap 'rm -rf -- "$target"' EXIT
 
 if runuser -u postgres -- psql -tAqc "SELECT 1 FROM pg_database WHERE datname = 'distill'" 2>/dev/null | grep -q 1; then
   /usr/local/sbin/distill-backup pre-deploy
@@ -97,6 +98,7 @@ fi
 } > "$target/release.env"
 chmod 0644 "$target/release.env"
 
+trap - EXIT
 switch_to "$target"
 restart_services
 if ! healthy; then

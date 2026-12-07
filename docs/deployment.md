@@ -99,7 +99,7 @@ pwsh deploy/deploy.ps1 -SkipInstall    # only build and fetch the archive
 pwsh deploy/deploy.ps1 -HideSetupLink  # agents/automation: never print the setup link
 ```
 
-The script bundles the commit (`git bundle`, also for local branches), builds on the Hostinger runner under
+The script bundles the commit (`git bundle`, also for local branches), takes `deploy/build-release.sh` from that commit, builds on the Hostinger runner under
 `/srv/klacks-ci/heavy.lock` in `/srv/klacks-ci/work/distill-release` (`deploy/build-release.sh`: UI production build, `dotnet publish`
 linux-x64 framework-dependent, the WhatsApp helper with the Go toolchain pinned in `Klacks.Distill.Helpers/go.mod` and its official
 SHA-256, Klacks.Stt at the tag in `deploy/stt-version`), copies the archive to this PC (`%USERPROFILE%\Klacks.Distill.Releases`, the
@@ -130,8 +130,11 @@ the pre-deploy dump for that (see "Restore").
   with the owner's `gh` (a draft is enough), checks them against the pin of the commit it builds and sends them to the runner;
   `build-release.sh` checks them again, puts them into `helpers/` (`distill-sm`, `THIRD-PARTY-NOTICES-distill-sm.txt`) and
   names tag and hash in `RELEASE`; `distill-install-release` checks the hash and writes `Helpers__Signal__Path` and
-  `Helpers__Signal__Sha256` into `release.env`. A new helper version: new draft in `sm-build`, then a new pin (see
-  `Klacks.Distill.Helpers/docs/bump.md`).
+  `Helpers__Signal__Sha256` into `release.env`. Only the check on this PC binds the binary to the pin; the checks on the runner
+  and the server catch transfer and packing mistakes. Never delete or replace a release that a pin names: a commit with that pin
+  can then no longer be built (the deploy stops). A new helper version: new draft in `sm-build`, then a new pin (see
+  `Klacks.Distill.Helpers/docs/bump.md`). A commit from before `deploy/distill-sm.pin` (2026-12-07) builds without the Signal
+  helper.
   **Servers whose `distill-install-release` is older than 2026-12-07** do not write the Signal lines (the helper stays off):
   run `bash deploy/server-setup.sh <host>` once more, as for the setup link.
 
