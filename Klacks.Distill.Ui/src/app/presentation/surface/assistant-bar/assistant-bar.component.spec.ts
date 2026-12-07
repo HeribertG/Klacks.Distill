@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AssistantBarCollapseService } from '../../../application/assistant/assistant-bar-collapse.service';
 import { AssistantMicrophoneService } from '../../../application/assistant/assistant-microphone.service';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
@@ -1046,6 +1047,19 @@ describe('AssistantBarComponent', () => {
       expect(stored()).toBe('50,-200');
 
       roundButton()?.click();
+      await settle(fixture);
+
+      expect(shift()).toEqual({ x: 50, y: -200 });
+    });
+
+    it('returns to the chosen place also when another part of the page unfolds it (the channel guide)', async () => {
+      globalThis.localStorage.setItem(OFFSET_KEY, '50,-200');
+      await createWithGrip();
+      collapseButton().click();
+      await settle(fixture);
+      expect(host.style.transform).toBe('');
+
+      TestBed.inject(AssistantBarCollapseService).expand();
       await settle(fixture);
 
       expect(shift()).toEqual({ x: 50, y: -200 });

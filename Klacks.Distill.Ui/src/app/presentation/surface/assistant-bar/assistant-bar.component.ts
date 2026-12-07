@@ -17,7 +17,8 @@
  * microphone, so nothing runs while the bar is folded; a question that another page asks of the assistant unfolds the bar (without moving the focus), so its answer is never hidden. The folded icon keeps to the bottom end of the main area (it is not moved
  * with the grip; the chosen place of the full bar is kept for the next unfolding) and is clamped like the row.
  * Above the greeting sits the bubble of the channel setup guide. The bar creates the guide when it appears, also folded, so the guide
- * hears every navigate request of the assistant; a view of the guide or an error of it unfolds the bar.
+ * hears every navigate request of the assistant; a view of the guide or an error of it unfolds the bar, and every unfolding returns
+ * the bar to its chosen place.
  * @param text - What the owner has typed so far
  * @param overlaySide - Whether the conversation overlay opens above the row or, near the top of the window, below it
  * @param canCollapse - No recording and no question runs, so the bar may be folded
@@ -95,6 +96,9 @@ export class AssistantBarComponent implements OnInit {
     });
     effect(() => {
       if (this.collapsed() && (this.turns.running() || this.turns.overlayOpen())) untracked(() => this.reveal(false));
+    });
+    effect(() => {
+      if (!this.collapsed()) untracked(() => afterNextRender(() => this.refit(), { injector: this.injector }));
     });
     this.mic.transcripts.pipe(takeUntilDestroyed()).subscribe((spoken) => {
       this.text.update((current) => appendTranscript(current, spoken, this.maxChars));
