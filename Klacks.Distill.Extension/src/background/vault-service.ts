@@ -49,6 +49,7 @@ const CONTENT_SCRIPT_ID = 'distill-page';
 const CONTENT_SCRIPT_FILE = 'content/distill-page.js';
 const CONTENT_SCRIPT_RUN_AT = 'document_idle';
 const NO_PASSWORD = '';
+const NOT_STORED = 0;
 const OK: PageCommandAnswer = { ok: true };
 const SECRET_LOCKED: SecretLookup = { status: 'locked' };
 const SECRET_REFUSED: SecretLookup = { status: 'refused' };
@@ -235,7 +236,7 @@ export class VaultService {
       if (typeof opened === 'string') return fail(opened);
       const entries: EntrySummary[] = [];
       for (const entry of opened.view.entries) {
-        if (entry.encrypted === null) continue;
+        if (entry.version === NOT_STORED) continue;
         const secret = await this.decrypt(opened, entry);
         if (!(await this.isStillOpen(opened))) return fail(ANSWER_ERRORS.locked);
         entries.push({
@@ -259,7 +260,9 @@ export class VaultService {
     try {
       const opened = await this.openVault();
       if (typeof opened === 'string') return fail(opened);
-      const existing = opened.view.entries.find((entry) => entry.serviceKey === draft.serviceKey);
+      const ofService = opened.view.entries.filter((entry) => entry.serviceKey === draft.serviceKey);
+      if (ofService.length > 1) return fail(ANSWER_ERRORS.duplicateEntry);
+      const existing = ofService[0];
       let password = draft.password;
       if (password === NO_PASSWORD) {
         const previous = existing === undefined ? null : await this.decrypt(opened, existing);

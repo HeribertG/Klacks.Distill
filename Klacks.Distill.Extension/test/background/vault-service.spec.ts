@@ -403,6 +403,33 @@ describe('vault service: entries', () => {
     ]);
   });
 
+  it('lists a stored entry whose bytes had no valid length as unreadable, and lets it be replaced', async () => {
+    await givenUnlocked();
+    const id = crypto.randomUUID();
+    server.entries.push({ id, serviceKey: 'instagram', version: 2, encrypted: null });
+    server.entries.push({ id: crypto.randomUUID(), serviceKey: 'discord', version: 0, encrypted: null });
+    expect((await service.listEntries()).entries).toEqual([
+      { id, serviceKey: 'instagram', loginUrl: null, loginOrigin: null, username: null, siteOrigins: null },
+    ]);
+    expect(await service.saveEntry({ ...draft, password: '' })).toEqual({ ok: false, error: 'invalid-entry' });
+    expect(await service.saveEntry(draft)).toEqual({ ok: true });
+    expect(server.calls.at(-1)).toBe(`storeEntry:${id}:3`);
+  });
+
+  it('refuses to save while the server holds two entries for the service, and says so', async () => {
+    await givenUnlocked();
+    const first = await givenEntry('instagram', LOGIN_URL);
+    const second = await givenEntry('instagram', 'https://www.instagram.com/other/');
+    expect(await service.saveEntry(draft)).toEqual({ ok: false, error: 'duplicate-entry' });
+    expect(server.count('storeEntry')).toBe(0);
+    expect(server.count('reserveEntry')).toBe(0);
+    expect((await service.listEntries()).entries?.map((entry) => entry.id)).toEqual([first, second]);
+    const lookup = await service.lookupByService('instagram');
+    expect(lookup.status === 'found' ? lookup.entryId : null).toBe(first);
+    expect(await service.deleteEntry(second)).toEqual({ ok: true });
+    expect(await service.saveEntry(draft)).toEqual({ ok: true });
+  });
+
   it('answers locked for every entry command while locked, without a request', async () => {
     await givenPaired();
     givenInitialized();

@@ -217,5 +217,8 @@
   },
   "service_discourse": {
     "message": "Discourse"
+  },
+  "errorDuplicate": {
+    "message": "Per questo servizio esistono due accessi. Eliminane prima uno."
   }
 }

@@ -217,5 +217,8 @@
   },
   "service_discourse": {
     "message": "Discourse"
+  },
+  "errorDuplicate": {
+    "message": "Il existe deux identifiants pour ce service. Supprimez d'abord l'un des deux."
   }
 }

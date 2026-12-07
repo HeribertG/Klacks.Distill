@@ -217,5 +217,8 @@
   },
   "service_discourse": {
     "message": "Discourse"
+  },
+  "errorDuplicate": {
+    "message": "There are two logins for this service. Delete one of them first."
   }
 }

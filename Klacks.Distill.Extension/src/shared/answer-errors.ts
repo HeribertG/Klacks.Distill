@@ -20,4 +20,5 @@ export const ANSWER_ERRORS = {
   vaultNotInitialized: 'vault-not-initialized',
   passwordTooShort: 'password-too-short',
   invalidEntry: 'invalid-entry',
+  duplicateEntry: 'duplicate-entry',
 } as const;

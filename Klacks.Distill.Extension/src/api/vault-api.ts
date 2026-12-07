@@ -5,7 +5,10 @@
  * redirect, bypasses the cache and carries the request-guard header; device calls add the bearer token, pairing never does. Every
  * request, including the reading of its answer, is aborted after a fixed time and then counts as a network failure. Answers are
  * untrusted: ids must be GUIDs, byte fields must be Base64, entries with an unknown service key are dropped, and every failure becomes a
- * VaultApiError that holds a fixed code and at most the server's one-word refusal.
+ * VaultApiError that holds a fixed code and at most the server's one-word refusal. Byte lengths are fixed in both directions: salt,
+ * nonces and wrapped key have exactly one length and an entry's ciphertext a range. A vault whose key fields have another length is a
+ * server failure; a stored entry with another length keeps its id and loses its content, so it can still be listed, replaced and
+ * deleted; nothing with another length is ever sent.
  * @param distillOrigin - The paired Distill origin (scheme, host and port)
  * @param token - The device token, or null before pairing
  * @param fetchFn - The fetch function (injected for tests)
@@ -15,7 +18,14 @@ import type { EncryptedEntry } from '../crypto/encrypted-entry.interface.js';
 import type { WrappedVaultKey } from '../crypto/wrapped-vault-key.interface.js';
 import { DEVICE_TOKEN_PREFIX } from '../shared/device-token.js';
 import { isGuid } from '../shared/guid.js';
-import { API_TIMEOUT_MS } from '../shared/limits.js';
+import {
+  API_TIMEOUT_MS,
+  IV_BYTES,
+  MAX_ENTRY_CIPHERTEXT_BYTES,
+  MIN_ENTRY_CIPHERTEXT_BYTES,
+  SALT_BYTES,
+  WRAPPED_KEY_BYTES,
+} from '../shared/limits.js';
 import { VAULT_SERVICE_KEYS } from '../shared/vault-service-keys.js';
 import type { DeviceVaultEntry } from './device-vault-entry.interface.js';
 import type { DeviceVaultView } from './device-vault-view.interface.js';
@@ -65,6 +75,15 @@ function asBytes(value: unknown): Uint8Array {
   }
 }
 
+function hasEntryLengths(encrypted: EncryptedEntry): boolean {
+  const { iv, ciphertext } = encrypted;
+  return iv.length === IV_BYTES && ciphertext.length >= MIN_ENTRY_CIPHERTEXT_BYTES && ciphertext.length <= MAX_ENTRY_CIPHERTEXT_BYTES;
+}
+
+function hasKeyLengths(wrapped: WrappedVaultKey): boolean {
+  return wrapped.kdf.salt.length === SALT_BYTES && wrapped.wrapIv.length === IV_BYTES && wrapped.wrappedKey.length === WRAPPED_KEY_BYTES;
+}
+
 function asGuid(value: unknown): string {
   if (!isGuid(value)) throw new VaultApiError('server');
   return value;
@@ -77,18 +96,20 @@ function toEntry(value: unknown): DeviceVaultEntry | null {
   const serviceKey = wire['serviceKey'];
   if (typeof serviceKey !== 'string' || !VAULT_SERVICE_KEYS.includes(serviceKey)) return null;
   const encrypted: EncryptedEntry | null = version === 0 ? null : { iv: asBytes(wire['iv']), ciphertext: asBytes(wire['ciphertext']) };
-  return { id, serviceKey, version, encrypted };
+  return { id, serviceKey, version, encrypted: encrypted !== null && hasEntryLengths(encrypted) ? encrypted : null };
 }
 
 function toWrapped(wire: Record<string, unknown>): WrappedVaultKey {
   const algorithm = wire['kdfAlgorithm'];
   const iterations = wire['kdfIterations'];
   if (typeof algorithm !== 'string' || typeof iterations !== 'number') throw new VaultApiError('server');
-  return {
+  const wrapped: WrappedVaultKey = {
     kdf: { algorithm, iterations, salt: asBytes(wire['kdfSalt']) },
     wrapIv: asBytes(wire['wrapIv']),
     wrappedKey: asBytes(wire['wrappedKey']),
   };
+  if (!hasKeyLengths(wrapped)) throw new VaultApiError('server');
+  return wrapped;
 }
 
 async function refusalOf(response: Response): Promise<string | null> {
@@ -128,6 +149,7 @@ export class VaultApi implements VaultApiPort {
   }
 
   async setKey(expectedKeyVersion: number, wrapped: WrappedVaultKey): Promise<void> {
+    if (!hasKeyLengths(wrapped)) throw new VaultApiError('invalid');
     await this.request('PUT', KEY_PATH, {
       expectedKeyVersion,
       kdf: { algorithm: wrapped.kdf.algorithm, iterations: wrapped.kdf.iterations, salt: toBase64(wrapped.kdf.salt) },
@@ -141,6 +163,7 @@ export class VaultApi implements VaultApiPort {
   }
 
   async storeEntry(id: string, version: number, encrypted: EncryptedEntry): Promise<void> {
+    if (!hasEntryLengths(encrypted)) throw new VaultApiError('invalid');
     await this.request('PUT', this.entryPath(id), { version, iv: toBase64(encrypted.iv), ciphertext: toBase64(encrypted.ciphertext) });
   }
 

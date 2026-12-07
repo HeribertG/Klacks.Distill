@@ -28,6 +28,7 @@ export const ERROR_TEXT_KEYS: Readonly<Record<string, string>> = {
   locked: 'errorConflict',
   invalid: 'errorInvalid',
   'invalid-entry': 'errorInvalid',
+  'duplicate-entry': 'errorDuplicate',
   'invalid-message': 'errorInvalid',
   'invalid-address': 'errorAddress',
   'missing-permission': 'errorPermission',

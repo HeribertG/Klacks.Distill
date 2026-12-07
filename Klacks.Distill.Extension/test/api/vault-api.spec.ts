@@ -238,6 +238,65 @@ describe('vault api: routes and bodies', () => {
   });
 });
 
+describe('vault api: byte lengths', () => {
+  const entry = initializedVault.entries[0];
+
+  it.each([
+    ['a salt of 15 bytes', { kdfSalt: toBase64(new Uint8Array(15)) }],
+    ['a salt of 17 bytes', { kdfSalt: toBase64(new Uint8Array(17)) }],
+    ['a wrap nonce of 11 bytes', { wrapIv: toBase64(new Uint8Array(11)) }],
+    ['a wrapped key of 47 bytes', { wrappedKey: toBase64(new Uint8Array(47)) }],
+    ['a wrapped key of 49 bytes', { wrappedKey: toBase64(new Uint8Array(49)) }],
+  ])('refuses a vault with %s as a server failure', async (_name, change) => {
+    const { fetchFn } = fakeFetch(200, { ...initializedVault, ...change });
+    expect((await failure(new VaultApi(ORIGIN, TOKEN, fetchFn).getVault())).code).toBe('server');
+  });
+
+  it.each([
+    ['a nonce of 11 bytes', { iv: toBase64(new Uint8Array(11)) }],
+    ['a nonce of 13 bytes', { iv: toBase64(new Uint8Array(13)) }],
+    ['a ciphertext of 16 bytes', { ciphertext: toBase64(new Uint8Array(16)) }],
+    ['a ciphertext of 4097 bytes', { ciphertext: toBase64(new Uint8Array(4097)) }],
+  ])('keeps an entry with %s without its content, so it can still be listed, replaced and deleted', async (_name, change) => {
+    const second = { id: DEVICE_ID, serviceKey: 'github', version: 1, iv: toBase64(iv), ciphertext: toBase64(ciphertext) };
+    const { fetchFn } = fakeFetch(200, { ...initializedVault, entries: [{ ...entry, ...change }, second] });
+    const view = await new VaultApi(ORIGIN, TOKEN, fetchFn).getVault();
+    expect(view.entries).toEqual([
+      { id: ENTRY_ID, serviceKey: 'instagram', version: 3, encrypted: null },
+      { id: DEVICE_ID, serviceKey: 'github', version: 1, encrypted: { iv, ciphertext } },
+    ]);
+  });
+
+  it.each([
+    ['the shortest ciphertext', 17],
+    ['the longest ciphertext', 4096],
+  ])('reads an entry with %s', async (_name, length) => {
+    const bytes = new Uint8Array(length).fill(5);
+    const { fetchFn } = fakeFetch(200, { ...initializedVault, entries: [{ ...entry, ciphertext: toBase64(bytes) }] });
+    expect((await new VaultApi(ORIGIN, TOKEN, fetchFn).getVault()).entries[0]?.encrypted).toEqual({ iv, ciphertext: bytes });
+  });
+
+  it.each([
+    ['a nonce of 11 bytes', { iv: new Uint8Array(11), ciphertext }],
+    ['a ciphertext of 16 bytes', { iv, ciphertext: new Uint8Array(16) }],
+    ['a ciphertext of 4097 bytes', { iv, ciphertext: new Uint8Array(4097) }],
+  ])('sends no entry with %s', async (_name, encrypted) => {
+    const { calls, fetchFn } = fakeFetch(204);
+    expect((await failure(new VaultApi(ORIGIN, TOKEN, fetchFn).storeEntry(ENTRY_ID, 1, encrypted))).code).toBe('invalid');
+    expect(calls.length).toBe(0);
+  });
+
+  it.each([
+    ['a salt of 15 bytes', { kdf: { algorithm: 'PBKDF2-SHA256', iterations: 1_000_000, salt: new Uint8Array(15) }, wrapIv, wrappedKey }],
+    ['a wrap nonce of 13 bytes', { kdf: { algorithm: 'PBKDF2-SHA256', iterations: 1_000_000, salt }, wrapIv: new Uint8Array(13), wrappedKey }],
+    ['a wrapped key of 32 bytes', { kdf: { algorithm: 'PBKDF2-SHA256', iterations: 1_000_000, salt }, wrapIv, wrappedKey: new Uint8Array(32) }],
+  ])('sends no wrapped key with %s', async (_name, wrapped) => {
+    const { calls, fetchFn } = fakeFetch(204);
+    expect((await failure(new VaultApi(ORIGIN, TOKEN, fetchFn).setKey(0, wrapped))).code).toBe('invalid');
+    expect(calls.length).toBe(0);
+  });
+});
+
 describe('vault api: failures', () => {
   it.each([
     [401, 'unauthorized'],
