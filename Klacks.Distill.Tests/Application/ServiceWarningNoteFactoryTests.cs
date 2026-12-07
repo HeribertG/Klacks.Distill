@@ -49,6 +49,10 @@ public class ServiceWarningNoteFactoryTests
     [TestCase(KnownServices.InstagramKey, "fr", "Tentative de fraude : quelqu'un se fait passer pour Instagram.")]
     [TestCase(KnownServices.LinkedInKey, "it", "Tentativo di truffa: qualcuno si spaccia per LinkedIn.")]
     [TestCase(KnownServices.RedditKey, "en", "Fraud attempt: someone is pretending to be Reddit.")]
+    [TestCase(KnownServices.DiscordKey, "de", "Betrugsversuch: Jemand gibt sich als Discord aus.")]
+    [TestCase(KnownServices.TikTokKey, "en", "Fraud attempt: someone is pretending to be TikTok.")]
+    [TestCase(KnownServices.TeamsKey, "de", "Betrugsversuch: Jemand gibt sich als Teams aus.")]
+    [TestCase(KnownServices.TumblrKey, "fr", "Tentative de fraude : quelqu'un se fait passer pour Tumblr.")]
     public void The_topic_names_the_service_from_the_table(string key, string language, string topic)
     {
         ServiceWarningNoteFactory.Create(key, language).Topic.ShouldBe(topic);

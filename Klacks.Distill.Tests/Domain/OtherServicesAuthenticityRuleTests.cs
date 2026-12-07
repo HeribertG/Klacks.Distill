@@ -9,7 +9,8 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Domain;
 
 /// <summary>
-/// The truth table of the fixed service rule for Facebook, Instagram, LinkedIn and Reddit with their main From domain: a pass is
+/// The truth table of the fixed service rule for Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest,
+/// Tumblr and Teams with their main From domain (Tumblr's policy is quarantine, which enforces like reject): a pass is
 /// Verified only with a DKIM pass of the same service, a DMARC fail is Failed only under an enforcing reviewed policy and without
 /// any trace of the service, the most specific policy decides for a sub-domain (the non-enforcing e.linkedin.com copy never warns),
 /// one service's signature never proves another, and look-alikes claim nothing. The provider rows here are test-only.
@@ -32,6 +33,14 @@ public class OtherServicesAuthenticityRuleTests
         (KnownServices.InstagramKey, KnownServices.InstagramMailDomain),
         (KnownServices.LinkedInKey, KnownServices.LinkedInDomain),
         (KnownServices.RedditKey, KnownServices.RedditMailDomain),
+        (KnownServices.DiscordKey, KnownServices.DiscordDomain),
+        (KnownServices.DiscordKey, KnownServices.DiscordAppDomain),
+        (KnownServices.TikTokKey, KnownServices.TikTokDomain),
+        (KnownServices.SnapchatKey, KnownServices.SnapchatDomain),
+        (KnownServices.QuoraKey, KnownServices.QuoraDomain),
+        (KnownServices.PinterestKey, KnownServices.PinterestDomain),
+        (KnownServices.TumblrKey, KnownServices.TumblrDomain),
+        (KnownServices.TeamsKey, KnownServices.TeamsDomain),
     ];
 
     public static IEnumerable<TestCaseData> Cases()
@@ -63,6 +72,11 @@ public class OtherServicesAuthenticityRuleTests
         yield return Case("instagram apex dmarc fail", Gmail, Facts([KnownServices.InstagramDomain], Field(Gmail, Dmarc("fail", KnownServices.InstagramDomain))), ServiceAuthenticity.Failed, true, KnownServices.InstagramKey);
         yield return Case("look-alike faceb00k", Gmail, Facts(["faceb00k.com"], Field(Gmail, Dmarc("fail", "faceb00k.com"))), ServiceAuthenticity.None, false, null);
         yield return Case("two From mailboxes of two services", Gmail, Facts([KnownServices.LinkedInDomain, KnownServices.FacebookMailDomain], Field(Gmail, Dkim("pass", KnownServices.LinkedInDomain, null), Dmarc("pass", KnownServices.LinkedInDomain))), ServiceAuthenticity.None, true, null);
+        yield return Case("tumblr sub-domain dmarc fail under quarantine", Gmail, Facts(["x.tumblr.com"], Field(Gmail, Dmarc("fail", "x.tumblr.com"))), ServiceAuthenticity.Failed, true, KnownServices.TumblrKey);
+        yield return Case("tiktok account sub-domain dmarc fail under its own record", Gmail, Facts([KnownServices.TikTokAccountDomain], Field(Gmail, Dmarc("fail", KnownServices.TikTokAccountDomain))), ServiceAuthenticity.Failed, true, KnownServices.TikTokKey);
+        yield return Case("discord dmarc pass with the discordapp key", Gmail, Facts([KnownServices.DiscordDomain], Field(Gmail, Dkim("pass", KnownServices.DiscordAppDomain, null), Dmarc("pass", KnownServices.DiscordDomain))), ServiceAuthenticity.Verified, true, KnownServices.DiscordKey);
+        yield return Case("teams parent mail.microsoft claims nothing", Gmail, Facts(["mail.microsoft"], Field(Gmail, Dmarc("fail", "mail.microsoft"))), ServiceAuthenticity.None, false, null);
+        yield return Case("teams sibling sub-domain claims nothing", Gmail, Facts(["outlook.mail.microsoft"], Field(Gmail, Dmarc("fail", "outlook.mail.microsoft"))), ServiceAuthenticity.None, false, null);
     }
 
     [TestCaseSource(nameof(Cases))]

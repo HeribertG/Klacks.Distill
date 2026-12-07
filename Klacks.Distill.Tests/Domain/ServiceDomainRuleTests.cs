@@ -60,6 +60,14 @@ public class ServiceDomainRuleTests
     [TestCase("e.linkedin.com", "linkedin")]
     [TestCase("redditmail.com", "reddit")]
     [TestCase("reddit.com", "reddit")]
+    [TestCase("discord.com", "discord")]
+    [TestCase("discordapp.com", "discord")]
+    [TestCase("account.tiktok.com", "tiktok")]
+    [TestCase("snapchat.com", "snapchat")]
+    [TestCase("quora.com", "quora")]
+    [TestCase("inspire.pinterest.com", "pinterest")]
+    [TestCase("tumblr.com", "tumblr")]
+    [TestCase("teams.mail.microsoft", "teams")]
     public void A_mail_claims_the_service_whose_domain_it_comes_from(string raw, string key)
     {
         var claimed = ServiceDomainRule.Claimed([MailDomain.Normalize(raw)]);
@@ -75,6 +83,12 @@ public class ServiceDomainRuleTests
     [TestCase("reddit.co")]
     [TestCase("meta.com")]
     [TestCase("fасebook.com")]
+    [TestCase("discord.gg")]
+    [TestCase("disc0rd.com")]
+    [TestCase("tiktok.co")]
+    [TestCase("snapchat-mail.com")]
+    [TestCase("pinterest.co")]
+    [TestCase("mail.microsoft")]
     public void A_look_alike_of_a_social_service_claims_nothing(string raw)
     {
         var normalised = MailDomain.Normalize(raw);
