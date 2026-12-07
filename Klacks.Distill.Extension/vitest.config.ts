@@ -7,6 +7,7 @@
 import { defineConfig } from 'vitest/config';
 
 const DOM_SPECS = ['test/fill/**/*.spec.ts', 'test/content/**/*.spec.ts', 'test/pages/**/*.spec.ts'];
+const DOM_PAGE_URL = 'https://www.instagram.com/accounts/login/';
 const TEST_TIMEOUT_MS = 20_000;
 
 export default defineConfig({
@@ -14,7 +15,15 @@ export default defineConfig({
     testTimeout: TEST_TIMEOUT_MS,
     projects: [
       { test: { name: 'node', environment: 'node', include: ['test/**/*.spec.ts'], exclude: DOM_SPECS, testTimeout: TEST_TIMEOUT_MS } },
-      { test: { name: 'dom', environment: 'jsdom', include: DOM_SPECS, testTimeout: TEST_TIMEOUT_MS } },
+      {
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          environmentOptions: { jsdom: { url: DOM_PAGE_URL } },
+          include: DOM_SPECS,
+          testTimeout: TEST_TIMEOUT_MS,
+        },
+      },
     ],
   },
 });

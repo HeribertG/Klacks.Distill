@@ -27,6 +27,8 @@ const FORBIDDEN: readonly RegExp[] = [
 const MODULE_SYNTAX = /^\s*(import|export)\b/m;
 const CONTENT_SCRIPT_SOURCE = 'src/content/distill-page.ts';
 const CONTENT_SCRIPT_BUILT = 'dist/content/distill-page.js';
+const FILL_FUNCTION_BUILT = 'dist/fill/fill-in-page.js';
+const IMPORT_SYNTAX = /^s*import/m;
 
 describe('forbidden APIs', () => {
   const files = listFiles('src', '.ts');
@@ -60,5 +62,9 @@ describe('forbidden APIs', () => {
 
   it.runIf(exists(CONTENT_SCRIPT_BUILT))('the built Distill page script has no module syntax either', () => {
     expect(MODULE_SYNTAX.test(readText(CONTENT_SCRIPT_BUILT))).toBe(false);
+  });
+
+  it.runIf(exists(FILL_FUNCTION_BUILT))('the built fill function imports nothing, so the browser can serialise it', () => {
+    expect(IMPORT_SYNTAX.test(readText(FILL_FUNCTION_BUILT))).toBe(false);
   });
 });

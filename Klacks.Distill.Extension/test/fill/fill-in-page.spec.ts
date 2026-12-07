@@ -1,0 +1,209 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fillInPage } from '../../src/fill/fill-in-page.js';
+import type { FillRequest } from '../../src/fill/fill-request.interface.js';
+
+const ORIGIN = 'https://www.instagram.com';
+const NO_BOX_ATTRIBUTE = 'data-no-box';
+const request: FillRequest = { expectedOrigin: ORIGIN, username: 'owner@example.ch', password: 'S3cret!-pass', mode: 'full', waitMs: 500, pollMs: 20 };
+
+function build(html: string): void {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  document.body.replaceChildren(...Array.from(parsed.body.childNodes).map((node) => document.importNode(node, true)));
+}
+
+function input(selector: string): HTMLInputElement {
+  const element = document.querySelector<HTMLInputElement>(selector);
+  if (element === null) throw new Error(`no element for ${selector}`);
+  return element;
+}
+
+function recordEvents(element: HTMLInputElement): string[] {
+  const seen: string[] = [];
+  for (const type of ['input', 'change']) {
+    document.addEventListener(type, (event) => {
+      if (event.target === element) seen.push(`${type}:${String(event.bubbles)}:${element.value}`);
+    });
+  }
+  return seen;
+}
+
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+    return (this.hasAttribute(NO_BOX_ATTRIBUTE) ? [] : [{}]) as unknown as DOMRectList;
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+describe('fillInPage', () => {
+  it('runs on the login page of the test', () => {
+    expect(window.location.origin).toBe(ORIGIN);
+    expect(window.top).toBe(window);
+  });
+
+  it('1. fills username and password, fires input and change, and never submits or clicks', async () => {
+    build('<form id="f"><input id="u" type="text" name="username"><input id="p" type="password"><button id="b" type="submit">Log in</button></form>');
+    const submitted = vi.fn((event: Event) => event.preventDefault());
+    const clicked = vi.fn();
+    document.getElementById('f')?.addEventListener('submit', submitted);
+    document.getElementById('b')?.addEventListener('click', clicked);
+    const usernameEvents = recordEvents(input('#u'));
+    const passwordEvents = recordEvents(input('#p'));
+
+    expect(await fillInPage(request)).toBe('filled');
+
+    expect(input('#u').value).toBe(request.username);
+    expect(input('#p').value).toBe(request.password);
+    expect(usernameEvents).toEqual([`input:true:${request.username}`, `change:true:${request.username}`]);
+    expect(passwordEvents).toEqual([`input:true:${request.password}`, `change:true:${request.password}`]);
+    expect(submitted).not.toHaveBeenCalled();
+    expect(clicked).not.toHaveBeenCalled();
+  });
+
+  it('2. lets a framework that reads the value in its input listener see the new value', async () => {
+    build('<form><input id="u" type="email"><input id="p" type="password"></form>');
+    const model: Record<string, string> = {};
+    for (const id of ['u', 'p']) {
+      input(`#${id}`).addEventListener('input', (event) => {
+        model[id] = (event.target as HTMLInputElement).value;
+      });
+    }
+    await fillInPage(request);
+    expect(model).toEqual({ u: request.username, p: request.password });
+  });
+
+  it('2b. goes through the native setter, past a value property the page framework put on the element', async () => {
+    build('<form><input id="p" type="password"></form>');
+    const tracked = vi.fn();
+    Object.defineProperty(input('#p'), 'value', { configurable: true, get: () => 'tracked', set: tracked });
+    expect(await fillInPage(request)).toBe('filled');
+    expect(tracked).not.toHaveBeenCalled();
+    Reflect.deleteProperty(input('#p'), 'value');
+    expect(input('#p').value).toBe(request.password);
+  });
+
+  it('3. fills only the username in the first step of a two-step login', async () => {
+    build('<form><input id="u" type="text" autocomplete="username"></form>');
+    expect(await fillInPage(request)).toBe('username-only');
+    expect(input('#u').value).toBe(request.username);
+  });
+
+  it('4. in the password-only step fills the password and leaves the username alone', async () => {
+    build('<form><input id="u" type="text" value="someone"><input id="p" type="password"></form>');
+    expect(await fillInPage({ ...request, mode: 'password-only' })).toBe('filled');
+    expect(input('#u').value).toBe('someone');
+    expect(input('#p').value).toBe(request.password);
+  });
+
+  it('4b. in the password-only step fills nothing when there is only a username field', async () => {
+    build('<form><input id="u" type="text"></form>');
+    expect(await fillInPage({ ...request, mode: 'password-only', waitMs: 60 })).toBe('no-form');
+    expect(input('#u').value).toBe('');
+  });
+
+  it.each([
+    ['display none', '<form><input id="p" type="password" style="display:none"></form>'],
+    ['a hidden ancestor', '<form><div hidden><input id="p" type="password"></div></form>'],
+    ['an ancestor without display', '<div style="display:none"><form><input id="p" type="password"></form></div>'],
+    ['visibility hidden', '<form><div style="visibility:hidden"><input id="p" type="password"></div></form>'],
+    ['the hidden attribute', '<form><input id="p" type="password" hidden></form>'],
+    ['no box', `<form><input id="p" type="password" ${NO_BOX_ATTRIBUTE}></form>`],
+    ['a disabled field', '<form><input id="p" type="password" disabled></form>'],
+    ['a read-only field', '<form><input id="p" type="password" readonly></form>'],
+  ])('5. never fills a password field with %s', async (_name, html) => {
+    build(html);
+    expect(await fillInPage({ ...request, waitMs: 60 })).toBe('no-form');
+    expect(input('#p').value).toBe('');
+  });
+
+  it('5b. never fills a field of type hidden', async () => {
+    build('<form><input id="h" type="hidden" name="password"><input id="t" type="hidden" name="username"></form>');
+    expect(await fillInPage({ ...request, waitMs: 60 })).toBe('no-form');
+    expect(input('#h').value).toBe('');
+    expect(input('#t').value).toBe('');
+  });
+
+  it('5c. skips an unusable password field and fills the usable one', async () => {
+    build('<form><input id="trap" type="password" style="display:none"></form><form><input id="p" type="password"></form>');
+    expect(await fillInPage(request)).toBe('filled');
+    expect(input('#trap').value).toBe('');
+    expect(input('#p').value).toBe(request.password);
+  });
+
+  it('6. waits for a form that the page renders late', async () => {
+    setTimeout(() => build('<form><input id="u" type="text"><input id="p" type="password"></form>'), 100);
+    expect(await fillInPage({ ...request, waitMs: 1000 })).toBe('filled');
+    expect(input('#p').value).toBe(request.password);
+  });
+
+  it('7. refuses any other origin and sets nothing', async () => {
+    build('<form><input id="u" type="text"><input id="p" type="password"></form>');
+    for (const expectedOrigin of ['https://instagram.com', 'https://www.instagram.com.evil.example', 'http://www.instagram.com', 'https://www.instagram.com:444', '']) {
+      expect(await fillInPage({ ...request, expectedOrigin })).toBe('refused');
+    }
+    expect(input('#u').value).toBe('');
+    expect(input('#p').value).toBe('');
+  });
+
+  it('8. refuses to run outside the top frame', async () => {
+    build('<form><input id="u" type="text"><input id="p" type="password"></form>');
+    const original = Object.getOwnPropertyDescriptor(window, 'top');
+    Object.defineProperty(window, 'top', { configurable: true, get: () => ({}) });
+    try {
+      expect(await fillInPage(request)).toBe('refused');
+    } finally {
+      if (original !== undefined) Object.defineProperty(window, 'top', original);
+    }
+    expect(input('#p').value).toBe('');
+    expect(window.top).toBe(window);
+  });
+
+  it('9. prefers autocomplete=username, then an email field, then the nearest field before the password in the same form', async () => {
+    build('<input id="search" type="text"><form><input id="first" type="text"><input id="named" type="text" autocomplete="username"><input id="p" type="password"></form>');
+    await fillInPage(request);
+    expect(input('#named').value).toBe(request.username);
+    expect(input('#first').value).toBe('');
+    expect(input('#search').value).toBe('');
+
+    build('<form><input id="first" type="text"><input id="mail" type="email"><input id="tel" type="tel"><input id="p" type="password"></form>');
+    await fillInPage(request);
+    expect(input('#mail').value).toBe(request.username);
+    expect(input('#first').value).toBe('');
+    expect(input('#tel').value).toBe('');
+
+    build('<form><input id="far" type="text"><input id="near" type="tel"><input id="p" type="password"><input id="after" type="text"></form>');
+    await fillInPage(request);
+    expect(input('#near').value).toBe(request.username);
+    expect(input('#far').value).toBe('');
+    expect(input('#after').value).toBe('');
+  });
+
+  it('9b. never fills a search box outside the form, and gives a password outside any form no username', async () => {
+    build('<input id="search" type="text"><form><input id="p" type="password"></form>');
+    expect(await fillInPage(request)).toBe('filled');
+    expect(input('#search').value).toBe('');
+
+    build('<input id="loose" type="text"><input id="p" type="password">');
+    expect(await fillInPage(request)).toBe('filled');
+    expect(input('#loose').value).toBe('');
+    expect(input('#p').value).toBe(request.password);
+
+    build('<input id="search" type="text">');
+    expect(await fillInPage({ ...request, waitMs: 60 })).toBe('no-form');
+    expect(input('#search').value).toBe('');
+  });
+
+  it('10. is self-contained, so the browser can serialise it into the page', async () => {
+    build('<form><input id="u" type="text"><input id="p" type="password"></form>');
+    const rebuilt = new Function(`return (${fillInPage.toString()});`)() as typeof fillInPage;
+    expect(rebuilt).not.toBe(fillInPage);
+    expect(await rebuilt(request)).toBe('filled');
+    expect(input('#u').value).toBe(request.username);
+    expect(input('#p').value).toBe(request.password);
+  });
+});
