@@ -816,7 +816,7 @@
   "linked-device.failure.gone": "Distill non conosce più questo collegamento. Avvialo di nuovo.",
   "linked-device.failure.helper-failed": "Il programma aggiuntivo non è riuscito a collegare. Avvia di nuovo; la causa è indicata nella finestra di start-distill.ps1.",
   "linked-device.failure.network-refused": "La rete ha rifiutato il collegamento. Se hai appena rimosso il dispositivo, aspetta qualche ora.",
-  "linked-device.failure.outdated": "La rete non accetta più questa versione del programma aggiuntivo. Installa la nuova versione e poi avvia di nuovo il collegamento.",
+  "linked-device.failure.outdated": "La rete non accetta più questa versione del programma aggiuntivo. Il prossimo aggiornamento di Distill porta quella nuova; poi avvia di nuovo il collegamento.",
   "linked-device.failure.unknown": "Il collegamento non è riuscito per un motivo sconosciuto. Avvialo di nuovo.",
   "linked-device.failure.wrong-account": "Il telefono appartiene a un account diverso da quello salvato. Collegare di nuovo funziona solo con lo stesso account; per un altro aggiungi un nuovo account.",
   "linked-device.form.method": "Come collegare?",

@@ -225,7 +225,6 @@ export class AccountsCardComponent implements OnInit {
 
   ngOnInit(): void {
     this.page.load();
-    this.linkedDevices.loadHelpers();
   }
 
   protected dotOf(account: SourceAccountSummary): StatusDot {

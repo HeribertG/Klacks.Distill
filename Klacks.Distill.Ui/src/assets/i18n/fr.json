@@ -816,7 +816,7 @@
   "linked-device.failure.gone": "Distill ne connaît plus cette liaison. Relancez-la.",
   "linked-device.failure.helper-failed": "Le programme complémentaire n'a pas réussi la liaison. Relancez-la ; la cause figure dans la fenêtre de start-distill.ps1.",
   "linked-device.failure.network-refused": "Le réseau a refusé la liaison. Si vous venez de retirer l'appareil, attendez quelques heures.",
-  "linked-device.failure.outdated": "Le réseau n'accepte plus cette version du programme complémentaire. Installez la nouvelle version, puis relancez la liaison.",
+  "linked-device.failure.outdated": "Le réseau n'accepte plus cette version du programme complémentaire. La prochaine mise à jour de Distill apporte la nouvelle ; relancez ensuite la liaison.",
   "linked-device.failure.unknown": "La liaison a échoué pour une raison inconnue. Relancez-la.",
   "linked-device.failure.wrong-account": "Le téléphone appartient à un autre compte que celui enregistré. Une nouvelle liaison ne fonctionne qu'avec le même compte ; pour un autre, ajoutez un nouveau compte.",
   "linked-device.form.method": "Comment lier ?",

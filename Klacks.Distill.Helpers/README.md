@@ -278,8 +278,11 @@ On a Windows PC or another own server:
    configuration; as environment variables `Helpers__Signal__Path` and `Helpers__Signal__Sha256`. The WhatsApp helper uses
    `Helpers:WhatsApp:Path` and `Helpers:WhatsApp:Sha256` the same way.
 5. Restart Distill.
-6. Repeat after every update: the old hash refuses the new binary. Signal stops serving an outdated linked device after about
+6. Repeat after every helper release: the old hash refuses the new binary. Signal stops serving an outdated linked device after about
    90 days; Distill warns from day 60, so install every new release.
+
+Distill's dialog "add account" speaks for the server installation, where the helpers come with every Distill update ("missing
+in this installation; comes with the next Distill update"). On an own PC or server that update is the manual installation above.
 
 Further:
 

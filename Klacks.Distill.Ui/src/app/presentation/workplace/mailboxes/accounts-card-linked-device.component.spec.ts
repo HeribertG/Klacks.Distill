@@ -11,7 +11,7 @@ import { MailboxesPageService } from '../../../application/mailboxes/mailboxes-p
 import { LinkedDeviceSession } from '../../../domain/models/linked-devices/linked-device-session.interface';
 import { SourceAccountSummary } from '../../../domain/models/mailboxes/source-account-summary.interface';
 import { settle, textOf } from '../../../testing/dom.testing';
-import { answerLinkedDeviceReads, helperOf, NO_HELPERS } from '../../../testing/linked-devices.testing';
+import { answerLinkedDeviceReads, helperOf } from '../../../testing/linked-devices.testing';
 import { inModal, modalAccessibleName, noAnimationProvider, renderAll } from '../../../testing/real-modal.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { ToastService } from '../../toast/toast.service';
@@ -215,10 +215,11 @@ describe('AccountsCardComponent: WhatsApp and Signal accounts', () => {
   describe('adding', () => {
     it('opens the link dialog for WhatsApp from the add choice, and after Done says so and reads the list and the sessions again', async () => {
       await open([]);
-      http.expectOne({ method: 'GET', url: HELPERS }).flush([helperOf('WhatsApp'), helperOf('Signal', { available: false, reason: 'FileMissing' })]);
-      await settle(fixture);
+      http.expectNone(HELPERS);
 
       (host.querySelector('button.add-mailbox') as HTMLButtonElement).click();
+      await renderAll(fixture);
+      http.expectOne({ method: 'GET', url: HELPERS }).flush([helperOf('WhatsApp'), helperOf('Signal', { available: false, reason: 'FileMissing' })]);
       await renderAll(fixture);
       expect(inModal<HTMLButtonElement>('#account-kind-signal').disabled).toBe(true);
       inModal<HTMLButtonElement>('#account-kind-whatsapp').click();
@@ -280,10 +281,9 @@ describe('AccountsCardComponent: WhatsApp and Signal accounts', () => {
   });
 
   describe('the helper list', () => {
-    it('is not part of the card: helpers come with Distill and are shown only when adding an account', async () => {
+    it('is not part of the card: helpers come with Distill and are read and shown only when adding an account', async () => {
       await open([]);
-      http.expectOne({ method: 'GET', url: HELPERS }).flush(NO_HELPERS);
-      await settle(fixture);
+      http.expectNone(HELPERS);
 
       expect(host.querySelector('app-linked-device-helpers')).toBeNull();
       expect(host.querySelector('[data-network]')).toBeNull();

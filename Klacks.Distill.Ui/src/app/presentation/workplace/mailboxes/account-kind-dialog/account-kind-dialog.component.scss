@@ -19,6 +19,10 @@
   display: none;
 }
 
+.choice-state-warning {
+  color: var(--alertWarningText);
+}
+
 .choice-state-row {
   display: flex;
   align-items: flex-start;

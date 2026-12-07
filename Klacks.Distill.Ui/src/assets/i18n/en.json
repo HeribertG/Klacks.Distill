@@ -816,7 +816,7 @@
   "linked-device.failure.gone": "Distill no longer knows this link. Start it again.",
   "linked-device.failure.helper-failed": "The helper program could not complete the link. Start it again; the cause is shown in the window of start-distill.ps1.",
   "linked-device.failure.network-refused": "The network refused the link. If you only just removed the device, wait a few hours.",
-  "linked-device.failure.outdated": "The network no longer accepts this version of the helper program. Install the new version, then start the link again.",
+  "linked-device.failure.outdated": "The network no longer accepts this version of the helper program. The next Distill update brings the new one; start the link again after it.",
   "linked-device.failure.unknown": "The link failed for an unknown reason. Start it again.",
   "linked-device.failure.wrong-account": "The phone belongs to a different account than the stored one. Linking again only works with the same account; for another one, add a new account.",
   "linked-device.form.method": "How to link?",

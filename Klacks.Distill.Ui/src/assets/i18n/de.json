@@ -816,7 +816,7 @@
   "linked-device.failure.gone": "Distill kennt diese Verknüpfung nicht mehr. Starte sie neu.",
   "linked-device.failure.helper-failed": "Das Zusatzprogramm hat die Verknüpfung nicht geschafft. Starte sie neu; die Ursache steht im Fenster von start-distill.ps1.",
   "linked-device.failure.network-refused": "Das Netz hat die Verknüpfung abgelehnt. Wenn du das Gerät eben erst entfernt hast, warte ein paar Stunden.",
-  "linked-device.failure.outdated": "Das Netz lässt diese Version des Zusatzprogramms nicht mehr zu. Installiere die neue Version und starte die Verknüpfung dann neu.",
+  "linked-device.failure.outdated": "Das Netz lässt diese Version des Zusatzprogramms nicht mehr zu. Das nächste Distill-Update bringt die neue; starte die Verknüpfung danach neu.",
   "linked-device.failure.unknown": "Die Verknüpfung ist aus einem unbekannten Grund gescheitert. Starte sie neu.",
   "linked-device.failure.wrong-account": "Das Handy gehört zu einem anderen Konto als das gespeicherte. Neu verknüpfen geht nur mit demselben Konto; für ein anderes füge ein neues Konto hinzu.",
   "linked-device.form.method": "Wie verknüpfen?",

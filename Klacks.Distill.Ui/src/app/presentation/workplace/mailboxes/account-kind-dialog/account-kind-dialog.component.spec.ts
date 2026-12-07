@@ -219,7 +219,23 @@ describe('AccountKindDialogComponent', () => {
       expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toBe(
         'This helper program is 70 days old. WhatsApp stops accepting old versions at some point; the next Distill update brings the new one.',
       );
+      expect(host.querySelector('#account-kind-whatsapp-state')?.classList).toContain('choice-state-warning');
       expect(textOf(host.querySelector('#account-kind-signal-state'))).toBe('');
+    });
+
+    it('names only why an old helper cannot be used, and keeps the last reason and the check icon after a failed check', async () => {
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp'), helperOf('Signal', { available: false, reason: 'NoHello', ageWarning: true, ageDays: 80 })]);
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).toContain('did not answer when it started');
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).not.toContain('80 days');
+
+      button('account-kind-signal-check').click();
+      http.expectOne({ method: 'GET', url: '/api/linked-device-helpers' }).error(new ProgressEvent('error'));
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).toContain('did not answer when it started');
+      expect(button('account-kind-signal-check').disabled).toBe(false);
     });
   });
 });
