@@ -21,7 +21,7 @@ const KEY_PREFIXES: readonly string[] = [
   'app', 'common', 'errors', 'footer', 'header', 'language', 'nav', 'pagination', 'password-input',
   'setup', 'login', 'change-password', 'notes', 'note-kind', 'mailboxes', 'mailbox-add', 'device-code',
   'mailbox-password', 'connection-test', 'last-error', 'messages', 'ai-settings', 'run', 'counters', 'search', 'theme', 'profile',
-  'slack-token', 'slack-add', 'mastodon-token', 'mastodon-add', 'hacker-news-add', 'discourse-add', 'misskey-add', 'processing-mode', 'account-kind', 'chat-context', 'dashboard', 'telegram-sign-in', 'settings', 'speech', 'assistant', 'notifications', 'licence', 'imprint', 'privacy', 'linked-device', 'mcp',
+  'slack-token', 'slack-add', 'mastodon-token', 'mastodon-add', 'hacker-news-add', 'discourse-add', 'misskey-add', 'processing-mode', 'account-kind', 'chat-context', 'dashboard', 'telegram-sign-in', 'settings', 'speech', 'assistant', 'notifications', 'licence', 'imprint', 'privacy', 'linked-device', 'mcp', 'channel-setup',
 ];
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 const QUOTED = /(['"`])([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\1/g;

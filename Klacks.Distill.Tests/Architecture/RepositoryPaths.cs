@@ -6,6 +6,7 @@ internal static class RepositoryPaths
 {
     private const string ApiProjectFolder = "Klacks.Distill.Api";
     private const string FakeHelperProjectFolder = "Klacks.Distill.FakeHelper";
+    private const string UiProjectFolder = "Klacks.Distill.Ui";
     private static readonly string[] ExcludedSegments = ["bin", "obj", "Migrations"];
 
     internal static string ApiRoot()
@@ -28,6 +29,9 @@ internal static class RepositoryPaths
 
     internal static IEnumerable<string> FakeHelperSourceFiles() =>
         SourceFiles(Path.Combine(Path.GetDirectoryName(ApiRoot())!, FakeHelperProjectFolder));
+
+    internal static string UiI18nFile(string language) =>
+        Path.Combine(Path.GetDirectoryName(ApiRoot())!, UiProjectFolder, "src", "assets", "i18n", language + ".json");
 
     private static IEnumerable<string> SourceFiles(string root) =>
         Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
