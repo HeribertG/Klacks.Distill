@@ -20,7 +20,7 @@
                 }
                 <span class="channel-need">{{ textKey(entry.needKey) | translate }}</span>
                 @if (entry.reason) {
-                  <span class="channel-reason">{{ unavailableKeys[entry.reason] | translate }}</span>
+                  <span class="channel-reason">{{ reasonKey(entry.reason) | translate }}</span>
                 }
                 @if (entry.limitKey) {
                   <span class="channel-limit">{{ textKey(entry.limitKey) | translate }}</span>

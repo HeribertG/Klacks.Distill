@@ -10,7 +10,7 @@
  * request of the assistant only opens the dialog of that kind. The service never sees a credential. A failure of a call the owner
  * started sets errorKey and unfolds the assistant bar, so the bubble shows it even while the guide is closed; a new call or close
  * clears it. The automatic offer after a key and the reminder's load fail quietly. A 401 shows no error: the session interceptor
- * already opens the sign-in.
+ * already opens the sign-in. A kind in the server's open list that this client does not know is passed over.
  * @param overview - The last answer of the server, null before the first
  * @param view - What the bubble at the assistant bar shows
  * @param current - The kind the guide walks now, null when none
@@ -23,6 +23,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import { CHANNEL_SETUP_ERROR_KEY } from '../../domain/constants/channel-setup.constants';
+import { isSourceKind } from '../../domain/constants/source-kind-list.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step.type';
 import { ChannelGuideProgress } from '../../domain/models/channel-setup/channel-guide-progress.interface';
@@ -56,7 +57,7 @@ export class ChannelSetupGuideService {
   readonly pendingAdd = this.addRequest.asReadonly();
   readonly busy = this.running.asReadonly();
   readonly errorKey = this.failure.asReadonly();
-  readonly current = computed<SourceKind | null>(() => this.state()?.open[0] ?? null);
+  readonly current = computed<SourceKind | null>(() => this.state()?.open.find(isSourceKind) ?? null);
   readonly progress = computed<ChannelGuideProgress>(() => {
     const chosen = this.state()?.channels.filter((channel) => channel.chosen) ?? [];
     const handled = chosen.filter((channel) => channel.done || channel.skipped).length;

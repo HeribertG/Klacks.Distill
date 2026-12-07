@@ -6,6 +6,7 @@ import { ChannelSetupGuideService } from '../../../application/channel-setup/cha
 import { ChannelGuideProgress } from '../../../domain/models/channel-setup/channel-guide-progress.interface';
 import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
 import { ChannelSetupOverview } from '../../../domain/models/channel-setup/channel-setup-overview.interface';
+import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { channelSetupEntryOf, channelSetupOverviewOf } from '../../../testing/channel-setup.testing';
 import { settle, textOf } from '../../../testing/dom.testing';
@@ -90,6 +91,15 @@ describe('ChannelSetupBubbleComponent', () => {
     expect(checkbox(items()[1]).disabled).toBe(true);
     expect(textOf(items()[1].querySelector('.channel-reason'))).toBe('Not available here: the helper program is not installed.');
     expect(textOf(items()[2].querySelector('.channel-need'))).toBe('Your Telegram account, api_id and api_hash, your phone for the code.');
+  });
+
+  it('a reason the client does not know shows the fallback text instead of failing', async () => {
+    const unknownReason = 'HelperVanished' as unknown as ChannelUnavailableReason;
+    overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf({ available: false, reason: unknownReason })] }));
+    view.set('selection');
+    await render();
+
+    expect(textOf(items()[0].querySelector('.channel-reason'))).toBe('The text for this channel is missing.');
   });
 
   it('shows the limitation of a kind under it', async () => {

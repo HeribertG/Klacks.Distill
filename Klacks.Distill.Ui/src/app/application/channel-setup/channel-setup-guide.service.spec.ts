@@ -154,6 +154,17 @@ describe('ChannelSetupGuideService', () => {
     expect(guide.view()).toBe('finished');
   });
 
+  it('the current kind skips a kind the client does not know, and is none when only such kinds are open', () => {
+    const unknownKind = 'Fax' as unknown as SourceKind;
+    overviews.push(walking([unknownKind, 'Mastodon']));
+    guide.loadOverview();
+    expect(guide.current()).toBe('Mastodon');
+
+    overviews.push(walking([unknownKind]));
+    guide.loadOverview();
+    expect(guide.current()).toBeNull();
+  });
+
   it('accountsChanged does nothing while the guide is not walking a kind', () => {
     guide.accountsChanged();
 

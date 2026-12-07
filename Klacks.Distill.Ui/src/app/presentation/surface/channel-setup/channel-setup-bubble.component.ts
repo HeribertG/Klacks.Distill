@@ -7,14 +7,15 @@
  * kinds, "Später" postpones. Channel: the progress, the help text of the current kind and the word buttons "Dialog öffnen",
  * "Überspringen" and "Später". Finished: what is connected and what was skipped, and a close button. A failed call the owner started
  * is shown also while the guide is closed, with a close button. All texts are fixed translations; a key from the server is used only
- * through channelTextKey. The bubble sits in a status region that is always there, so a screen reader announces a change.
+ * through channelTextKey; an unknown reason shows the fallback text. The bubble sits in a status region that is always there, so a screen reader announces a change.
  */
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
-import { CHANNEL_NAME_SEPARATOR, CHANNEL_UNAVAILABLE_KEYS } from '../../../domain/constants/channel-setup.constants';
+import { CHANNEL_NAME_SEPARATOR, CHANNEL_SETUP_TEXT_FALLBACK_KEY, CHANNEL_UNAVAILABLE_KEYS } from '../../../domain/constants/channel-setup.constants';
 import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
 import { ChannelSetupEntry } from '../../../domain/models/channel-setup/channel-setup-entry.interface';
+import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 
 const CHANNEL_SETUP_NONE_KEY = 'channel-setup.none';
@@ -29,7 +30,6 @@ const CHANNEL_SETUP_NONE_KEY = 'channel-setup.none';
 export class ChannelSetupBubbleComponent {
   protected readonly guide = inject(ChannelSetupGuideService);
   protected readonly textKey = channelTextKey;
-  protected readonly unavailableKeys = CHANNEL_UNAVAILABLE_KEYS;
   private readonly translate = inject(TranslateService);
   private readonly picked = signal<ReadonlySet<SourceKind>>(new Set());
 
@@ -39,6 +39,10 @@ export class ChannelSetupBubbleComponent {
   protected readonly connectedKeys = computed(() => this.channels().filter((channel) => channel.chosen && channel.done).map((channel) => channel.nameKey));
   protected readonly skippedKeys = computed(() => this.channels().filter((channel) => channel.chosen && channel.skipped).map((channel) => channel.nameKey));
   protected readonly canGo = computed(() => this.picked().size > 0 && !this.guide.busy());
+
+  protected reasonKey(reason: ChannelUnavailableReason): string {
+    return Object.hasOwn(CHANNEL_UNAVAILABLE_KEYS, reason) ? CHANNEL_UNAVAILABLE_KEYS[reason] : CHANNEL_SETUP_TEXT_FALLBACK_KEY;
+  }
 
   protected isPicked(kind: SourceKind): boolean {
     return this.picked().has(kind);
