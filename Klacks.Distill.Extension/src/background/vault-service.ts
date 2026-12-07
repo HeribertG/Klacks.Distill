@@ -237,6 +237,7 @@ export class VaultService {
       for (const entry of opened.view.entries) {
         if (entry.encrypted === null) continue;
         const secret = await this.decrypt(opened, entry);
+        if (!(await this.isStillOpen(opened))) return fail(ANSWER_ERRORS.locked);
         entries.push({
           id: entry.id,
           serviceKey: entry.serviceKey,
@@ -266,6 +267,7 @@ export class VaultService {
         password = previous.password;
       }
       const entryId = existing?.id ?? (await opened.api.reserveEntry(draft.serviceKey));
+      if (!(await this.isStillOpen(opened))) return fail(ANSWER_ERRORS.locked);
       const version = (existing?.version ?? 0) + 1;
       const context = { vaultId: opened.view.vaultId, entryId, version, serviceKey: draft.serviceKey };
       const secret: EntrySecret = { loginUrl: draft.loginUrl, username: draft.username, password, siteOrigins };
@@ -354,11 +356,16 @@ export class VaultService {
     const session = await this.lock.current();
     if (session === null) return ANSWER_ERRORS.locked;
     const view = await api.getVault();
+    if ((await this.lock.current())?.rawKeyB64 !== session.rawKeyB64) return ANSWER_ERRORS.locked;
     if (isStale(session, view)) {
       await this.lock.lock();
       return ANSWER_ERRORS.needsUnlock;
     }
     return { api, view, rawKey: fromBase64(session.rawKeyB64) };
+  }
+
+  private async isStillOpen(opened: OpenVault): Promise<boolean> {
+    return (await this.lock.current())?.rawKeyB64 === toBase64(opened.rawKey);
   }
 
   private async lockAsStale(): Promise<PageCommandAnswer> {

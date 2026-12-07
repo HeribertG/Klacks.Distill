@@ -425,6 +425,49 @@ describe('vault service: entries', () => {
   });
 });
 
+describe('vault service: a key that ends while the server answers', () => {
+  const OTHER_KEY = 'b3RoZXIga2V5IG90aGVyIGtleSBvdGhlciBrZXkgb3Q=';
+
+  it.each([
+    ['locked', async (): Promise<void> => lock.lock()],
+    ['unlocked again with another key', async (): Promise<void> => lock.unlock({ vaultId: VAULT_ID, keyVersion: 1, rawKeyB64: OTHER_KEY })],
+  ])('lists nothing when the vault was %s during the request', async (_name, change) => {
+    await givenUnlocked();
+    await givenEntry('instagram', LOGIN_URL);
+    server.afterCall = async (call) => (call === 'getVault' ? change() : undefined);
+    expect(await service.listEntries()).toEqual({ ok: false, error: 'locked' });
+  });
+
+  it('gives no secret when the vault was locked during the request', async () => {
+    await givenUnlocked();
+    const id = await givenEntry('instagram', LOGIN_URL);
+    server.afterCall = async (call) => (call === 'getVault' ? lock.lock() : undefined);
+    expect(await service.lookupSecret(id)).toEqual({ status: 'locked' });
+    expect(await service.lookupByService('instagram')).toEqual({ status: 'locked' });
+    expect(await service.findEntryByOrigin(LOGIN_ORIGIN)).toBeNull();
+  });
+
+  it('stores nothing when the vault was locked while the entry id was reserved', async () => {
+    await givenUnlocked();
+    server.afterCall = async (call) => (call === 'reserveEntry' ? lock.lock() : undefined);
+    expect(await service.saveEntry(draft)).toEqual({ ok: false, error: 'locked' });
+    expect(server.count('storeEntry')).toBe(0);
+  });
+
+  it('lists nothing when the vault was locked while the entries were decrypted', async () => {
+    await givenUnlocked();
+    await givenEntry('instagram', LOGIN_URL);
+    const current = lock.current.bind(lock);
+    let reads = 0;
+    vi.spyOn(lock, 'current').mockImplementation(async () => {
+      reads += 1;
+      if (reads === 3) await lock.lock();
+      return current();
+    });
+    expect(await service.listEntries()).toEqual({ ok: false, error: 'locked' });
+  });
+});
+
 describe('vault service: secrets for a fill', () => {
   it('decrypts one entry by id, and gives nothing for an unknown id or a reserved entry', async () => {
     await givenUnlocked();

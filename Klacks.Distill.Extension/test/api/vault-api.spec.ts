@@ -1,9 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VaultApi } from '../../src/api/vault-api.js';
 import { VaultApiError } from '../../src/api/vault-api-error.js';
 import { toBase64 } from '../../src/crypto/base64.js';
+import { API_TIMEOUT_MS } from '../../src/shared/limits.js';
 
 const ORIGIN = 'https://distill.example.ch';
 const TOKEN = 'distill_vault_0123456789abcdef';
@@ -77,7 +78,7 @@ describe('vault api: every request', () => {
   it('sets no referrer policy, because no-referrer would turn the Origin header of a write into null', async () => {
     const { calls, fetchFn } = fakeFetch(204);
     await new VaultApi(ORIGIN, TOKEN, fetchFn).deleteEntry(ENTRY_ID);
-    expect(Object.keys(calls[0]?.init ?? {}).sort()).toEqual(['cache', 'credentials', 'headers', 'method', 'redirect']);
+    expect(Object.keys(calls[0]?.init ?? {}).sort()).toEqual(['cache', 'credentials', 'headers', 'method', 'redirect', 'signal']);
   });
 
   it('pairs without any token, even when one is known', async () => {
@@ -96,6 +97,69 @@ describe('vault api: every request', () => {
     const { calls, fetchFn } = fakeFetch(200, initializedVault);
     expect((await failure(new VaultApi(ORIGIN, null, fetchFn).getVault())).code).toBe('unauthorized');
     expect(calls.length).toBe(0);
+  });
+});
+
+describe('vault api: time limit', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function untilAborted(init: RequestInit): Promise<never> {
+    return new Promise((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+    });
+  }
+
+  it('gives up on a request that never answers after the time limit, as a network failure', async () => {
+    vi.useFakeTimers();
+    const fetchFn = ((_url: string, init: RequestInit) => untilAborted(init)) as typeof fetch;
+    let outcome = 'pending';
+    const call = failure(new VaultApi(ORIGIN, TOKEN, fetchFn).getVault()).then((error) => (outcome = error.code));
+    await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS - 1);
+    expect(outcome).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    await call;
+    expect(outcome).toBe('network');
+  });
+
+  it('gives up on an answer whose body never ends, too', async () => {
+    vi.useFakeTimers();
+    const fetchFn = (async (_url: string, init: RequestInit) => ({ ok: true, status: 200, json: () => untilAborted(init) })) as unknown as typeof fetch;
+    let outcome = 'pending';
+    const call = failure(new VaultApi(ORIGIN, TOKEN, fetchFn).getVault()).then((error) => (outcome = error.code));
+    await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS - 1);
+    expect(outcome).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    await call;
+    expect(outcome).toBe('network');
+  });
+
+  it.each([
+    ['an answer', 200, initializedVault],
+    ['an empty answer', 204, undefined],
+    ['a refusal', 409, { result: 'VersionConflict' }],
+  ])('leaves no timer behind after %s', async (_name, status, body) => {
+    vi.useFakeTimers();
+    const { fetchFn } = fakeFetch(status, body);
+    await new VaultApi(ORIGIN, TOKEN, fetchFn).getVault().catch(() => undefined);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('gives every device call and the pairing its own time limit', async () => {
+    const { calls, fetchFn } = fakeFetch(204);
+    const api = new VaultApi(ORIGIN, TOKEN, fetchFn);
+    await api.deleteEntry(ENTRY_ID);
+    await api.storeEntry(ENTRY_ID, 1, { iv, ciphertext });
+    await api.setKey(0, { kdf: { algorithm: 'PBKDF2-SHA256', iterations: 1_000_000, salt }, wrapIv, wrappedKey });
+    await api.pair('ABCD-EFGH', 'Chrome').catch(() => undefined);
+    await api.reserveEntry('instagram').catch(() => undefined);
+    await api.getVault().catch(() => undefined);
+    const signals = calls.map((call) => call.init.signal);
+    expect(signals.length).toBe(6);
+    expect(signals.every((signal) => signal instanceof AbortSignal && !signal.aborted)).toBe(true);
+    expect(new Set(signals).size).toBe(6);
+    expect(API_TIMEOUT_MS).toBe(15_000);
   });
 });
 

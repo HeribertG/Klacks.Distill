@@ -3,7 +3,8 @@
 /**
  * The fixed numbers of the vault extension: the one key derivation and its allowed iteration range (default 1,000,000, floor 600,000,
  * ceiling 10,000,000, mirrored from the server), byte lengths of salt, AES-GCM nonce, vault key and wrapped key, the plaintext and
- * ciphertext limits of one entry, how long the vault stays unlocked without use, the unlock back-off, and how long a fill waits.
+ * ciphertext limits of one entry, how long the vault stays unlocked without use, the unlock back-off, how long a fill waits, and how
+ * long one request to Distill may take.
  */
 export const KDF_ALGORITHM = 'PBKDF2-SHA256';
 export const KDF_DEFAULT_ITERATIONS = 1_000_000;
@@ -32,3 +33,4 @@ export const MAX_PAIRING_CODE_INPUT_LENGTH = 32;
 export const MAX_SITE_ORIGINS = 8;
 export const OPEN_DECISION_MAX_MS = 1_500;
 export const MAX_TARGET_URL_LENGTH = 2_048;
+export const API_TIMEOUT_MS = 15_000;

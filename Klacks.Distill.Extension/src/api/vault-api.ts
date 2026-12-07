@@ -2,7 +2,8 @@
 
 /**
  * The client of Distill's device routes, the only server routes the extension calls. Every request leaves without cookies, follows no
- * redirect, bypasses the cache and carries the request-guard header; device calls add the bearer token, pairing never does. Answers are
+ * redirect, bypasses the cache and carries the request-guard header; device calls add the bearer token, pairing never does. Every
+ * request, including the reading of its answer, is aborted after a fixed time and then counts as a network failure. Answers are
  * untrusted: ids must be GUIDs, byte fields must be Base64, entries with an unknown service key are dropped, and every failure becomes a
  * VaultApiError that holds a fixed code and at most the server's one-word refusal.
  * @param distillOrigin - The paired Distill origin (scheme, host and port)
@@ -14,6 +15,7 @@ import type { EncryptedEntry } from '../crypto/encrypted-entry.interface.js';
 import type { WrappedVaultKey } from '../crypto/wrapped-vault-key.interface.js';
 import { DEVICE_TOKEN_PREFIX } from '../shared/device-token.js';
 import { isGuid } from '../shared/guid.js';
+import { API_TIMEOUT_MS } from '../shared/limits.js';
 import { VAULT_SERVICE_KEYS } from '../shared/vault-service-keys.js';
 import type { DeviceVaultEntry } from './device-vault-entry.interface.js';
 import type { DeviceVaultView } from './device-vault-view.interface.js';
@@ -157,14 +159,26 @@ export class VaultApi implements VaultApiPort {
       if (this.token === null) throw new VaultApiError('unauthorized');
       headers[AUTHORIZATION_HEADER] = `${BEARER_PREFIX}${this.token}`;
     }
-    const init: RequestInit = { method, headers, credentials: 'omit', redirect: 'error', cache: 'no-store' };
+    const timeLimit = new AbortController();
+    const init: RequestInit = { method, headers, credentials: 'omit', redirect: 'error', cache: 'no-store', signal: timeLimit.signal };
     if (body !== undefined) {
       headers[CONTENT_TYPE_HEADER] = JSON_MEDIA_TYPE;
       init.body = JSON.stringify(body);
     }
+    const timer = setTimeout(() => timeLimit.abort(), API_TIMEOUT_MS);
+    try {
+      return await this.exchange(`${this.distillOrigin}${path}`, init);
+    } catch (error) {
+      throw timeLimit.signal.aborted ? new VaultApiError('network') : error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async exchange(url: string, init: RequestInit): Promise<unknown> {
     let response: Response;
     try {
-      response = await this.fetchFn(`${this.distillOrigin}${path}`, init);
+      response = await this.fetchFn(url, init);
     } catch {
       throw new VaultApiError('network');
     }
