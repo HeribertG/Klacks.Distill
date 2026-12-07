@@ -783,8 +783,10 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   x86_64 and aarch64 target folders hold identical files. The aarch64 archive is checked only by sm-build (step "native runtime
   notices", replica 1 of both Windows targets, file under `C:\dsm\tc\llvm-mingw_<arch>\` against `native.json`).
 - Linux: the dynamic libraries are system libraries (not shipped, no notice); sm-build prints them with `readelf -d` (step
-  "dynamic libraries"). The WSL aarch64 build of 2026-12-05 needs libm, libstdc++, libgcc_s, libc and ld-linux (no libz); the
-  amd64 list is recorded after the first CI run. Statically linked parts on Linux need no notice: libgcc.a and crtbegin.o fall
+  "dynamic libraries"). The WSL aarch64 build of 2026-12-05 needs libm, libstdc++, libgcc_s, libc and ld-linux (no libz); sm-build
+  47806413771 (2026-12-07, main `f9d28aa8`) shows the same set on linux-amd64 and linux-arm64: ld-linux, libc, libgcc_s, libm,
+  libstdc++. The same run passed the Rust drift check on amd64 (the aarch64-made `rust-crates.json` is identical) and the
+  native runtime check on both Windows archives. Statically linked parts on Linux need no notice: libgcc.a and crtbegin.o fall
   under the GCC Runtime Library Exception, glibc's crt1.o/crti.o under glibc's own link exception. compiler-rt objects also sit
   in the Linux `libsignal_ffi.a` (inside Rust's compiler_builtins, covered by the Rust standard library entry; the LLVM
   exception waives attribution for object code).
@@ -805,3 +807,16 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   `scripts/third-party-licences/upstream/ncruces_wasm2go.txt` with a note. The notices file lists only the distill-sm versions
   and programs of each module (no "Used by" for Go; Rust crates linked only into Windows or Linux builds are marked), the
   "bundled code" label is an explicit list (boring-sys, ring) instead of a guess, and the Go standard library carries `PATENTS`.
+
+## 2026-12-07 release draft (plan B, task B4)
+
+- `sm-build` takes the input `release_tag` (`distill-sm-vYYYY.MM.N`). With it, replica 1 of every target uploads its helper as
+  artifact `bin-<target>`; the job `draft` runs only when every build and the replica comparison succeeded, checks each binary
+  against the compared `bin_sha256`, writes `SHA256SUMS`, adds `THIRD-PARTY-NOTICES.txt` and creates a GitHub release draft
+  (`--draft --latest=false --target <commit>`). Nothing is published and no tag exists until the owner publishes the draft.
+- Guards: the tag format is checked first in `check` and again in `draft`; an existing release (draft or published) or git tag
+  with that name stops the job (the release list is read fail-closed, GitHub allows several drafts with one tag name); after
+  creating, the job requires a draft with exactly 6 assets and deletes its own incomplete draft on failure. Release runs have
+  their own concurrency group and are not cancelled by a later dispatch.
+- Release assets carry no executable bit: the server install has to `chmod +x` the linux binary.
+- The notes link to the source tree at the commit; the link works once the repository is public.
