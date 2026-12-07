@@ -1,26 +1,28 @@
 <section class="card" aria-labelledby="mailboxes-title">
   <div class="card-head">
     <h3 class="container-header" id="mailboxes-title">{{ 'mailboxes.title' | translate }}</h3>
-    <button
-      #addButton
-      appIconCommand
-      type="button"
-      class="add-mailbox"
-      [label]="'mailboxes.add' | translate"
-      [tone]="addTone()"
-      (click)="add()"
-    >
-      <fa-icon [icon]="icons.add" aria-hidden="true" />
-    </button>
-    <button
-      appIconCommand
-      type="button"
-      class="add-with-help"
-      [label]="'channel-setup.add-with-help' | translate"
-      (click)="channelGuide.openSelection()"
-    >
-      <fa-icon [icon]="icons.addWithHelp" aria-hidden="true" />
-    </button>
+    <span class="head-commands">
+      <button
+        #addButton
+        appIconCommand
+        type="button"
+        class="add-mailbox"
+        [label]="'mailboxes.add' | translate"
+        [tone]="addTone()"
+        (click)="add()"
+      >
+        <fa-icon [icon]="icons.add" aria-hidden="true" />
+      </button>
+      <button
+        appIconCommand
+        type="button"
+        class="add-with-help"
+        [label]="'channel-setup.add-with-help' | translate"
+        (click)="channelGuide.openSelection()"
+      >
+        <fa-icon [icon]="icons.addWithHelp" aria-hidden="true" />
+      </button>
+    </span>
   </div>
   <div class="container-line"></div>
 
