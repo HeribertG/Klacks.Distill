@@ -130,8 +130,14 @@ Die Seiten eines Eintrags (`siteOrigins`) stehen verschlüsselt im Eintrag, nebe
 acht, der Login-Ursprung ist immer dabei. Vorgabe ist nur der Login-Ursprung; weitere trägt die Owner-Person in der Erweiterung ein.
 
 Was die Seite damit kann und was nicht: Sie schlägt eine Adresse vor, mehr nicht. Wo ausgefüllt wird (Ursprung und Pfad), bestimmt
-allein der entschlüsselte Eintrag. Die Adresse eines Notiz-Links kommt von aussen (vom Absender der Nachricht); sie entscheidet nur,
-welche Seite sich öffnet.
+allein der entschlüsselte Eintrag. Die Adresse eines Notiz-Links baut der Distill-Server aus der Nachricht, und die Oberfläche prüft
+sie pro Dienst gegen eine Host-Liste (`note-open-link.helper.ts`). Die Erweiterung verlässt sich darauf nicht: Die Adresse entscheidet
+nur, welche Seite sich öffnet.
+
+Stand der Oberfläche am 2026-12-07 (für Gruppe A): Der Öffnen-Knopf hat drei Formen. Nur der direkte `https`-Link (`<a target="_blank">`)
+erreicht den Tresor. Der Programm-Link (`tg://`) und der Knopf, der die Adresse erst auf Anfrage holt (`<button>`, Outlook), tun es
+nicht. Bei Mail-Benachrichtigungen eines Dienstes führt der heutige Link ins Postfach (Gmail), nicht zum Dienst; ein solcher Link
+liegt nie in den Seiten des Eintrags und wird deshalb nie vom Tresor geöffnet.
 
 Ehrlich zu den Grenzen ("echter Klick"):
 
