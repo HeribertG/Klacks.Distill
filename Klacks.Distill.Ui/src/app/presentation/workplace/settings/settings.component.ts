@@ -11,7 +11,8 @@
  * The same holds for the fragments "notifications" (the notifications section, which comes last and loads on its own) and "ai" (the first section; the bell links a used-up budget there).
  * When the start greeting leads the owner to a first step (FirstStepGuideService), the page also does this for the target of the
  * guide, even when it is already open at that fragment, and after the last scroll it highlights the card of the target control for a
- * few seconds (no pulse with reduced motion) and focuses that control. A plain link with a fragment gets no highlight and no focus.
+ * few seconds (no pulse with reduced motion) and focuses that control; without the control it focuses the section itself, so the
+ * focus never falls back to the page. A plain link with a fragment gets no highlight and no focus.
  * @param open - Which sections are open
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, Injector, afterNextRender, signal, untracked, OnInit } from '@angular/core';
@@ -25,12 +26,6 @@ import {
   SETTINGS_NOTIFICATIONS_FRAGMENT,
   SETTINGS_SPEECH_FRAGMENT,
 } from '../../../domain/constants/app-paths.constants';
-import {
-  FIRST_STEP_GUIDE_CARD_SELECTOR,
-  FIRST_STEP_GUIDE_HIGHLIGHT_CLASS,
-  FIRST_STEP_GUIDE_HIGHLIGHT_MS,
-} from '../../../domain/constants/first-step-guide.constants';
-import { FirstStepGuideTarget } from '../../../domain/models/assistant/first-step-guide-target.interface';
 import { SettingsSectionHeaderComponent } from '../../shared/settings-section-header/settings-section-header.component';
 import { AiSettingsComponent } from '../ai-settings/ai-settings.component';
 import { AccountsCardComponent } from '../mailboxes/accounts-card.component';
@@ -39,6 +34,16 @@ import { OwnerNotificationSettingsCardComponent } from '../owner-notifications/o
 import { SpeechMicrophoneTestCardComponent } from '../speech/speech-microphone-test-card.component';
 import { SpeechSettingsCardComponent } from '../speech/speech-settings-card.component';
 import { SpeechVoiceCardComponent } from '../speech/speech-voice-card.component';
+import {
+  SETTINGS_GUIDE_CARD_SELECTOR,
+  SETTINGS_GUIDE_FALLBACK_TABINDEX,
+  SETTINGS_GUIDE_FOCUS_SELECTORS,
+  SETTINGS_GUIDE_HIGHLIGHT_CLASS,
+  SETTINGS_GUIDE_HIGHLIGHT_DURATION_PROPERTY,
+  SETTINGS_GUIDE_HIGHLIGHT_MS,
+  SETTINGS_GUIDE_MS_UNIT,
+  SETTINGS_GUIDE_TABINDEX_ATTRIBUTE,
+} from './settings-guide.constants';
 import { SettingsSection } from './settings-section.type';
 
 const LOADING_SECTION_COUNT = 2;
@@ -73,7 +78,7 @@ export class SettingsComponent implements OnInit {
   private readonly answered = new Set<SettingsSection>();
   private scrollAgainWhenAnswered = false;
   private scrollTarget = SETTINGS_ACCOUNTS_FRAGMENT;
-  private guideTarget: FirstStepGuideTarget | null = null;
+  private guideTarget: string | null = null;
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly open = signal<Readonly<Record<SettingsSection, boolean>>>({ ai: true, accounts: true, speech: true, notifications: true, mcp: true });
@@ -85,7 +90,7 @@ export class SettingsComponent implements OnInit {
       untracked(() => {
         this.guide.clear();
         this.guideTarget = target;
-        this.revealFragment(target.fragment);
+        this.revealFragment(target);
       });
     });
     this.destroyRef.onDestroy(() => {
@@ -138,18 +143,30 @@ export class SettingsComponent implements OnInit {
   }
 
   private showGuideTarget(): void {
-    const target = this.guideTarget;
-    if (target === null || this.scrollAgainWhenAnswered) return;
-    const control = document.getElementById(target.fragment)?.querySelector<HTMLElement>(target.focusSelector);
-    if (control === null || control === undefined) return;
+    const fragment = this.guideTarget;
+    if (fragment === null || this.scrollAgainWhenAnswered) return;
     this.guideTarget = null;
-    const card = control.closest<HTMLElement>(FIRST_STEP_GUIDE_CARD_SELECTOR) ?? control;
-    if (this.highlightTimer !== null) clearTimeout(this.highlightTimer);
-    card.classList.add(FIRST_STEP_GUIDE_HIGHLIGHT_CLASS);
-    this.highlightTimer = setTimeout(() => {
-      card.classList.remove(FIRST_STEP_GUIDE_HIGHLIGHT_CLASS);
-      this.highlightTimer = null;
-    }, FIRST_STEP_GUIDE_HIGHLIGHT_MS);
+    const section = document.getElementById(fragment);
+    if (section === null) return;
+    const selector = SETTINGS_GUIDE_FOCUS_SELECTORS[fragment];
+    const control = selector === undefined ? null : section.querySelector<HTMLElement>(selector);
+    if (control === null) {
+      if (!section.hasAttribute(SETTINGS_GUIDE_TABINDEX_ATTRIBUTE)) section.setAttribute(SETTINGS_GUIDE_TABINDEX_ATTRIBUTE, SETTINGS_GUIDE_FALLBACK_TABINDEX);
+      section.focus({ preventScroll: true });
+      return;
+    }
+    this.highlight(control.closest<HTMLElement>(SETTINGS_GUIDE_CARD_SELECTOR) ?? control);
     control.focus({ preventScroll: true });
+  }
+
+  private highlight(card: HTMLElement): void {
+    if (this.highlightTimer !== null) clearTimeout(this.highlightTimer);
+    card.style.setProperty(SETTINGS_GUIDE_HIGHLIGHT_DURATION_PROPERTY, `${SETTINGS_GUIDE_HIGHLIGHT_MS}${SETTINGS_GUIDE_MS_UNIT}`);
+    card.classList.add(SETTINGS_GUIDE_HIGHLIGHT_CLASS);
+    this.highlightTimer = setTimeout(() => {
+      card.classList.remove(SETTINGS_GUIDE_HIGHLIGHT_CLASS);
+      card.style.removeProperty(SETTINGS_GUIDE_HIGHLIGHT_DURATION_PROPERTY);
+      this.highlightTimer = null;
+    }, SETTINGS_GUIDE_HIGHLIGHT_MS);
   }
 }

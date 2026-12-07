@@ -431,4 +431,35 @@ describe('StartGreetingService', () => {
       expect(stop).toHaveBeenCalledOnce();
     });
   });
+
+  describe('the offer to lead the owner to the first step', () => {
+    it('names the first step of a welcome and none after declineGuide, also while the bubble is closed and open', () => {
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectAi' }) }));
+      expect(greeting.guideStep()).toBe('ConnectAi');
+
+      greeting.declineGuide();
+      greeting.dismiss();
+
+      expect(greeting.guideStep()).toBeNull();
+    });
+
+    it('forgets the greeting and the declined offer on reset', () => {
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectSource' }) }));
+      greeting.declineGuide();
+
+      greeting.reset();
+
+      expect(greeting.guideStep()).toBeNull();
+      expect(greeting.text()).toBeNull();
+    });
+
+    it('names no step for a short greeting or a greeting without a first step', () => {
+      greeting.start();
+      arrive(startGreetingOf({ kind: 'Short', facts: factsOf({ firstStep: 'ConnectSource' }) }));
+
+      expect(greeting.guideStep()).toBeNull();
+    });
+  });
 });

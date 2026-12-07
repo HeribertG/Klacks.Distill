@@ -14,7 +14,7 @@ import { ownerNotificationSettingsOf } from '../../../testing/owner-notification
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
-import { FIRST_STEP_GUIDE_HIGHLIGHT_CLASS, FIRST_STEP_GUIDE_HIGHLIGHT_MS } from '../../../domain/constants/first-step-guide.constants';
+import { SETTINGS_GUIDE_HIGHLIGHT_CLASS, SETTINGS_GUIDE_HIGHLIGHT_DURATION_PROPERTY, SETTINGS_GUIDE_HIGHLIGHT_MS } from './settings-guide.constants';
 import { SettingsComponent } from './settings.component';
 
 const ACCOUNTS = '/api/source-accounts';
@@ -367,7 +367,11 @@ describe('SettingsComponent', () => {
   });
 
   describe('the start greeting leads the owner to a first step', () => {
-    const highlighted = (): Element[] => Array.from(host.querySelectorAll(`.${FIRST_STEP_GUIDE_HIGHLIGHT_CLASS}`));
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const highlighted = (): Element[] => Array.from(host.querySelectorAll(`.${SETTINGS_GUIDE_HIGHLIGHT_CLASS}`));
     const lead = async (step: 'ConnectAi' | 'ConnectSource'): Promise<void> => {
       TestBed.inject(FirstStepGuideService).lead(step);
       await settle(harness.fixture);
@@ -399,19 +403,45 @@ describe('SettingsComponent', () => {
       expect(TestBed.inject(FirstStepGuideService).target()).toBeNull();
     });
 
-    it('also does it when the page is already open at that fragment, and the highlight goes away after a few seconds', async () => {
-      const timeouts = vi.spyOn(globalThis, 'setTimeout');
+    it('also does it when the page is already open at that fragment, and the highlight with its duration goes away after it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       await open('/settings#accounts');
       await lead('ConnectSource');
 
-      const card = host.querySelector('app-accounts-card section.card');
+      const card = host.querySelector('app-accounts-card section.card') as HTMLElement;
       expect(highlighted()).toEqual([card]);
+      expect(card.style.getPropertyValue(SETTINGS_GUIDE_HIGHLIGHT_DURATION_PROPERTY)).toBe(`${SETTINGS_GUIDE_HIGHLIGHT_MS}ms`);
       expect(document.activeElement).toBe(host.querySelector('button.add-mailbox'));
 
-      const removal = timeouts.mock.calls.find((call) => call[1] === FIRST_STEP_GUIDE_HIGHLIGHT_MS);
-      (removal?.[0] as () => void)();
+      vi.advanceTimersByTime(SETTINGS_GUIDE_HIGHLIGHT_MS);
+
       expect(highlighted()).toEqual([]);
-      timeouts.mockRestore();
+      expect(card.style.getPropertyValue(SETTINGS_GUIDE_HIGHLIGHT_DURATION_PROPERTY)).toBe('');
+    });
+
+    it('clears the timer of the highlight when the page goes away', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await open('/settings#accounts');
+      await lead('ConnectSource');
+      const card = host.querySelector('app-accounts-card section.card') as HTMLElement;
+
+      harness.fixture.destroy();
+      vi.advanceTimersByTime(SETTINGS_GUIDE_HIGHLIGHT_MS);
+
+      expect(card.classList.contains(SETTINGS_GUIDE_HIGHLIGHT_CLASS)).toBe(true);
+    });
+
+    it('focuses the section itself when its control is missing, so the focus does not fall back to the page', async () => {
+      await open('/settings', false);
+      await lead('ConnectAi');
+      host.querySelector('button.add-provider')?.remove();
+
+      await answerAll();
+
+      const section = host.querySelector('#ai') as HTMLElement;
+      expect(document.activeElement).toBe(section);
+      expect(section.getAttribute('tabindex')).toBe('-1');
+      expect(highlighted()).toEqual([]);
     });
 
     it('gives a plain link with a fragment no highlight and no focus', async () => {
