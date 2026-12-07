@@ -52,6 +52,8 @@ public class StartGreetingServiceTests
     private IAssistantReadRepository _notes = null!;
     private ILlmSettingsRepository _llmSettings = null!;
     private ISourceAccountRepository _sources = null!;
+    private readonly IChannelSetupRepository _channelSetup = Substitute.For<IChannelSetupRepository>();
+    private ChannelSetupGuide _guide = new() { State = ChannelSetupState.NotStarted };
     private List<SourceAccount> _accounts = null!;
     private bool _quiet;
     private InMemoryOwnerNotificationDispatchStore _situations = null!;
@@ -98,6 +100,81 @@ public class StartGreetingServiceTests
             new LlmModelSetting { Id = Guid.NewGuid(), ModelId = ModelId, ProviderId = "greeting-provider", IsEnabled = false, IsDefault = true }));
         _sources = Substitute.For<ISourceAccountRepository>();
         _sources.ListAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_accounts.ToList()));
+        _sources.ListKindStatsAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<IReadOnlyList<SourceKindStat>>(_accounts
+            .GroupBy(account => account.Kind)
+            .Select(group => new SourceKindStat(group.Key, group.Count(), group.Max(account => account.CreatedUtc)))
+            .ToList()));
+        _guide = new ChannelSetupGuide { State = ChannelSetupState.NotStarted };
+        _channelSetup.FindAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_guide));
+    }
+
+    [Test]
+    public async Task A_postponed_guide_with_open_kinds_adds_the_reminder_also_to_a_greeting_with_facts_and_the_model_still_words_it()
+    {
+        _guide = new ChannelSetupGuide
+        {
+            State = ChannelSetupState.Postponed,
+            Choices = [new ChannelSetupChoice { Kind = SourceKind.Signal, ChosenUtc = _clock.UtcNow }],
+        };
+        var provider = UseModel(GreetingScriptProvider.Says(Goodmorning));
+
+        var greeting = await Service.ComposeAsync(English, null, CancellationToken.None);
+
+        greeting.ShouldNotBeNull().Facts.FirstStep.ShouldBe(StartGreetingFirstStep.ContinueChannelSetup);
+        greeting.Facts.NewNotes.ShouldBe(FactsNew);
+        greeting.Source.ShouldBe(StartGreetingSource.Model);
+        provider.Requests.ShouldHaveSingleItem();
+    }
+
+    [Test]
+    public async Task A_skipped_or_connected_choice_brings_no_reminder()
+    {
+        var chosen = _clock.UtcNow;
+        _accounts = [new SourceAccount { Id = Guid.NewGuid(), Kind = SourceKind.Telegram, CreatedUtc = chosen.AddMinutes(1) }];
+        _guide = new ChannelSetupGuide
+        {
+            State = ChannelSetupState.Postponed,
+            Choices =
+            [
+                new ChannelSetupChoice { Kind = SourceKind.Signal, Skipped = true, ChosenUtc = chosen },
+                new ChannelSetupChoice { Kind = SourceKind.Telegram, ChosenUtc = chosen },
+            ],
+        };
+
+        (await Service.ComposeAsync(English, null, CancellationToken.None)).ShouldNotBeNull().Facts.FirstStep
+            .ShouldBe(StartGreetingFirstStep.None);
+    }
+
+    [Test]
+    public async Task Without_a_default_model_the_ai_step_wins_over_the_reminder()
+    {
+        _quiet = true;
+        _llmSettings.FindDefaultModelAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<LlmModelSetting?>(null));
+        _guide = new ChannelSetupGuide
+        {
+            State = ChannelSetupState.Guiding,
+            Choices = [new ChannelSetupChoice { Kind = SourceKind.Telegram, ChosenUtc = _clock.UtcNow }],
+        };
+
+        (await Service.ComposeAsync(English, null, CancellationToken.None)).ShouldNotBeNull().Facts.FirstStep
+            .ShouldBe(StartGreetingFirstStep.ConnectAi);
+    }
+
+    [Test]
+    public async Task A_reminder_with_nothing_to_report_is_not_a_welcome_and_the_model_may_word_it()
+    {
+        _quiet = true;
+        _guide = new ChannelSetupGuide
+        {
+            State = ChannelSetupState.Postponed,
+            Choices = [new ChannelSetupChoice { Kind = SourceKind.Mastodon, ChosenUtc = _clock.UtcNow }],
+        };
+        var provider = UseModel(GreetingScriptProvider.Says(Goodmorning));
+
+        var greeting = await Service.ComposeAsync(English, null, CancellationToken.None);
+
+        greeting.ShouldNotBeNull().Facts.FirstStep.ShouldBe(StartGreetingFirstStep.ContinueChannelSetup);
+        provider.Requests.ShouldHaveSingleItem();
     }
 
     [Test]
@@ -731,7 +808,7 @@ public class StartGreetingServiceTests
     private StartGreetingService Create() => new(
         _resolver,
         new StartGreetingFactsReader(_notes, new ListOpenOwnerNotificationsQueryHandler(_situations, _situations, _clock, Options.Create(new DeploymentOptions())), _clock),
-        new StartGreetingFirstStepReader(_llmSettings, _sources),
+        new StartGreetingFirstStepReader(_llmSettings, _sources, _channelSetup),
         _ledger,
         _settings,
         _usage,

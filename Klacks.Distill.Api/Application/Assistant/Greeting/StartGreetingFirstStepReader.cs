@@ -1,17 +1,21 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.ChannelSetup;
 using Klacks.Distill.Api.Application.Interfaces;
 
 namespace Klacks.Distill.Api.Application.Assistant.Greeting;
 
 /// <summary>
 /// Tells whether the installation still lacks a first setup step: a default model comes first (it is chosen once and can never be
-/// deleted, so a provider switched off later never brings the welcome back), then at least one connected source. Reads only existence,
-/// never a name or a secret.
+/// deleted, so a provider switched off later never brings the welcome back), then a reminder of the channel setup guide (chosen kinds
+/// neither connected nor skipped while the guide is postponed or running), then at least one connected source. Reads existence and
+/// counts per kind only, never a name or a secret.
 /// </summary>
 /// <param name="llmSettings">Reads whether a default model was ever chosen</param>
-/// <param name="sources">Lists the connected sources</param>
-public sealed class StartGreetingFirstStepReader(ILlmSettingsRepository llmSettings, ISourceAccountRepository sources)
+/// <param name="sources">Counts the connected sources per kind</param>
+/// <param name="channelSetup">Reads the state and the chosen kinds of the channel setup guide</param>
+public sealed class StartGreetingFirstStepReader(
+    ILlmSettingsRepository llmSettings, ISourceAccountRepository sources, IChannelSetupRepository channelSetup)
     : IStartGreetingFirstStepReader
 {
     public async Task<StartGreetingFirstStep> ReadAsync(CancellationToken cancellationToken)
@@ -21,6 +25,12 @@ public sealed class StartGreetingFirstStepReader(ILlmSettingsRepository llmSetti
             return StartGreetingFirstStep.ConnectAi;
         }
 
-        return (await sources.ListAsync(cancellationToken)).Count == 0 ? StartGreetingFirstStep.ConnectSource : StartGreetingFirstStep.None;
+        var stats = await sources.ListKindStatsAsync(cancellationToken);
+        if (ChannelSetupProgress.NeedsReminder(await channelSetup.FindAsync(cancellationToken), stats))
+        {
+            return StartGreetingFirstStep.ContinueChannelSetup;
+        }
+
+        return stats.Count == 0 ? StartGreetingFirstStep.ConnectSource : StartGreetingFirstStep.None;
     }
 }

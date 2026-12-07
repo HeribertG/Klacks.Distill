@@ -9,7 +9,9 @@
 /// time limit, failure, rejection) is a template with its reason and keeps the claim of the day's full greeting, because a greeting
 /// was shown. A fresh installation that still lacks a first setup step (no default model ever chosen, or no source) and has nothing to
 /// report gets the welcome instead: always the fixed template with that step, never the model (there may be none, and a welcome has no
-/// numbers to word). A greeting with something to report is never replaced by the welcome. When the facts or the model path throw, or the client cancels, the claim is given back and the exception goes on, so
+/// numbers to word). A greeting with something to report is never replaced by the welcome. The reminder of the channel setup guide
+/// (<c>ContinueChannelSetup</c>) is not a welcome: it is kept also when there is something to report, the model may still word the
+/// greeting, and the UI shows the reminder as a line of its own (it is never part of the model's request, which reads no first step). When the facts or the model path throw, or the client cancels, the claim is given back and the exception goes on, so
 /// the next request can still get the full greeting. The greeting is not part of the history, takes no turn lock and logs only kind,
 /// source, reason and counts.
 /// @param resolver - Gives the default model with its masking session
@@ -66,11 +68,13 @@ public sealed class StartGreetingService(
         try
         {
             var read = await facts.ReadAsync(StartGreetingSince.Resolve(sinceUtc, clock.UtcNow), cancellationToken);
-            var firstStep = HasNothingToReport(read) ? await firstSteps.ReadAsync(cancellationToken) : StartGreetingFirstStep.None;
+            var step = await firstSteps.ReadAsync(cancellationToken);
+            var firstStep = step == StartGreetingFirstStep.ContinueChannelSetup || HasNothingToReport(read) ? step : StartGreetingFirstStep.None;
             var counted = read with { FirstStep = firstStep };
             var template = new StartGreetingResult(
                 StartGreetingKind.Full, StartGreetingSource.Template, null, daypart, counted, null, StartGreetingTokens.None, day);
-            var askModel = mode == StartGreetingMode.Model && firstStep == StartGreetingFirstStep.None;
+            var askModel = mode == StartGreetingMode.Model
+                && firstStep is StartGreetingFirstStep.None or StartGreetingFirstStep.ContinueChannelSetup;
             return Ended(askModel ? await AskModelAsync(language, template, cancellationToken) : template);
         }
         catch

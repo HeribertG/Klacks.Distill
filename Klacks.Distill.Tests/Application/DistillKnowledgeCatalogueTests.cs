@@ -210,6 +210,8 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("play icon");
         text.ShouldContain("browser already allowed sound");
         text.ShouldContain("restart of Distill");
+        text.ShouldContain("channel setup guide");
+        text.ShouldContain("never sent to the model");
     }
 
     [Test]
