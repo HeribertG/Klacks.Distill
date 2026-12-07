@@ -741,3 +741,22 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   whatsmeow's store.
 - Root module: the module set of `go list -deps ./cmd/...` is identical before and after (the package set gains only `wa/walog`), so
   the helpers' licence notices are unchanged.
+
+## 2026-12-07 Rust crate notices (plan B, task B2)
+
+- `sm/scripts/rust-notices.mjs` lists the crates with `cargo tree -p libsignal-ffi -e normal,build --target <triple> --locked`
+  per triple, not with `cargo metadata --filter-platform` as the plan said: `cargo metadata` unifies features over the whole
+  libsignal workspace and pulls in the Java and Node bindings. `cargo metadata` only supplies licence, repository and directory.
+  Two arguments (checkout, output); cargo, rustup and the registry come from the environment.
+- Result at libsignal v0.106.1 (`pins.txt`, WSL checkout `~/dsm/src/libsignal`): 314 entries (313 crates plus "libsignal"),
+  563 texts, 3.1 MB, byte-identical over two runs, no absolute paths. `boring-sys 5.3.0` carries `deps/boringssl/LICENSE`
+  (BoringSSL for B3).
+- 26 crates are published on crates.io without any licence file (libcrux family, hax-lib, hpke-rs, mp4san family,
+  partial-default-derive, pbjson family, tonic-prost, dyn-clonable). Their texts come from the upstream repository at the commit
+  of their `.cargo_vcs_info.json`, nearest folder from the crate path up to the root; stored under `sm/notices/rust-upstream/`
+  with `rust-upstream.json` (commit and SHA-256 per file). Fetched with `--fetch-upstream` (GitHub API, redirects followed);
+  CI and normal runs read only these committed files. Moved repositories: hacspec/hax → pereq-dev/hax, cryspen/libcrux →
+  celabshq/libcrux, privacyresearchgroup/mp4san → signalapp/mp4san, hyperium/tonic → grpc/grpc-rust.
+- `hpke-rs` and `hpke-rs-crypto` 0.7.0 declare MPL-2.0, but celabshq/libcrux at `c5fb80f` holds only Apache-2.0 and MIT texts.
+  They carry the standard MPL-2.0 text from spdx/license-list-data v3.29.0 (`31ba1a5`), with a note saying so.
+- Drift check: sm-build, job linux-amd64 replica 1, after the build: `cargo fetch --locked` (all platforms), the script, `diff`.

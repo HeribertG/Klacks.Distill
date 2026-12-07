@@ -130,6 +130,15 @@ jobs:
       - name: build, vet, test and guard (linux)
         if: matrix.os == 'linux'
         run: bash Klacks.Distill.Helpers/sm/scripts/build-linux.sh ${{ matrix.arch }} /opt/dsm true
+      # The committed Rust crate notices (sm/notices/rust-crates.json) must match the pinned libsignal: cargo fetch without a target
+      # fills the registry for all four triples, the script then reads only local files (the upstream store is committed).
+      - name: Rust crate notices drift (linux-amd64 r1)
+        if: matrix.target == 'linux-amd64' && matrix.replica == 1
+        run: |
+          export RUSTUP_HOME=/opt/dsm/rustup CARGO_HOME=/opt/dsm/cargo PATH="/opt/dsm/cargo/bin:$PATH"
+          (cd /opt/dsm/src/libsignal && cargo fetch --locked)
+          node Klacks.Distill.Helpers/sm/scripts/rust-notices.mjs /opt/dsm/src/libsignal "$RUNNER_TEMP/rust-crates.json"
+          diff -q Klacks.Distill.Helpers/sm/notices/rust-crates.json "$RUNNER_TEMP/rust-crates.json"
       - name: helper build info (windows)
         if: matrix.os == 'windows'
         shell: pwsh
