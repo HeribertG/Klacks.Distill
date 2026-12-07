@@ -202,32 +202,34 @@ ob gerade ein Lauf läuft (`running`: genau dann, wenn ein neuer Start abgelehnt
 `Cancelled`) und Zählern; nach einem Neustart von Distill ist der letzte Lauf unbekannt (`lastPass` ist null), bis der nächste Lauf zu Ende ist. Ein
 misslungener Lauf nennt im Protokoll nur den Fehlertyp, nie einen Text. `POST /api/pipeline/run` bleibt für die Skripte und wartet, bis der Lauf zu Ende ist.
 
-## Erkannte Dienste in Mails (GitHub, Facebook, Instagram, LinkedIn, Reddit)
+## Erkannte Dienste in Mails (GitHub, Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest, Tumblr, Teams)
 
-Distill erkennt Mails von GitHub, Facebook, Instagram, LinkedIn und Reddit mit einer festen Regel, nicht mit KI. Das Beispiel
-unten nennt GitHub; für die anderen vier gilt dasselbe. Massgebend ist nur das Prüfergebnis, das dein eigener
-Mailanbieter in die Mail geschrieben hat.
+Distill erkennt Mails von GitHub, Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest, Tumblr und
+Microsoft Teams mit einer festen Regel, nicht mit KI. Das Beispiel unten nennt GitHub; für die anderen elf gilt dasselbe. Massgebend
+ist nur das Prüfergebnis, das dein eigener Mailanbieter in die Mail geschrieben hat.
 
 - Bestätigt dein Anbieter, dass die Mail von GitHub kommt, merkt sich Distill das bei der Notiz. Benachrichtigungen von GitHub
   werden dann nie als Massenmail abgelegt.
 - Sagt dein Anbieter, dass die Mail nur so tut, als käme sie von GitHub, schreibt Distill ohne KI eine Warnung: «Betrugsversuch:
   Jemand gibt sich als GitHub aus.» Diese Notiz hat nie einen Knopf zum Öffnen.
-- Gibt es kein brauchbares Prüfergebnis, wird die Mail eine ganz normale Notiz.
+- Gibt es kein brauchbares Prüfergebnis, wird die Mail wie jede andere Mail behandelt.
 
 Die Warnung erwischt nur plumpe Fälschungen. Wer die Regel kennt, kann seine gefälschte Mail zu einer normalen Notiz machen (zum
 Beispiel mit einer kaputten GitHub-Signatur oder einem fremden Weiterleitungsstempel), aber nie zu einer Notiz mit dem Hinweis
 «GitHub». Eine Mail, die Distill als Fälschung erkannt hat, bekommt nie einen Knopf zum Öffnen. Der Hinweis «GitHub» heisst nur:
 Die Mail kommt wirklich von GitHub. Ob ihr Inhalt vertrauenswürdig ist, sagt er nicht.
 
-Bei Facebook und Instagram erscheint der Name nur, wenn dein Mailanbieter die Mail bestätigt hat. LinkedIn und Reddit erkennt
-Distill zusätzlich an der Absenderadresse; ohne Bestätigung steht dort «LinkedIn (laut Absender)» bzw. «Reddit (laut Absender)»,
-nie mit Häkchen, und bei einer erkannten Fälschung nie ein Name. Benachrichtigungen von Facebook und Instagram werden erst dann
-nie als Massenmail abgelegt, wenn ihre Absenderadressen an deinen echten Mails bestätigt sind.
+Die elf Dienste ausser GitHub erkennt Distill zusätzlich an der Absenderadresse (zum Beispiel `linkedin.com`, `facebookmail.com`,
+`discord.com` oder `teams.mail.microsoft`). Solche Mails werden immer zu einer Notiz und kommen nie in die Vorprüfung auf
+Massenmail, auch Werbung und Hinweise dieser Dienste. Die Absenderadresse allein beweist nichts: Eine erkannte Fälschung gilt als
+gewöhnliche Mail mit Warnung. Die Weboberfläche zeigt bei Mails noch keinen Dienstnamen an.
 
 Noch ist kein Mailanbieter freigeschaltet: Jeder Anbieter wird erst nach einer gemeinsamen, nur lesenden Prüfung echter Mails
 aufgenommen, die du selbst aus deinem Postfach exportierst; die Mails verlassen deinen Rechner dabei nicht. Bis dahin beurteilt
-Distill keine Mail, und alle Mails dieser fünf Dienste sind normale Notizen. Wie viele es waren, steht in den Zählern des Laufs
-(`serviceUnverified`); die Weboberfläche zeigt diese Zahl noch nicht.
+Distill keine Mail: Mails der elf Dienste mit erkannter Absenderadresse sind normale Notizen; Mails von GitHub ebenfalls, ausser sie
+tragen Kennzeichen einer Massenmail (zum Beispiel einen Abmeldelink), dann entscheidet die Vorprüfung auf Massenmail. Wie viele
+Mails einen dieser Dienste nennen, steht in den Zählern des Laufs (`serviceUnverified`); die Weboberfläche zeigt diese Zahl noch
+nicht.
 
 ## Passwort vergessen
 
