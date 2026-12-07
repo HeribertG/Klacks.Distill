@@ -3,7 +3,9 @@
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Repositories;
+using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Integration;
@@ -13,6 +15,7 @@ public sealed class ChannelSetupRepositoryTests
 {
     private static readonly DateTime First = new(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Later = new(2026, 12, 7, 11, 0, 0, DateTimeKind.Utc);
+    private const int RaceRounds = 10;
 
     [SetUp]
     public Task SetUp() => TestDatabase.ResetAsync();
@@ -47,7 +50,7 @@ public sealed class ChannelSetupRepositoryTests
     }
 
     [Test]
-    public async Task Choosing_replaces_the_choices_keeps_the_time_of_a_kind_chosen_again_and_clears_its_skip()
+    public async Task Choosing_replaces_the_choices_restarts_the_time_of_a_kind_chosen_again_and_clears_its_skip()
     {
         await using var context = TestDatabase.CreateContext();
         var repository = new ChannelSetupRepository(context);
@@ -93,12 +96,34 @@ public sealed class ChannelSetupRepositoryTests
         await using var context = TestDatabase.CreateContext();
         await new ChannelSetupRepository(context).SetStateAsync(ChannelSetupState.Guiding, First, CancellationToken.None);
 
-        await Should.ThrowAsync<Exception>(() => context.Database.ExecuteSqlRawAsync(
-            "INSERT INTO channel_setup_guide (id, state, updated_utc) VALUES (2, 0, now())"));
-        await Should.ThrowAsync<Exception>(() => context.Database.ExecuteSqlRawAsync(
-            "UPDATE channel_setup_guide SET state = 99"));
-        await Should.ThrowAsync<Exception>(() => context.Database.ExecuteSqlRawAsync(
-            "INSERT INTO channel_setup_choice (kind, skipped, chosen_utc) VALUES (99, false, now())"));
+        await ShouldViolateAsync(context, "INSERT INTO channel_setup_guide (id, state, updated_utc) VALUES (2, 0, now())",
+            ChannelSetupCheckConstraints.GuideSingleRowName);
+        await ShouldViolateAsync(context, "UPDATE channel_setup_guide SET state = 99", ChannelSetupCheckConstraints.GuideStateName);
+        await ShouldViolateAsync(context, "INSERT INTO channel_setup_choice (kind, skipped, chosen_utc) VALUES (99, false, now())",
+            ChannelSetupCheckConstraints.ChoiceKindName);
+    }
+
+    [Test]
+    public async Task Two_choices_at_once_on_an_empty_table_both_succeed_and_one_of_them_is_stored()
+    {
+        IReadOnlyList<SourceKind> firstKinds = [SourceKind.Telegram, SourceKind.Mastodon];
+        IReadOnlyList<SourceKind> secondKinds = [SourceKind.Telegram, SourceKind.Slack];
+        for (var round = 0; round < RaceRounds; round++)
+        {
+            await TestDatabase.ResetAsync();
+            await using var first = TestDatabase.CreateContext();
+            await using var second = TestDatabase.CreateContext();
+
+            await Task.WhenAll(
+                new ChannelSetupRepository(first).ChooseAsync(firstKinds, First, CancellationToken.None),
+                new ChannelSetupRepository(second).ChooseAsync(secondKinds, Later, CancellationToken.None));
+
+            await using var check = TestDatabase.CreateContext();
+            var guide = await new ChannelSetupRepository(check).FindAsync(CancellationToken.None);
+            guide.State.ShouldBe(ChannelSetupState.Guiding);
+            var stored = guide.Choices.Select(choice => choice.Kind).ToHashSet();
+            (stored.SetEquals(firstKinds) || stored.SetEquals(secondKinds)).ShouldBeTrue();
+        }
     }
 
     [Test]
@@ -107,5 +132,13 @@ public sealed class ChannelSetupRepositoryTests
         await using var context = TestDatabase.CreateContext();
 
         context.Database.HasPendingModelChanges().ShouldBeFalse();
+    }
+
+    private static async Task ShouldViolateAsync(DistillDbContext context, string sql, string constraintName)
+    {
+        var failure = await Should.ThrowAsync<PostgresException>(() => context.Database.ExecuteSqlRawAsync(sql));
+
+        failure.SqlState.ShouldBe(PostgresErrorCodes.CheckViolation);
+        failure.ConstraintName.ShouldBe(constraintName);
     }
 }

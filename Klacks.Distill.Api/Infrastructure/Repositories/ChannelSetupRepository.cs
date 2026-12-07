@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <summary>
 /// Stores the single guide row and its chosen kinds. Every write is saved at once. The first write of the row is an insert; an insert
 /// that loses a race against another insert is repeated once as an update. The claim of the self-opening is one conditional update
-/// (or the insert of the row), so only one caller gets it.
+/// (or the insert of the row), so only one caller gets it. A choice first makes sure the row exists (as not started, a lost insert is
+/// fine) and then updates the row before it replaces the choices in the same transaction: the row lock lets two choices at once run one
+/// after the other instead of colliding on the chosen kinds.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class ChannelSetupRepository(DistillDbContext context) : IChannelSetupRepository
@@ -52,11 +54,16 @@ public sealed class ChannelSetupRepository(DistillDbContext context) : IChannelS
 
     public async Task ChooseAsync(IReadOnlyList<SourceKind> kinds, DateTime nowUtc, CancellationToken cancellationToken)
     {
+        if (!await context.ChannelSetupGuides.AnyAsync(row => row.Id == SingleRowIds.ChannelSetupGuide, cancellationToken))
+        {
+            await TryInsertAsync(ChannelSetupState.NotStarted, null, nowUtc, cancellationToken);
+        }
+
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await UpdateStateAsync(ChannelSetupState.Guiding, nowUtc, cancellationToken);
         await context.ChannelSetupChoices.ExecuteDeleteAsync(cancellationToken);
         context.ChannelSetupChoices.AddRange(kinds.Select(kind => new ChannelSetupChoice { Kind = kind, Skipped = false, ChosenUtc = nowUtc }));
         await context.SaveChangesAsync(cancellationToken);
-        await SetStateInTransactionAsync(ChannelSetupState.Guiding, nowUtc, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         context.ChangeTracker.Clear();
     }
@@ -76,15 +83,6 @@ public sealed class ChannelSetupRepository(DistillDbContext context) : IChannelS
         if (!await TryInsertAsync(state, null, nowUtc, cancellationToken))
         {
             await UpdateStateAsync(state, nowUtc, cancellationToken);
-        }
-    }
-
-    private async Task SetStateInTransactionAsync(ChannelSetupState state, DateTime nowUtc, CancellationToken cancellationToken)
-    {
-        if (!await UpdateStateAsync(state, nowUtc, cancellationToken))
-        {
-            context.ChannelSetupGuides.Add(new ChannelSetupGuide { Id = SingleRowIds.ChannelSetupGuide, State = state, UpdatedUtc = nowUtc });
-            await context.SaveChangesAsync(cancellationToken);
         }
     }
 

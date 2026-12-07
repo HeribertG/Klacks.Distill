@@ -23,5 +23,5 @@ public static class ChannelSetupProgress
             .ToList();
 
     public static bool NeedsReminder(ChannelSetupGuide guide, IReadOnlyCollection<SourceKindStat> stats) =>
-        guide.State is ChannelSetupState.Postponed or ChannelSetupState.Guiding && OpenKinds(guide, stats).Count > 0;
+        (guide.State is ChannelSetupState.Postponed or ChannelSetupState.Guiding) && OpenKinds(guide, stats).Count > 0;
 }

@@ -141,6 +141,7 @@ public sealed class ChannelSetupOverviewReaderTests
         json.ShouldNotContain(account.Host);
         json.ShouldNotContain(account.UserName);
         json.ShouldNotContain(account.ProtectedSecret);
+        await _sources.DidNotReceive().ListAsync(Arg.Any<CancellationToken>());
     }
 
     private ChannelSetupOverviewReader Reader() => new(_guides, _sources, _availability, _llmSettings);

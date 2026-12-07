@@ -120,12 +120,28 @@ public sealed class ChannelSetupCommandHandlerTests
 
     [TestCase(new SourceKind[0])]
     [TestCase(new[] { SourceKind.Telegram, SourceKind.Telegram })]
-    [TestCase(new[] { (SourceKind)99 })]
-    public async Task An_empty_repeated_or_unknown_choice_is_refused_and_stores_nothing(SourceKind[] kinds)
+    public async Task An_empty_or_repeated_choice_is_refused_and_stores_nothing(SourceKind[] kinds)
     {
         var result = await ChooseHandler().Handle(new ChooseChannelsCommand(kinds), CancellationToken.None);
 
         result.ShouldBe(ChannelSetupWriteResult.Refused);
+        await _guides.DidNotReceive().ChooseAsync(
+            Arg.Any<IReadOnlyList<SourceKind>>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task An_unknown_kind_is_refused_before_the_availability_is_read_even_if_it_were_reported_available()
+    {
+        var unknown = (SourceKind)99;
+        var answers = ChannelCatalogue.Entries.ToDictionary(entry => entry.Kind, _ => new ChannelAvailability(true, null, null));
+        answers[unknown] = new ChannelAvailability(true, null, null);
+        _availability.ReadAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyDictionary<SourceKind, ChannelAvailability>>(answers));
+
+        var result = await ChooseHandler().Handle(new ChooseChannelsCommand([unknown]), CancellationToken.None);
+
+        result.ShouldBe(ChannelSetupWriteResult.Refused);
+        await _availability.DidNotReceive().ReadAsync(Arg.Any<CancellationToken>());
         await _guides.DidNotReceive().ChooseAsync(
             Arg.Any<IReadOnlyList<SourceKind>>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
