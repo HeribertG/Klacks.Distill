@@ -27,7 +27,7 @@ public interface IChannelSetupRepository
     Task ChooseAsync(IReadOnlyList<SourceKind> kinds, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <returns>False when the kind is not among the chosen kinds</returns>
-    Task<bool> SkipAsync(SourceKind kind, DateTime nowUtc, CancellationToken cancellationToken);
+    Task<bool> SkipAsync(SourceKind kind, CancellationToken cancellationToken);
 
     Task SetStateAsync(ChannelSetupState state, DateTime nowUtc, CancellationToken cancellationToken);
 }

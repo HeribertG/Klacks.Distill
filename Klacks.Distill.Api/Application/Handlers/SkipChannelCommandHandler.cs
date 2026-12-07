@@ -11,12 +11,11 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Drops one chosen kind for good (no reminder names it again); a kind that was never chosen is answered as not chosen.
 /// </summary>
 /// <param name="guides">Marks the choice as skipped</param>
-/// <param name="clock">The time of the skip</param>
-public sealed class SkipChannelCommandHandler(IChannelSetupRepository guides, IDistillClock clock)
+public sealed class SkipChannelCommandHandler(IChannelSetupRepository guides)
     : IRequestHandler<SkipChannelCommand, ChannelSetupWriteResult>
 {
     public async Task<ChannelSetupWriteResult> Handle(SkipChannelCommand request, CancellationToken cancellationToken) =>
-        await guides.SkipAsync(request.Kind, clock.UtcNow, cancellationToken)
+        await guides.SkipAsync(request.Kind, cancellationToken)
             ? ChannelSetupWriteResult.Done
             : ChannelSetupWriteResult.NotChosen;
 }

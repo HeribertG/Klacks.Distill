@@ -68,7 +68,7 @@ public sealed class ChannelSetupRepository(DistillDbContext context) : IChannelS
         context.ChangeTracker.Clear();
     }
 
-    public async Task<bool> SkipAsync(SourceKind kind, DateTime nowUtc, CancellationToken cancellationToken) =>
+    public async Task<bool> SkipAsync(SourceKind kind, CancellationToken cancellationToken) =>
         await context.ChannelSetupChoices
             .Where(choice => choice.Kind == kind)
             .ExecuteUpdateAsync(setters => setters.SetProperty(choice => choice.Skipped, true), cancellationToken) == 1;

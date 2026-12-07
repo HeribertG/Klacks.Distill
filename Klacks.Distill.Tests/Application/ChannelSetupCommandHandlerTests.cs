@@ -149,9 +149,9 @@ public sealed class ChannelSetupCommandHandlerTests
     [Test]
     public async Task Skipping_a_chosen_kind_is_done_and_a_kind_not_chosen_is_not_chosen()
     {
-        _guides.SkipAsync(SourceKind.Signal, Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
-        _guides.SkipAsync(SourceKind.Slack, Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(false));
-        var handler = new SkipChannelCommandHandler(_guides, _clock);
+        _guides.SkipAsync(SourceKind.Signal, Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
+        _guides.SkipAsync(SourceKind.Slack, Arg.Any<CancellationToken>()).Returns(Task.FromResult(false));
+        var handler = new SkipChannelCommandHandler(_guides);
 
         (await handler.Handle(new SkipChannelCommand(SourceKind.Signal), CancellationToken.None)).ShouldBe(ChannelSetupWriteResult.Done);
         (await handler.Handle(new SkipChannelCommand(SourceKind.Slack), CancellationToken.None)).ShouldBe(ChannelSetupWriteResult.NotChosen);

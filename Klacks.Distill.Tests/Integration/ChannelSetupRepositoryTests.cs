@@ -55,7 +55,7 @@ public sealed class ChannelSetupRepositoryTests
         await using var context = TestDatabase.CreateContext();
         var repository = new ChannelSetupRepository(context);
         await repository.ChooseAsync([SourceKind.Telegram, SourceKind.Signal], First, CancellationToken.None);
-        await repository.SkipAsync(SourceKind.Signal, Later, CancellationToken.None);
+        await repository.SkipAsync(SourceKind.Signal, CancellationToken.None);
 
         await repository.ChooseAsync([SourceKind.Signal, SourceKind.Mastodon], Later, CancellationToken.None);
 
@@ -74,8 +74,8 @@ public sealed class ChannelSetupRepositoryTests
         var repository = new ChannelSetupRepository(context);
         await repository.ChooseAsync([SourceKind.Telegram], First, CancellationToken.None);
 
-        (await repository.SkipAsync(SourceKind.Telegram, Later, CancellationToken.None)).ShouldBeTrue();
-        (await repository.SkipAsync(SourceKind.Slack, Later, CancellationToken.None)).ShouldBeFalse();
+        (await repository.SkipAsync(SourceKind.Telegram, CancellationToken.None)).ShouldBeTrue();
+        (await repository.SkipAsync(SourceKind.Slack, CancellationToken.None)).ShouldBeFalse();
     }
 
     [Test]
