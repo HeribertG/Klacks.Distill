@@ -228,6 +228,12 @@ public interface ISourceAccountRepository
     Task<bool> SaveIconKeyAsync(Guid accountId, string? iconKey, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Replaces only the step-back switch of an account of any kind; every other column stays as it is.
+    /// </summary>
+    /// <returns>False when no account has this id; nothing is written then</returns>
+    Task<bool> SaveStepBackWhenReadAsync(Guid accountId, bool enabled, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Stores the backlog boundary of a chat account, and only while it has none: a boundary once written is never moved.
     /// </summary>
     Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken);

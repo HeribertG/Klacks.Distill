@@ -429,6 +429,18 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(found);
     }
 
+    public Task<bool> SaveStepBackWhenReadAsync(Guid accountId, bool enabled, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account);
+        if (found)
+        {
+            account!.StepBackWhenRead = enabled;
+        }
+
+        Calls.Add($"SaveStepBackWhenRead:{found}");
+        return Task.FromResult(found);
+    }
+
     public Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken)
     {
         if (_accounts.TryGetValue(accountId, out var account))

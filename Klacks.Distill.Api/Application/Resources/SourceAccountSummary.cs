@@ -18,6 +18,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="IncludeBotMessages">Whether messages that bots and apps address to the owner are read (only meaningful for a chat account)</param>
 /// <param name="IconKey">The chosen icon, or null for the default of the kind (drawn by the UI); a stored key that is no longer allowed is null</param>
 /// <param name="MailOpenLinkState">Whether the open links in Outlook are set up (Microsoft mailboxes; NotSetUp for every other account)</param>
+/// <param name="StepBackWhenRead">Whether the notes of this account step back once the message was read in its source (read today for mail accounts only)</param>
 public sealed record SourceAccountSummary(
     Guid Id,
     string DisplayName,
@@ -35,4 +36,5 @@ public sealed record SourceAccountSummary(
     bool NotifyPreviewEnabled,
     bool IncludeBotMessages,
     string? IconKey,
-    MailOpenLinkState MailOpenLinkState = MailOpenLinkState.NotSetUp);
+    MailOpenLinkState MailOpenLinkState = MailOpenLinkState.NotSetUp,
+    bool StepBackWhenRead = true);

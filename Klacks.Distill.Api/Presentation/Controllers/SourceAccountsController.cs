@@ -24,7 +24,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// The processing mode of a chat account is set with PUT …/processing-mode: 204, 404, 409 (a mail account, or Distill for a kind
 /// without AI), 400. The display name of an account of any kind is set with PUT …/display-name: 204, 404, 400 (empty after cleaning,
 /// over the name limit, malformed). The icon is set or cleared with PUT …/icon: 204, 404, 400 (an unknown key, or a body without the
-/// <c>iconKey</c> property; an explicit null clears the icon).
+/// <c>iconKey</c> property; an explicit null clears the icon). Whether read notes step back is switched with PUT …/step-back-when-read:
+/// 204, 404, 400 (a body without <c>enabled</c>, with null or another type); a session restricted to the recovery way gets 403.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -100,6 +101,19 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
             SetAccountIconResult.Changed => NoContent(),
             SetAccountIconResult.UnknownAccount => NotFound(),
             SetAccountIconResult.UnknownIcon => BadRequest(),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
+        };
+    }
+
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
+    [HttpPut("{id:guid}/step-back-when-read")]
+    public async Task<IActionResult> SetStepBackWhenRead(Guid id, [FromBody] StepBackWhenReadInput input, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new SetStepBackWhenReadCommand(id, input.Enabled!.Value), cancellationToken);
+        return result switch
+        {
+            SetStepBackWhenReadResult.Changed => NoContent(),
+            SetStepBackWhenReadResult.UnknownAccount => NotFound(),
             _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
         };
     }
