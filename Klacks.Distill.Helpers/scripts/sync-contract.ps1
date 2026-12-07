@@ -1,6 +1,6 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 # Copies the committed helper contract of Klacks Distill byte for byte and writes SOURCE, SHA256SUMS and GITBLOBS.
-param([string]$Commit = 'f88dcf99c46f7c714de33e827a2f84200ec4abc9',
+param([string]$Commit = '36b1ef8a3e7fc5e6c4b9b04649e7fa69f2548959',
       [string]$DistillRepo = (Join-Path $PSScriptRoot '..\..'))
 $ErrorActionPreference = 'Stop'
 $target = Join-Path $PSScriptRoot '..\contract'

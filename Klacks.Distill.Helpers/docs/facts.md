@@ -673,6 +673,9 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   "needs sign-in"; `OnEndedAsync` then deletes that link folder (`HelperStoreFolders.DeleteLink`) once the helper process has ended.
   If the secret cannot be read, the folder stays until the account is removed (`DeleteAccount`) or a new link succeeds
   (`DeleteOtherLinkStores`). The contract sentence is wrong for Signal; correcting it is a contract change, not done here.
+  **Fixed 2026-12-07 (owner decision):** the contract sentence now says which library deletes the keys, and the supervisor keeps
+  the link id it started the helper with (`HelperSlot.LinkIdUsed`), so it deletes the link folder after `loggedOut` also when the
+  secret has become unreadable (test `Logged_out_deletes_the_store_folder_also_when_the_secret_has_become_unreadable`).
 
 ### Security fix round (2026-12-06, signalmeow `febc9a6`, read in the module cache)
 

@@ -226,9 +226,8 @@ brings. Whoever has the store and its key has the root of your Signal account, n
 - A group admin's deletion of a message is ignored (the noted preview stays); payments and gift badges in a direct message give
   no note; a reply to your story is noted as a normal direct message; an edit does not update the preview (L7).
 - After Signal logs the device out (`loggedOut`), neither the library nor the helper deletes the keys: the helper writes `bye` and
-  exits, and the root secrets stay in the encrypted store until Distill deletes the link folder. Distill does that when the helper
-  process has ended, but only if it can still read the account's protected secret; otherwise the folder stays until the account is
-  removed or linked again.
+  exits, and the root secrets stay in the encrypted store until Distill deletes the link folder. Distill does that as soon as the
+  helper process has ended, also when it can no longer read the account's protected secret.
 - If a link is cancelled in its last seconds and the library fails after Signal's server already confirmed the device, your phone
   may keep an inactive entry under "Linked devices"; remove it there.
 

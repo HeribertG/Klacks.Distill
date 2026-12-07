@@ -91,7 +91,9 @@ After `linkFailed` with reason `businessAccount` the helper has deleted the busi
 without waiting for a command. Distill needs no `shutdown` then and counts that exit as no crash.
 
 Terminal states: after `outdated`, `loggedOut`, `keysInUse` and `tempBanned` (until `until`) Distill does not restart the helper.
-After `loggedOut` the helper deletes its store's device keys (its library does) and exits; Distill deletes the store folder.
+After `loggedOut` the helper exits. Whether its library has already deleted the device keys in the store depends on the network
+(the `whatsapp` library does, the `signal` library does not), so Distill always deletes the store folder of the link the helper was
+started with, also when it can no longer read the account secret.
 
 ## 5. The `message` line
 
