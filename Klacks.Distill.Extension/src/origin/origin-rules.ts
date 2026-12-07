@@ -2,10 +2,16 @@
 
 /**
  * The origin rules of the vault. A service login is HTTPS only, without credentials in the address, and is matched by exact origin
- * (scheme, host and port), never by suffix or registrable domain.
+ * (scheme, host and port), never by suffix or registrable domain. The Distill address is HTTPS, or plain HTTP only on this computer
+ * (localhost, 127.0.0.1), the two forms the local mode serves. Host permissions are requested per exact host.
  * @param url - An address typed by the owner or seen in a tab
+ * @param expected - The exact origin stored with an entry
+ * @param origin - An origin returned by these rules
  */
 const HTTPS = 'https:';
+const HTTP = 'http:';
+const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1'];
+const HOST_PATTERN_SUFFIX = '/*';
 
 function parse(url: string): URL | null {
   try {
@@ -22,4 +28,20 @@ function hasCredentials(url: URL): boolean {
 export function toServiceOrigin(url: string): string | null {
   const parsed = parse(url);
   return parsed !== null && parsed.protocol === HTTPS && !hasCredentials(parsed) ? parsed.origin : null;
+}
+
+export function isExactOrigin(url: string, expected: string): boolean {
+  return toServiceOrigin(url) === expected;
+}
+
+export function toDistillOrigin(url: string): string | null {
+  const parsed = parse(url);
+  if (parsed === null || hasCredentials(parsed)) return null;
+  if (parsed.protocol === HTTPS) return parsed.origin;
+  return parsed.protocol === HTTP && LOCAL_HOSTS.includes(parsed.hostname) ? parsed.origin : null;
+}
+
+export function hostPattern(origin: string): string {
+  const parsed = new URL(origin);
+  return `${parsed.protocol}//${parsed.hostname}${HOST_PATTERN_SUFFIX}`;
 }
