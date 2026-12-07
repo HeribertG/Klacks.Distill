@@ -59,6 +59,22 @@ public class AssistantTurnNavigationTests
     }
 
     [Test]
+    public async Task A_second_open_add_account_in_a_later_round_of_the_same_turn_is_refused()
+    {
+        var harness = Harness(new RoundScriptProvider(
+            [ToolCall(AssistantSkillNames.OpenAddAccount, TelegramCall)],
+            [ToolCall(AssistantSkillNames.OpenAddAccount, TelegramCall)],
+            ["Der Dialog ist offen."]));
+
+        (await harness.RunAsync(Question)).ShouldBeNull();
+
+        harness.Sink.Names.Count(name => name == AssistantSseEvents.Navigate).ShouldBe(1);
+        harness.Sink.Events.Where(entry => entry.Name == AssistantSseEvents.FunctionResult)
+            .Select(entry => (bool)entry.Data[AssistantSseEvents.SuccessField])
+            .ShouldBe([true, false]);
+    }
+
+    [Test]
     public async Task The_navigation_of_one_turn_does_not_leak_into_the_next()
     {
         var harness = Harness(new RoundScriptProvider(
