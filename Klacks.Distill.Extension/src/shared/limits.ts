@@ -27,3 +27,5 @@ export const UNLOCK_BACKOFF_MS = 60_000;
 export const PENDING_FILL_TIMEOUT_MS = 60_000;
 export const FILL_WAIT_MS = 8_000;
 export const FILL_POLL_MS = 250;
+export const MAX_DEVICE_NAME_LENGTH = 60;
+export const MAX_PAIRING_CODE_INPUT_LENGTH = 32;

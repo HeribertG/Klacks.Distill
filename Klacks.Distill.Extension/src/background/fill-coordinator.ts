@@ -27,7 +27,7 @@ import type { NavigationEvent } from './navigation-event.interface.js';
 import type { NavigationPhase } from './navigation-phase.type.js';
 import { afterFill, decideOnNavigation } from './pending-fill.js';
 import type { PendingFillState } from './pending-fill-state.interface.js';
-import type { TabFillOutcome } from './tab-fill-outcome.type.js';
+import type { TabFillOutcome } from '../fill/tab-fill-outcome.type.js';
 
 const TOP_FRAME_ID = 0;
 const FILL_MODES: readonly FillMode[] = ['full', 'password-only'];

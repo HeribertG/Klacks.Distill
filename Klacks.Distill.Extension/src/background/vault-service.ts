@@ -1,0 +1,374 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The vault operations behind the extension's pages: pairing with Distill, creating and changing the vault password, unlocking with
+ * a back-off, saving, listing and deleting logins, and decrypting one login for a fill. All encryption happens here, in the browser;
+ * the server only ever receives ciphertext and the wrapped key. Before any entry is read or written the unlocked session is compared
+ * with the server's vault id and key version; if they differ (vault deleted, password changed elsewhere) the vault locks and nothing is
+ * encrypted or uploaded. A refused device token marks the pairing as refused. Answers carry fixed words, never a secret.
+ * @param chromeApi - The extension API (injected for tests)
+ * @param lock - Keeps the unlocked vault key in session storage
+ * @param backoff - Slows down wrong vault passwords
+ * @param connect - Builds the device API client for a Distill origin and a device token (null while pairing)
+ * @param kdfIterations - The key derivation cost for a new or changed vault password
+ * @param now - The current time in milliseconds (injected for tests)
+ */
+import type { DeviceVaultEntry } from '../api/device-vault-entry.interface.js';
+import type { DeviceVaultView } from '../api/device-vault-view.interface.js';
+import { VaultApiError } from '../api/vault-api-error.js';
+import type { VaultApiPort } from '../api/vault-api-port.interface.js';
+import { fromBase64, toBase64 } from '../crypto/base64.js';
+import type { EntrySecret } from '../crypto/entry-secret.interface.js';
+import { VaultCryptoError } from '../crypto/vault-crypto-error.js';
+import { createVault, decryptEntry, encryptEntry, rewrapVault, unlockVault } from '../crypto/vault-crypto.js';
+import { hostPattern, toDistillOrigin, toServiceOrigin } from '../origin/origin-rules.js';
+import { ANSWER_ERRORS } from '../shared/answer-errors.js';
+import type { EntryDraft } from '../shared/entry-draft.interface.js';
+import type { EntrySummary } from '../shared/entry-summary.interface.js';
+import { isGuid } from '../shared/guid.js';
+import {
+  KDF_DEFAULT_ITERATIONS,
+  MAX_DEVICE_NAME_LENGTH,
+  MAX_PAIRING_CODE_INPUT_LENGTH,
+  MAX_PASSWORD_LENGTH,
+  MAX_USERNAME_LENGTH,
+  MIN_VAULT_PASSWORD_LENGTH,
+} from '../shared/limits.js';
+import type { PageCommandAnswer } from '../shared/page-command-answer.interface.js';
+import type { VaultStatus } from '../shared/vault-status.interface.js';
+import { VAULT_SERVICE_KEYS } from '../shared/vault-service-keys.js';
+import type { LockController } from './lock-controller.js';
+import type { OpenVault } from './open-vault.interface.js';
+import type { SecretLookup } from './secret-lookup.type.js';
+import { clearPairing, loadPairing, markPairingInvalid, savePairing } from './session-store.js';
+import type { UnlockBackoff } from './unlock-backoff.js';
+import type { UnlockedSession } from './unlocked-session.interface.js';
+
+const CONTENT_SCRIPT_ID = 'distill-page';
+const CONTENT_SCRIPT_FILE = 'content/distill-page.js';
+const CONTENT_SCRIPT_RUN_AT = 'document_idle';
+const NO_PASSWORD = '';
+const OK: PageCommandAnswer = { ok: true };
+const SECRET_LOCKED: SecretLookup = { status: 'locked' };
+const SECRET_REFUSED: SecretLookup = { status: 'refused' };
+
+function fail(error: string): PageCommandAnswer {
+  return { ok: false, error };
+}
+
+function isStale(session: UnlockedSession, view: DeviceVaultView): boolean {
+  return session.vaultId !== view.vaultId || session.keyVersion !== view.keyVersion;
+}
+
+function isConflict(error: unknown): boolean {
+  return error instanceof VaultApiError && error.code === 'conflict';
+}
+
+function isValidDraft(draft: EntryDraft): boolean {
+  return (
+    VAULT_SERVICE_KEYS.includes(draft.serviceKey) &&
+    toServiceOrigin(draft.loginUrl) !== null &&
+    draft.username.length > 0 &&
+    draft.username.length <= MAX_USERNAME_LENGTH &&
+    draft.password.length <= MAX_PASSWORD_LENGTH
+  );
+}
+
+export class VaultService {
+  constructor(
+    private readonly chromeApi: typeof chrome,
+    private readonly lock: LockController,
+    private readonly backoff: UnlockBackoff,
+    private readonly connect: (distillOrigin: string, token: string | null) => VaultApiPort,
+    private readonly kdfIterations: number = KDF_DEFAULT_ITERATIONS,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  async pair(address: string, code: string, deviceName: string): Promise<PageCommandAnswer> {
+    const distillOrigin = toDistillOrigin(address);
+    if (distillOrigin === null) return fail(ANSWER_ERRORS.invalidAddress);
+    const trimmedCode = code.trim();
+    const trimmedName = deviceName.trim();
+    const validInput =
+      trimmedCode.length > 0 &&
+      trimmedCode.length <= MAX_PAIRING_CODE_INPUT_LENGTH &&
+      trimmedName.length > 0 &&
+      trimmedName.length <= MAX_DEVICE_NAME_LENGTH;
+    if (!validInput) return fail(ANSWER_ERRORS.invalidMessage);
+    if (!(await this.chromeApi.permissions.contains({ origins: [hostPattern(distillOrigin)] }))) {
+      return fail(ANSWER_ERRORS.missingPermission);
+    }
+    try {
+      const result = await this.connect(distillOrigin, null).pair(trimmedCode, trimmedName);
+      await this.lock.lock();
+      await savePairing(this.chromeApi, { distillOrigin, deviceId: result.deviceId, token: result.token, invalid: false });
+    } catch (error) {
+      return fail(error instanceof VaultApiError ? (error.result ?? error.code) : ANSWER_ERRORS.failed);
+    }
+    await this.reconcileContentScript();
+    return OK;
+  }
+
+  async forget(): Promise<PageCommandAnswer> {
+    await this.lock.lock();
+    await clearPairing(this.chromeApi);
+    await this.reconcileContentScript();
+    return OK;
+  }
+
+  async reconcileContentScript(): Promise<void> {
+    try {
+      const pairing = await loadPairing(this.chromeApi);
+      const pattern = pairing === null || pairing.invalid ? null : hostPattern(pairing.distillOrigin);
+      const wanted = pattern !== null && (await this.chromeApi.permissions.contains({ origins: [pattern] })) ? pattern : null;
+      const [registered] = await this.chromeApi.scripting.getRegisteredContentScripts({ ids: [CONTENT_SCRIPT_ID] });
+      if (registered !== undefined) {
+        if (wanted !== null && registered.matches?.length === 1 && registered.matches[0] === wanted) return;
+        await this.chromeApi.scripting.unregisterContentScripts({ ids: [CONTENT_SCRIPT_ID] });
+      }
+      if (wanted === null) return;
+      await this.chromeApi.scripting.registerContentScripts([
+        { id: CONTENT_SCRIPT_ID, matches: [wanted], js: [CONTENT_SCRIPT_FILE], runAt: CONTENT_SCRIPT_RUN_AT },
+      ]);
+    } catch {
+      return;
+    }
+  }
+
+  async status(askServer: boolean): Promise<VaultStatus> {
+    const pairing = await loadPairing(this.chromeApi);
+    if (pairing === null) return { state: 'unpaired', distillOrigin: null, initialized: null, backoffMs: 0 };
+    const distillOrigin = pairing.distillOrigin;
+    const backoffMs = await this.backoff.remainingMs();
+    if (pairing.invalid) return { state: 'pairing-invalid', distillOrigin, initialized: null, backoffMs };
+    let initialized: boolean | null = null;
+    if (askServer) {
+      try {
+        const view = await this.connect(distillOrigin, pairing.token).getVault();
+        initialized = view.initialized;
+        const session = await this.lock.current();
+        if (session !== null && isStale(session, view)) await this.lock.lock();
+      } catch (error) {
+        if ((await this.refusal(error)).error === ANSWER_ERRORS.pairingInvalid) {
+          return { state: 'pairing-invalid', distillOrigin, initialized: null, backoffMs };
+        }
+      }
+    }
+    const state = (await this.lock.current()) === null ? 'locked' : 'unlocked';
+    return { state, distillOrigin, initialized, backoffMs };
+  }
+
+  async createVault(password: string): Promise<PageCommandAnswer> {
+    if (password.length < MIN_VAULT_PASSWORD_LENGTH) return fail(ANSWER_ERRORS.passwordTooShort);
+    const api = await this.pairedApi();
+    if (typeof api === 'string') return fail(api);
+    try {
+      const view = await api.getVault();
+      if (view.initialized) return fail(ANSWER_ERRORS.needsUnlock);
+      const created = await createVault(password, view.vaultId, this.kdfIterations);
+      try {
+        await api.setKey(view.keyVersion, created.wrapped);
+      } catch (error) {
+        if (isConflict(error)) return fail(ANSWER_ERRORS.needsUnlock);
+        throw error;
+      }
+      await this.lock.unlock({ vaultId: view.vaultId, keyVersion: view.keyVersion + 1, rawKeyB64: toBase64(created.rawKey) });
+      return OK;
+    } catch (error) {
+      return this.refusal(error);
+    }
+  }
+
+  async unlock(password: string): Promise<PageCommandAnswer> {
+    const api = await this.pairedApi();
+    if (typeof api === 'string') return fail(api);
+    const retryAfterMs = await this.backoff.remainingMs();
+    if (retryAfterMs > 0) return { ok: false, error: ANSWER_ERRORS.backoff, retryAfterMs };
+    try {
+      const view = await api.getVault();
+      const started = this.now();
+      const rawKey = await this.deriveVaultKey(password, view);
+      if (!(rawKey instanceof Uint8Array)) return rawKey;
+      await this.lock.unlock({ vaultId: view.vaultId, keyVersion: view.keyVersion, rawKeyB64: toBase64(rawKey) });
+      return { ok: true, durationMs: this.now() - started };
+    } catch (error) {
+      return this.refusal(error);
+    }
+  }
+
+  async changePassword(oldPassword: string, newPassword: string): Promise<PageCommandAnswer> {
+    if (newPassword.length < MIN_VAULT_PASSWORD_LENGTH) return fail(ANSWER_ERRORS.passwordTooShort);
+    const api = await this.pairedApi();
+    if (typeof api === 'string') return fail(api);
+    const retryAfterMs = await this.backoff.remainingMs();
+    if (retryAfterMs > 0) return { ok: false, error: ANSWER_ERRORS.backoff, retryAfterMs };
+    try {
+      const view = await api.getVault();
+      const session = await this.lock.current();
+      if (session !== null && isStale(session, view)) return await this.lockAsStale();
+      const rawKey = await this.deriveVaultKey(oldPassword, view);
+      if (!(rawKey instanceof Uint8Array)) return rawKey;
+      const wrapped = await rewrapVault(rawKey, newPassword, view.vaultId, this.kdfIterations);
+      try {
+        await api.setKey(view.keyVersion, wrapped);
+      } catch (error) {
+        if (isConflict(error)) return await this.lockAsStale();
+        throw error;
+      }
+      await this.lock.unlock({ vaultId: view.vaultId, keyVersion: view.keyVersion + 1, rawKeyB64: toBase64(rawKey) });
+      return OK;
+    } catch (error) {
+      return this.refusal(error);
+    }
+  }
+
+  async listEntries(): Promise<PageCommandAnswer> {
+    try {
+      const opened = await this.openVault();
+      if (typeof opened === 'string') return fail(opened);
+      const entries: EntrySummary[] = [];
+      for (const entry of opened.view.entries) {
+        if (entry.encrypted === null) continue;
+        const secret = await this.decrypt(opened, entry);
+        entries.push({
+          id: entry.id,
+          serviceKey: entry.serviceKey,
+          loginUrl: secret?.loginUrl ?? null,
+          loginOrigin: secret === null ? null : toServiceOrigin(secret.loginUrl),
+          username: secret?.username ?? null,
+        });
+      }
+      return { ok: true, entries };
+    } catch (error) {
+      return this.refusal(error);
+    }
+  }
+
+  async saveEntry(draft: EntryDraft): Promise<PageCommandAnswer> {
+    if (!isValidDraft(draft)) return fail(ANSWER_ERRORS.invalidEntry);
+    try {
+      const opened = await this.openVault();
+      if (typeof opened === 'string') return fail(opened);
+      const existing = opened.view.entries.find((entry) => entry.serviceKey === draft.serviceKey);
+      let password = draft.password;
+      if (password === NO_PASSWORD) {
+        const previous = existing === undefined ? null : await this.decrypt(opened, existing);
+        if (previous === null) return fail(ANSWER_ERRORS.invalidEntry);
+        password = previous.password;
+      }
+      const entryId = existing?.id ?? (await opened.api.reserveEntry(draft.serviceKey));
+      const version = (existing?.version ?? 0) + 1;
+      const context = { vaultId: opened.view.vaultId, entryId, version, serviceKey: draft.serviceKey };
+      const secret: EntrySecret = { loginUrl: draft.loginUrl, username: draft.username, password };
+      await opened.api.storeEntry(entryId, version, await encryptEntry(opened.rawKey, context, secret));
+      return OK;
+    } catch (error) {
+      return this.refusal(error);
+    }
+  }
+
+  async deleteEntry(entryId: string): Promise<PageCommandAnswer> {
+    if (!isGuid(entryId)) return fail(ANSWER_ERRORS.invalidMessage);
+    const api = await this.pairedApi();
+    if (typeof api === 'string') return fail(api);
+    if ((await this.lock.current()) === null) return fail(ANSWER_ERRORS.locked);
+    try {
+      await api.deleteEntry(entryId);
+      return OK;
+    } catch (error) {
+      return this.refusal(error);
+    }
+  }
+
+  async lookupSecret(entryId: string): Promise<SecretLookup> {
+    if (!isGuid(entryId)) return SECRET_REFUSED;
+    try {
+      const opened = await this.openVault();
+      if (typeof opened === 'string') return SECRET_LOCKED;
+      const entry = opened.view.entries.find((candidate) => candidate.id === entryId);
+      const secret = entry === undefined ? null : await this.decrypt(opened, entry);
+      return secret === null ? SECRET_REFUSED : { status: 'found', secret };
+    } catch (error) {
+      await this.refusal(error);
+      return SECRET_REFUSED;
+    }
+  }
+
+  async loadSecret(entryId: string): Promise<EntrySecret | null> {
+    const lookup = await this.lookupSecret(entryId);
+    return lookup.status === 'found' ? lookup.secret : null;
+  }
+
+  async findEntryByOrigin(origin: string): Promise<string | null> {
+    try {
+      const opened = await this.openVault();
+      if (typeof opened === 'string') return null;
+      for (const entry of opened.view.entries) {
+        const secret = await this.decrypt(opened, entry);
+        if (secret !== null && toServiceOrigin(secret.loginUrl) === origin) return entry.id;
+      }
+      return null;
+    } catch (error) {
+      await this.refusal(error);
+      return null;
+    }
+  }
+
+  private async pairedApi(): Promise<VaultApiPort | string> {
+    const pairing = await loadPairing(this.chromeApi);
+    if (pairing === null) return ANSWER_ERRORS.notPaired;
+    if (pairing.invalid) return ANSWER_ERRORS.pairingInvalid;
+    return this.connect(pairing.distillOrigin, pairing.token);
+  }
+
+  private async openVault(): Promise<OpenVault | string> {
+    const api = await this.pairedApi();
+    if (typeof api === 'string') return api;
+    const session = await this.lock.current();
+    if (session === null) return ANSWER_ERRORS.locked;
+    const view = await api.getVault();
+    if (isStale(session, view)) {
+      await this.lock.lock();
+      return ANSWER_ERRORS.needsUnlock;
+    }
+    return { api, view, rawKey: fromBase64(session.rawKeyB64) };
+  }
+
+  private async lockAsStale(): Promise<PageCommandAnswer> {
+    await this.lock.lock();
+    return fail(ANSWER_ERRORS.needsUnlock);
+  }
+
+  private async deriveVaultKey(password: string, view: DeviceVaultView): Promise<Uint8Array | PageCommandAnswer> {
+    if (!view.initialized || view.wrapped === null) return fail(ANSWER_ERRORS.vaultNotInitialized);
+    try {
+      const rawKey = await unlockVault(password, view.vaultId, view.wrapped);
+      await this.backoff.recordSuccess();
+      return rawKey;
+    } catch (error) {
+      if (!(error instanceof VaultCryptoError) || error.code !== 'unlock-failed') throw error;
+      await this.backoff.recordFailure();
+      return { ok: false, error: ANSWER_ERRORS.wrongPassword, retryAfterMs: await this.backoff.remainingMs() };
+    }
+  }
+
+  private async decrypt(opened: OpenVault, entry: DeviceVaultEntry): Promise<EntrySecret | null> {
+    if (entry.encrypted === null) return null;
+    const context = { vaultId: opened.view.vaultId, entryId: entry.id, version: entry.version, serviceKey: entry.serviceKey };
+    try {
+      return await decryptEntry(opened.rawKey, context, entry.encrypted);
+    } catch {
+      return null;
+    }
+  }
+
+  private async refusal(error: unknown): Promise<PageCommandAnswer> {
+    if (error instanceof VaultApiError) {
+      if (error.code !== 'unauthorized') return fail(error.result ?? error.code);
+      await markPairingInvalid(this.chromeApi);
+      return fail(ANSWER_ERRORS.pairingInvalid);
+    }
+    if (error instanceof VaultCryptoError && error.code === 'kdf-rejected') return fail(ANSWER_ERRORS.kdfRejected);
+    return fail(ANSWER_ERRORS.failed);
+  }
+}

@@ -20,6 +20,7 @@ import type { DeviceVaultView } from './device-vault-view.interface.js';
 import type { PairingResult } from './pairing-result.interface.js';
 import type { VaultApiErrorCode } from './vault-api-error-code.type.js';
 import { VaultApiError } from './vault-api-error.js';
+import type { VaultApiPort } from './vault-api-port.interface.js';
 
 const DEVICE_BASE = '/api/vault/device';
 const PAIR_PATH = `${DEVICE_BASE}/pair`;
@@ -97,7 +98,7 @@ async function refusalOf(response: Response): Promise<string | null> {
   }
 }
 
-export class VaultApi {
+export class VaultApi implements VaultApiPort {
   constructor(
     private readonly distillOrigin: string,
     private readonly token: string | null,
