@@ -23,6 +23,7 @@
  * also clearActionError, removes it.
  * @param accounts - Mailboxes as the API listed them last
  * @param loading - True while the list is read
+ * @param answered - True once a read of the list worked, so accounts is no longer only the empty start value
  * @param loadErrorKey - i18n key of the error of the last list read; null when it worked
  * @param activity - Per mailbox id the action that runs on it at the moment (absent when none)
  * @param results - Per mailbox id the result of its last connection test
@@ -103,6 +104,7 @@ export class MailboxesPageService {
 
   readonly accounts = this.list.value;
   readonly loading = this.list.loading;
+  readonly answered = this.list.answered;
   readonly loadErrorKey = this.list.errorKey;
   readonly activity = signal<Readonly<Record<string, MailboxActivity>>>({});
   private readonly resultsState = signal<Readonly<Record<string, MailboxTestOutcome>>>({});

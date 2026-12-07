@@ -404,6 +404,7 @@
   "change-password.saved": "The password has been changed.",
   "change-password.submit": "Change password",
   "change-password.title": "Change password",
+  "channel-setup.add-with-help": "Add a channel with help",
   "channel-setup.close": "Close",
   "channel-setup.connected": "connected",
   "channel-setup.error": "Distill could not load or save the channel guide. Try again.",

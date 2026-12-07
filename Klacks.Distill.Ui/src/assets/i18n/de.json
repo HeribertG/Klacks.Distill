@@ -404,6 +404,7 @@
   "change-password.saved": "Das Passwort ist geändert.",
   "change-password.submit": "Passwort ändern",
   "change-password.title": "Passwort ändern",
+  "channel-setup.add-with-help": "Kanal mit Hilfe hinzufügen",
   "channel-setup.close": "Schliessen",
   "channel-setup.connected": "verbunden",
   "channel-setup.error": "Distill konnte die Kanal-Führung nicht laden oder speichern. Versuche es noch einmal.",

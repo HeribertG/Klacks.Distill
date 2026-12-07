@@ -6,7 +6,8 @@
  * actions its kind allows (connection test, new sign-in, key or link, mode, appearance, delete), each an icon with a tooltip; the
  * state and the actions live in the page services the card provides, which the dialogs share through the card's injector.
  * The supervisor's sessions of the WhatsApp and Signal accounts are read when the set of those accounts changes, after each of
- * their connection tests and after a re-link, never by a timer.
+ * their connection tests and after a re-link, never by a timer. The channel setup guide can ask the card to open the add dialog of
+ * one kind (it skips the kind dialog), and the button «Kanal mit Hilfe hinzufügen» starts the guide's selection.
  * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  * @param loaded - Emits once, when the first load of the list has ended (answered or failed), so the page can scroll again after the card has grown
  */
@@ -15,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { LinkedDevicesPageService } from '../../../application/linked-devices/linked-devices-page.service';
 import { MailboxActivity } from '../../../application/mailboxes/mailbox-activity.type';
 import { MailboxRow } from '../../../application/mailboxes/mailbox-row.interface';
@@ -48,6 +50,7 @@ import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { ToastService } from '../../toast/toast.service';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
 import { ACCOUNT_COMMAND_ICONS } from './account-icons.constants';
+import { connectChannelGuide } from './accounts-card-channel-guide.helper';
 import { AccountAppearanceDialogComponent } from './account-appearance-dialog/account-appearance-dialog.component';
 import { AccountKindChoice } from './account-kind-dialog/account-kind-choice.type';
 import { AccountKindDialogComponent } from './account-kind-dialog/account-kind-dialog.component';
@@ -173,6 +176,7 @@ const LINKED_DEVICE_CHOICES: Readonly<Partial<Record<AccountKindChoice, LinkedDe
 export class AccountsCardComponent implements OnInit {
   protected readonly page = inject(MailboxesPageService);
   protected readonly linkedDevices = inject(LinkedDevicesPageService);
+  protected readonly channelGuide = inject(ChannelSetupGuideService);
   private readonly linkedDeviceIds = computed(() =>
     this.page
       .accounts()
@@ -223,6 +227,7 @@ export class AccountsCardComponent implements OnInit {
       const linkedIds = untracked(() => this.linkedDeviceIds()).split(ID_SEPARATOR);
       if (ended.some((id) => linkedIds.includes(id))) untracked(() => this.linkedDevices.loadSessions());
     });
+    connectChannelGuide(this.channelGuide, this.page.accounts, this.page.answered, (choice) => this.addOfKind(choice));
   }
 
   ngOnInit(): void {

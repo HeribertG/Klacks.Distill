@@ -10,12 +10,14 @@ import {
   faPlugCircleCheck,
   faPlus,
   faRightToBracket,
+  faRobot,
   faSliders,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons';
 
 export const ACCOUNT_COMMAND_ICONS = {
   add: faPlus,
+  addWithHelp: faRobot,
   test: faPlugCircleCheck,
   signIn: faRightToBracket,
   openLinks: faEnvelopeOpenText,

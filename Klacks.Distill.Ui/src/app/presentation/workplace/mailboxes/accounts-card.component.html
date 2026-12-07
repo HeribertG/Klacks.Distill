@@ -12,6 +12,15 @@
     >
       <fa-icon [icon]="icons.add" aria-hidden="true" />
     </button>
+    <button
+      appIconCommand
+      type="button"
+      class="add-with-help"
+      [label]="'channel-setup.add-with-help' | translate"
+      (click)="channelGuide.openSelection()"
+    >
+      <fa-icon [icon]="icons.addWithHelp" aria-hidden="true" />
+    </button>
   </div>
   <div class="container-line"></div>
 
