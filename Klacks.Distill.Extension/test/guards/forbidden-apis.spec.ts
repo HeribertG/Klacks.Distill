@@ -28,7 +28,7 @@ const MODULE_SYNTAX = /^\s*(import|export)\b/m;
 const CONTENT_SCRIPT_SOURCE = 'src/content/distill-page.ts';
 const CONTENT_SCRIPT_BUILT = 'dist/content/distill-page.js';
 const FILL_FUNCTION_BUILT = 'dist/fill/fill-in-page.js';
-const IMPORT_SYNTAX = /^s*import/m;
+const IMPORT_SYNTAX = /^\s*import\b/m;
 
 describe('forbidden APIs', () => {
   const files = listFiles('src', '.ts');
