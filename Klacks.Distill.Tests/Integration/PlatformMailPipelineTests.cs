@@ -27,8 +27,9 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// A mailbox in the real mail pass on the test database, with the real mail mapper in front of a fake mail source: a notification mail of
-/// a platform without a read API (LinkedIn, Reddit) is noted with that platform and never blocks the mailbox, while a mailbox reader
-/// that claims a chat platform is still refused before anything is stored.
+/// a platform without a read API (LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest, Tumblr, Teams, Facebook, Instagram) is
+/// noted with that platform and never blocks the mailbox, while a mailbox reader that claims a chat platform is still refused before
+/// anything is stored.
 /// </summary>
 [TestFixture]
 public class PlatformMailPipelineTests
@@ -68,6 +69,17 @@ public class PlatformMailPipelineTests
     [TestCase("messages-noreply@linkedin.com", MessagePlatform.LinkedIn)]
     [TestCase("noreply@redditmail.com", MessagePlatform.Reddit)]
     [TestCase("noreply@reddit.com", MessagePlatform.Reddit)]
+    [TestCase("notifications@discord.com", MessagePlatform.Discord)]
+    [TestCase("noreply@discordapp.com", MessagePlatform.Discord)]
+    [TestCase("no-reply@account.tiktok.com", MessagePlatform.TikTok)]
+    [TestCase("no_reply@snapchat.com", MessagePlatform.Snapchat)]
+    [TestCase("digest-noreply@quora.com", MessagePlatform.Quora)]
+    [TestCase("recommendations@inspire.pinterest.com", MessagePlatform.Pinterest)]
+    [TestCase("no-reply@tumblr.com", MessagePlatform.Tumblr)]
+    [TestCase("no-reply@teams.mail.microsoft", MessagePlatform.Teams)]
+    [TestCase("security@facebookmail.com", MessagePlatform.Facebook)]
+    [TestCase("notification@facebook.com", MessagePlatform.Facebook)]
+    [TestCase("no-reply@mail.instagram.com", MessagePlatform.Instagram)]
     public async Task A_notification_mail_of_a_platform_between_two_plain_mails_is_noted_and_the_mailbox_moves_past_all_three(
         string platformSender, MessagePlatform expected)
     {

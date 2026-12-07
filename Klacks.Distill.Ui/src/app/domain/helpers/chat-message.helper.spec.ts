@@ -21,7 +21,7 @@ describe('isChatMessage', () => {
     expect(isChatMessage('Mail', 'DirectMessage')).toBe(true);
   });
 
-  it.each(['LinkedIn', 'Reddit'] as const)('is false for %s without a chat context', (platform) => {
+  it.each(['LinkedIn', 'Reddit', 'Discord', 'TikTok', 'Snapchat', 'Quora', 'Pinterest', 'Tumblr', 'Teams', 'Facebook', 'Instagram'] as const)('is false for %s without a chat context', (platform) => {
     expect(isChatMessage(platform, null)).toBe(false);
   });
 });

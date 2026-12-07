@@ -15,4 +15,13 @@ public enum MessagePlatform
     Misskey = 8,
     HackerNews = 9,
     Discourse = 10,
+    Discord = 11,
+    TikTok = 12,
+    Snapchat = 13,
+    Quora = 14,
+    Pinterest = 15,
+    Tumblr = 16,
+    Teams = 17,
+    Facebook = 18,
+    Instagram = 19,
 }

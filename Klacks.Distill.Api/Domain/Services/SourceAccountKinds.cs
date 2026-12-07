@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
@@ -31,6 +32,17 @@ public static class SourceAccountKinds
         ("linkedin.com", MessagePlatform.LinkedIn),
         ("redditmail.com", MessagePlatform.Reddit),
         ("reddit.com", MessagePlatform.Reddit),
+        (KnownServices.DiscordDomain, MessagePlatform.Discord),
+        (KnownServices.DiscordAppDomain, MessagePlatform.Discord),
+        (KnownServices.TikTokDomain, MessagePlatform.TikTok),
+        (KnownServices.SnapchatDomain, MessagePlatform.Snapchat),
+        (KnownServices.QuoraDomain, MessagePlatform.Quora),
+        (KnownServices.PinterestDomain, MessagePlatform.Pinterest),
+        (KnownServices.TumblrDomain, MessagePlatform.Tumblr),
+        (KnownServices.TeamsDomain, MessagePlatform.Teams),
+        (KnownServices.FacebookMailDomain, MessagePlatform.Facebook),
+        (KnownServices.FacebookDomain, MessagePlatform.Facebook),
+        (KnownServices.InstagramDomain, MessagePlatform.Instagram),
     ];
 
     private static readonly IReadOnlySet<MessagePlatform> MailboxPlatforms =
