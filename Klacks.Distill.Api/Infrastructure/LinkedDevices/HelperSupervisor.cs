@@ -851,6 +851,11 @@ public sealed class HelperSupervisor(
 
     private async Task OnStateAsync(HelperSlot slot, HelperSession session, HelperStateReport report)
     {
+        if (!ReferenceEquals(slot.Session, session))
+        {
+            return;
+        }
+
         switch (report.State)
         {
             case HelperNetworkState.Outdated:
@@ -914,8 +919,15 @@ public sealed class HelperSupervisor(
             slot.NotifiedBefore += session.Notified;
             if (slot.DeleteLinkAfterEnd is { } link)
             {
-                folders.DeleteLink(slot.AccountId, link);
                 slot.DeleteLinkAfterEnd = null;
+                try
+                {
+                    folders.DeleteLink(slot.AccountId, link);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Store folder of account {AccountId} could not be deleted ({ExceptionType})", slot.AccountId, exception.GetType().Name);
+                }
             }
 
             if (slot.Removing || _stopping)
