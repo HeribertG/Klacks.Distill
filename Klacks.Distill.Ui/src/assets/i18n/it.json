@@ -1864,7 +1864,7 @@
   "settings.speech.microphone.check.name-secure-context": "Connessione sicura",
   "settings.speech.microphone.check.name-speech": "Riconoscimento vocale",
   "settings.speech.microphone.check.pending": "Non ancora controllato",
-  "settings.speech.microphone.check.run": "Avvia il controllo",
+  "settings.speech.microphone.check.run": "Avvia",
   "settings.speech.microphone.check.running": "Controllo in corso …",
   "settings.speech.microphone.check.secure-failed": "La pagina non è servita né via https né da localhost; il browser blocca allora il microfono.",
   "settings.speech.microphone.check.secure-ok": "La pagina è servita via https o da localhost.",

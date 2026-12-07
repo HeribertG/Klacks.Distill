@@ -128,13 +128,12 @@ describe('SpeechMicrophoneTestCardComponent', () => {
       expect(host.querySelector('a')).toBeNull();
     });
 
-    it('has no text button: every command is an icon with a tooltip and an accessible name', async () => {
+    it('shows every command but the check as an icon with a tooltip and an accessible name', async () => {
       await create();
 
       const names = Array.from(host.querySelectorAll<HTMLButtonElement>('button.icon-command')).map((button) => [button.id, button.getAttribute('aria-label')]);
       expect(names).toEqual([
         ['microphone-test-refresh', 'Refresh the list of microphones'],
-        ['microphone-test-check-run', 'Run the check'],
         ['microphone-test-record', 'Record (at most 5 seconds)'],
         ['microphone-test-play', 'Play the recording'],
       ]);
@@ -143,6 +142,15 @@ describe('SpeechMicrophoneTestCardComponent', () => {
         expect(button.querySelector('fa-icon')).not.toBeNull();
         expect(textOf(button)).toBe('');
       }
+    });
+
+    it('starts the check with a button in words, described by the headline of its block', async () => {
+      await create();
+
+      const run = el<HTMLButtonElement>('microphone-test-check-run');
+      expect(textOf(run)).toBe('Start');
+      expect(run.querySelector('fa-icon')).toBeNull();
+      expect(run.getAttribute('aria-describedby')).toBe('microphone-test-check-title');
     });
 
     it('renders although the browser has no media devices', async () => {

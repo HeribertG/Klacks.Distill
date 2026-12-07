@@ -1864,7 +1864,7 @@
   "settings.speech.microphone.check.name-secure-context": "Connexion sécurisée",
   "settings.speech.microphone.check.name-speech": "Reconnaissance vocale",
   "settings.speech.microphone.check.pending": "Pas encore vérifié",
-  "settings.speech.microphone.check.run": "Lancer la vérification",
+  "settings.speech.microphone.check.run": "Démarrer",
   "settings.speech.microphone.check.running": "Vérification …",
   "settings.speech.microphone.check.secure-failed": "La page ne s'exécute ni en https ni sur localhost ; le navigateur bloque alors le microphone.",
   "settings.speech.microphone.check.secure-ok": "La page s'exécute en https ou sur localhost.",
