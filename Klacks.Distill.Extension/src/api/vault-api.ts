@@ -12,6 +12,7 @@
 import { fromBase64, toBase64 } from '../crypto/base64.js';
 import type { EncryptedEntry } from '../crypto/encrypted-entry.interface.js';
 import type { WrappedVaultKey } from '../crypto/wrapped-vault-key.interface.js';
+import { DEVICE_TOKEN_PREFIX } from '../shared/device-token.js';
 import { isGuid } from '../shared/guid.js';
 import { VAULT_SERVICE_KEYS } from '../shared/vault-service-keys.js';
 import type { DeviceVaultEntry } from './device-vault-entry.interface.js';
@@ -31,7 +32,6 @@ const AUTHORIZATION_HEADER = 'Authorization';
 const BEARER_PREFIX = 'Bearer ';
 const CONTENT_TYPE_HEADER = 'Content-Type';
 const JSON_MEDIA_TYPE = 'application/json';
-const TOKEN_PREFIX = 'distill_vault_';
 const REFUSAL_PATTERN = /^[A-Za-z]{1,64}$/;
 const STATUS_NO_CONTENT = 204;
 const STATUS_CODES: Readonly<Record<number, VaultApiErrorCode>> = {
@@ -107,7 +107,7 @@ export class VaultApi {
   async pair(code: string, deviceName: string): Promise<PairingResult> {
     const wire = asRecord(await this.request('POST', PAIR_PATH, { code, deviceName }, false));
     const token = wire['plainKey'];
-    if (typeof token !== 'string' || !token.startsWith(TOKEN_PREFIX)) throw new VaultApiError('server');
+    if (typeof token !== 'string' || !token.startsWith(DEVICE_TOKEN_PREFIX)) throw new VaultApiError('server');
     return { deviceId: asGuid(wire['deviceId']), token };
   }
 

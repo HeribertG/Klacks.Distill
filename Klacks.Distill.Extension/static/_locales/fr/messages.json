@@ -1,5 +1,23 @@
 {
-  "extName": { "message": "Coffre des canaux Distill" },
-  "extDescription": { "message": "Conserve les identifiants web des services affichés par Distill, chiffrés avec votre mot de passe du coffre, et ne remplit un formulaire de connexion que lorsque vous le demandez." },
-  "commandFill": { "message": "Remplir le formulaire de connexion de cet onglet" }
+  "extName": {
+    "message": "Coffre des canaux Distill"
+  },
+  "extDescription": {
+    "message": "Conserve les identifiants web des services affichés par Distill, chiffrés avec votre mot de passe du coffre, et ne remplit un formulaire de connexion que lorsque vous le demandez."
+  },
+  "commandFill": {
+    "message": "Remplir le formulaire de connexion de cet onglet"
+  },
+  "badgeFilled": {
+    "message": "Identifiants remplis. Vérifiez-les et cliquez vous-même sur Se connecter."
+  },
+  "badgeLocked": {
+    "message": "Coffre des canaux verrouillé : cliquez sur l'icône, déverrouillez, puis cliquez à nouveau"
+  },
+  "badgeRefused": {
+    "message": "Non rempli : cette page ne correspond pas à l'adresse enregistrée, ou elle n'a pas de formulaire de connexion."
+  },
+  "badgeMissingPermission": {
+    "message": "Le coffre des canaux ne peut pas encore remplir cette page : enregistrez une fois les identifiants dans l'extension"
+  }
 }

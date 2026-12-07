@@ -1,0 +1,66 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { beforeEach, describe, expect, it } from 'vitest';
+import { UnlockBackoff } from '../../src/background/unlock-backoff.js';
+import { FakeChrome } from '../fakes/fake-chrome.js';
+
+const START = 1_800_000_000_000;
+
+let fake: FakeChrome;
+let time: number;
+let backoff: UnlockBackoff;
+
+async function fail(times: number): Promise<void> {
+  for (let attempt = 0; attempt < times; attempt += 1) await backoff.recordFailure();
+}
+
+beforeEach(() => {
+  fake = new FakeChrome();
+  time = START;
+  backoff = new UnlockBackoff(fake.api, () => time);
+});
+
+describe('unlock back-off', () => {
+  it('allows the next attempt after four failures', async () => {
+    await fail(4);
+    expect(await backoff.remainingMs()).toBe(0);
+  });
+
+  it('blocks for a minute after the fifth failure', async () => {
+    await fail(5);
+    expect(await backoff.remainingMs()).toBe(60_000);
+    time = START + 59_999;
+    expect(await backoff.remainingMs()).toBe(1);
+    time = START + 60_000;
+    expect(await backoff.remainingMs()).toBe(0);
+  });
+
+  it('starts counting again after the block', async () => {
+    await fail(5);
+    time = START + 60_000;
+    await fail(4);
+    expect(await backoff.remainingMs()).toBe(0);
+    await fail(1);
+    expect(await backoff.remainingMs()).toBe(60_000);
+  });
+
+  it('forgets the failures after a success', async () => {
+    await fail(4);
+    await backoff.recordSuccess();
+    await fail(4);
+    expect(await backoff.remainingMs()).toBe(0);
+  });
+
+  it('keeps its state in local storage, so a lock or a restarted worker does not reset it', async () => {
+    await fail(5);
+    await fake.storage.session.clear();
+    const restarted = new UnlockBackoff(fake.api, () => time);
+    expect(await restarted.remainingMs()).toBe(60_000);
+    expect(fake.storage.local.dump()).toEqual({ unlockBackoff: { failures: 0, blockedUntil: START + 60_000 } });
+  });
+
+  it('treats a stored value of the wrong shape as no failures', async () => {
+    await fake.storage.local.set({ unlockBackoff: { failures: 'many', blockedUntil: null } });
+    expect(await backoff.remainingMs()).toBe(0);
+  });
+});

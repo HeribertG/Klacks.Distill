@@ -1,5 +1,23 @@
 {
-  "extName": { "message": "Cassaforte dei canali Distill" },
-  "extDescription": { "message": "Conserva gli accessi web dei servizi mostrati da Distill, cifrati con la tua password della cassaforte, e compila un modulo di accesso solo quando lo chiedi." },
-  "commandFill": { "message": "Compila il modulo di accesso di questa scheda" }
+  "extName": {
+    "message": "Cassaforte dei canali Distill"
+  },
+  "extDescription": {
+    "message": "Conserva gli accessi web dei servizi mostrati da Distill, cifrati con la tua password della cassaforte, e compila un modulo di accesso solo quando lo chiedi."
+  },
+  "commandFill": {
+    "message": "Compila il modulo di accesso di questa scheda"
+  },
+  "badgeFilled": {
+    "message": "Accesso compilato. Controllalo e clicca tu su Accedi."
+  },
+  "badgeLocked": {
+    "message": "Cassaforte dei canali bloccata: clicca sull'icona, sblocca, poi clicca di nuovo"
+  },
+  "badgeRefused": {
+    "message": "Non compilato: questa pagina non corrisponde all'indirizzo salvato, oppure non ha un modulo di accesso."
+  },
+  "badgeMissingPermission": {
+    "message": "La cassaforte dei canali non può ancora compilare questa pagina: salva una volta l'accesso nell'estensione"
+  }
 }

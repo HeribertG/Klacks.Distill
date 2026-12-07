@@ -1,5 +1,23 @@
 {
-  "extName": { "message": "Distill Channel Vault" },
-  "extDescription": { "message": "Keeps the web logins of the services Distill shows, encrypted with your vault password, and fills a login form only when you ask." },
-  "commandFill": { "message": "Fill the login form of this tab" }
+  "extName": {
+    "message": "Distill Channel Vault"
+  },
+  "extDescription": {
+    "message": "Keeps the web logins of the services Distill shows, encrypted with your vault password, and fills a login form only when you ask."
+  },
+  "commandFill": {
+    "message": "Fill the login form of this tab"
+  },
+  "badgeFilled": {
+    "message": "Login filled. Check it and click Sign in yourself."
+  },
+  "badgeLocked": {
+    "message": "Channel vault locked: click the icon, unlock, then click again"
+  },
+  "badgeRefused": {
+    "message": "Not filled: this page does not match the stored address, or it has no login form."
+  },
+  "badgeMissingPermission": {
+    "message": "The channel vault may not fill this page yet: save the login once in the extension"
+  }
 }

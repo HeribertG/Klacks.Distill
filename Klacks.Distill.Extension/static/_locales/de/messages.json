@@ -1,5 +1,23 @@
 {
-  "extName": { "message": "Distill Kanal-Tresor" },
-  "extDescription": { "message": "Bewahrt die Web-Anmeldungen der Dienste auf, die Distill zeigt, verschlüsselt mit deinem Tresor-Passwort, und füllt ein Anmeldeformular nur aus, wenn du es verlangst." },
-  "commandFill": { "message": "Anmeldeformular in diesem Tab ausfüllen" }
+  "extName": {
+    "message": "Distill Kanal-Tresor"
+  },
+  "extDescription": {
+    "message": "Bewahrt die Web-Anmeldungen der Dienste auf, die Distill zeigt, verschlüsselt mit deinem Tresor-Passwort, und füllt ein Anmeldeformular nur aus, wenn du es verlangst."
+  },
+  "commandFill": {
+    "message": "Anmeldeformular in diesem Tab ausfüllen"
+  },
+  "badgeFilled": {
+    "message": "Anmeldung ausgefüllt. Prüfe sie und klicke selbst auf Anmelden."
+  },
+  "badgeLocked": {
+    "message": "Kanal-Tresor gesperrt: Symbol anklicken, entsperren, dann erneut klicken"
+  },
+  "badgeRefused": {
+    "message": "Nicht ausgefüllt: Diese Seite passt nicht zur hinterlegten Adresse, oder es gibt kein Anmeldeformular."
+  },
+  "badgeMissingPermission": {
+    "message": "Der Kanal-Tresor darf diese Seite noch nicht ausfüllen: Anmeldung in der Erweiterung einmal speichern"
+  }
 }
