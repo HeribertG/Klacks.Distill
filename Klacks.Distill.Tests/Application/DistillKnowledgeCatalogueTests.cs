@@ -507,5 +507,6 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("Removing a passkey ends every other signed-in session");
         text.ShouldContain("The last passkey can be removed only while the authenticator app is connected");
         text.ShouldContain("passkeys included");
+        text.ShouldContain("add a second passkey or the app early");
     }
 }

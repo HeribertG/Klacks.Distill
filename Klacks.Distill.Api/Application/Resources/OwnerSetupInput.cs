@@ -28,6 +28,7 @@ public sealed class OwnerSetupInput
     [MaxLength(TotpDefaults.InputLength)]
     public string? TotpCode { get; set; }
 
+    [MaxLength(PasskeyDefaults.LabelMaxLength)]
     public string? PasskeyLabel { get; set; }
 
     public JsonElement? PasskeyCredential { get; set; }

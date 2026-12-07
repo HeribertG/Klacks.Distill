@@ -21,7 +21,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// 2026-12-07 "passkey or app"): either the authenticator, named by the enrolment id of the waiting set-up of
 /// <see cref="StartSetupTotpEnrolmentCommandHandler"/> and confirmed with a code, or the first passkey, the browser's answer to the setup
 /// ceremony of <see cref="StartSetupPasskeyCommandHandler"/> (checked by <see cref="SetupPasskeyRegistrar"/>; only the browser holding the
-/// cookie of the latest start can answer it, once). Neither or both is refused before anything is checked. The owner row is stored only
+/// cookie of the latest start can answer it, once). Neither or both is refused before anything is checked. A bad passkey label is refused
+/// after the setup code was accepted and before the ceremony is answered: it never counts as a wrong setup code and uses up nothing. The owner row is stored only
 /// together with the confirmed second factor and the first recovery codes (one transaction), so an owner without a second factor never
 /// exists there, and the first session is signed in with <see cref="OwnerAuthMethod.PasswordTotp"/> or <see cref="OwnerAuthMethod.Passkey"/>
 /// (the passkey was just verified with user verification, so the session also counts as passkey-proved). The recovery codes are in the
@@ -65,29 +66,9 @@ public sealed class SetupOwnerCommandHandler(
             return new SetupOwnerOutcome(SetupOwnerResult.SecondFactorMissing, null);
         }
 
-        string? passkeyLabel = null;
-        if (setupCode.IsRequired && request.Passkey is not null)
+        if (await VerifySetupCodeAsync(request) is { } codeRefusal)
         {
-            passkeyLabel = PasskeyRules.NormalizeLabel(request.Passkey.Label);
-            if (passkeyLabel is null)
-            {
-                return new SetupOwnerOutcome(SetupOwnerResult.InvalidPasskeyLabel, null);
-            }
-        }
-
-        if (setupCode.IsRequired)
-        {
-            var verdict = setupCode.Verify(request.SetupCode);
-            if (verdict.Result == SetupCodeCheck.Blocked)
-            {
-                return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeBlocked, null, verdict.RetryAfter);
-            }
-
-            if (verdict.Result != SetupCodeCheck.Accepted)
-            {
-                await events.RecordAsync(SignInEventKind.Setup, SignInEventOutcome.Failed, null, request.Device, null);
-                return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeRefused, null);
-            }
+            return codeRefusal;
         }
 
         var now = clock.UtcNow;
@@ -100,7 +81,7 @@ public sealed class SetupOwnerCommandHandler(
         };
 
         var (refusal, codes, firstPasskey) = setupCode.IsRequired
-            ? await ConfirmSecondFactorAsync(request, owner, passkeyLabel, now, cancellationToken)
+            ? await ConfirmSecondFactorAsync(request, owner, now, cancellationToken)
             : (null, null, null);
         if (refusal is not null)
         {
@@ -115,19 +96,22 @@ public sealed class SetupOwnerCommandHandler(
 
         setupCode.Retire();
         logger.LogInformation("Owner account created");
-        var method = owner.HasTotp
-            ? OwnerAuthMethod.PasswordTotp
-            : firstPasskey is not null ? OwnerAuthMethod.Passkey : OwnerAuthMethod.Password;
+        var method = MethodOf(owner, firstPasskey);
         var opened = await sessions.OpenAsync(owner.PasswordHash, method, request.Device, null, false, cancellationToken);
         await events.RecordAsync(SignInEventKind.Setup, SignInEventOutcome.Succeeded, method, request.Device, opened?.Id);
         return new SetupOwnerOutcome(SetupOwnerResult.Created, opened?.PlainToken, RecoveryCodes: codes?.Plain);
     }
 
     private async Task<(SetupOwnerOutcome? Refusal, NewRecoveryCodes? Codes, OwnerPasskey? Passkey)> ConfirmSecondFactorAsync(
-        SetupOwnerCommand request, OwnerAccount owner, string? passkeyLabel, DateTime now, CancellationToken cancellationToken)
+        SetupOwnerCommand request, OwnerAccount owner, DateTime now, CancellationToken cancellationToken)
     {
-        if (request.Passkey is { } answer && passkeyLabel is { } label)
+        if (request.Passkey is { } answer)
         {
+            if (PasskeyRules.NormalizeLabel(answer.Label) is not { } label)
+            {
+                return (new SetupOwnerOutcome(SetupOwnerResult.InvalidPasskeyLabel, null), null, null);
+            }
+
             var verdict = await passkeys.RegisterAsync(answer, label, now, cancellationToken);
             if (verdict.Refusal is { } passkeyRefusal)
             {
@@ -140,6 +124,38 @@ public sealed class SetupOwnerCommandHandler(
 
         var refusal = ConfirmAuthenticator(request, owner, now);
         return refusal is not null ? (refusal, null, null) : (null, secondFactor.NewRecoveryCodes(now), null);
+    }
+
+    private async Task<SetupOwnerOutcome?> VerifySetupCodeAsync(SetupOwnerCommand request)
+    {
+        if (!setupCode.IsRequired)
+        {
+            return null;
+        }
+
+        var verdict = setupCode.Verify(request.SetupCode);
+        if (verdict.Result == SetupCodeCheck.Blocked)
+        {
+            return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeBlocked, null, verdict.RetryAfter);
+        }
+
+        if (verdict.Result != SetupCodeCheck.Accepted)
+        {
+            await events.RecordAsync(SignInEventKind.Setup, SignInEventOutcome.Failed, null, request.Device, null);
+            return new SetupOwnerOutcome(SetupOwnerResult.SetupCodeRefused, null);
+        }
+
+        return null;
+    }
+
+    private static OwnerAuthMethod MethodOf(OwnerAccount owner, OwnerPasskey? firstPasskey)
+    {
+        if (owner.HasTotp)
+        {
+            return OwnerAuthMethod.PasswordTotp;
+        }
+
+        return firstPasskey is not null ? OwnerAuthMethod.Passkey : OwnerAuthMethod.Password;
     }
 
     private static bool NamesExactlyOneSecondFactor(SetupOwnerCommand request)

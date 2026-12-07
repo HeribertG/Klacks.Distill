@@ -51,6 +51,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
 
     public const string SecondFactorMissingText = "The authenticator code or a recovery code is required.";
 
+    public const string SetupSecondFactorMissingText = "Set up an authenticator or a passkey.";
+
     [AllowAnonymous]
     [HttpGet]
     public Task<SessionStateResponse> GetState(CancellationToken cancellationToken) =>
@@ -83,7 +85,7 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
             SetupOwnerResult.AlreadyExists => deployment.Value.IsInternet ? NotFound() : Conflict(),
             SetupOwnerResult.SetupCodeRefused => StatusCode(StatusCodes.Status403Forbidden),
             SetupOwnerResult.SetupCodeBlocked => TooManyAttempts(outcome.RetryAfter!.Value),
-            SetupOwnerResult.SecondFactorMissing => SecondFactorMissing(),
+            SetupOwnerResult.SecondFactorMissing => SecondFactorMissing(message: SetupSecondFactorMissingText),
             SetupOwnerResult.NoPendingEnrolment => Conflict(),
             SetupOwnerResult.TotpRefused or SetupOwnerResult.PasskeyRefused => UnprocessableEntity(),
             SetupOwnerResult.InvalidPasskeyLabel => InvalidPasskeyLabel(),
@@ -320,9 +322,9 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         return ValidationProblem(ModelState);
     }
 
-    private ActionResult SecondFactorMissing(string codeField = nameof(OwnerLoginInput.TotpCode))
+    private ActionResult SecondFactorMissing(string codeField = nameof(OwnerLoginInput.TotpCode), string message = SecondFactorMissingText)
     {
-        ModelState.AddModelError(codeField, SecondFactorMissingText);
+        ModelState.AddModelError(codeField, message);
         return ValidationProblem(ModelState);
     }
 
