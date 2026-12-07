@@ -7,6 +7,8 @@ on:
       - 'docs/helper-contract.md'
       - 'docs/helper-contract/**'
       - '.github/workflows/helpers-ci.yml'
+      - 'scripts/generate-third-party-licences.mjs'
+      - 'Klacks.Distill.Ui/src/assets/licences/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,6 +55,23 @@ jobs:
         run: |
           go mod download
           go mod verify
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: third-party licences of the helper programs are up to date
+        working-directory: .
+        run: |
+          (cd Klacks.Distill.Helpers/sm && go mod download)
+          node scripts/generate-third-party-licences.mjs --only helpers --helpers Klacks.Distill.Helpers
+          if [ -n "$(git status --porcelain -- Klacks.Distill.Helpers)" ]; then
+            echo "the generator changed go.mod or go.sum"
+            git status --porcelain -- Klacks.Distill.Helpers
+            exit 1
+          fi
+          git diff --exit-code -- Klacks.Distill.Ui/src/assets/licences || {
+            echo "run: node scripts/generate-third-party-licences.mjs --only helpers --helpers Klacks.Distill.Helpers, then commit the files"
+            exit 1
+          }
       - name: gofmt
         run: |
           unformatted="$(gofmt -l .)"
