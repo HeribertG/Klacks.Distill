@@ -480,6 +480,15 @@ bleibt in deinem Arbeitsbereich und ihr Schlüssel gültig, bis du die App dort 
 - Distill gilt bei Slack als eigene, interne App, solange jede Person ihre App selbst aus der Vorlage anlegt, niemand einen
   Installations-Link oder eine Client-ID weitergibt und Distill nichts kostet. Das Repository liefert nur die Vorlage, keine fertige App.
 
+## WhatsApp und Signal (Zusatzprogramme)
+
+WhatsApp und Signal liest Distill als verknüpftes Gerät über je ein kleines Zusatzprogramm (`distill-wa`, `distill-sm`), nur
+lesend und nur zum Benachrichtigen. Auf dem Distill-Server bringt das Release beide mit. Auf einem eigenen Windows-PC oder Server
+lädst du das Programm aus dem Release `distill-sm-v…` dieses Repositorys, prüfst den SHA-256 gegen `SHA256SUMS`, legst es mit
+`THIRD-PARTY-NOTICES.txt` in einen Ordner, in den nur Administratoren schreiben dürfen, trägst Pfad und Hash in die Konfiguration
+ein (`Helpers:Signal:Path`, `Helpers:Signal:Sha256`) und startest Distill neu. Die Schritte im Einzelnen, die Grenzen und die
+Lizenzangaben stehen in [`Klacks.Distill.Helpers/README.md`](Klacks.Distill.Helpers/README.md), Abschnitt «Installing».
+
 ## Telegram verbinden (freiwillig)
 
 **Was es ist.** Distill kann dir melden, wenn dir jemand auf Telegram schreibt: in einem privaten Chat, und in einer Gruppe mit einer

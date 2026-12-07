@@ -264,15 +264,29 @@ that touch this folder or the contract; for another commit start it by hand (`wo
 
 ## Installing
 
-- Windows: put the binary into a folder that only administrators can write (for example `C:\Program Files\Klacks Distill Helpers\`);
-  Distill refuses a binary in a folder the current user owns. After every update the new SHA-256 goes into Distill's
-  configuration and Distill is restarted; the old hash refuses the new binary.
-- Linux: the binary is owned by root and not writable by others.
+On the Distill server the release installs the Signal helper by itself (`docs/deployment.md`, "Supply chain of a release").
+On a Windows PC or another own server:
+
+1. Download the binary for your system (`distill-sm-windows-amd64.exe`, `distill-sm-windows-arm64.exe`, `distill-sm-linux-amd64`,
+   `distill-sm-linux-arm64`), `SHA256SUMS` and `THIRD-PARTY-NOTICES.txt` from the `distill-sm-v…` release of this repository.
+2. Check the hash: PowerShell `(Get-FileHash .\distill-sm-windows-amd64.exe).Hash.ToLower()`, Linux `sha256sum -c SHA256SUMS
+   --ignore-missing`. It must equal the line in `SHA256SUMS`.
+3. Copy the binary and `THIRD-PARTY-NOTICES.txt` into a folder that only administrators can write (Windows for example
+   `C:\Program Files\Klacks Distill Helpers\`; Linux owned by root, not writable by others, `chmod 0755` on the binary). Distill
+   refuses a binary in a folder the current user owns. Keep the notices file next to the binary.
+4. Set `Helpers:Signal:Path` (full path of the binary) and `Helpers:Signal:Sha256` (the hash, lower case) in Distill's
+   configuration; as environment variables `Helpers__Signal__Path` and `Helpers__Signal__Sha256`. The WhatsApp helper uses
+   `Helpers:WhatsApp:Path` and `Helpers:WhatsApp:Sha256` the same way.
+5. Restart Distill.
+6. Repeat after every update: the old hash refuses the new binary. Signal stops serving an outdated linked device after about
+   90 days; Distill warns from day 60, so install every new release.
+
+Further:
+
 - Turn on full-disk encryption (BitLocker, LUKS): the store is encrypted, memory and the page file are not.
-- The binary is unsigned. Antivirus products and Smart App Control may flag or block Go binaries; if the helper list shows it as
-  silent (`NoHello`), check that first and never work around it.
-- Before the binary is given to anybody else, the provenance of the generated protobuf code (design L12) and the AGPL-3.0
-  obligations (corresponding source, pinned library commits, build scripts) must be settled: while the binaries stay on your own
-  machines nothing is distributed. This includes a third-party notices file (the licence text of every module linked into the
-  binary, from `go version -m`), which does not exist yet and must be produced and shipped next to every binary before any
-  distribution.
+- The binaries are unsigned. Antivirus products and Smart App Control may flag or block them; if the helper list shows a helper
+  as silent (`NoHello`), check that first and never work around it.
+- Licence: the helpers are AGPL-3.0-only. `THIRD-PARTY-NOTICES.txt` of `distill-sm` lists every Go module, Rust crate and
+  runtime linked into it with its licence text; the WhatsApp helper's notices are in Distill's licences page
+  (`Klacks.Distill.Ui/src/assets/licences/helpers.txt`). The corresponding source is this repository at the commit named in the
+  release notes, with the pins in `sm/scripts/pins.txt`.
