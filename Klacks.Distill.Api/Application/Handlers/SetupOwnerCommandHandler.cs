@@ -22,7 +22,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <see cref="StartSetupTotpEnrolmentCommandHandler"/> and confirmed with a code, or the first passkey, the browser's answer to the setup
 /// ceremony of <see cref="StartSetupPasskeyCommandHandler"/> (checked by <see cref="SetupPasskeyRegistrar"/>; only the browser holding the
 /// cookie of the latest start can answer it, once). Neither or both is refused before anything is checked. A bad passkey label is refused
-/// after the setup code was accepted and before the ceremony is answered: it never counts as a wrong setup code and uses up nothing. The owner row is stored only
+/// after the setup code was accepted and before the ceremony is answered: it never counts as a wrong setup code. The owner row is stored only
 /// together with the confirmed second factor and the first recovery codes (one transaction), so an owner without a second factor never
 /// exists there, and the first session is signed in with <see cref="OwnerAuthMethod.PasswordTotp"/> or <see cref="OwnerAuthMethod.Passkey"/>
 /// (the passkey was just verified with user verification, so the session also counts as passkey-proved). The recovery codes are in the

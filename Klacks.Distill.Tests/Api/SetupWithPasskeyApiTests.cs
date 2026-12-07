@@ -221,6 +221,24 @@ public class SetupWithPasskeyApiTests
     }
 
     [Test]
+    public async Task A_bad_label_with_a_wrong_setup_code_is_403_and_counts_as_a_wrong_code()
+    {
+        using var browser = PublicClient(StartInternet());
+        using var passkey = new SoftwarePasskey();
+        var credential = passkey.Register(await StartAsync(browser), PublicOrigin, PublicHost);
+
+        var refused = await browser.PostAsJsonAsync(SetupPath, new
+        {
+            password = Password, setupCode = WrongSetupCode, passkeyLabel = "bad\u0007", passkeyCredential = credential,
+        });
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await using var check = TestDatabase.CreateContext();
+        (await check.SignInEvents.CountAsync(row => row.Outcome == SignInEventOutcome.Failed)).ShouldBe(1);
+        (await check.OwnerAccounts.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
     public async Task The_app_way_of_the_setup_works_as_before()
     {
         using var browser = PublicClient(StartInternet());
