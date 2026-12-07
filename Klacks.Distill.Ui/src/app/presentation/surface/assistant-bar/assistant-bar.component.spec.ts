@@ -622,6 +622,14 @@ describe('AssistantBarComponent', () => {
       expect(host.querySelectorAll('button').length).toBe(1);
     });
 
+    it('starts the channel guide also while folded, so a navigate request of the assistant is never lost', async () => {
+      globalThis.localStorage.setItem(COLLAPSED_KEY, 'collapsed');
+
+      await create([], null, false);
+
+      expect((turns as unknown as { navigationRequests: Subject<unknown> }).navigationRequests.observed).toBe(true);
+    });
+
     it('starts open when nothing is stored, and ignores any other stored value', async () => {
       globalThis.localStorage.setItem(COLLAPSED_KEY, 'yes');
 

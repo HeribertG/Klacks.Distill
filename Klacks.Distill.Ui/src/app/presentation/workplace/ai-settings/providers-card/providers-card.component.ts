@@ -12,7 +12,8 @@
  * refusal of the API is shown above the list, in plain words, until the next action starts. When the add or the edit dialog
  * saved a key, the card asks that provider for its models and tests them at once (the same model update as the button of the
  * models card, for this provider only) and shows the answer in the result dialog of the model update; when an update already
- * runs or it fails, the reason is shown above the list instead.
+ * runs or it fails, the reason is shown above the list instead. After the result dialog of an update that followed a saved key, the
+ * channel setup guide may open itself (the server decides).
  * @param busyProviderId - The provider whose delete is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last delete; null when it worked
  * @param defaultProviderIds - The ids of the providers that own the default model
@@ -25,6 +26,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
+import { ChannelSetupGuideService } from '../../../../application/channel-setup/channel-setup-guide.service';
 import { LlmProvider } from '../../../../domain/models/llm/llm-provider.interface';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-dialog.component';
@@ -66,6 +68,7 @@ export class ProvidersCardComponent {
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly channelGuide = inject(ChannelSetupGuideService);
 
   protected readonly busyProviderId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
@@ -137,12 +140,14 @@ export class ProvidersCardComponent {
       return;
     }
     const result = outcome.result;
-    openGuardedDialog(this.modal, ModelSyncResultDialogComponent, {
+    const dialog = openGuardedDialog(this.modal, ModelSyncResultDialogComponent, {
       injector: this.injector,
       titleId: SYNC_DIALOG_TITLE_ID,
       size: LARGE_DIALOG,
       configure: (shown) => shown.configure(result),
     });
+    const offer = (): void => this.channelGuide.offerAfterKey();
+    dialog.result.then(offer, offer);
   }
 
   private delete(provider: LlmProvider): void {

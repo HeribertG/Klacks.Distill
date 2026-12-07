@@ -1,0 +1,79 @@
+<div class="channel-live" role="status">
+  @if (guide.view() !== 'closed') {
+    <div class="channel-bubble" id="channel-setup-bubble">
+      @switch (guide.view()) {
+        @case ('selection') {
+          <p>{{ 'channel-setup.intro' | translate }}</p>
+          <ul class="channel-list">
+            @for (entry of channels(); track entry.kind) {
+              <li [class.unavailable]="!entry.available">
+                <input
+                  type="checkbox"
+                  [id]="'channel-setup-' + entry.kind"
+                  [checked]="isPicked(entry.kind)"
+                  [disabled]="!entry.available || guide.busy()"
+                  (change)="toggle(entry)"
+                />
+                <label [for]="'channel-setup-' + entry.kind">{{ textKey(entry.nameKey) | translate }}</label>
+                @if (entry.accounts > 0) {
+                  <span class="channel-connected">{{ 'channel-setup.connected' | translate }}</span>
+                }
+                <span class="channel-need">{{ textKey(entry.needKey) | translate }}</span>
+                @if (entry.reason) {
+                  <span class="channel-reason">{{ unavailableKeys[entry.reason] | translate }}</span>
+                }
+                @if (entry.limitKey) {
+                  <span class="channel-limit">{{ textKey(entry.limitKey) | translate }}</span>
+                }
+              </li>
+            }
+          </ul>
+          @if (mailServices() !== '') {
+            <p class="channel-mail-route">{{ 'channel-setup.mail-route' | translate: { services: mailServices() } }}</p>
+          }
+          <div class="channel-buttons">
+            <button type="button" class="btn btn-sm btn-primary channel-go" [disabled]="!canGo()" (click)="go()">{{ 'channel-setup.go' | translate }}</button>
+            <button type="button" class="btn btn-sm normal-btn channel-later" [disabled]="guide.busy()" (click)="guide.postpone()">
+              {{ 'channel-setup.later' | translate }}
+            </button>
+          </div>
+        }
+        @case ('channel') {
+          <p class="channel-progress">
+            {{ 'channel-setup.progress' | translate: { index: guide.progress().index, total: guide.progress().total, name: currentName() } }}
+          </p>
+          @if (currentEntry(); as entry) {
+            <p class="channel-help">{{ textKey(entry.helpKey) | translate }}</p>
+          }
+          <div class="channel-buttons">
+            <button type="button" class="btn btn-sm btn-primary channel-open" [disabled]="guide.busy()" (click)="guide.reopenCurrent()">
+              {{ 'channel-setup.open-dialog' | translate }}
+            </button>
+            <button type="button" class="btn btn-sm normal-btn channel-skip" [disabled]="guide.busy()" (click)="guide.skipCurrent()">
+              {{ 'channel-setup.skip' | translate }}
+            </button>
+            <button type="button" class="btn btn-sm normal-btn channel-later" [disabled]="guide.busy()" (click)="guide.postpone()">
+              {{ 'channel-setup.later' | translate }}
+            </button>
+          </div>
+        }
+        @case ('finished') {
+          <p>{{ 'channel-setup.finished' | translate: { connected: namesOf(connectedKeys()), skipped: namesOf(skippedKeys()) } }}</p>
+          <div class="channel-buttons">
+            <button type="button" class="btn btn-sm btn-primary channel-close" (click)="guide.close()">{{ 'channel-setup.close' | translate }}</button>
+          </div>
+        }
+      }
+      @if (guide.errorKey(); as key) {
+        <p class="channel-error">{{ key | translate }}</p>
+      }
+    </div>
+  } @else if (guide.errorKey(); as key) {
+    <div class="channel-bubble" id="channel-setup-bubble">
+      <p class="channel-error">{{ key | translate }}</p>
+      <div class="channel-buttons">
+        <button type="button" class="btn btn-sm normal-btn channel-close" (click)="guide.close()">{{ 'channel-setup.close' | translate }}</button>
+      </div>
+    </div>
+  }
+</div>

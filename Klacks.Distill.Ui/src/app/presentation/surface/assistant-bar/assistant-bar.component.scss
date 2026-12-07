@@ -44,6 +44,9 @@
   position: absolute;
   inset-inline: 0;
   bottom: calc(100% + layout.$assistant-overlay-gap);
+  display: flex;
+  flex-direction: column;
+  gap: layout.$assistant-overlay-gap;
 }
 
 .bar-greeting-below {

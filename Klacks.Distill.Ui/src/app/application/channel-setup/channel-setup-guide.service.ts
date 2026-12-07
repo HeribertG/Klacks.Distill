@@ -7,8 +7,10 @@
  * (button "Kanal mit Hilfe hinzufügen", the welcome of the greeting); continueGuide resumes it (the greeting's reminder). For the
  * current kind it opens the settings at the accounts and asks the accounts card, through pendingAdd, to open the add dialog of that
  * kind. accountsChanged (the card's account list changed) reloads the state and moves on; the last kind finishes the guide. A navigate
- * request of the assistant only opens the dialog of that kind. The service never sees a credential. A 401 shows no error: the session
- * interceptor already opens the sign-in.
+ * request of the assistant only opens the dialog of that kind. The service never sees a credential. A failure of a call the owner
+ * started sets errorKey and unfolds the assistant bar, so the bubble shows it even while the guide is closed; a new call or close
+ * clears it. The automatic offer after a key and the reminder's load fail quietly. A 401 shows no error: the session interceptor
+ * already opens the sign-in.
  * @param overview - The last answer of the server, null before the first
  * @param view - What the bubble at the assistant bar shows
  * @param current - The kind the guide walks now, null when none
@@ -35,6 +37,7 @@ import { statusOf } from '../shared/http-status.helper';
 
 const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
 const FIRST_POSITION = 1;
+const QUIET = false;
 
 @Injectable({ providedIn: 'root' })
 export class ChannelSetupGuideService {
@@ -65,11 +68,15 @@ export class ChannelSetupGuideService {
   }
 
   offerAfterKey(): void {
-    this.call(this.api.claimAutoOpen(), (answer) => {
-      if (!answer.claimed || answer.overview === null) return;
-      this.state.set(answer.overview);
-      this.show('selection');
-    });
+    this.call(
+      this.api.claimAutoOpen(),
+      (answer) => {
+        if (!answer.claimed || answer.overview === null) return;
+        this.state.set(answer.overview);
+        this.show('selection');
+      },
+      QUIET,
+    );
   }
 
   openSelection(): void {
@@ -81,7 +88,7 @@ export class ChannelSetupGuideService {
   }
 
   loadOverview(): void {
-    this.reload(() => undefined);
+    this.reload(() => undefined, QUIET);
   }
 
   choose(kinds: readonly SourceKind[]): void {
@@ -99,6 +106,7 @@ export class ChannelSetupGuideService {
   }
 
   close(): void {
+    this.failure.set(null);
     this.shown.set('closed');
   }
 
@@ -143,15 +151,20 @@ export class ChannelSetupGuideService {
     this.bar.expand();
   }
 
-  private reload(then: () => void): void {
-    this.call(this.api.overview(), (overview) => {
-      this.state.set(overview);
-      then();
-    });
+  private reload(then: () => void, reportFailure = true): void {
+    this.call(
+      this.api.overview(),
+      (overview) => {
+        this.state.set(overview);
+        then();
+      },
+      reportFailure,
+    );
   }
 
-  private call<T>(request: Observable<T>, then: (value: T) => void): void {
+  private call<T>(request: Observable<T>, then: (value: T) => void, reportFailure = true): void {
     this.running.set(true);
+    if (reportFailure) this.failure.set(null);
     request.subscribe({
       next: (value) => {
         this.running.set(false);
@@ -159,7 +172,9 @@ export class ChannelSetupGuideService {
       },
       error: (error: unknown) => {
         this.running.set(false);
-        if (statusOf(error) !== HttpStatus.UNAUTHORIZED) this.failure.set(CHANNEL_SETUP_ERROR_KEY);
+        if (!reportFailure || statusOf(error) === HttpStatus.UNAUTHORIZED) return;
+        this.failure.set(CHANNEL_SETUP_ERROR_KEY);
+        this.bar.expand();
       },
     });
   }

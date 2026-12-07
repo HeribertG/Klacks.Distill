@@ -15,12 +15,15 @@ import { ChannelSetupGuideService } from './channel-setup-guide.service';
 
 const SERVER_ERROR = 500;
 const UNAUTHORIZED = 401;
+const serverError = (): Observable<never> => throwError(() => new HttpErrorResponse({ status: SERVER_ERROR }));
 
 describe('ChannelSetupGuideService', () => {
   let guide: ChannelSetupGuideService;
   let overviews: ChannelSetupOverview[];
   let claimAnswer: ChannelSetupAutoOpenAnswer;
   let chooseAnswer: () => Observable<void>;
+  let overviewFails: boolean;
+  let claimFails: boolean;
   let calls: string[];
   let lead: ReturnType<typeof vi.fn>;
   let expand: ReturnType<typeof vi.fn>;
@@ -35,6 +38,8 @@ describe('ChannelSetupGuideService', () => {
     overviews = [];
     claimAnswer = { claimed: false, overview: null };
     chooseAnswer = () => of(undefined);
+    overviewFails = false;
+    claimFails = false;
     calls = [];
     lead = vi.fn();
     expand = vi.fn();
@@ -47,11 +52,11 @@ describe('ChannelSetupGuideService', () => {
           useValue: {
             overview: () => {
               calls.push('overview');
-              return of(overviews.shift() ?? channelSetupOverviewOf());
+              return overviewFails ? serverError() : of(overviews.shift() ?? channelSetupOverviewOf());
             },
             claimAutoOpen: () => {
               calls.push('claim');
-              return of(claimAnswer);
+              return claimFails ? serverError() : of(claimAnswer);
             },
             choose: (kinds: readonly SourceKind[]) => {
               calls.push(`choose:${kinds.join(',')}`);
@@ -211,6 +216,44 @@ describe('ChannelSetupGuideService', () => {
     guide.choose(['Telegram']);
 
     expect(guide.errorKey()).toBeNull();
+    expect(guide.busy()).toBe(false);
+  });
+
+  it('a failure of a call the owner started while the guide is closed unfolds the bar for its error, and close clears it', () => {
+    overviewFails = true;
+
+    guide.openSelection();
+
+    expect(guide.view()).toBe('closed');
+    expect(guide.errorKey()).toBe('channel-setup.error');
+    expect(expand).toHaveBeenCalledTimes(1);
+
+    guide.close();
+
+    expect(guide.errorKey()).toBeNull();
+  });
+
+  it('a new call clears the error of the last one', () => {
+    guide.openSelection();
+    chooseAnswer = () => serverError();
+    guide.choose(['Telegram']);
+    expect(guide.errorKey()).toBe('channel-setup.error');
+
+    guide.postpone();
+
+    expect(guide.errorKey()).toBeNull();
+    expect(guide.view()).toBe('closed');
+  });
+
+  it('the automatic offer after a key and the reminder\'s load fail quietly', () => {
+    claimFails = true;
+    overviewFails = true;
+
+    guide.offerAfterKey();
+    guide.loadOverview();
+
+    expect(guide.errorKey()).toBeNull();
+    expect(expand).not.toHaveBeenCalled();
     expect(guide.busy()).toBe(false);
   });
 });

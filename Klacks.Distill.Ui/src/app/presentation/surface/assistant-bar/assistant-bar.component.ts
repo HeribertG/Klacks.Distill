@@ -16,6 +16,8 @@
  * refused while a recording or a question runs; it closes the overlay and the greeting, ends a spoken reply and drops a listening
  * microphone, so nothing runs while the bar is folded; a question that another page asks of the assistant unfolds the bar (without moving the focus), so its answer is never hidden. The folded icon keeps to the bottom end of the main area (it is not moved
  * with the grip; the chosen place of the full bar is kept for the next unfolding) and is clamped like the row.
+ * Above the greeting sits the bubble of the channel setup guide. The bar creates the guide when it appears, also folded, so the guide
+ * hears every navigate request of the assistant; a view of the guide or an error of it unfolds the bar.
  * @param text - What the owner has typed so far
  * @param overlaySide - Whether the conversation overlay opens above the row or, near the top of the window, below it
  * @param canCollapse - No recording and no question runs, so the bar may be folded
@@ -30,6 +32,7 @@ import { AssistantMicrophoneService } from '../../../application/assistant/assis
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
+import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { AssistantSpeech } from '../../../domain/constants/assistant-speech.constants';
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../../domain/constants/assistant.constants';
 import { AssistantBarPosition } from '../../../domain/constants/assistant-bar-position.constants';
@@ -43,11 +46,12 @@ import { AssistantOverlaySide } from '../../../domain/models/assistant/assistant
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { AssistantGreetingBubbleComponent } from '../assistant-greeting/assistant-greeting-bubble.component';
 import { AssistantTranscriptComponent } from '../assistant-transcript/assistant-transcript.component';
+import { ChannelSetupBubbleComponent } from '../channel-setup/channel-setup-bubble.component';
 import { ASSISTANT_BAR_ICONS } from './assistant-bar-icons.constants';
 
 @Component({
   selector: 'app-assistant-bar',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, AssistantTranscriptComponent, AssistantGreetingBubbleComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, AssistantTranscriptComponent, AssistantGreetingBubbleComponent, ChannelSetupBubbleComponent],
   templateUrl: './assistant-bar.component.html',
   styleUrl: './assistant-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -81,6 +85,7 @@ export class AssistantBarComponent implements OnInit {
   protected readonly canCollapse = computed(() => !this.turns.running() && this.mic.phase() === 'idle');
 
   constructor() {
+    inject(ChannelSetupGuideService);
     afterNextRender(() => this.refit());
     inject(DestroyRef).onDestroy(() => {
       this.turns.reset();

@@ -1,0 +1,192 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { signal, WritableSignal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
+import { ChannelGuideProgress } from '../../../domain/models/channel-setup/channel-guide-progress.interface';
+import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
+import { ChannelSetupOverview } from '../../../domain/models/channel-setup/channel-setup-overview.interface';
+import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
+import { channelSetupEntryOf, channelSetupOverviewOf } from '../../../testing/channel-setup.testing';
+import { settle, textOf } from '../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
+import { ChannelSetupBubbleComponent } from './channel-setup-bubble.component';
+
+const TELEGRAM = channelSetupEntryOf({
+  kind: 'Telegram',
+  nameKey: 'account-kind.telegram',
+  needKey: 'channel-setup.need.telegram',
+  helpKey: 'channel-setup.help.telegram',
+});
+
+describe('ChannelSetupBubbleComponent', () => {
+  let fixture: ComponentFixture<ChannelSetupBubbleComponent>;
+  let host: HTMLElement;
+  let overview: WritableSignal<ChannelSetupOverview | null>;
+  let view: WritableSignal<ChannelGuideView>;
+  let current: WritableSignal<SourceKind | null>;
+  let progress: WritableSignal<ChannelGuideProgress>;
+  let busy: WritableSignal<boolean>;
+  let errorKey: WritableSignal<string | null>;
+  let guide: Record<'choose' | 'postpone' | 'reopenCurrent' | 'skipCurrent' | 'close', ReturnType<typeof vi.fn>>;
+
+  const render = async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [ChannelSetupBubbleComponent],
+      providers: [englishTranslation(), { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, ...guide } }],
+    });
+    useEnglish();
+    fixture = TestBed.createComponent(ChannelSetupBubbleComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  };
+  const items = (): HTMLElement[] => Array.from(host.querySelectorAll('li'));
+  const checkbox = (item: HTMLElement): HTMLInputElement => item.querySelector('input[type="checkbox"]') as HTMLInputElement;
+  const button = (selector: string): HTMLButtonElement => host.querySelector(selector) as HTMLButtonElement;
+
+  beforeEach(() => {
+    overview = signal<ChannelSetupOverview | null>(null);
+    view = signal<ChannelGuideView>('closed');
+    current = signal<SourceKind | null>(null);
+    progress = signal<ChannelGuideProgress>({ index: 1, total: 0 });
+    busy = signal(false);
+    errorKey = signal<string | null>(null);
+    guide = { choose: vi.fn(), postpone: vi.fn(), reopenCurrent: vi.fn(), skipCurrent: vi.fn(), close: vi.fn() };
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('is a status region that is there before the guide opens and shows nothing while it is closed', async () => {
+    await render();
+
+    expect(host.querySelector('[role="status"]')).not.toBeNull();
+    expect(host.querySelector('.channel-bubble')).toBeNull();
+  });
+
+  it('the selection lists every kind the server sent, marks connected ones and disables unavailable ones with their reason', async () => {
+    overview.set(
+      channelSetupOverviewOf({
+        channels: [
+          channelSetupEntryOf({ accounts: 1 }),
+          channelSetupEntryOf({
+            kind: 'WhatsApp',
+            nameKey: 'account-kind.whatsapp',
+            needKey: 'channel-setup.need.whatsapp',
+            helpKey: 'channel-setup.help.whatsapp',
+            available: false,
+            reason: 'HelperMissing',
+          }),
+          TELEGRAM,
+        ],
+      }),
+    );
+    view.set('selection');
+    await render();
+
+    expect(items().map((item) => textOf(item.querySelector('label')))).toEqual(['Mailbox (e-mail)', 'WhatsApp', 'Telegram']);
+    expect(textOf(items()[0].querySelector('.channel-connected'))).toBe('connected');
+    expect(items()[2].querySelector('.channel-connected')).toBeNull();
+    expect(checkbox(items()[0]).disabled).toBe(false);
+    expect(checkbox(items()[1]).disabled).toBe(true);
+    expect(textOf(items()[1].querySelector('.channel-reason'))).toBe('Not available here: the helper program is not installed.');
+    expect(textOf(items()[2].querySelector('.channel-need'))).toBe('Your Telegram account, api_id and api_hash, your phone for the code.');
+  });
+
+  it('shows the limitation of a kind under it', async () => {
+    overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf({ limitKey: 'channel-setup.limit.microsoft-missing' })] }));
+    view.set('selection');
+    await render();
+
+    expect(textOf(items()[0].querySelector('.channel-limit'))).toContain('The Microsoft sign-in is not set up on this installation');
+  });
+
+  it('the mail route names the services from the server', async () => {
+    overview.set(channelSetupOverviewOf({ mailRouteServices: ['Instagram', 'Teams'] }));
+    view.set('selection');
+    await render();
+
+    expect(textOf(host.querySelector('.channel-mail-route'))).toContain('Instagram, Teams are not channels of their own');
+  });
+
+  it('"Los" sends the picked kinds in server order and is disabled while none is picked', async () => {
+    overview.set(channelSetupOverviewOf());
+    view.set('selection');
+    await render();
+    expect(button('button.channel-go').disabled).toBe(true);
+
+    checkbox(items()[1]).click();
+    checkbox(items()[0]).click();
+    await settle(fixture);
+    expect(button('button.channel-go').disabled).toBe(false);
+    button('button.channel-go').click();
+
+    expect(guide['choose']).toHaveBeenCalledWith(['Imap', 'Telegram']);
+  });
+
+  it('"Später" in the selection postpones the guide', async () => {
+    overview.set(channelSetupOverviewOf());
+    view.set('selection');
+    await render();
+
+    button('button.channel-later').click();
+
+    expect(guide['postpone']).toHaveBeenCalledTimes(1);
+  });
+
+  it('the channel view shows progress, the help text of the current kind and the three buttons', async () => {
+    overview.set(channelSetupOverviewOf());
+    view.set('channel');
+    current.set('Telegram');
+    progress.set({ index: 2, total: 4 });
+    await render();
+
+    expect(textOf(host.querySelector('.channel-progress'))).toBe('Channel 2 of 4: Telegram');
+    expect(textOf(host.querySelector('.channel-help'))).toContain('You create the api_id and the api_hash on my.telegram.org');
+    button('button.channel-open').click();
+    button('button.channel-skip').click();
+    button('button.channel-later').click();
+    expect(guide['reopenCurrent']).toHaveBeenCalledTimes(1);
+    expect(guide['skipCurrent']).toHaveBeenCalledTimes(1);
+    expect(guide['postpone']).toHaveBeenCalledTimes(1);
+  });
+
+  it('the finished view names connected and skipped kinds and closes', async () => {
+    overview.set(
+      channelSetupOverviewOf({
+        channels: [channelSetupEntryOf({ chosen: true, done: true }), { ...TELEGRAM, chosen: true, skipped: true }],
+      }),
+    );
+    view.set('finished');
+    await render();
+
+    expect(textOf(host.querySelector('.channel-bubble p'))).toBe('Done. Connected: Mailbox (e-mail). Skipped: Telegram.');
+    button('button.channel-close').click();
+    expect(guide['close']).toHaveBeenCalledTimes(1);
+  });
+
+  it('the finished view says "none" when nothing was skipped', async () => {
+    overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf({ chosen: true, done: true })] }));
+    view.set('finished');
+    await render();
+
+    expect(textOf(host.querySelector('.channel-bubble p'))).toBe('Done. Connected: Mailbox (e-mail). Skipped: none.');
+  });
+
+  it('a server key outside the guide\'s prefixes is not translated', async () => {
+    overview.set(channelSetupOverviewOf({ channels: [{ ...TELEGRAM, helpKey: 'errors.generic' }] }));
+    view.set('channel');
+    current.set('Telegram');
+    await render();
+
+    expect(textOf(host.querySelector('.channel-help'))).toBe('The text for this channel is missing.');
+  });
+
+  it('an error of a call the owner started is shown also while the guide is closed, and its close button closes it', async () => {
+    errorKey.set('channel-setup.error');
+    await render();
+
+    expect(textOf(host.querySelector('.channel-error'))).toBe('Distill could not load or save the channel guide. Try again.');
+    button('button.channel-close').click();
+    expect(guide['close']).toHaveBeenCalledTimes(1);
+  });
+});

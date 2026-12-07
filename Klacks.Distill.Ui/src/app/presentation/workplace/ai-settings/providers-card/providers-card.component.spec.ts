@@ -7,6 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { NgbConfig, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
+import { ChannelSetupGuideService } from '../../../../application/channel-setup/channel-setup-guide.service';
 import { sessionExpiredInterceptor } from '../../../../application/session/session-expired.interceptor';
 import { SessionService } from '../../../../application/session/session.service';
 import { LlmModel } from '../../../../domain/models/llm/llm-model.interface';
@@ -28,11 +29,19 @@ describe('ProvidersCardComponent', () => {
   let fixture: ComponentFixture<ProvidersCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
+  let offerAfterKey: ReturnType<typeof vi.fn>;
 
   const open = async (providers: readonly LlmProvider[], models: readonly LlmModel[] = []): Promise<void> => {
+    offerAfterKey = vi.fn();
     TestBed.configureTestingModule({
       imports: [ProvidersCardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), AiSettingsPageService, englishTranslation()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        AiSettingsPageService,
+        englishTranslation(),
+        { provide: ChannelSetupGuideService, useValue: { offerAfterKey } },
+      ],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -158,6 +167,65 @@ describe('ProvidersCardComponent', () => {
     expect(edit.getAttribute('aria-label')).toBe('Edit provider "DeepSeek"');
     expect(edit.getAttribute('title')).toBe('Edit provider "DeepSeek"');
     expect(textOf(edit)).toBe('');
+  });
+
+  describe('the channel setup guide after a saved key', () => {
+    const SYNC_URL = '/api/llm/providers/deepseek/models/sync';
+    const dialogOf = (result: Promise<unknown>): NgbModalRef =>
+      ({ componentInstance: { configure: vi.fn() }, result, dismiss: vi.fn() }) as unknown as NgbModalRef;
+    const saveKeyThroughEditDialog = async (resultDialog: Promise<unknown>): Promise<ReturnType<typeof vi.spyOn>> => {
+      const modalOpen = vi
+        .spyOn(TestBed.inject(NgbModal), 'open')
+        .mockReturnValueOnce(dialogOf(Promise.resolve({ keySavedFor: 'deepseek' })))
+        .mockReturnValueOnce(dialogOf(resultDialog));
+      (rows()[0].querySelector('button.edit-button') as HTMLButtonElement).click();
+      await afterClick();
+      return modalOpen;
+    };
+    const flushSyncReloads = async (): Promise<void> => {
+      http.match('/api/llm/models').forEach((request) => request.flush([]));
+      http.match('/api/llm/models/sync-log?limit=20').forEach((request) => request.flush([]));
+      await afterClick();
+    };
+
+    it('after a key was saved and the model update answered, the guide is offered once the result dialog closed', async () => {
+      await open([providerOf()]);
+      let closeResult: (value: unknown) => void = () => undefined;
+      const modalOpen = await saveKeyThroughEditDialog(new Promise((resolve) => (closeResult = resolve)));
+      http.expectOne({ method: 'POST', url: SYNC_URL }).flush({ syncedAt: '2026-12-07T10:00:00Z', providers: [], switchedOffProvidersWithKey: [] });
+      await flushSyncReloads();
+
+      expect(modalOpen).toHaveBeenCalledTimes(2);
+      expect(offerAfterKey).not.toHaveBeenCalled();
+
+      closeResult(true);
+      await afterClick();
+
+      expect(offerAfterKey).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers the guide also when the result dialog is dismissed, without an unhandled rejection', async () => {
+      await open([providerOf()]);
+      let dismissResult: (reason: unknown) => void = () => undefined;
+      await saveKeyThroughEditDialog(new Promise((_, reject) => (dismissResult = reject)));
+      http.expectOne({ method: 'POST', url: SYNC_URL }).flush({ syncedAt: '2026-12-07T10:00:00Z', providers: [], switchedOffProvidersWithKey: [] });
+      await flushSyncReloads();
+
+      dismissResult(new Error('dismissed'));
+      await afterClick();
+
+      expect(offerAfterKey).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers nothing when the model update failed', async () => {
+      await open([providerOf()]);
+      const modalOpen = await saveKeyThroughEditDialog(Promise.resolve(true));
+      http.expectOne({ method: 'POST', url: SYNC_URL }).flush(null, { status: 500, statusText: 'Server Error' });
+      await flushSyncReloads();
+
+      expect(modalOpen).toHaveBeenCalledTimes(1);
+      expect(offerAfterKey).not.toHaveBeenCalled();
+    });
   });
 
   describe('add', () => {
@@ -443,6 +511,7 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
         AiSettingsPageService,
         englishTranslation(),
         { provide: NgbConfig, useFactory: withoutAnimation },
+        { provide: ChannelSetupGuideService, useValue: { offerAfterKey: vi.fn() } },
       ],
     });
     useEnglish();
