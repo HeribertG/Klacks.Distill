@@ -12,5 +12,6 @@ export interface PageCommandMessage {
   serviceKey?: string;
   loginUrl?: string;
   username?: string;
+  siteOrigins?: string[];
   entryId?: string;
 }

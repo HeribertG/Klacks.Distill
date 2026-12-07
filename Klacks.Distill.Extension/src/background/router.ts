@@ -1,23 +1,26 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Routes a message to the service worker by who sent it. The paired Distill page may ask for exactly one thing, to open an entry by
- * its id, and never gets an answer. The extension's own pages may send the page commands and always get an answer with a fixed word.
- * Any other sender is ignored. Every handled message counts as use and renews the auto-lock time. Message fields are read one by one
- * and checked for their type; nothing else of a message is passed on.
+ * Routes a message to the service worker by who sent it. The paired Distill page may do exactly one thing: propose a note link to
+ * open, as a known service key and an address; it learns only whether the extension opened the link itself. The extension's own
+ * pages may send the page commands and always get an answer with a fixed word. Any other sender is ignored. Every handled page command
+ * and every link the vault opened counts as use and renews the auto-lock time. Message fields are read one by one and checked for
+ * their type; nothing else of a message is passed on.
  * @param chromeApi - The extension API (injected for tests)
  * @param lock - The auto-lock
  * @param vault - The vault operations
  * @param fills - Fills the active tab
- * @param open - Opens the login of one entry for the Distill tab that asked
+ * @param open - Decides about a proposed link for the Distill tab that asked; true when the extension opened it
  * @param message - The message as received (untrusted)
  * @param sender - What the browser reports about the sender
  */
 import type { EntryDraft } from '../shared/entry-draft.interface.js';
 import { ANSWER_ERRORS } from '../shared/answer-errors.js';
-import { isGuid } from '../shared/guid.js';
+import { MAX_SITE_ORIGINS, MAX_TARGET_URL_LENGTH } from '../shared/limits.js';
 import { MESSAGE_TYPES } from '../shared/messages.js';
+import type { OpenEntryAnswer } from '../shared/open-entry-answer.interface.js';
 import type { PageCommandAnswer } from '../shared/page-command-answer.interface.js';
+import { VAULT_SERVICE_KEYS } from '../shared/vault-service-keys.js';
 import type { FillCoordinator } from './fill-coordinator.js';
 import type { LockController } from './lock-controller.js';
 import { classifySender } from './sender-classifier.js';
@@ -29,6 +32,7 @@ const INVALID: PageCommandAnswer = { ok: false, error: ANSWER_ERRORS.invalidMess
 const UNKNOWN: PageCommandAnswer = { ok: false, error: ANSWER_ERRORS.unknownMessage };
 const FAILED: PageCommandAnswer = { ok: false, error: ANSWER_ERRORS.failed };
 const FILLED_OUTCOMES: readonly string[] = ['filled', 'username-only'];
+const NOT_OPENED: OpenEntryAnswer = { handled: false };
 
 function asRecord(message: unknown): Record<string, unknown> | null {
   return typeof message === 'object' && message !== null && !Array.isArray(message) ? (message as Record<string, unknown>) : null;
@@ -37,6 +41,12 @@ function asRecord(message: unknown): Record<string, unknown> | null {
 function text(message: Record<string, unknown>, field: string): string | null {
   const value = message[field];
   return typeof value === 'string' ? value : null;
+}
+
+function texts(message: Record<string, unknown>, field: string, maxCount: number): string[] | null {
+  const value = message[field];
+  if (!Array.isArray(value) || value.length > maxCount) return null;
+  return value.every((item: unknown): item is string => typeof item === 'string') ? [...value] : null;
 }
 
 export class Router {
@@ -59,25 +69,28 @@ export class Router {
     private readonly lock: LockController,
     private readonly vault: VaultService,
     private readonly fills: FillCoordinator,
-    private readonly open: (entryId: string, distillTabId: number) => Promise<void>,
+    private readonly open: (serviceKey: string, url: string, distillTabId: number) => Promise<boolean>,
   ) {}
 
-  async handle(message: unknown, sender: chrome.runtime.MessageSender): Promise<PageCommandAnswer | undefined> {
+  async handle(message: unknown, sender: chrome.runtime.MessageSender): Promise<PageCommandAnswer | OpenEntryAnswer | undefined> {
     const kind = classifySender(sender, await loadPairing(this.chromeApi), this.chromeApi.runtime.id);
     if (kind === 'extension-page') return this.fromExtensionPage(message);
-    if (kind === 'distill-page') await this.fromDistillPage(message, sender.tab?.id);
-    return undefined;
+    return kind === 'distill-page' ? this.fromDistillPage(message, sender.tab?.id) : undefined;
   }
 
-  private async fromDistillPage(message: unknown, distillTabId: number | undefined): Promise<void> {
+  private async fromDistillPage(message: unknown, distillTabId: number | undefined): Promise<OpenEntryAnswer | undefined> {
     const record = asRecord(message);
-    const entryId = record?.['entryId'];
-    if (record?.['type'] !== MESSAGE_TYPES.openEntry || !isGuid(entryId) || distillTabId === undefined) return;
+    if (record === null || record['type'] !== MESSAGE_TYPES.openEntry) return undefined;
+    const serviceKey = text(record, 'serviceKey');
+    const url = text(record, 'url');
+    const valid = serviceKey !== null && VAULT_SERVICE_KEYS.includes(serviceKey) && url !== null && url.length <= MAX_TARGET_URL_LENGTH;
+    if (!valid || distillTabId === undefined) return NOT_OPENED;
     try {
-      await this.lock.touch();
-      await this.open(entryId, distillTabId);
+      const handled = await this.open(serviceKey, url, distillTabId);
+      if (handled) await this.lock.touch();
+      return { handled };
     } catch {
-      return;
+      return NOT_OPENED;
     }
   }
 
@@ -124,8 +137,9 @@ export class Router {
     const loginUrl = text(message, 'loginUrl');
     const username = text(message, 'username');
     const password = text(message, 'password');
-    if (serviceKey === null || loginUrl === null || username === null || password === null) return INVALID;
-    const draft: EntryDraft = { serviceKey, loginUrl, username, password };
+    const siteOrigins = texts(message, 'siteOrigins', MAX_SITE_ORIGINS);
+    if (serviceKey === null || loginUrl === null || username === null || password === null || siteOrigins === null) return INVALID;
+    const draft: EntryDraft = { serviceKey, loginUrl, username, password, siteOrigins };
     return this.vault.saveEntry(draft);
   }
 

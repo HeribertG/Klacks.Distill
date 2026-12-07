@@ -3,7 +3,8 @@
 /**
  * Keeps the unlocked vault key in chrome.storage.session only and locks it: after the auto-lock time without use (one alarm, renewed
  * on every use), when the computer locks or goes idle for the same time, and on demand. Locking clears the whole session storage (key
- * and any pending fill) and the badge. State is read from storage on every call, so a restarted service worker behaves the same.
+ * and any pending fill) and the badge; unlocking clears the locked sign. State is read from storage on every call, so a restarted
+ * service worker behaves the same.
  * @param chromeApi - The extension API (injected for tests)
  * @param session - The unlocked state to keep: vault id, key version and the raw key in Base64
  */
@@ -44,6 +45,7 @@ export class LockController {
   async unlock(session: UnlockedSession): Promise<void> {
     await this.chromeApi.storage.session.set({ [SESSION_KEYS.unlocked]: session });
     await this.arm();
+    await clearBadge(this.chromeApi);
   }
 
   async current(): Promise<UnlockedSession | null> {

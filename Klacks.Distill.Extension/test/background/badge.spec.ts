@@ -29,6 +29,13 @@ describe('badge', () => {
     expect(fake.action.colors[0]?.value).toMatch(/^#[0-9a-f]{6}$/);
   });
 
+  it('shows the locked sign on every tab when no tab is named, so it is seen on the tab the link opened in', async () => {
+    await setBadge(fake.api, null, 'locked');
+    expect(fake.action.texts).toEqual([{ tabId: undefined, value: '!' }]);
+    expect(fake.action.titles).toEqual([{ tabId: undefined, value: 'badgeLocked' }]);
+    expect(fake.action.colors[0]?.tabId).toBeUndefined();
+  });
+
   it('clears the badge of one tab or of the whole extension', async () => {
     await setBadge(fake.api, TAB_ID, 'filled');
     await clearBadge(fake.api, TAB_ID);

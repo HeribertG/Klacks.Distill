@@ -6,4 +6,5 @@ export interface EntrySummary {
   loginUrl: string | null;
   loginOrigin: string | null;
   username: string | null;
+  siteOrigins: string[] | null;
 }

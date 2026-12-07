@@ -4,8 +4,10 @@ import type { FillMode } from '../fill/fill-mode.type.js';
 
 export interface PendingFillState {
   tabId: number;
-  expectedOrigin: string;
   entryId: string;
+  loginOrigin: string;
+  loginPath: string;
+  allowedOrigins: string[];
   deadline: number;
   stage: FillMode;
 }

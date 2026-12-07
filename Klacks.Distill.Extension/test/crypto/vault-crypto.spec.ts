@@ -15,7 +15,12 @@ const VAULT_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const OTHER_VAULT_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const ENTRY_A = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const ENTRY_B = '9a7b330a-a736-4a28-8f0c-6f3d1c5b2e11';
-const secret: EntrySecret = { loginUrl: 'https://www.instagram.com/accounts/login/', username: 'owner@example.ch', password: 'S3cret!-pass' };
+const secret: EntrySecret = {
+  loginUrl: 'https://www.instagram.com/accounts/login/',
+  username: 'owner@example.ch',
+  password: 'S3cret!-pass',
+  siteOrigins: ['https://www.instagram.com'],
+};
 const contextA: EntryContext = { vaultId: VAULT_ID, entryId: ENTRY_A, version: 1, serviceKey: 'instagram' };
 const contextB: EntryContext = { vaultId: VAULT_ID, entryId: ENTRY_B, version: 1, serviceKey: 'discord' };
 
@@ -115,7 +120,7 @@ describe('vault cryptography', () => {
     for (const context of others) {
       expect((await failure(decryptEntry(vault.rawKey, context, encryptedA))).code).toBe('decrypt-failed');
     }
-    const encryptedB = await encryptEntry(vault.rawKey, contextB, { ...secret, loginUrl: 'https://discord.com/login' });
+    const encryptedB = await encryptEntry(vault.rawKey, contextB, { ...secret, loginUrl: 'https://discord.com/login', siteOrigins: ['https://discord.com'] });
     expect((await failure(decryptEntry(vault.rawKey, contextA, encryptedB))).code).toBe('decrypt-failed');
     expect((await decryptEntry(vault.rawKey, contextB, encryptedB)).loginUrl).toBe('https://discord.com/login');
   });

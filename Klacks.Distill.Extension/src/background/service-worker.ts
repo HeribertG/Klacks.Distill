@@ -19,7 +19,9 @@ lock.listen();
 const vault = new VaultService(chrome, lock, new UnlockBackoff(chrome), (distillOrigin, token) => new VaultApi(distillOrigin, token));
 const fills = new FillCoordinator(chrome, lock, (entryId) => vault.loadSecret(entryId));
 fills.listen();
-const router = new Router(chrome, lock, vault, fills, (entryId, distillTabId) => openEntry(chrome, vault, fills, entryId, distillTabId));
+const router = new Router(chrome, lock, vault, fills, (serviceKey, url, distillTabId) =>
+  openEntry(chrome, vault, fills, serviceKey, url, distillTabId),
+);
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
   void router.handle(message, sender).then(sendResponse, () => sendResponse(undefined));

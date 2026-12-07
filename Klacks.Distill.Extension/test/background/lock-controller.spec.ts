@@ -30,6 +30,13 @@ describe('lock controller', () => {
     expect(await lock.current()).toEqual(session);
   });
 
+  it('1. takes the locked sign away when the vault is unlocked', async () => {
+    await fake.api.action.setBadgeText({ text: '!' });
+    await lock.unlock(session);
+    expect(fake.action.textOf()).toBe('');
+    expect(fake.action.titleOf()).toBe('extName');
+  });
+
   it('2. renews the alarm on use while unlocked and creates none while locked', async () => {
     await lock.touch();
     expect(fake.alarms.createdCount).toBe(0);

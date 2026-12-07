@@ -2,5 +2,6 @@
 
 export interface OpenEntryMessage {
   type: 'open-entry';
-  entryId: string;
+  serviceKey: string;
+  url: string;
 }

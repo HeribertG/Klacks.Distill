@@ -18,6 +18,7 @@ export class FakeVaultServer implements VaultApiPort {
   readonly origins: string[] = [];
   failNext: VaultApiError | null = null;
   failOn: string | null = null;
+  holdVault: Promise<void> | null = null;
   pairingResult: PairingResult = { deviceId: '7c9e6679-7425-40de-944b-e07fc1f90ae7', token: 'distill_vault_0123456789abcdef' };
 
   readonly connect = (distillOrigin: string, token: string | null): VaultApiPort => {
@@ -33,6 +34,7 @@ export class FakeVaultServer implements VaultApiPort {
 
   async getVault(): Promise<DeviceVaultView> {
     this.enter('getVault');
+    if (this.holdVault !== null) await this.holdVault;
     return structuredClone({
       vaultId: this.vaultId,
       initialized: this.wrapped !== null,

@@ -31,6 +31,7 @@ import {
   MAX_DEVICE_NAME_LENGTH,
   MAX_PAIRING_CODE_INPUT_LENGTH,
   MAX_PASSWORD_LENGTH,
+  MAX_SITE_ORIGINS,
   MAX_USERNAME_LENGTH,
   MIN_VAULT_PASSWORD_LENGTH,
 } from '../shared/limits.js';
@@ -64,10 +65,16 @@ function isConflict(error: unknown): boolean {
   return error instanceof VaultApiError && error.code === 'conflict';
 }
 
+function siteOriginsOf(draft: EntryDraft): string[] | null {
+  const origins = [draft.loginUrl, ...draft.siteOrigins].map(toServiceOrigin);
+  const unique = [...new Set(origins)];
+  return unique.every((origin): origin is string => origin !== null) && unique.length <= MAX_SITE_ORIGINS ? unique : null;
+}
+
 function isValidDraft(draft: EntryDraft): boolean {
   return (
     VAULT_SERVICE_KEYS.includes(draft.serviceKey) &&
-    toServiceOrigin(draft.loginUrl) !== null &&
+    siteOriginsOf(draft) !== null &&
     draft.username.length > 0 &&
     draft.username.length <= MAX_USERNAME_LENGTH &&
     draft.password.length <= MAX_PASSWORD_LENGTH
@@ -236,6 +243,7 @@ export class VaultService {
           loginUrl: secret?.loginUrl ?? null,
           loginOrigin: secret === null ? null : toServiceOrigin(secret.loginUrl),
           username: secret?.username ?? null,
+          siteOrigins: secret?.siteOrigins ?? null,
         });
       }
       return { ok: true, entries };
@@ -245,7 +253,8 @@ export class VaultService {
   }
 
   async saveEntry(draft: EntryDraft): Promise<PageCommandAnswer> {
-    if (!isValidDraft(draft)) return fail(ANSWER_ERRORS.invalidEntry);
+    const siteOrigins = siteOriginsOf(draft);
+    if (!isValidDraft(draft) || siteOrigins === null) return fail(ANSWER_ERRORS.invalidEntry);
     try {
       const opened = await this.openVault();
       if (typeof opened === 'string') return fail(opened);
@@ -259,7 +268,7 @@ export class VaultService {
       const entryId = existing?.id ?? (await opened.api.reserveEntry(draft.serviceKey));
       const version = (existing?.version ?? 0) + 1;
       const context = { vaultId: opened.view.vaultId, entryId, version, serviceKey: draft.serviceKey };
-      const secret: EntrySecret = { loginUrl: draft.loginUrl, username: draft.username, password };
+      const secret: EntrySecret = { loginUrl: draft.loginUrl, username: draft.username, password, siteOrigins };
       await opened.api.storeEntry(entryId, version, await encryptEntry(opened.rawKey, context, secret));
       return OK;
     } catch (error) {
@@ -280,17 +289,22 @@ export class VaultService {
     }
   }
 
-  async lookupSecret(entryId: string): Promise<SecretLookup> {
-    if (!isGuid(entryId)) return SECRET_REFUSED;
+  lookupSecret(entryId: string): Promise<SecretLookup> {
+    return isGuid(entryId) ? this.lookup((entry) => entry.id === entryId) : Promise.resolve(SECRET_REFUSED);
+  }
+
+  lookupByService(serviceKey: string): Promise<SecretLookup> {
+    return this.lookup((entry) => entry.serviceKey === serviceKey);
+  }
+
+  async hasEntryFor(serviceKey: string): Promise<boolean> {
+    const api = await this.pairedApi();
+    if (typeof api === 'string') return false;
     try {
-      const opened = await this.openVault();
-      if (typeof opened === 'string') return SECRET_LOCKED;
-      const entry = opened.view.entries.find((candidate) => candidate.id === entryId);
-      const secret = entry === undefined ? null : await this.decrypt(opened, entry);
-      return secret === null ? SECRET_REFUSED : { status: 'found', secret };
+      return (await api.getVault()).entries.some((entry) => entry.serviceKey === serviceKey && entry.encrypted !== null);
     } catch (error) {
       await this.refusal(error);
-      return SECRET_REFUSED;
+      return false;
     }
   }
 
@@ -311,6 +325,19 @@ export class VaultService {
     } catch (error) {
       await this.refusal(error);
       return null;
+    }
+  }
+
+  private async lookup(matches: (entry: DeviceVaultEntry) => boolean): Promise<SecretLookup> {
+    try {
+      const opened = await this.openVault();
+      if (typeof opened === 'string') return SECRET_LOCKED;
+      const entry = opened.view.entries.find(matches);
+      const secret = entry === undefined ? null : await this.decrypt(opened, entry);
+      return entry === undefined || secret === null ? SECRET_REFUSED : { status: 'found', entryId: entry.id, secret };
+    } catch (error) {
+      await this.refusal(error);
+      return SECRET_REFUSED;
     }
   }
 

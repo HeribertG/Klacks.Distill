@@ -12,7 +12,7 @@
     "message": "Login filled. Check it and click Sign in yourself."
   },
   "badgeLocked": {
-    "message": "Channel vault locked: click the icon, unlock, then click again"
+    "message": "Channel vault locked: nothing was filled. Click the icon, unlock, then try again"
   },
   "badgeRefused": {
     "message": "Not filled: this page does not match the stored address, or it has no login form."

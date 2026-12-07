@@ -2,4 +2,4 @@
 
 import type { EntrySecret } from '../crypto/entry-secret.interface.js';
 
-export type SecretLookup = { status: 'found'; secret: EntrySecret } | { status: 'locked' } | { status: 'refused' };
+export type SecretLookup = { status: 'found'; entryId: string; secret: EntrySecret } | { status: 'locked' } | { status: 'refused' };

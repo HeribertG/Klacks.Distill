@@ -4,4 +4,5 @@ export interface EntrySecret {
   loginUrl: string;
   username: string;
   password: string;
+  siteOrigins: string[];
 }

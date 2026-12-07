@@ -94,3 +94,43 @@ Quelltext ist kein laufender Browser. Diese Punkte zeigt erst die Abnahme:
 - Die Registrierung des Content-Scripts mit einer zur Laufzeit erteilten Host-Freigabe (Prüfung 2).
 - Die Dauer von PBKDF2 mit 1 000 000 Runden in Chrome (Prüfung 1).
 - JavaScript-Weiterleitungen der Login-Seiten (Prüfung 4).
+
+## Ein Knopf: Vertrag zwischen Distill-Seite und Erweiterung (Owner-Entscheid 2026-12-07)
+
+Es gibt keinen eigenen Schlüssel-Knopf. Der vorhandene "Öffnen"-Link einer Notiz trägt zusätzlich das Attribut
+`data-distill-vault-service="<Dienstschlüssel>"` (einer der 17 Schlüssel aus `vault-service-keys.ts`). Mehr braucht die Seite nicht:
+die Adresse nimmt die Erweiterung aus dem `href` des Links.
+
+| Schritt | Wer | Was |
+|---|---|---|
+| 1 | Seite | `<a href="https://…" target="_blank" rel="noopener noreferrer" data-distill-vault-service="instagram">` |
+| 2 | Content-Script | Nur echter Klick (`isTrusted`), linke Taste, ohne Zusatztaste, nur `<a>` mit `https://`-Adresse: Klick anhalten, `{ type: 'open-entry', serviceKey, url }` senden |
+| 3 | Service Worker | Öffnet den Link nur selbst, wenn alles gilt: Tresor entsperrt, Eintrag für den Dienst entschlüsselt, Ursprung der Adresse steht genau in den Seiten des Eintrags (`siteOrigins`), Host-Freigabe für den Login-Host vorhanden, Entscheid innert 1,5 s |
+| 4 | Service Worker | Antwort `{ handled: true }`: neuer Tab, wartendes Ausfüllen für 60 s. Sonst `{ handled: false }` |
+| 5 | Content-Script | Bei allem ausser `handled: true` (auch ohne Antwort nach 3,5 s): den angehaltenen Klick einmal nachholen, der Link öffnet wie bisher |
+
+Regeln beim Ausfüllen im geöffneten Tab:
+
+- Nur das oberste Fenster, nur der genaue Login-Ursprung des Eintrags, an das Dokument gebunden (`documentId`).
+- Zuerst ein Probelauf ohne Geheimnis; erst wenn er ein Login-Formular findet, wird der Eintrag entschlüsselt und einmal eingesetzt.
+- Ein Formular ohne Passwortfeld (erster Schritt einer zweistufigen Anmeldung) gilt nur auf dem Pfad der gespeicherten Login-Adresse
+  als Anmeldung. Ein Suchfeld auf einer anderen Seite wird nie ausgefüllt.
+- Navigiert das oberste Fenster zu einem Ursprung ausserhalb der Seiten des Eintrags, endet das Ausfüllen still.
+- Nach dem Ausfüllen passiert nichts mehr, auch nicht nach der Rückleitung des Dienstes.
+- Gesperrter Tresor: Der Link öffnet wie bisher. Gibt es für den Dienst einen Eintrag, zeigt das Symbol der Erweiterung "!".
+
+Die Seiten eines Eintrags (`siteOrigins`) stehen verschlüsselt im Eintrag, neben der Login-Adresse: genaue `https`-Ursprünge, höchstens
+acht, der Login-Ursprung ist immer dabei. Vorgabe ist nur der Login-Ursprung; weitere trägt die Owner-Person in der Erweiterung ein.
+
+Was die Seite damit kann und was nicht: Sie schlägt eine Adresse vor, mehr nicht. Wo ausgefüllt wird, bestimmt allein der
+entschlüsselte Eintrag. Eine manipulierte Distill-Seite könnte nach einem echten Klick eine selbst gewählte Adresse auf einer Seite
+des Dienstes öffnen lassen (Pfad und Abfrage frei), aber keinen anderen Ursprung, und sie liest das Ausgefüllte nicht.
+
+Für die Abnahme (E3) zusätzlich offen:
+
+- Der nachgeholte Klick ist nicht vertrauenswürdig (`isTrusted` ist falsch). Ob Chrome und Edge den Link dann noch in einem neuen Tab
+  öffnen, hängt an der Nutzeraktivierung des echten Klicks (rund fünf Sekunden) und wurde ohne Browser nicht geprüft.
+- Ob `scripting.executeScript` sofort endet, wenn das Dokument während des Probelaufs wegnavigiert. Sonst wartet das nächste
+  Dokument bis zu acht Sekunden auf sein Ausfüllen.
+- Anmeldeformulare, die eine Seite ohne Navigation einblendet (nur Verlaufseintrag), löst kein neues Dokument aus. Dort greift nur
+  "Diesen Tab ausfüllen" (Symbol oder Alt+Umschalt+L).

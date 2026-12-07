@@ -7,6 +7,8 @@ export interface FillRequest {
   username: string;
   password: string;
   mode: FillMode;
+  usernameStepPath: string | null;
+  dryRun: boolean;
   waitMs: number;
   pollMs: number;
 }

@@ -22,7 +22,9 @@ const DISTILL = 'http://127.0.0.1:5080';
 const DISTILL_PATTERN = 'http://127.0.0.1/*';
 const LOGIN_URL = 'https://www.instagram.com/accounts/login/';
 const pairing: Pairing = { distillOrigin: DISTILL, deviceId: '7c9e6679-7425-40de-944b-e07fc1f90ae7', token: 'distill_vault_0123456789abcdef', invalid: false };
-const draft = { serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'owner@example.ch', password: 'S3cret!-pass' };
+const LOGIN_ORIGIN = 'https://www.instagram.com';
+const HELP_ORIGIN = 'https://help.instagram.com';
+const draft = { serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'owner@example.ch', password: 'S3cret!-pass', siteOrigins: [] as string[] };
 
 let prepared: CreatedVault;
 let fake: FakeChrome;
@@ -71,7 +73,8 @@ async function givenUnlocked(): Promise<void> {
 
 async function givenEntry(serviceKey: string, loginUrl: string, version: number = 1): Promise<string> {
   const id = crypto.randomUUID();
-  const encrypted = await encryptEntry(prepared.rawKey, { vaultId: VAULT_ID, entryId: id, version, serviceKey }, { ...draft, loginUrl });
+  const secret = { loginUrl, username: draft.username, password: draft.password, siteOrigins: [new URL(loginUrl).origin] };
+  const encrypted = await encryptEntry(prepared.rawKey, { vaultId: VAULT_ID, entryId: id, version, serviceKey }, secret);
   server.entries.push({ id, serviceKey, version, encrypted });
   return id;
 }
@@ -300,6 +303,7 @@ describe('vault service: entries', () => {
       loginUrl: draft.loginUrl,
       username: draft.username,
       password: draft.password,
+      siteOrigins: [LOGIN_ORIGIN],
     });
   });
 
@@ -324,7 +328,7 @@ describe('vault service: entries', () => {
     expect(await service.saveEntry({ ...draft, username: 'renamed@example.ch', password: '' })).toEqual({ ok: true });
     const entry = server.entries[0];
     const secret = await decryptEntry(prepared.rawKey, { vaultId: VAULT_ID, entryId: id, version: 2, serviceKey: 'instagram' }, entry?.encrypted ?? { iv: new Uint8Array(), ciphertext: new Uint8Array() });
-    expect(secret).toEqual({ loginUrl: LOGIN_URL, username: 'renamed@example.ch', password: draft.password });
+    expect(secret).toEqual({ loginUrl: LOGIN_URL, username: 'renamed@example.ch', password: draft.password, siteOrigins: [LOGIN_ORIGIN] });
   });
 
   it('6. needs a password for a new entry', async () => {
@@ -340,10 +344,24 @@ describe('vault service: entries', () => {
     ['an empty username', { ...draft, username: '' }],
     ['an overlong username', { ...draft, username: 'u'.repeat(257) }],
     ['an overlong password', { ...draft, password: 'p'.repeat(1025) }],
+    ['a plain http site', { ...draft, siteOrigins: ['http://help.instagram.com'] }],
+    ['a site that is no address', { ...draft, siteOrigins: ['instagram'] }],
+    ['a site with credentials', { ...draft, siteOrigins: ['https://user:pw@help.instagram.com'] }],
+    ['more sites than allowed', { ...draft, siteOrigins: Array.from({ length: 8 }, (_unused, index) => `https://site${index}.example`) }],
   ])('7. refuses %s before any request', async (_name, invalid) => {
     await givenUnlocked();
     expect(await service.saveEntry(invalid)).toEqual({ ok: false, error: 'invalid-entry' });
     expect(server.calls).toEqual([]);
+  });
+
+  it('6. stores the sites of the service as exact origins, the login origin first, each once', async () => {
+    await givenUnlocked();
+    const siteOrigins = ['https://help.instagram.com/article/1?x=1', LOGIN_ORIGIN, HELP_ORIGIN, 'https://about.instagram.com'];
+    expect(await service.saveEntry({ ...draft, siteOrigins })).toEqual({ ok: true });
+    const [entry] = server.entries;
+    const context = { vaultId: VAULT_ID, entryId: entry?.id ?? '', version: 1, serviceKey: 'instagram' };
+    const secret = await decryptEntry(prepared.rawKey, context, entry?.encrypted ?? { iv: new Uint8Array(), ciphertext: new Uint8Array() });
+    expect(secret.siteOrigins).toEqual([LOGIN_ORIGIN, HELP_ORIGIN, 'https://about.instagram.com']);
   });
 
   it('passes on a refusal of the server', async () => {
@@ -368,7 +386,7 @@ describe('vault service: entries', () => {
     const answer = await service.listEntries();
     expect(answer).toEqual({
       ok: true,
-      entries: [{ id, serviceKey: 'instagram', loginUrl: LOGIN_URL, loginOrigin: 'https://www.instagram.com', username: draft.username }],
+      entries: [{ id, serviceKey: 'instagram', loginUrl: LOGIN_URL, loginOrigin: LOGIN_ORIGIN, username: draft.username, siteOrigins: [LOGIN_ORIGIN] }],
     });
     expect(JSON.stringify(answer)).not.toContain(draft.password);
     expect(JSON.stringify(answer)).not.toContain('password');
@@ -380,8 +398,8 @@ describe('vault service: entries', () => {
     const discord = await givenEntry('discord', 'https://discord.com/login');
     for (const entry of server.entries) entry.serviceKey = entry.id === instagram ? 'discord' : 'instagram';
     expect((await service.listEntries()).entries).toEqual([
-      { id: instagram, serviceKey: 'discord', loginUrl: null, loginOrigin: null, username: null },
-      { id: discord, serviceKey: 'instagram', loginUrl: null, loginOrigin: null, username: null },
+      { id: instagram, serviceKey: 'discord', loginUrl: null, loginOrigin: null, username: null, siteOrigins: null },
+      { id: discord, serviceKey: 'instagram', loginUrl: null, loginOrigin: null, username: null, siteOrigins: null },
     ]);
   });
 
@@ -413,7 +431,7 @@ describe('vault service: secrets for a fill', () => {
     const id = await givenEntry('instagram', LOGIN_URL);
     const reserved = crypto.randomUUID();
     server.entries.push({ id: reserved, serviceKey: 'discord', version: 0, encrypted: null });
-    expect(await service.loadSecret(id)).toEqual({ loginUrl: LOGIN_URL, username: draft.username, password: draft.password });
+    expect(await service.loadSecret(id)).toEqual({ loginUrl: LOGIN_URL, username: draft.username, password: draft.password, siteOrigins: [LOGIN_ORIGIN] });
     expect(await service.loadSecret(reserved)).toBeNull();
     expect(await service.loadSecret(crypto.randomUUID())).toBeNull();
     expect(await service.loadSecret('not-a-guid')).toBeNull();
@@ -436,6 +454,38 @@ describe('vault service: secrets for a fill', () => {
     if (first !== undefined && second !== undefined) first.encrypted = second.encrypted;
     expect(await service.loadSecret(instagram)).toBeNull();
     expect((await service.loadSecret(discord))?.loginUrl).toBe('https://discord.com/login');
+  });
+
+  it('finds the entry of a service with its id, and tells locked, missing and unreadable apart from found', async () => {
+    await givenUnlocked();
+    const id = await givenEntry('instagram', LOGIN_URL);
+    server.entries.push({ id: crypto.randomUUID(), serviceKey: 'discord', version: 0, encrypted: null });
+    expect(await service.lookupByService('instagram')).toEqual({
+      status: 'found',
+      entryId: id,
+      secret: { loginUrl: LOGIN_URL, username: draft.username, password: draft.password, siteOrigins: [LOGIN_ORIGIN] },
+    });
+    expect(await service.lookupByService('discord')).toEqual({ status: 'refused' });
+    expect(await service.lookupByService('github')).toEqual({ status: 'refused' });
+    expect(await service.lookupByService('telegram')).toEqual({ status: 'refused' });
+    await lock.lock();
+    const before = server.calls.length;
+    expect(await service.lookupByService('instagram')).toEqual({ status: 'locked' });
+    expect(server.calls.length).toBe(before);
+  });
+
+  it('tells whether a stored entry exists for a service without the vault key, for the locked sign', async () => {
+    await givenPaired();
+    givenInitialized();
+    await givenEntry('instagram', LOGIN_URL);
+    server.entries.push({ id: crypto.randomUUID(), serviceKey: 'discord', version: 0, encrypted: null });
+    expect(await service.hasEntryFor('instagram')).toBe(true);
+    expect(await service.hasEntryFor('discord')).toBe(false);
+    expect(await service.hasEntryFor('github')).toBe(false);
+    server.failNext = new VaultApiError('network');
+    expect(await service.hasEntryFor('instagram')).toBe(false);
+    await fake.storage.local.clear();
+    expect(await service.hasEntryFor('instagram')).toBe(false);
   });
 
   it('finds the entry whose login address has exactly the given origin', async () => {

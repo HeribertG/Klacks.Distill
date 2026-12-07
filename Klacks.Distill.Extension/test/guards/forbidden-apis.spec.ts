@@ -28,14 +28,23 @@ const MODULE_SYNTAX = /^\s*(import|export)\b/m;
 const CONTENT_SCRIPT_SOURCE = 'src/content/distill-page.ts';
 const CONTENT_SCRIPT_BUILT = 'dist/content/distill-page.js';
 const FILL_FUNCTION_BUILT = 'dist/fill/fill-in-page.js';
+const REPLAYED_CLICK = 'link.click();';
 const IMPORT_SYNTAX = /^\s*import\b/m;
 
 describe('forbidden APIs', () => {
   const files = listFiles('src', '.ts');
 
   it.each(files)('%s uses none of the forbidden APIs', (file) => {
-    const text = readText(file);
+    const text = file === CONTENT_SCRIPT_SOURCE ? readText(file).replace(REPLAYED_CLICK, '') : readText(file);
     expect(FORBIDDEN.filter((pattern) => pattern.test(text)).map(String)).toEqual([]);
+  });
+
+  it('lists the Distill page script among the guarded files', () => {
+    expect(files).toContain(CONTENT_SCRIPT_SOURCE);
+  });
+
+  it('allows one click only: the Distill page script replays the click it held back, exactly once', () => {
+    expect(readText(CONTENT_SCRIPT_SOURCE).split(REPLAYED_CLICK).length - 1).toBe(1);
   });
 
   it('recognises what it forbids', () => {

@@ -12,7 +12,7 @@
     "message": "Identifiants remplis. Vérifiez-les et cliquez vous-même sur Se connecter."
   },
   "badgeLocked": {
-    "message": "Coffre des canaux verrouillé : cliquez sur l'icône, déverrouillez, puis cliquez à nouveau"
+    "message": "Coffre des canaux verrouillé : rien n'a été rempli. Cliquez sur l'icône, déverrouillez, puis réessayez"
   },
   "badgeRefused": {
     "message": "Non rempli : cette page ne correspond pas à l'adresse enregistrée, ou elle n'a pas de formulaire de connexion."

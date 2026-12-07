@@ -5,4 +5,5 @@ export interface EntryDraft {
   loginUrl: string;
   username: string;
   password: string;
+  siteOrigins: string[];
 }

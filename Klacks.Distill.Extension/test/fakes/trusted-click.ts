@@ -8,8 +8,8 @@ function implementationOf(wrapper: object): Record<string, unknown> {
   return (wrapper as Record<symbol, Record<string, unknown>>)[symbol] as Record<string, unknown>;
 }
 
-export function trustedClick(target: Element): MouseEvent {
-  const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+export function trustedClick(target: Element, init: MouseEventInit = {}): MouseEvent {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
   const eventImplementation = implementationOf(event);
   eventImplementation['isTrusted'] = true;
   const targetImplementation = implementationOf(target);

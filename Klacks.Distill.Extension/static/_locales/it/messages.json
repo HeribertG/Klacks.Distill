@@ -12,7 +12,7 @@
     "message": "Accesso compilato. Controllalo e clicca tu su Accedi."
   },
   "badgeLocked": {
-    "message": "Cassaforte dei canali bloccata: clicca sull'icona, sblocca, poi clicca di nuovo"
+    "message": "Cassaforte dei canali bloccata: non è stato compilato nulla. Clicca sull'icona, sblocca, poi riprova"
   },
   "badgeRefused": {
     "message": "Non compilato: questa pagina non corrisponde all'indirizzo salvato, oppure non ha un modulo di accesso."

@@ -12,7 +12,7 @@
     "message": "Anmeldung ausgefüllt. Prüfe sie und klicke selbst auf Anmelden."
   },
   "badgeLocked": {
-    "message": "Kanal-Tresor gesperrt: Symbol anklicken, entsperren, dann erneut klicken"
+    "message": "Kanal-Tresor gesperrt: Es wurde nichts ausgefüllt. Symbol anklicken, entsperren, dann erneut versuchen"
   },
   "badgeRefused": {
     "message": "Nicht ausgefüllt: Diese Seite passt nicht zur hinterlegten Adresse, oder es gibt kein Anmeldeformular."

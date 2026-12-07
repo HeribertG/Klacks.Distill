@@ -1,12 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Carries out the two fill triggers. A fill started from Distill is kept as a pending fill in session storage (tab, entry id, exact
- * origin, deadline; never a secret) and decided on every navigation event of that tab: another origin in the top frame drops it, the
- * ready top document of the exact origin is filled once, pinned by its document id. The pending fill is removed before the injection,
- * so nothing is filled twice, and comes back only for the password step after a username-only first step. "Fill this tab" injects once
- * into the top frame of the active tab when an entry has exactly that tab's origin. The secret is loaded right before the injection,
- * only while unlocked, and only when its own login address has the origin being filled. Events are handled one after the other.
+ * Carries out the two fill triggers. A tab the extension opened from Distill gets a pending fill in session storage (tab, entry id,
+ * login origin and path, the exact site origins of the service, deadline; never a secret), decided on every navigation event of that
+ * tab: a top-frame navigation outside the site origins drops it silently; a ready top document on the exact login origin is first
+ * looked at by a dry run that carries no secret, and only when that finds a login form is the secret loaded and injected, pinned to
+ * the same document. The pending fill is removed before any injection and comes back only while no login form was found, or for the
+ * password step after a username-only first step, so the secret enters one document at most per step. "Fill this tab" injects once
+ * into the top frame of the active tab when an entry has exactly that tab's origin. A secret is injected only while unlocked and only
+ * when its own login address has the origin being filled. Events are handled one after the other.
  * @param chromeApi - The extension API (injected for tests)
  * @param lock - Tells whether the vault is unlocked
  * @param loadSecret - Decrypts one entry by id, or gives null
@@ -17,6 +19,7 @@ import { fillInPage } from '../fill/fill-in-page.js';
 import type { FillMode } from '../fill/fill-mode.type.js';
 import type { FillOutcome } from '../fill/fill-outcome.type.js';
 import type { FillRequest } from '../fill/fill-request.interface.js';
+import type { TabFillOutcome } from '../fill/tab-fill-outcome.type.js';
 import { toServiceOrigin } from '../origin/origin-rules.js';
 import { FILL_POLL_MS, FILL_WAIT_MS, PENDING_FILL_TIMEOUT_MS } from '../shared/limits.js';
 import { SESSION_KEYS } from '../shared/storage-keys.js';
@@ -27,11 +30,12 @@ import type { NavigationEvent } from './navigation-event.interface.js';
 import type { NavigationPhase } from './navigation-phase.type.js';
 import { afterFill, decideOnNavigation } from './pending-fill.js';
 import type { PendingFillState } from './pending-fill-state.interface.js';
-import type { TabFillOutcome } from '../fill/tab-fill-outcome.type.js';
 
 const TOP_FRAME_ID = 0;
+const NO_SECRET = '';
 const FILL_MODES: readonly FillMode[] = ['full', 'password-only'];
 const FILL_OUTCOMES: readonly FillOutcome[] = ['filled', 'username-only', 'no-form', 'refused'];
+const OUTCOMES_WITH_A_FORM: readonly TabFillOutcome[] = ['filled', 'username-only'];
 const BADGE_OF: Readonly<Record<TabFillOutcome, BadgeKind>> = {
   filled: 'filled',
   'username-only': 'filled',
@@ -39,6 +43,7 @@ const BADGE_OF: Readonly<Record<TabFillOutcome, BadgeKind>> = {
   refused: 'refused',
   locked: 'locked',
 };
+const SILENT_AFTER_OPEN: readonly TabFillOutcome[] = ['no-form', 'refused'];
 
 function isPendingFillState(value: unknown): value is PendingFillState {
   const candidate = value as Partial<PendingFillState> | null;
@@ -46,8 +51,11 @@ function isPendingFillState(value: unknown): value is PendingFillState {
     typeof candidate === 'object' &&
     candidate !== null &&
     typeof candidate.tabId === 'number' &&
-    typeof candidate.expectedOrigin === 'string' &&
     typeof candidate.entryId === 'string' &&
+    typeof candidate.loginOrigin === 'string' &&
+    typeof candidate.loginPath === 'string' &&
+    Array.isArray(candidate.allowedOrigins) &&
+    candidate.allowedOrigins.every((origin: unknown) => typeof origin === 'string') &&
     typeof candidate.deadline === 'number' &&
     FILL_MODES.some((mode) => mode === candidate.stage)
   );
@@ -69,10 +77,20 @@ export class FillCoordinator {
     this.chromeApi.tabs.onRemoved.addListener((tabId) => void this.onTabRemoved(tabId));
   }
 
-  startPending(tabId: number, entryId: string, expectedOrigin: string): Promise<void> {
-    return this.inTurn(() =>
-      this.savePending({ tabId, entryId, expectedOrigin, deadline: this.now() + PENDING_FILL_TIMEOUT_MS, stage: 'full' }),
-    );
+  startPending(tabId: number, entryId: string, loginUrl: string, siteOrigins: readonly string[]): Promise<void> {
+    return this.inTurn(async () => {
+      const loginOrigin = toServiceOrigin(loginUrl);
+      if (loginOrigin === null || !siteOrigins.includes(loginOrigin)) return;
+      await this.savePending({
+        tabId,
+        entryId,
+        loginOrigin,
+        loginPath: new URL(loginUrl).pathname,
+        allowedOrigins: [...siteOrigins],
+        deadline: this.now() + PENDING_FILL_TIMEOUT_MS,
+        stage: 'full',
+      });
+    });
   }
 
   onNavigation(phase: NavigationPhase, details: Omit<NavigationEvent, 'phase'>): Promise<void> {
@@ -118,18 +136,22 @@ export class FillCoordinator {
     const decision = decideOnNavigation(pending, event, this.now());
     if (decision.kind === 'ignore') return;
     await this.clearPending();
-    if (decision.kind === 'abort') {
-      if (decision.reason === 'origin-mismatch') await setBadge(this.chromeApi, pending.tabId, 'refused');
-      return;
-    }
-    const outcome =
-      decision.documentId === ''
-        ? 'refused'
-        : await this.inject({ tabId: pending.tabId, documentIds: [decision.documentId] }, decision.mode, pending.entryId, pending.expectedOrigin);
-    await setBadge(this.chromeApi, pending.tabId, BADGE_OF[outcome]);
+    if (decision.kind === 'abort') return;
+    const outcome = await this.fillOpenedTab(pending, decision.documentId, decision.mode);
+    if (!SILENT_AFTER_OPEN.includes(outcome)) await setBadge(this.chromeApi, pending.tabId, BADGE_OF[outcome]);
     if (outcome === 'locked') return;
     const next = afterFill(pending, outcome, this.now());
     if (next !== null) await this.savePending(next);
+  }
+
+  private async fillOpenedTab(pending: PendingFillState, documentId: string, mode: FillMode): Promise<TabFillOutcome> {
+    if (documentId === '') return 'refused';
+    const target: chrome.scripting.InjectionTarget = { tabId: pending.tabId, documentIds: [documentId] };
+    const look = this.request(pending.loginOrigin, mode, pending.loginPath, null);
+    const seen = await this.inject(target, look);
+    if (!OUTCOMES_WITH_A_FORM.includes(seen)) return seen;
+    const secret = await this.secretFor(pending.entryId, pending.loginOrigin);
+    return typeof secret === 'string' ? secret : this.inject(target, this.request(pending.loginOrigin, mode, pending.loginPath, secret));
   }
 
   private async fillTab(
@@ -146,15 +168,12 @@ export class FillCoordinator {
     } catch {
       return 'refused';
     }
-    return entryId === null ? 'refused' : this.inject({ tabId, frameIds: [TOP_FRAME_ID] }, 'full', entryId, origin);
+    if (entryId === null) return 'refused';
+    const secret = await this.secretFor(entryId, origin);
+    return typeof secret === 'string' ? secret : this.inject({ tabId, frameIds: [TOP_FRAME_ID] }, this.request(origin, 'full', null, secret));
   }
 
-  private async inject(
-    target: chrome.scripting.InjectionTarget,
-    mode: FillMode,
-    entryId: string,
-    expectedOrigin: string,
-  ): Promise<TabFillOutcome> {
+  private async secretFor(entryId: string, loginOrigin: string): Promise<EntrySecret | 'locked' | 'refused'> {
     if ((await this.lock.current()) === null) return 'locked';
     let secret: EntrySecret | null;
     try {
@@ -162,15 +181,23 @@ export class FillCoordinator {
     } catch {
       return 'refused';
     }
-    if (secret === null || toServiceOrigin(secret.loginUrl) !== expectedOrigin) return 'refused';
-    const request: FillRequest = {
-      expectedOrigin,
-      username: secret.username,
-      password: secret.password,
+    return secret === null || toServiceOrigin(secret.loginUrl) !== loginOrigin ? 'refused' : secret;
+  }
+
+  private request(loginOrigin: string, mode: FillMode, usernameStepPath: string | null, secret: EntrySecret | null): FillRequest {
+    return {
+      expectedOrigin: loginOrigin,
+      username: secret?.username ?? NO_SECRET,
+      password: secret?.password ?? NO_SECRET,
       mode,
+      usernameStepPath,
+      dryRun: secret === null,
       waitMs: FILL_WAIT_MS,
       pollMs: FILL_POLL_MS,
     };
+  }
+
+  private async inject(target: chrome.scripting.InjectionTarget, request: FillRequest): Promise<FillOutcome> {
     try {
       const results = await this.chromeApi.scripting.executeScript({ target, func: fillInPage, args: [request] });
       const result: unknown = results[0]?.result;

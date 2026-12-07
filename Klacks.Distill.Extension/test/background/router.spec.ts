@@ -19,7 +19,11 @@ const pairing: Pairing = {
   invalid: false,
 };
 const STATUS = { state: 'locked', distillOrigin: pairing.distillOrigin, initialized: true, backoffMs: 0 };
-const ENTRIES = [{ id: ENTRY_ID, serviceKey: 'instagram', loginUrl: LOGIN_URL, loginOrigin: 'https://www.instagram.com', username: 'owner@example.ch' }];
+const NOTE_URL = 'https://www.instagram.com/p/abc/';
+const OPEN = { type: 'open-entry', serviceKey: 'instagram', url: NOTE_URL };
+const ENTRIES = [
+  { id: ENTRY_ID, serviceKey: 'instagram', loginUrl: LOGIN_URL, loginOrigin: 'https://www.instagram.com', username: 'owner@example.ch', siteOrigins: ['https://www.instagram.com'] },
+];
 const OK = { ok: true };
 const PAGE_TYPES = Object.values(MESSAGE_TYPES).filter((type) => type !== MESSAGE_TYPES.openEntry);
 
@@ -27,7 +31,7 @@ let fake: FakeChrome;
 let lock: LockController;
 let touch: ReturnType<typeof vi.spyOn>;
 let router: Router;
-let open: ReturnType<typeof vi.fn<(entryId: string, distillTabId: number) => Promise<void>>>;
+let open: ReturnType<typeof vi.fn<(serviceKey: string, url: string, distillTabId: number) => Promise<boolean>>>;
 let extensionPage: object;
 let distillPage: object;
 const vault = {
@@ -54,7 +58,7 @@ beforeEach(async () => {
   await savePairing(fake.api, pairing);
   lock = new LockController(fake.api);
   touch = vi.spyOn(lock, 'touch');
-  open = vi.fn(async () => undefined);
+  open = vi.fn(async () => true);
   router = new Router(fake.api, lock, vault as unknown as VaultService, fills as unknown as FillCoordinator, open);
   const origin = `chrome-extension://${fake.runtime.id}`;
   extensionPage = { id: fake.runtime.id, origin, url: `${origin}/pages/manage.html` };
@@ -66,10 +70,17 @@ function handle(message: unknown, sender: object): Promise<unknown> {
 }
 
 describe('router: the Distill page', () => {
-  it('1. may only ask to open an entry, and gets no answer', async () => {
-    expect(await handle({ type: 'open-entry', entryId: ENTRY_ID }, distillPage)).toBeUndefined();
-    expect(open).toHaveBeenCalledExactlyOnceWith(ENTRY_ID, 7);
+  it('1. may only propose a link to open, and learns only whether the extension opened it', async () => {
+    expect(await handle(OPEN, distillPage)).toEqual({ handled: true });
+    expect(open).toHaveBeenCalledExactlyOnceWith('instagram', NOTE_URL, 7);
+    open.mockResolvedValueOnce(false);
+    expect(await handle(OPEN, distillPage)).toEqual({ handled: false });
     expect(vaultCalls()).toBe(0);
+  });
+
+  it('1. answers that it did not open the link when opening fails', async () => {
+    open.mockRejectedValueOnce(new Error('S3cret!-pass leaked'));
+    expect(await handle(OPEN, distillPage)).toEqual({ handled: false });
   });
 
   it.each(PAGE_TYPES)('1. is ignored when it sends %s', async (type) => {
@@ -82,18 +93,21 @@ describe('router: the Distill page', () => {
   });
 
   it.each([
-    ['a path', '../x'],
-    ['no id', undefined],
-    ['a number', 7],
-    ['an object', { id: ENTRY_ID }],
-  ])('1. is ignored when the entry id is %s', async (_name, entryId) => {
-    expect(await handle({ type: 'open-entry', entryId }, distillPage)).toBeUndefined();
+    ['a service key that is not known', { ...OPEN, serviceKey: 'telegram' }],
+    ['an inherited name as service key', { ...OPEN, serviceKey: 'constructor' }],
+    ['no service key', { ...OPEN, serviceKey: undefined }],
+    ['a service key that is not text', { ...OPEN, serviceKey: ['instagram'] }],
+    ['no address', { ...OPEN, url: undefined }],
+    ['an address that is not text', { ...OPEN, url: { href: NOTE_URL } }],
+    ['an overlong address', { ...OPEN, url: `https://www.instagram.com/${'x'.repeat(2_048)}` }],
+  ])('1. opens nothing for %s and says so', async (_name, message) => {
+    expect(await handle(message, distillPage)).toEqual({ handled: false });
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('1. cannot name the address to open', async () => {
-    await handle({ type: 'open-entry', entryId: ENTRY_ID, url: 'https://evil.example/', loginUrl: 'https://evil.example/', tabId: 99 }, distillPage);
-    expect(open).toHaveBeenCalledExactlyOnceWith(ENTRY_ID, 7);
+  it('1. passes on nothing but the service key and the address', async () => {
+    await handle({ ...OPEN, entryId: ENTRY_ID, loginUrl: 'https://evil.example/', tabId: 99, siteOrigins: ['https://evil.example'] }, distillPage);
+    expect(open).toHaveBeenCalledExactlyOnceWith('instagram', NOTE_URL, 7);
   });
 });
 
@@ -114,7 +128,7 @@ describe('router: the extension pages', () => {
     expect(await handle({ type: 'change-password', oldPassword: 'old one', newPassword: 'new one' }, extensionPage)).toEqual(OK);
     expect(vault.changePassword).toHaveBeenCalledExactlyOnceWith('old one', 'new one');
     expect(await handle({ type: 'list-entries' }, extensionPage)).toEqual({ ok: true, entries: ENTRIES });
-    const draft = { serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'owner@example.ch', password: 'S3cret!-pass' };
+    const draft = { serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'owner@example.ch', password: 'S3cret!-pass', siteOrigins: ['https://help.instagram.com'] };
     expect(await handle({ type: 'save-entry', ...draft, extra: 'dropped' }, extensionPage)).toEqual(OK);
     expect(vault.saveEntry).toHaveBeenCalledExactlyOnceWith(draft);
     expect(await handle({ type: 'delete-entry', entryId: ENTRY_ID }, extensionPage)).toEqual(OK);
@@ -144,7 +158,7 @@ describe('router: the extension pages', () => {
 
   it.each([
     ['an unknown type', { type: 'export-all' }],
-    ['the command of the Distill page', { type: 'open-entry', entryId: ENTRY_ID }],
+    ['the command of the Distill page', OPEN],
     ['no type', { password: 'x' }],
     ['a text', 'unlock'],
     ['nothing', null],
@@ -160,7 +174,10 @@ describe('router: the extension pages', () => {
     ['unlock with a number', { type: 'unlock', password: 7 }],
     ['pair without a code', { type: 'pair', address: 'http://127.0.0.1:5080', deviceName: 'Chrome' }],
     ['change-password without the new one', { type: 'change-password', oldPassword: 'old one' }],
-    ['save-entry without a username', { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, password: 'x' }],
+    ['save-entry without a username', { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, password: 'x', siteOrigins: [] }],
+    ['save-entry without its sites', { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'u', password: 'x' }],
+    ['save-entry with a site that is not text', { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'u', password: 'x', siteOrigins: [7] }],
+    ['save-entry with more sites than an entry can hold', { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'u', password: 'x', siteOrigins: Array.from({ length: 9 }, () => 'https://help.instagram.com') }],
     ['delete-entry without an id', { type: 'delete-entry' }],
   ])('2. answers invalid-message for %s', async (_name, message) => {
     expect(await handle(message, extensionPage)).toEqual({ ok: false, error: 'invalid-message' });
@@ -190,7 +207,7 @@ describe('router: everyone else', () => {
 
   it.each(strangers)('3. ignores %s', async (_name, sender) => {
     for (const type of Object.values(MESSAGE_TYPES)) {
-      expect(await handle({ type, entryId: ENTRY_ID, password: 'correct horse battery staple' }, sender())).toBeUndefined();
+      expect(await handle({ ...OPEN, type, entryId: ENTRY_ID, password: 'correct horse battery staple' }, sender())).toBeUndefined();
     }
     expect(vaultCalls()).toBe(0);
     expect(open).not.toHaveBeenCalled();
@@ -200,16 +217,19 @@ describe('router: everyone else', () => {
 
   it('3. ignores the Distill page once the pairing is gone or refused', async () => {
     await savePairing(fake.api, { ...pairing, invalid: true });
-    expect(await handle({ type: 'open-entry', entryId: ENTRY_ID }, distillPage)).toBeUndefined();
+    expect(await handle(OPEN, distillPage)).toBeUndefined();
     await fake.storage.local.clear();
-    expect(await handle({ type: 'open-entry', entryId: ENTRY_ID }, distillPage)).toBeUndefined();
+    expect(await handle(OPEN, distillPage)).toBeUndefined();
     expect(open).not.toHaveBeenCalled();
   });
 });
 
 describe('router: use keeps the vault open', () => {
-  it('4. renews the auto-lock time on every handled message, and on no other', async () => {
-    await handle({ type: 'open-entry', entryId: ENTRY_ID }, distillPage);
+  it('4. renews the auto-lock time on every handled message and on every link the vault opened, and on no other', async () => {
+    open.mockResolvedValueOnce(false);
+    await handle(OPEN, distillPage);
+    expect(touch).toHaveBeenCalledTimes(0);
+    await handle(OPEN, distillPage);
     expect(touch).toHaveBeenCalledTimes(1);
     await handle({ type: 'list-entries' }, extensionPage);
     expect(touch).toHaveBeenCalledTimes(2);

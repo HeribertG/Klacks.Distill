@@ -6,7 +6,17 @@ import type { FillRequest } from '../../src/fill/fill-request.interface.js';
 
 const ORIGIN = 'https://www.instagram.com';
 const NO_BOX_ATTRIBUTE = 'data-no-box';
-const request: FillRequest = { expectedOrigin: ORIGIN, username: 'owner@example.ch', password: 'S3cret!-pass', mode: 'full', waitMs: 500, pollMs: 20 };
+const LOGIN_PATH = '/accounts/login/';
+const request: FillRequest = {
+  expectedOrigin: ORIGIN,
+  username: 'owner@example.ch',
+  password: 'S3cret!-pass',
+  mode: 'full',
+  usernameStepPath: null,
+  dryRun: false,
+  waitMs: 500,
+  pollMs: 20,
+};
 
 function build(html: string): void {
   const parsed = new DOMParser().parseFromString(html, 'text/html');
@@ -196,6 +206,49 @@ describe('fillInPage', () => {
     build('<input id="search" type="text">');
     expect(await fillInPage({ ...request, waitMs: 60 })).toBe('no-form');
     expect(input('#search').value).toBe('');
+  });
+
+  it('11. on a page that is not the login page leaves a search form alone and reports no form', async () => {
+    build('<form role="search"><input id="q" type="text" name="q"></form><form><input id="mail" type="email" name="newsletter"></form>');
+    expect(await fillInPage({ ...request, usernameStepPath: '/p/abc/', waitMs: 60 })).toBe('no-form');
+    expect(input('#q').value).toBe('');
+    expect(input('#mail').value).toBe('');
+  });
+
+  it('11. takes the username-only step on the login page itself', async () => {
+    expect(window.location.pathname).toBe(LOGIN_PATH);
+    build('<form><input id="u" type="text" autocomplete="username"></form>');
+    expect(await fillInPage({ ...request, usernameStepPath: LOGIN_PATH })).toBe('username-only');
+    expect(input('#u').value).toBe(request.username);
+  });
+
+  it('11. fills a login form with a password field on any page of the origin', async () => {
+    build('<form><input id="u" type="text"><input id="p" type="password"></form>');
+    expect(await fillInPage({ ...request, usernameStepPath: '/p/abc/' })).toBe('filled');
+    expect(input('#u').value).toBe(request.username);
+    expect(input('#p').value).toBe(request.password);
+  });
+
+  it.each([
+    ['a full login form', '<form><input id="u" type="text"><input id="p" type="password"></form>', 'filled'],
+    ['a username-only first step', '<form><input id="u" type="text"></form>', 'username-only'],
+  ])('12. a dry run on %s reports what it would do and changes nothing', async (_name, html, expected) => {
+    build(html);
+    const events = vi.fn();
+    document.addEventListener('input', events);
+    document.addEventListener('change', events);
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    expect(await fillInPage({ ...request, username: '', password: '', dryRun: true })).toBe(expected);
+    for (const field of Array.from(document.querySelectorAll('input'))) expect(field.value).toBe('');
+    expect(events).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+    document.removeEventListener('input', events);
+    document.removeEventListener('change', events);
+  });
+
+  it('12. a dry run on a page without a form waits and reports no form', async () => {
+    build('<p>content</p>');
+    expect(await fillInPage({ ...request, dryRun: true, waitMs: 60 })).toBe('no-form');
   });
 
   it('10. is self-contained, so the browser can serialise it into the page', async () => {
