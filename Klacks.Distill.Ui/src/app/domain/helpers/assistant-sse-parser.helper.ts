@@ -7,10 +7,14 @@
  * "event: name" and "data: json" up to a blank line. Comment lines, unknown event names and events whose data is not valid JSON of the
  * expected shape are skipped, never thrown; an error event with a code the client does not know is read as Internal; a done event
  * keeps skillsUsed only when it is a whole number of at least 0; an action event of the wrong shape (or a proposal without its id) is skipped.
+ * A navigate event is read only when its target is exactly the add dialog and its kind is exactly one of the fixed source kinds;
+ * any other navigate event is skipped.
  * @param pending - The text left over from the previous call (empty at the start)
  * @param piece - The newly decoded text
  */
 import { AssistantEventNames } from '../constants/assistant.constants';
+import { ADD_ACCOUNT_NAVIGATION_TARGET } from '../constants/channel-setup.constants';
+import { isSourceKind } from '../constants/source-kind-list.constants';
 import { AssistantStreamEvent } from '../models/assistant/assistant-stream-event.type';
 import { SseParseResult } from '../models/assistant/sse-parse-result.interface';
 import { actionCardOf } from './assistant-action.helper';
@@ -57,6 +61,10 @@ const toEvent = (name: string, data: unknown): AssistantStreamEvent | null => {
     case AssistantEventNames.ACTION_RESULT: {
       const card = actionCardOf(data, null);
       return card === null ? null : { kind: 'action-result', card };
+    }
+    case AssistantEventNames.NAVIGATE: {
+      const kind = data['kind'];
+      return data['target'] === ADD_ACCOUNT_NAVIGATION_TARGET && isSourceKind(kind) ? { kind: 'navigate', sourceKind: kind } : null;
     }
     default:
       return null;

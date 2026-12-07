@@ -77,6 +77,17 @@ describe('greetingPartsOf', () => {
     ]);
   });
 
+  it('greets as usual with the facts for the reminder of the channel guide, which is no welcome and no part of the sentence', () => {
+    expect(keysOf(startGreetingOf({ facts: factsOf({ firstStep: 'ContinueChannelSetup', newNotes: 2 }) }))).toEqual([
+      GREETING_OPENING_KEYS.Morning[0],
+      GREETING_FACT_KEYS.NEW_OTHER,
+    ]);
+    expect(keysOf(startGreetingOf({ facts: factsOf({ firstStep: 'ContinueChannelSetup' }) }))).toEqual([
+      GREETING_OPENING_KEYS.Morning[0],
+      GREETING_NOTHING_URGENT_KEY,
+    ]);
+  });
+
   it('greets as usual when the first step is None or missing (an older API), and a short greeting stays short', () => {
     expect(keysOf(startGreetingOf({ facts: factsOf({ firstStep: 'None' }) }))).toEqual([GREETING_OPENING_KEYS.Morning[0], GREETING_NOTHING_URGENT_KEY]);
     expect(keysOf(startGreetingOf({ kind: 'Short', facts: factsOf({ firstStep: 'ConnectAi' }) }))).toEqual([GREETING_SHORT_KEY]);

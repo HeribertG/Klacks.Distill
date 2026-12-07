@@ -461,5 +461,42 @@ describe('StartGreetingService', () => {
 
       expect(greeting.guideStep()).toBeNull();
     });
+
+    it('names no step for the reminder of the channel guide, which is no welcome', () => {
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ContinueChannelSetup', newNotes: 2 }) }));
+
+      expect(greeting.guideStep()).toBeNull();
+    });
+  });
+
+  describe('the reminder of the channel guide', () => {
+    it('is there for a full greeting with ContinueChannelSetup until declineReminder, also with facts and a text of the model', () => {
+      greeting.start();
+      arrive(startGreetingOf({ source: 'Model', text: 'Good morning.', facts: factsOf({ firstStep: 'ContinueChannelSetup', newNotes: 2 }) }));
+      expect(greeting.channelReminder()).toBe(true);
+      expect(greeting.text()).toBe('Good morning.');
+
+      greeting.declineReminder();
+
+      expect(greeting.channelReminder()).toBe(false);
+      expect(greeting.text()).toBe('Good morning.');
+    });
+
+    it('is not there for a short greeting and not after the greeting was forgotten', () => {
+      greeting.start();
+      arrive(startGreetingOf({ kind: 'Short', facts: factsOf({ firstStep: 'ContinueChannelSetup' }) }));
+      expect(greeting.channelReminder()).toBe(false);
+
+      greeting.reset();
+      expect(greeting.channelReminder()).toBe(false);
+    });
+
+    it.each(['ConnectAi', 'ConnectSource', 'None'] as const)('is not there for a greeting with the first step %s', (firstStep) => {
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep }) }));
+
+      expect(greeting.channelReminder()).toBe(false);
+    });
   });
 });

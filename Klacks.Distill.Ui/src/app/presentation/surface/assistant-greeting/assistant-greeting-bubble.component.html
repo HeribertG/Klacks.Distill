@@ -16,6 +16,19 @@
             </span>
           </div>
         }
+        @if (greeting.channelReminder() && reminderNames() !== '') {
+          <div class="greeting-guide" id="assistant-greeting-channels">
+            <p class="greeting-guide-question">{{ 'assistant.greeting.channel-reminder' | translate: { names: reminderNames() } }}</p>
+            <span class="greeting-guide-answers">
+              <button type="button" class="btn btn-sm btn-primary" id="assistant-greeting-channels-continue" (click)="continueChannels()">
+                {{ 'assistant.greeting.channel-continue' | translate }}
+              </button>
+              <button type="button" class="btn btn-sm normal-btn" id="assistant-greeting-channels-later" (click)="laterChannels()">
+                {{ 'assistant.greeting.guide.later' | translate }}
+              </button>
+            </span>
+          </div>
+        }
       </div>
       <app-assistant-greeting-speak />
       <button #closeButton appIconCommand type="button" id="assistant-greeting-close" [label]="'assistant.greeting.close' | translate" (click)="close()">

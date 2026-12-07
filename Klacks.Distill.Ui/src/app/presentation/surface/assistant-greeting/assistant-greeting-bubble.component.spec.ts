@@ -9,8 +9,11 @@ import { of } from 'rxjs';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
+import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
 import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
+import { ChannelSetupOverview } from '../../../domain/models/channel-setup/channel-setup-overview.interface';
+import { channelSetupEntryOf, channelSetupOverviewOf } from '../../../testing/channel-setup.testing';
 import { DataStartGreetingService } from '../../../infrastructure/api/data-start-greeting.service';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { factsOf, startGreetingOf } from '../../../testing/start-greeting.testing';
@@ -31,6 +34,11 @@ describe('AssistantGreetingBubbleComponent', () => {
   let stop: ReturnType<typeof vi.fn>;
   let closed: number;
   let lead: ReturnType<typeof vi.fn>;
+  let overview: WritableSignal<ChannelSetupOverview | null>;
+  let reminderOverview: ChannelSetupOverview;
+  let loadOverview: ReturnType<typeof vi.fn>;
+  let continueGuide: ReturnType<typeof vi.fn>;
+  let openSelection: ReturnType<typeof vi.fn>;
 
   const show = async (answer: StartGreetingAnswer): Promise<void> => {
     TestBed.configureTestingModule({
@@ -41,6 +49,7 @@ describe('AssistantGreetingBubbleComponent', () => {
         { provide: AssistantTurnService, useValue: { overlayOpen: signal(false) } },
         { provide: AssistantSpeechService, useValue: { enabled, greetingSpoken: speaking, failureKey, speakGreeting, stop } },
         { provide: FirstStepGuideService, useValue: { lead } },
+        { provide: ChannelSetupGuideService, useValue: { overview, loadOverview, continueGuide, openSelection } },
       ],
     });
     useEnglish();
@@ -68,6 +77,19 @@ describe('AssistantGreetingBubbleComponent', () => {
     stop = vi.fn();
     closed = 0;
     lead = vi.fn();
+    overview = signal<ChannelSetupOverview | null>(null);
+    reminderOverview = channelSetupOverviewOf({
+      state: 'Postponed',
+      channels: [
+        channelSetupEntryOf(),
+        channelSetupEntryOf({ kind: 'Telegram', nameKey: 'account-kind.telegram', chosen: true }),
+        channelSetupEntryOf({ kind: 'Signal', nameKey: 'account-kind.signal', chosen: true }),
+      ],
+      open: ['Telegram', 'Signal'],
+    });
+    loadOverview = vi.fn(() => overview.set(reminderOverview));
+    continueGuide = vi.fn();
+    openSelection = vi.fn();
   });
 
   afterEach(() => {
@@ -200,12 +222,15 @@ describe('AssistantGreetingBubbleComponent', () => {
       expect(closed).toBe(0);
     });
 
-    it('leads to the accounts for the step "connect a source"', async () => {
+    it('opens the selection of the channel guide with "yes" for the step "connect a source", not the plain accounts', async () => {
       await show(welcome('ConnectSource'));
 
       yesButton()?.click();
+      await settle(fixture);
 
-      expect(lead).toHaveBeenCalledExactlyOnceWith('ConnectSource');
+      expect(openSelection).toHaveBeenCalledOnce();
+      expect(lead).not.toHaveBeenCalled();
+      expect(bubble()).toBeNull();
     });
 
     it('removes only the question with "later", also for a bubble made anew (bar folded and unfolded): the greeting stays, nothing is opened, the focus goes to the close icon', async () => {
@@ -234,6 +259,83 @@ describe('AssistantGreetingBubbleComponent', () => {
 
       await show(startGreetingOf({ facts: factsOf({ firstStep: 'None' }) }));
       expect(guideOffer()).toBeNull();
+    });
+
+    it('still leads to the AI with "yes" for the step "connect an AI", without the channel guide', async () => {
+      await show(welcome('ConnectAi'));
+
+      yesButton()?.click();
+
+      expect(lead).toHaveBeenCalledExactlyOnceWith('ConnectAi');
+      expect(openSelection).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the reminder of the channel guide', () => {
+    const reminder = (): HTMLElement | null => host.querySelector('#assistant-greeting-channels');
+    const continueButton = (): HTMLButtonElement | null => host.querySelector('#assistant-greeting-channels-continue');
+    const reminderLater = (): HTMLButtonElement | null => host.querySelector('#assistant-greeting-channels-later');
+    const continuing = (facts = factsOf({ firstStep: 'ContinueChannelSetup', newNotes: 2 })): StartGreetingAnswer => startGreetingOf({ facts });
+
+    it('names the open channels under the greeting, loads the guide once, and keeps them out of the sentence that is read aloud', async () => {
+      await show(continuing());
+
+      expect(loadOverview).toHaveBeenCalledOnce();
+      expect(textOf(reminder()?.querySelector('p') ?? null)).toBe('Still open in the channel guide: Telegram, Signal.');
+      expect(textOf(continueButton())).toBe('Continue');
+      expect(textOf(reminderLater())).toBe('Later');
+      expect(host.querySelector('[role="status"] #assistant-greeting-channels')).not.toBeNull();
+      expect(textOf(host.querySelector('#assistant-greeting-text'))).not.toContain('Telegram');
+      expect(greeting.text()).not.toContain('Telegram');
+      expect(guideOffer()).toBeNull();
+
+      playButton()?.click();
+      expect(speakGreeting).toHaveBeenCalledOnce();
+      expect(speakGreeting.mock.calls[0][0]).not.toContain('Telegram');
+    });
+
+    it('shows the reminder also under a greeting worded by the model, whose text stays exactly the model text', async () => {
+      await show(startGreetingOf({ source: 'Model', text: 'Good morning, two new notes.', facts: factsOf({ firstStep: 'ContinueChannelSetup', newNotes: 2 }) }));
+
+      expect(textOf(host.querySelector('#assistant-greeting-text'))).toBe('Good morning, two new notes.');
+      expect(greeting.text()).toBe('Good morning, two new notes.');
+      expect(textOf(reminder()?.querySelector('p') ?? null)).toBe('Still open in the channel guide: Telegram, Signal.');
+    });
+
+    it('continues the guide with "Continue" and closes the bubble', async () => {
+      await show(continuing());
+
+      continueButton()?.click();
+      await settle(fixture);
+
+      expect(continueGuide).toHaveBeenCalledOnce();
+      expect(bubble()).toBeNull();
+      expect(closed).toBe(0);
+    });
+
+    it('removes only the reminder with "Later": the greeting stays, nothing is continued, the focus goes to the close icon', async () => {
+      await show(continuing());
+
+      reminderLater()?.click();
+      await settle(fixture);
+
+      expect(reminder()).toBeNull();
+      expect(bubble()).not.toBeNull();
+      expect(continueGuide).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(closeButton());
+    });
+
+    it('shows no reminder while no channel is open, and loads nothing for a greeting without the reminder', async () => {
+      reminderOverview = channelSetupOverviewOf({ state: 'Postponed', open: [] });
+      await show(continuing());
+      expect(loadOverview).toHaveBeenCalledOnce();
+      expect(reminder()).toBeNull();
+      TestBed.resetTestingModule();
+      loadOverview.mockClear();
+
+      await show(startGreetingOf({ facts: factsOf({ firstStep: 'None', newNotes: 2 }) }));
+      expect(loadOverview).not.toHaveBeenCalled();
+      expect(reminder()).toBeNull();
     });
   });
 });

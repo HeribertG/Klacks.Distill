@@ -319,6 +319,8 @@
   "assistant.error.too-many-rounds": "L'assistente avrebbe avuto bisogno di troppi passaggi. Fai una domanda più precisa.",
   "assistant.error.turn-running": "Si sta ancora rispondendo a un'altra domanda. Aspetta un attimo e riprova.",
   "assistant.error.unreachable": "Distill non è raggiungibile o la connessione è caduta. Riprova.",
+  "assistant.greeting.channel-continue": "Continua",
+  "assistant.greeting.channel-reminder": "Ancora aperti nella guida ai canali: {{names}}.",
   "assistant.greeting.close": "Chiudi il saluto",
   "assistant.greeting.fact.due-today.one": "{{count}} scadenza oggi.",
   "assistant.greeting.fact.due-today.other": "{{count}} scadenze oggi.",

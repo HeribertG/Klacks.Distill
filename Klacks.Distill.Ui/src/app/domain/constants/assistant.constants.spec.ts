@@ -49,6 +49,7 @@ describe('assistant constants', () => {
       'error',
       'action_proposed',
       'action_result',
+      'navigate',
     ]);
   });
 });

@@ -251,6 +251,9 @@ export class AssistantTurnService {
       case 'action-result':
         this.showResult(event.card);
         return null;
+      case 'navigate':
+        this.navigationRequests.next(event.sourceKind);
+        return answerKey;
       default:
         return answerKey;
     }

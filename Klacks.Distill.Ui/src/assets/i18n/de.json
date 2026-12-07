@@ -319,6 +319,8 @@
   "assistant.error.too-many-rounds": "Der Assistent hätte zu viele Schritte gebraucht. Stell eine genauere Frage.",
   "assistant.error.turn-running": "Eine andere Frage wird noch beantwortet. Warte einen Moment und versuch es noch einmal.",
   "assistant.error.unreachable": "Distill ist nicht erreichbar oder die Verbindung ist abgebrochen. Versuch es noch einmal.",
+  "assistant.greeting.channel-continue": "Weitermachen",
+  "assistant.greeting.channel-reminder": "Noch offen in der Kanal-Führung: {{names}}.",
   "assistant.greeting.close": "Begrüssung schliessen",
   "assistant.greeting.fact.due-today.one": "{{count}} Frist läuft heute ab.",
   "assistant.greeting.fact.due-today.other": "{{count}} Fristen laufen heute ab.",

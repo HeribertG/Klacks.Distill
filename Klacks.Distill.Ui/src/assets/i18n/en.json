@@ -319,6 +319,8 @@
   "assistant.error.too-many-rounds": "The assistant would have needed too many steps. Ask a more specific question.",
   "assistant.error.turn-running": "Another question is still being answered. Wait a moment and try again.",
   "assistant.error.unreachable": "Distill cannot be reached, or the connection broke. Try again.",
+  "assistant.greeting.channel-continue": "Continue",
+  "assistant.greeting.channel-reminder": "Still open in the channel guide: {{names}}.",
   "assistant.greeting.close": "Close the greeting",
   "assistant.greeting.fact.due-today.one": "{{count}} deadline is due today.",
   "assistant.greeting.fact.due-today.other": "{{count}} deadlines are due today.",

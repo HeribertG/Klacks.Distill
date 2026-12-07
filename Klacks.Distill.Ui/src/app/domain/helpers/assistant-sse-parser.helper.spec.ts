@@ -140,6 +140,34 @@ describe('parseSseText', () => {
     expect(parseSseText('', 'event: content\ndata: {"text":\ndata: "two"}\n\n').events).toEqual([{ kind: 'content', text: 'two' }]);
   });
 
+  it('reads a navigate event to the add dialog of a known kind', () => {
+    expect(parseSseText('', frame('navigate', '{"target":"add_account","kind":"Telegram"}')).events).toEqual([
+      { kind: 'navigate', sourceKind: 'Telegram' },
+    ]);
+    expect(parseSseText('', frame('navigate', '{"target":"add_account","kind":"HackerNews"}')).events).toEqual([
+      { kind: 'navigate', sourceKind: 'HackerNews' },
+    ]);
+  });
+
+  it.each([
+    '{"target":"settings","kind":"Telegram"}',
+    '{"target":"Add_Account","kind":"Telegram"}',
+    '{"target":"add_account ","kind":"Telegram"}',
+    '{"kind":"Telegram"}',
+    '{"target":"add_account"}',
+    '{"target":"add_account","kind":"Fax"}',
+    '{"target":"add_account","kind":"telegram"}',
+    '{"target":"add_account","kind":" Telegram"}',
+    '{"target":"add_account","kind":3}',
+    '{"target":"add_account","kind":["Telegram"]}',
+    '{"target":"add_account","kind":"constructor"}',
+    '{"target":"add_account","kind":"toString"}',
+    '{"target":"add_account","kind":null}',
+    '["add_account","Telegram"]',
+  ])('ignores a navigate event that is not exactly the add dialog of a known kind: %s', (data) => {
+    expect(parseSseText('', frame('navigate', data) + frame('done', '{}')).events).toEqual([{ kind: 'done' }]);
+  });
+
   it('keeps the characters of a text exactly, line breaks included', () => {
     const data = JSON.stringify({ text: 'a\n\nb' });
 

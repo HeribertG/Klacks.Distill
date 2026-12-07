@@ -21,6 +21,8 @@
  * @param speaking - The greeting is being read aloud
  * @param guideStep - The first step a welcome names, which the bubble offers to lead the owner to; null for any other greeting and
  *   after declineGuide ("later"), which holds until reset, also when the bar is folded and unfolded
+ * @param channelReminder - A full greeting carries the reminder of the channel guide (ContinueChannelSetup), shown apart from the
+ *   sentence (never read aloud, never sent to the model); false after declineReminder ("later") until reset
  */
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -33,7 +35,9 @@ import { seenMarkOf } from '../../domain/helpers/seen-mark.helper';
 import { ShownGreeting } from '../../domain/models/assistant/shown-greeting.interface';
 import { StartGreetingAnswer } from '../../domain/models/assistant/start-greeting-answer.interface';
 import { StartGreetingRequest } from '../../domain/models/assistant/start-greeting-request.interface';
+import { GreetingFirstStep } from '../../domain/models/assistant/greeting-first-step.type';
 import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step.type';
+import { isWelcomeStep } from '../../domain/helpers/greeting-welcome-step.helper';
 import { DataStartGreetingService } from '../../infrastructure/api/data-start-greeting.service';
 import { PreferenceStorageService } from '../../infrastructure/storage/preference-storage.service';
 import { LanguageService } from '../preferences/language.service';
@@ -44,6 +48,7 @@ import { AssistantTurnService } from './assistant-turn.service';
 
 const GREETING_PART_SEPARATOR = ' ';
 const COUNT_PARAMETER = 'count';
+const CHANNEL_REMINDER_STEP: GreetingFirstStep = 'ContinueChannelSetup';
 
 @Injectable({ providedIn: 'root' })
 export class StartGreetingService {
@@ -60,6 +65,7 @@ export class StartGreetingService {
   private readonly languageLoaded = toSignal(this.translate.onLangChange, { initialValue: null });
   private readonly autoSpeakPending = signal(false);
   private readonly guideDeclined = signal(false);
+  private readonly reminderDeclined = signal(false);
   private requested = false;
   private dismissed = false;
   private request: Subscription | null = null;
@@ -76,8 +82,12 @@ export class StartGreetingService {
   readonly guideStep = computed<GuidedFirstStep | null>(() => {
     const answer = this.shown()?.answer;
     const step = answer?.facts.firstStep;
-    if (this.guideDeclined() || answer === undefined || answer.kind === 'Short' || step === undefined || step === 'None') return null;
+    if (this.guideDeclined() || answer === undefined || answer.kind === 'Short' || !isWelcomeStep(step)) return null;
     return step;
+  });
+  readonly channelReminder = computed(() => {
+    const answer = this.shown()?.answer;
+    return !this.reminderDeclined() && answer?.kind === 'Full' && answer.facts.firstStep === CHANNEL_REMINDER_STEP;
   });
 
   constructor() {
@@ -120,6 +130,10 @@ export class StartGreetingService {
     this.guideDeclined.set(true);
   }
 
+  declineReminder(): void {
+    this.reminderDeclined.set(true);
+  }
+
   stopSpeaking(): void {
     this.speech.stop();
   }
@@ -131,6 +145,7 @@ export class StartGreetingService {
     this.bubble.set(false);
     this.autoSpeakPending.set(false);
     this.guideDeclined.set(false);
+    this.reminderDeclined.set(false);
     this.dismissed = false;
   }
 

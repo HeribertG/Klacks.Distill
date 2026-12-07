@@ -5,7 +5,9 @@
  * is the one line "welcome back". A full greeting is an opening of the day part (one of three variants) and then at most two of the
  * facts that are not zero, in the order of their weight (a lost sign-in, an account that cannot be read, overdue, due today, urgent,
  * due tomorrow, new); when no fact is left, the line "nothing urgent". A fresh installation that still lacks a first setup step gets
- * the welcome instead: glad you chose Distill, help with the setup, and that first step (an AI provider, else a first source). Each fact has a key for one and a key for several. nextGreetingVariant
+ * the welcome instead: glad you chose Distill, help with the setup, and that first step (an AI provider, else a first source). The
+ * reminder of the channel guide (ContinueChannelSetup) is no welcome: that greeting stays the normal one, and the reminder is shown
+ * apart from the sentence. Each fact has a key for one and a key for several. nextGreetingVariant
  * gives the number of the opening after the one used last, so the same opening never comes twice in a row.
  * @param answer - The greeting the API answered
  * @param variant - Which of the three openings of the day part to use
@@ -25,6 +27,7 @@ import { GreetingPart } from '../models/assistant/greeting-part.interface';
 import { StartGreetingAnswer } from '../models/assistant/start-greeting-answer.interface';
 import { StartGreetingFacts } from '../models/assistant/start-greeting-facts.interface';
 import { GreetingVariantValue } from '../models/preferences/greeting-variant-value.type';
+import { isWelcomeStep } from './greeting-welcome-step.helper';
 
 interface FactRule {
   readonly countOf: (facts: StartGreetingFacts) => number;
@@ -51,7 +54,7 @@ const factParts = (facts: StartGreetingFacts): GreetingPart[] =>
 export function greetingPartsOf(answer: StartGreetingAnswer, variant: GreetingVariantValue): GreetingPart[] {
   if (answer.kind === 'Short') return [{ key: GREETING_SHORT_KEY, count: 0 }];
   const firstStep = answer.facts.firstStep;
-  if (firstStep !== undefined && firstStep !== 'None') {
+  if (isWelcomeStep(firstStep)) {
     return [
       { key: GREETING_WELCOME_KEY, count: 0 },
       { key: GREETING_FIRST_STEP_KEYS[firstStep], count: 0 },

@@ -319,6 +319,8 @@
   "assistant.error.too-many-rounds": "L'assistant aurait eu besoin de trop d'étapes. Posez une question plus précise.",
   "assistant.error.turn-running": "Une autre question est encore en cours de réponse. Attendez un instant et réessayez.",
   "assistant.error.unreachable": "Distill est injoignable ou la connexion a été coupée. Réessayez.",
+  "assistant.greeting.channel-continue": "Continuer",
+  "assistant.greeting.channel-reminder": "Encore ouverts dans le guide des canaux : {{names}}.",
   "assistant.greeting.close": "Fermer la salutation",
   "assistant.greeting.fact.due-today.one": "{{count}} échéance aujourd’hui.",
   "assistant.greeting.fact.due-today.other": "{{count}} échéances aujourd’hui.",

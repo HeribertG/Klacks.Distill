@@ -19,6 +19,7 @@ export const AssistantEventNames = {
   ERROR: 'error',
   ACTION_PROPOSED: 'action_proposed',
   ACTION_RESULT: 'action_result',
+  NAVIGATE: 'navigate',
 } as const;
 
 export const ASSISTANT_ERROR_KEYS: Readonly<Record<AssistantErrorCode, string>> = {

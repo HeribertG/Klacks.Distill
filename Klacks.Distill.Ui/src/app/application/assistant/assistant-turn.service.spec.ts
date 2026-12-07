@@ -131,6 +131,17 @@ describe('AssistantTurnService', () => {
       expect(service.currentSkill()).toBeNull();
     });
 
+    it('passes a navigate event on once as a navigation and adds no line to the history', async () => {
+      const kinds: string[] = [];
+      service.navigations.subscribe((kind) => kinds.push(kind));
+      const turn = service.send('Connect Telegram');
+      await fake.push({ kind: 'navigate', sourceKind: 'Telegram' }, { kind: 'content', text: 'Opened.' }, { kind: 'done' }, null);
+      await turn;
+
+      expect(kinds).toEqual(['Telegram']);
+      expect(service.messages().map((line) => line.content)).toEqual(['Connect Telegram', 'Opened.']);
+    });
+
     it('keeps the error code of an error event and not any text', async () => {
       const turn = service.send('Hi');
       await fake.push({ kind: 'error', code: 'BudgetUsedUp' }, null);
@@ -479,5 +490,51 @@ describe('AssistantTurnService', () => {
       http.expectOne(`${ACTIONS_URL}/log/l-1/undo`).flush({ code: 'NotUndoable' }, { status: 409, statusText: 'Conflict' });
       expect(cards()[0].card).toEqual(expect.objectContaining({ state: 'executed', canUndo: false }));
     });
+  });
+});
+
+describe('AssistantTurnService with the real stream reader: the navigate event', () => {
+  const streamOf = (text: string): Response =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(text));
+          controller.close();
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+    );
+  const navigate = (data: string): string => `event: navigate\ndata: ${data}\n\n`;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
+  });
+
+  it('acts only on the add dialog of a known kind and ignores every other target or kind of the server', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        streamOf(
+          navigate('{"target":"settings","kind":"Signal"}') +
+            navigate('{"target":"add_account","kind":"Fax"}') +
+            navigate('{"target":"add_account","kind":"signal"}') +
+            navigate('{"target":"add_account","kind":"__proto__"}') +
+            navigate('{"target":"add_account","kind":"Mastodon"}') +
+            'event: done\ndata: {}\n\n',
+        ),
+      ),
+    );
+    TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: SessionExpiryService, useValue: { end: vi.fn() } }],
+    });
+    const turns = TestBed.inject(AssistantTurnService);
+    const kinds: string[] = [];
+    turns.navigations.subscribe((kind) => kinds.push(kind));
+
+    await turns.send('Open it');
+
+    expect(kinds).toEqual(['Mastodon']);
   });
 });

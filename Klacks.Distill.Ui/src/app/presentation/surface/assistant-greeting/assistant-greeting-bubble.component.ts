@@ -7,19 +7,27 @@
  * timer: it stays until it is closed, Esc is pressed, the owner types or asks, or the overlay is opened (the overlay then shows
  * the greeting as its first line). Closing it also ends a voice that reads it. A welcome that names a first step also asks whether
  * it should lead the owner there, with two word buttons (an answer to a question, for which no icon really fits): "yes" closes the
- * bubble and opens the settings page at that step, "later" removes only the question and puts the focus on the close icon.
+ * bubble and opens the settings page at the AI, or for a first source the selection of the channel guide; "later" removes only the
+ * question and puts the focus on the close icon. A greeting with the reminder of the channel guide loads the guide's state once and
+ * names the channels still open under the sentence (never part of what is read aloud), with "continue" (closes the bubble and
+ * resumes the guide) and "later" (removes only the reminder and puts the focus on the close icon).
  * @param closed - Emits when the owner closed the bubble with its icon, so the bar can take the focus back
  */
-import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, Injector, output, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, output, untracked, viewChild } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
+import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
+import { CHANNEL_NAME_SEPARATOR } from '../../../domain/constants/channel-setup.constants';
+import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
 import { GuidedFirstStep } from '../../../domain/models/assistant/guided-first-step.type';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { ASSISTANT_GREETING_ICONS } from './assistant-greeting-icons.constants';
 import { AssistantGreetingSpeakComponent } from './assistant-greeting-speak.component';
+
+const SOURCE_STEP: GuidedFirstStep = 'ConnectSource';
 
 @Component({
   selector: 'app-assistant-greeting-bubble',
@@ -33,10 +41,29 @@ export class AssistantGreetingBubbleComponent {
   protected readonly speech = inject(AssistantSpeechService);
   protected readonly icons = ASSISTANT_GREETING_ICONS;
   private readonly guide = inject(FirstStepGuideService);
+  private readonly channelGuide = inject(ChannelSetupGuideService);
+  private readonly translate = inject(TranslateService);
   private readonly injector = inject(Injector);
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
 
+  protected readonly reminderNames = computed(() => {
+    const overview = this.channelGuide.overview();
+    if (overview === null) return '';
+    return overview.open
+      .map((kind) => this.translate.instant(channelTextKey(overview.channels.find((channel) => channel.kind === kind)?.nameKey)))
+      .join(CHANNEL_NAME_SEPARATOR);
+  });
+
   readonly closed = output<void>();
+
+  constructor() {
+    let loaded = false;
+    effect(() => {
+      if (loaded || !this.greeting.channelReminder()) return;
+      loaded = true;
+      untracked(() => this.channelGuide.loadOverview());
+    });
+  }
 
   protected close(): void {
     this.hide();
@@ -45,11 +72,26 @@ export class AssistantGreetingBubbleComponent {
 
   protected lead(step: GuidedFirstStep): void {
     this.hide();
-    this.guide.lead(step);
+    if (step === SOURCE_STEP) this.channelGuide.openSelection();
+    else this.guide.lead(step);
   }
 
   protected later(): void {
     this.greeting.declineGuide();
+    this.focusClose();
+  }
+
+  protected continueChannels(): void {
+    this.hide();
+    this.channelGuide.continueGuide();
+  }
+
+  protected laterChannels(): void {
+    this.greeting.declineReminder();
+    this.focusClose();
+  }
+
+  private focusClose(): void {
     afterNextRender(() => this.closeButton()?.nativeElement.focus(), { injector: this.injector });
   }
 
