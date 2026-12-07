@@ -14,6 +14,7 @@ import { FirstStepGuideService } from '../assistant/first-step-guide.service';
 import { ChannelSetupGuideService } from './channel-setup-guide.service';
 
 const SERVER_ERROR = 500;
+const UNAUTHORIZED = 401;
 
 describe('ChannelSetupGuideService', () => {
   let guide: ChannelSetupGuideService;
@@ -200,6 +201,16 @@ describe('ChannelSetupGuideService', () => {
 
     expect(guide.errorKey()).toBe('channel-setup.error');
     expect(guide.view()).toBe('selection');
+    expect(guide.busy()).toBe(false);
+  });
+
+  it('an ended session shows no error, because the session interceptor opens the sign-in', () => {
+    guide.openSelection();
+    chooseAnswer = () => throwError(() => new HttpErrorResponse({ status: UNAUTHORIZED }));
+
+    guide.choose(['Telegram']);
+
+    expect(guide.errorKey()).toBeNull();
     expect(guide.busy()).toBe(false);
   });
 });

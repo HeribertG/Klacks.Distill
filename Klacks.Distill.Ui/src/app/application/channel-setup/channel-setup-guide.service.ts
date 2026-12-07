@@ -7,7 +7,8 @@
  * (button "Kanal mit Hilfe hinzufügen", the welcome of the greeting); continueGuide resumes it (the greeting's reminder). For the
  * current kind it opens the settings at the accounts and asks the accounts card, through pendingAdd, to open the add dialog of that
  * kind. accountsChanged (the card's account list changed) reloads the state and moves on; the last kind finishes the guide. A navigate
- * request of the assistant only opens the dialog of that kind. The service never sees a credential.
+ * request of the assistant only opens the dialog of that kind. The service never sees a credential. A 401 shows no error: the session
+ * interceptor already opens the sign-in.
  * @param overview - The last answer of the server, null before the first
  * @param view - What the bubble at the assistant bar shows
  * @param current - The kind the guide walks now, null when none
@@ -20,6 +21,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import { CHANNEL_SETUP_ERROR_KEY } from '../../domain/constants/channel-setup.constants';
+import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step.type';
 import { ChannelGuideProgress } from '../../domain/models/channel-setup/channel-guide-progress.interface';
 import { ChannelGuideView } from '../../domain/models/channel-setup/channel-guide-view.type';
@@ -29,6 +31,7 @@ import { DataChannelSetupService } from '../../infrastructure/api/data-channel-s
 import { AssistantBarCollapseService } from '../assistant/assistant-bar-collapse.service';
 import { AssistantTurnService } from '../assistant/assistant-turn.service';
 import { FirstStepGuideService } from '../assistant/first-step-guide.service';
+import { statusOf } from '../shared/http-status.helper';
 
 const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
 const FIRST_POSITION = 1;
@@ -154,9 +157,9 @@ export class ChannelSetupGuideService {
         this.running.set(false);
         then(value);
       },
-      error: () => {
+      error: (error: unknown) => {
         this.running.set(false);
-        this.failure.set(CHANNEL_SETUP_ERROR_KEY);
+        if (statusOf(error) !== HttpStatus.UNAUTHORIZED) this.failure.set(CHANNEL_SETUP_ERROR_KEY);
       },
     });
   }
