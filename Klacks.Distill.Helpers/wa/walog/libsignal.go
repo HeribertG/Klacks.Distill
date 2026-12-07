@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-package logsink
+package walog
 
 import "go.mau.fi/libsignal/logger"
 

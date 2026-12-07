@@ -111,10 +111,10 @@ clang/libclang, CMake, Ninja and zlib, protoc from its release; protobuf-parse f
 AGPL-3.0-only. libsignal is AGPL-3.0-only, mautrix-signal AGPL-3.0-or-later (its licence exceptions cover only Beeper and
 Element). Anyone who distributes a binary must offer the complete corresponding source, including these scripts and pins.
 
-Through the shared core (`core/logsink`) the module also depends on whatsmeow (MPL-2.0) and `go.mau.fi/libsignal` (GPL-3.0,
-the WhatsApp side's pure-Go libsignal), so `distill-sm` links two WhatsApp-side packages it does not need
-(`whatsmeow/util/log`, `libsignal/logger`). Moving that part of `logsink` into `wa/` is an open follow-up, to be settled before
-the notices (plan B).
+`distill-sm` links no WhatsApp-side code. Until 2026-12-07 the shared `core/logsink` carried the WhatsApp logger bridge and
+pulled in `whatsmeow/util/log` (MPL-2.0) and `go.mau.fi/libsignal/logger` (GPL-3.0); that part now lives in `wa/walog`, and
+`go list -deps ./cmd/distill-sm` lists neither module. `go.sum` still holds their checksums because a test of the shared core
+(`core/sqlitestore`, its whatsmeow store test) imports whatsmeow; test code is not part of the binary.
 
 Notices that a distributed binary still needs (not yet collected): BoringSSL (Apache-2.0 and its other licences, `LICENSE` of
 the boring `signal-v5.3.0` checkout), LLVM libc++ and libunwind (Apache-2.0 WITH LLVM-exception, from llvm-mingw), winpthreads

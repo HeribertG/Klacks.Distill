@@ -22,6 +22,7 @@ import (
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/sqlitestore"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/mapper"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/walog"
 )
 
 const (
@@ -84,7 +85,7 @@ func (a *Adapter) Open(ctx context.Context, p session.StartParams, ev session.Ev
 	if err != nil {
 		return nil, err
 	}
-	container := sqlstore.NewWithDB(db, sqliteDialect, a.log.WhatsAppLogger())
+	container := sqlstore.NewWithDB(db, sqliteDialect, walog.New(a.log))
 	if err := container.Upgrade(ctx); err != nil {
 		_ = db.Close()
 		return nil, session.ErrStoreUnreadable
@@ -95,7 +96,7 @@ func (a *Adapter) Open(ctx context.Context, p session.StartParams, ev session.Ev
 		return nil, session.ErrStoreUnreadable
 	}
 	setDeviceName(p.DeviceName)
-	cli := whatsmeow.NewClient(device, a.log.WhatsAppLogger())
+	cli := whatsmeow.NewClient(device, walog.New(a.log))
 	cli.SynchronousAck = true
 	cli.EnableDecryptedEventBuffer = false
 	cli.ManualHistorySyncDownload = true

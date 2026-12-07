@@ -17,6 +17,7 @@ import (
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/session"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/storefs"
 	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/adapter"
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/wa/walog"
 )
 
 const network = "whatsapp"
@@ -44,7 +45,7 @@ func newWhatsApp(sink *logsink.Sink) session.Adapter { return adapter.New(sink, 
 func runWith(stdin io.Reader, stdout, stderr io.Writer, newAdapter func(*logsink.Sink) session.Adapter, exit func(int)) int {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
 	log.SetOutput(io.Discard)
-	logsink.SilenceLibsignal()
+	walog.SilenceLibsignal()
 	sink := logsink.New(stderr, time.Now)
 	sink.SetTripwire(func() { exit(session.ExitTripwire) })
 	ticker := time.NewTicker(session.HeartbeatInterval)

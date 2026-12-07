@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-package logsink
+package walog
 
 import (
 	"bytes"
@@ -11,6 +11,8 @@ import (
 
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
+
+	"github.com/HeribertG/Klacks.Distill/Klacks.Distill.Helpers/core/logsink"
 )
 
 var (
@@ -24,6 +26,20 @@ func node(tag string, attrs waBinary.Attrs, children ...waBinary.Node) waBinary.
 		n.Content = children
 	}
 	return n
+}
+
+func TestTheBridgeWritesOnlyFixedCodesAndNoText(t *testing.T) {
+	var out bytes.Buffer
+	bridge := New(logsink.New(&out, time.Now))
+	bridge.Warnf("failed for +4915112345678 text %s", "secret message")
+	bridge.Errorf("boom %v", "key AAECAwQ")
+	bridge.Infof("chat %s", "secret group")
+	bridge.Debugf("text %s", "secret text")
+	got := out.String()
+	want := "{\"level\":\"warning\",\"code\":\"libraryWarning\"}\n{\"level\":\"error\",\"code\":\"libraryError\"}\n"
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
 }
 
 func TestForbiddenOutgoing(t *testing.T) {
@@ -67,11 +83,11 @@ func TestForbiddenOutgoing(t *testing.T) {
 
 func TestTheLibraryLogsAnOutgoingNodeWithPercentSAndAPointer(t *testing.T) {
 	var out bytes.Buffer
-	s := New(&out, time.Now)
+	s := logsink.New(&out, time.Now)
 	tripped := 0
 	s.SetTripwire(func() { tripped++ })
 	n := node("presence", waBinary.Attrs{"type": "available"})
-	s.WhatsAppLogger().Sub("Send").Debugf("%s", &n)
+	New(s).Sub("Send").Debugf("%s", &n)
 	if tripped != 1 {
 		t.Fatalf("tripped %d times", tripped)
 	}
@@ -79,9 +95,9 @@ func TestTheLibraryLogsAnOutgoingNodeWithPercentSAndAPointer(t *testing.T) {
 
 func TestTheTripwireEndsTheHelperOnAForbiddenNodeAndWritesOnlyACode(t *testing.T) {
 	var out bytes.Buffer
-	s := New(&out, time.Now)
+	s := logsink.New(&out, time.Now)
 	tripped := 0
-	logger := s.WhatsAppLogger().Sub("Send")
+	logger := New(s).Sub("Send")
 	s.SetTripwire(func() { tripped++ })
 	n := node("receipt", waBinary.Attrs{"id": "SECRETMESSAGEID", "to": other, "type": "read"})
 	logger.Debugf("%s", &n)
@@ -98,10 +114,10 @@ func TestTheTripwireEndsTheHelperOnAForbiddenNodeAndWritesOnlyACode(t *testing.T
 
 func TestTheTripwireLetsTheLibrarysOwnHousekeepingPass(t *testing.T) {
 	var out bytes.Buffer
-	s := New(&out, time.Now)
+	s := logsink.New(&out, time.Now)
 	tripped := 0
 	s.SetTripwire(func() { tripped++ })
-	logger := s.WhatsAppLogger().Sub("Send")
+	logger := New(s).Sub("Send")
 	for _, n := range []waBinary.Node{
 		node("receipt", waBinary.Attrs{"id": "A1", "to": other, "type": "inactive"}),
 		node("receipt", waBinary.Attrs{"id": "A1", "to": other, "type": "retry"}),
@@ -117,16 +133,16 @@ func TestTheTripwireLetsTheLibrarysOwnHousekeepingPass(t *testing.T) {
 
 func TestOnlyTheSendLoggerWatchesAndWithoutATripwireNothingHappens(t *testing.T) {
 	var out bytes.Buffer
-	s := New(&out, time.Now)
+	s := logsink.New(&out, time.Now)
 	n := node("presence", waBinary.Attrs{"type": "available"})
-	s.WhatsAppLogger().Sub("Send").Debugf("%s", &n)
+	New(s).Sub("Send").Debugf("%s", &n)
 	tripped := 0
 	s.SetTripwire(func() { tripped++ })
-	s.WhatsAppLogger().Sub("Recv").Debugf("%s", &n)
-	s.WhatsAppLogger().Debugf("%s", &n)
-	s.WhatsAppLogger().Sub("Send").Sub("Deeper").Debugf("%s", &n)
-	s.WhatsAppLogger().Sub("Send").Debugf("not a node")
-	s.WhatsAppLogger().Sub("Send").Debugf("%s %s", &n, &n)
+	New(s).Sub("Recv").Debugf("%s", &n)
+	New(s).Debugf("%s", &n)
+	New(s).Sub("Send").Sub("Deeper").Debugf("%s", &n)
+	New(s).Sub("Send").Debugf("not a node")
+	New(s).Sub("Send").Debugf("%s %s", &n, &n)
 	if tripped != 0 || out.Len() != 0 {
 		t.Fatalf("tripped %d, stderr %q", tripped, out.String())
 	}

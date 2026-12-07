@@ -292,13 +292,6 @@ func TestTheTripFunctionOfTheAdapterFactoryExitsWithCodeFive(t *testing.T) {
 	expectTripExit(t, h)
 }
 
-func TestTheSinkTripwireExitsWithCodeFive(t *testing.T) {
-	h := startHelper(t, &sessiontest.Fake{})
-	h.next()
-	go h.sink.WhatsAppLogger().Sub("Send").Debugf("%s", `<presence type="available"/>`)
-	expectTripExit(t, h)
-}
-
 func expectTripExit(t *testing.T, h *helperRun) {
 	t.Helper()
 	select {

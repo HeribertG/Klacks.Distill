@@ -39,7 +39,7 @@
 // build constraints (windows, linux, amd64, arm64, cgo, Go versions; no // +build, every file built by some release target), no
 // testdata, "." or "_" directory outside the guards' testdata, only test files in sm/guard, no replace directive but the Signal
 // helper's own-module replace, no package that imports a library package outside the data packages together with a reflective
-// decoder (ReflectiveImports; core/logsink is excused for its own log lines), no vendor folder and no go.work up to the
+// decoder (ReflectiveImports, excuses in ReflectiveImportExcuses), no vendor folder and no go.work up to the
 // repository root. The loads keep only -buildvcs=false of the caller's GOFLAGS, add
 // -mod=readonly and set GOWORK=off and GOPACKAGESDRIVER=off.
 //

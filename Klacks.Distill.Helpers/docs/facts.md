@@ -181,7 +181,7 @@ any of them. The things the library does send by itself are listed under H9.
   `receipt` with `type="read"`, `"read-self"` or `"played"`, and `message` without `category="peer"`. Not built here (Task 19).
 - **`util/log` is not a data package.** It cannot reach the network, but `waLog.Stdout(module, minLevel, color)` (`util/log/log.go:81`) writes every log line, including
   whatever the library formats into it, with `fmt.Printf` to stdout (`:65`), which is the contract channel. It was in the plan's `DataPackages`, so a call to it would have passed the guard. Removed
-  from `DataPackages`; a call is now "not allow-listed" (`bad.go` pins it). The helper's own bridge (`core/logsink`) only implements the `Logger` interface and calls nothing of the package.
+  from `DataPackages`; a call is now "not allow-listed" (`bad.go` pins it). The helper's own bridge (`core/logsink`, since 2026-12-07 `wa/walog`) only implements the `Logger` interface and calls nothing of the package.
   Task 20's leak scan should still assert that nothing but contract lines reaches stdout.
 - **Allow-list entries added** (all resolved by the guard on real calls in `guard/testdata/bad/good`): `GetLatestVersion`, `store.SetWAVersion`, `store.SetOSInfo` (start);
   `store.ContactStore.GetContact`, `store.LIDStore.GetLIDForPN`, `store.LIDStore.GetPNForLID`, `store.Device.GetJID`, `store.Device.GetLID`, `Client.GetGroupInfo` (read).
@@ -260,7 +260,7 @@ any of them. The things the library does send by itself are listed under H9.
   `fmt.Print*`, `println(`, `log.Print/Fatal/Panic`; generators, examples and tests ignored):
   1. `go.mau.fi/libsignal@v0.2.3/logger` (pure-Go protocol library under whatsmeow; nothing calls `logger.Setup`): its default logger prints Info, Warning and Error
      lines with `fmt.Println` to **stdout** (`DefaultLogger.go:21`; Debug is discarded); the library has 58 call sites at all levels, many of them `logger.Error("Error deserializing ...: ", err)`. **This was a real
-     hole: a corrupt incoming message would have put a non-JSON line with the library's error text on the contract channel.** Closed by `logsink.SilenceLibsignal`
+     hole: a corrupt incoming message would have put a non-JSON line with the library's error text on the contract channel.** Closed by `logsink.SilenceLibsignal` (since 2026-12-07 `walog.SilenceLibsignal`)
      (called first in `runWith`); `TestTheSignalProtocolLibraryWritesNothingToStdout` fails with the original default (seen: `[ERROR] ... Error deserializing session: ...` on stdout), and
      `TestTheStandardLoggersAreSilenced` checks it through `runWith`. `go.mau.fi/libsignal` is now a direct requirement in `go.mod` (the `// indirect` comment was dropped by hand; `go mod tidy` was not run).
   2. `go.mau.fi/whatsmeow/util/log.Stdout` (`log.go:65`, `fmt.Printf`): never called; the guard refuses it (`bad.go`).
@@ -659,10 +659,10 @@ Source read in the module cache: mautrix-signal `febc9a6`, google.golang.org/grp
   adapter's up to 10 s drain (`provisioningDrain`) and a 5 s reload (`reloadWait`), about 135 s; 160 s lies above that and above
   Distill's 130 s, so the window never cuts a link that the library or Distill would still let finish. The value was chosen with that
   margin; no other reason is recorded in code or commits.
-- **`sink.SetTripwire` in `cmd/distill-sm/main.go`.** It arms `core/logsink`'s tripwire, which reads only the WhatsApp logger path
-  (`core/logsink/walog.go`, whatsmeow's send log). signalmeow never logs through it, so for `distill-sm` it guards nothing; the Signal
-  tripwire is the adapter's (`zbridge` + `netfilter`, same `trip` function). The call stays until the WhatsApp part of `logsink` moves
-  into `wa/` (open follow-up from Task 3).
+- **`sink.SetTripwire` in `cmd/distill-sm/main.go`.** It armed `core/logsink`'s tripwire, which reads only the WhatsApp logger path
+  (whatsmeow's send log). signalmeow never logs through it, so for `distill-sm` it guarded nothing; the Signal tripwire is the
+  adapter's (`zbridge` + `netfilter`, same `trip` function). Removed with the 2026-12-07 logsink split (below), together with the
+  test that fired it through the WhatsApp logger.
 - **After `loggedOut` the keys stay (final review, 2026-12-06).** signalmeow only forwards `SignalConnectionEventLoggedOut`
   (`receiving.go:232-236`) or `events.LoggedOut` (`keys.go:642`); it deletes nothing. The adapter only reports `Terminal(loggedOut)`
   (`sm/adapter/connection.go`, `handler.go`), and the engine writes `bye` and exits 0 (`core/session/connection.go` `onTerminal`). So,
@@ -726,3 +726,18 @@ All eight builds and `compare` green: vet, `go test ./...` (`-race` on Linux) in
 Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188ae49a41d82fa947c9`,
 `probe_sha256=d7955d4f6503d67634c6ad548fcc1b281c97f3f5c449ce39291634f5bfb7542b`. The previous run 47685788572 was red on Windows only
 (test cleanup order, fixed).
+
+## 2026-12-07 logsink split (plan B, task B0)
+
+- Moved from `core/logsink` into the new package `wa/walog`: the whatsmeow logger bridge (`walog.New(sink)`, before
+  `Sink.WhatsAppLogger()`), the send tripwire on the `Send` sub-logger, `ForbiddenOutgoing` and `SilenceLibsignal`, with their tests.
+  `core/logsink` keeps the neutral sink and `SetTripwire`, plus a new accessor `Tripwire()` that `wa/walog` reads at every outgoing
+  node (late binding as before: the logger may be built before the tripwire is set). Codes, log lines and exit 5 are unchanged.
+- `core/logsink` imports no library any more (`encoding/json`, `io`, `sync`, `time`), so its `ReflectiveImportExcuses` entry is gone;
+  `wa/walog` imports `whatsmeow/util/log` and `libsignal/logger` but no reflective package.
+- `distill-sm`: `sink.SetTripwire(trip)` removed (it guarded nothing for Signal). `go list -deps ./cmd/distill-sm` lists neither
+  `go.mau.fi/whatsmeow` nor `go.mau.fi/libsignal`; after `go mod tidy` `sm/go.mod` no longer requires them, `sm/go.sum` keeps their
+  checksums because the test of `core/sqlitestore` (a package of the replaced root module in the sm module's `all`) imports
+  whatsmeow's store.
+- Root module: the module set of `go list -deps ./cmd/...` is identical before and after (the package set gains only `wa/walog`), so
+  the helpers' licence notices are unchanged.
