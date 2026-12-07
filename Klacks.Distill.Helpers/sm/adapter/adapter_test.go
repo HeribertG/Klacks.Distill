@@ -184,11 +184,16 @@ func TestALinkReloadsTheDeviceAndAssignsTheMemoryBufferAgain(t *testing.T) {
 	a, rec, _ := openAdapter(t, p)
 	aci := uuid.New()
 	putDevice(t, p, aci)
-	responses := make(chan signalmeow.ProvisioningResponse, 2)
+	continued := 0
+	responses := make(chan signalmeow.ProvisioningResponse, 3)
 	responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningURLReceived, ProvisioningURL: "sgnl://linkdevice?uuid=x"}
+	responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningProcessingResponse, AllowContinue: func() { continued++ }}
 	responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningDataReceived, ProvisioningData: &store.DeviceData{ACI: aci}}
 	a.followProvisioning(context.Background(), responses)
 
+	if continued != 1 {
+		t.Fatalf("AllowContinue called %d times, want once after the scan", continued)
+	}
 	calls := rec.list()
 	if len(calls) != 3 || !strings.HasPrefix(calls[0], "linkStep qr sgnl://linkdevice?uuid=x ") || calls[1] != "linked 42" || calls[2] != "state idle" {
 		t.Fatalf("calls %q", joined(calls))
@@ -264,6 +269,23 @@ func TestACancelAtTheEndOfProvisioningStillReportsTheStoredDevice(t *testing.T) 
 	}
 	if a.ownACI() != aci {
 		t.Fatal("the late device was not adopted")
+	}
+}
+
+func TestACancelledLinkIsNotContinuedAfterTheScan(t *testing.T) {
+	a, rec, _ := openAdapter(t, startParams(t))
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	continued := 0
+	responses := make(chan signalmeow.ProvisioningResponse, 2)
+	responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningProcessingResponse, AllowContinue: func() { continued++ }}
+	responses <- signalmeow.ProvisioningResponse{State: signalmeow.StateProvisioningError, Err: errors.New("timeout waiting for provisioning continue")}
+	a.followProvisioning(cancelled, responses)
+	if continued != 0 {
+		t.Fatal("a link Distill cancelled was continued")
+	}
+	if got := joined(rec.list()); got != "linkFailed cancelled" {
+		t.Fatalf("calls %q", got)
 	}
 }
 

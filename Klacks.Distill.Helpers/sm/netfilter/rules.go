@@ -62,10 +62,10 @@ const (
 
 // chatRules is the allow-list for web.SignalHTTPClient (WS handshakes and web.SendHTTPRequest / web.GetAttachment).
 var chatRules = []Rule{
-	// provisioning socket, PerformProvisioning (provisioning.go:97-101)
+	// provisioning socket, PerformProvisioning (provisioning.go:102-106)
 	{chatHost, http.MethodGet, websocketProvisioningPath, Exact},
 	// authed and unauthed chat sockets (web/signalwebsocket.go:274-279,304; client.go:131,146) and the link-confirm socket
-	// (provisioning.go:423-427); same URL, the authed one with userinfo
+	// (provisioning.go:440-444); same URL, the authed one with userinfo
 	{chatHost, http.MethodGet, websocketPath, Exact},
 	// storage manifest (storageservice.go:303)
 	{storageHost, http.MethodGet, "/v1/storage/manifest", Exact},
@@ -73,9 +73,9 @@ var chatRules = []Rule{
 	{storageHost, http.MethodGet, "/v1/storage/manifest/version/", Prefix},
 	// storage records, a read despite the verb (storageservice.go:415)
 	{storageHost, http.MethodPut, "/v1/storage/read", Exact},
-	// group read, fetchGroupWithMasterKey (groups.go:660); exact, /v2/groups/ and /v2/groups/logs/... are writes and history
+	// group read, fetchGroupWithMasterKey (groups.go:650); exact, /v2/groups/ and /v2/groups/logs/... are writes and history
 	{storageHost, http.MethodGet, "/v2/groups", Exact},
-	// contacts blob download by cdnNumber (receiving.go:810 -> attachments.go:87 -> web.GetAttachment, web/web.go:226-252)
+	// contacts blob download by cdnNumber (receiving.go:816 -> attachments.go:87 -> web.GetAttachment, web/web.go:226-252)
 	{cdn1Host, http.MethodGet, attachmentsPath, Prefix},
 	{cdn2Host, http.MethodGet, attachmentsPath, Prefix},
 	{cdn3Host, http.MethodGet, attachmentsPath, Prefix},

@@ -4,11 +4,11 @@
 # (rustup-init), PyPI JSON digests (libclang wheels). nasm publishes no digest: its value was computed on 2026-12-05 from two
 # downloads of the same file (trust on first use).
 
-mautrix_commit febc9a661a626a98cfcb4c76171cbd1e4830a7bf
-libsignal_commit 904c8dc8216073b078a5f2f5090e3da8382e6a92
-libsignal_version v0.106.1
+mautrix_commit a4e7a61c1e2c0cd7b0e56233fb6edacf7745633a
+libsignal_commit 10415b1cce9e96880e6c0161d0380ec133790efc
+libsignal_version v0.109.1
 rust_version 1.98.1
-source_date_epoch 1764806400
+source_date_epoch 1796499520
 
 rustup_x86_64-pc-windows-msvc 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-pc-windows-msvc/rustup-init.exe
 rustup_aarch64-pc-windows-msvc 407e0d72f81d26a01f9d032b8317908cbb2917ba22765474b682b41390792ad9 https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-pc-windows-msvc/rustup-init.exe

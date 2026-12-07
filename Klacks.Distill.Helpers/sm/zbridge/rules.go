@@ -44,12 +44,12 @@ const (
 	messagesPrefix = "/v1/messages/"
 	// messagesRoot is messagesPrefix without the separator; any PUT starting with it that has no valid destination is stopped.
 	messagesRoot = "/v1/messages"
-	// devicesPrefix is the unlink DELETE /v1/devices/<id> (provisioning.go:394, Unlink).
+	// devicesPrefix is the unlink DELETE /v1/devices/<id> (provisioning.go:411, Unlink).
 	devicesPrefix = "/v1/devices/"
 	// devicesRoot is devicesPrefix without the separator. Under it only the capabilities PUT and the own unlink pass; every other
 	// request (the transfer archive GET backup.go:298, any read or write of the device list) is stopped.
 	devicesRoot = "/v1/devices"
-	// capabilitiesPath is the capabilities PUT sent once per StartReceiveLoops (provisioning.go:386, receiving.go:273).
+	// capabilitiesPath is the capabilities PUT sent once per StartReceiveLoops (provisioning.go:403, receiving.go:273).
 	capabilitiesPath = "/v1/devices/capabilities"
 )
 
@@ -123,7 +123,7 @@ var allowedRequests = []wsRule{
 type Context struct {
 	// Own is the account's own ACI; when it is empty, malformed or a PNI, no message is allowed.
 	Own string
-	// OwnDevice is the helper's own device id (cli.Store.DeviceID, provisioning.go:394); below 1 no unlink is allowed.
+	// OwnDevice is the helper's own device id (cli.Store.DeviceID, provisioning.go:411); below 1 no unlink is allowed.
 	OwnDevice int
 	// Unlinking is true only while the helper itself runs Unlink.
 	Unlinking bool

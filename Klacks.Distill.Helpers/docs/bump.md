@@ -26,8 +26,9 @@ when they are green.
    nasm, protoc) changes; the sources of the digests are named at the top of `pins.txt`.
 3. Both `go.mod` files: `sm/go.mod` and `sm/guard/testdata/bad/go.mod` (`go get go.mau.fi/mautrix-signal@<commit>`, then
    `go mod tidy` in `sm`).
-4. The `libraryVersion` in the contract fixtures (`docs/helper-contract/` and its copy in
-   `Klacks.Distill.Helpers/contract/helper-contract/`); a change of the contract itself also needs `scripts\sync-contract.ps1`.
+4. The contract: the `libraryVersion` strings in the fixtures (`docs/helper-contract/`) are samples and stay as they are (a change
+   would need `scripts\sync-contract.ps1` and a new pinned commit in `contract/manifest_test.go`). Only a change of the contract
+   itself goes through `scripts\sync-contract.ps1`.
 5. `sm/zbridge/pin_test.go`: the call sites it pins in the library source (file and line, for example
    `web/signalwebsocket.go:590`).
 6. `sm/guard/provisioning_test.go` and `AllowedFields` in `sm/guard`: new fields of the library the helper writes.

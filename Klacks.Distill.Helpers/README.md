@@ -90,7 +90,7 @@ unsupported and can unlink or block this device at any time."
 
 Not affiliated with, endorsed by or sponsored by Signal or Signal Messenger LLC.
 
-Everything below comes from reading the pinned library source (mautrix-signal `febc9a6`, `docs/facts.md`, section "Signal") and
+Everything below comes from reading the pinned library source (mautrix-signal `a4e7a61`, `docs/facts.md`, section "Signal") and
 from the helper's own tests. Nothing has been run against Signal's network yet: the "Delivered" timing, the phone's
 notifications and the redelivery after a refused message or a crash are measured only by the supervised run with a second phone, which is still
 open. The user agent is the library's own (`signalmeow/0.1.0 libsignal/<version> go/<version>`). The device is linked by QR only

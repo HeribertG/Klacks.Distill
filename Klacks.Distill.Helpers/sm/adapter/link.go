@@ -19,7 +19,7 @@ import (
 
 const (
 	linkWindow = 160 * time.Second
-	// provisioningWindow is the library's own limit for the provisioning socket (provisioning.go:94).
+	// provisioningWindow is the library's own limit for the provisioning socket (provisioning.go:100).
 	provisioningWindow = 2 * time.Minute
 	// provisioningDrain bounds the wait for the library's last responses after the link context ended.
 	provisioningDrain = 10 * time.Second
@@ -81,7 +81,9 @@ func (a *Adapter) drainProvisioning(ctx context.Context, responses chan signalme
 	}
 }
 
-// onProvisioning handles one response and reports whether the link ended.
+// onProvisioning handles one response and reports whether the link ended. After the phone scanned the code the library waits up to
+// ten seconds for AllowContinue (provisioning.go:366-376); a link Distill cancelled is not continued, the library then gives up on
+// its own context (provisioning.go:371-372).
 func (a *Adapter) onProvisioning(ctx context.Context, r signalmeow.ProvisioningResponse, ok bool) bool {
 	if !ok {
 		a.events.LinkFailed(linkFailureReason(ctx.Err(), nil, a.linkOutdated.Load()))
@@ -91,6 +93,11 @@ func (a *Adapter) onProvisioning(ctx context.Context, r signalmeow.ProvisioningR
 	case signalmeow.StateProvisioningURLReceived:
 		if ctx.Err() == nil {
 			a.events.LinkStep(contract.LinkQR, r.ProvisioningURL, a.now().Add(provisioningWindow))
+		}
+		return false
+	case signalmeow.StateProvisioningProcessingResponse:
+		if ctx.Err() == nil && r.AllowContinue != nil {
+			r.AllowContinue()
 		}
 		return false
 	case signalmeow.StateProvisioningDataReceived:

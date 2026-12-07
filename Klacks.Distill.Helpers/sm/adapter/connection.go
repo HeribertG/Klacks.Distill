@@ -194,7 +194,7 @@ func outdated(err error) bool {
 // onHTTPStatus sees every answered request of the library's HTTP client (netfilter.Filter.OnStatus). The status channel forwards
 // only changes of event type (receiving.go:252), so a 499 after another error never arrives there; the handshake answer does.
 // It runs on the library's connect loop, which StopReceiveLoops waits for, so the stop runs on its own goroutine. While a link
-// runs, a 499 on the provisioning socket or on the link-confirm socket (provisioning.go:423-426, the chat path) fails the link as
+// runs, a 499 on the provisioning socket or on the link-confirm socket (provisioning.go:440-443, the chat path) fails the link as
 // outdated; no account is linked then, so there are no loops to stop.
 func (a *Adapter) onHTTPStatus(path string, code int) {
 	if code != statusOutdated {

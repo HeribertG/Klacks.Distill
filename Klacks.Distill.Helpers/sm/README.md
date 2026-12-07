@@ -96,11 +96,11 @@ clang/libclang, CMake, Ninja and zlib, protoc from its release; protobuf-parse f
 
 ## Pins (`scripts/pins.txt`)
 
-- mautrix-signal `febc9a661a626a98cfcb4c76171cbd1e4830a7bf` (Go module `v0.2611.1-0.20261127142423-febc9a661a62` from the Go
-  proxy, checked against sum.golang.org, no `replace`); its submodule pins libsignal `904c8dc8216073b078a5f2f5090e3da8382e6a92`
-  (`v0.106.1`), which the scripts clone directly.
+- mautrix-signal `a4e7a61c1e2c0cd7b0e56233fb6edacf7745633a` (Go module `v0.2611.1-0.20261205193840-a4e7a61c1e2c` from the Go
+  proxy, checked against sum.golang.org, no `replace`); its submodule pins libsignal `10415b1cce9e96880e6c0161d0380ec133790efc`
+  (`v0.109.1`), which the scripts clone directly.
 - Rust 1.98.1 from libsignal's `rust-toolchain` file (the scripts fail if it differs from `pins.txt`), installed by a pinned
-  rustup-init 1.29.3; boring `signal-v5.3.0` through libsignal's `Cargo.lock` (`--locked`).
+  rustup-init 1.29.3; boring `signal-v5.4.0` through libsignal's `Cargo.lock` (`--locked`).
 - Go 1.27.4 (`toolchain` in `go.mod`, `GOTOOLCHAIN=local`).
 - llvm-mingw 20261202, CMake 4.5.1, Ninja 1.13.2, protoc 36.2, libclang 18.1.1 (wheel), nasm 3.01. Every download is checked
   against a sha256 in `pins.txt`. nasm publishes no digest; its value is a trust-on-first-use pin computed on 2026-12-05.
@@ -117,5 +117,5 @@ pulled in `whatsmeow/util/log` (MPL-2.0) and `go.mau.fi/libsignal/logger` (GPL-3
 (`core/sqlitestore`, its whatsmeow store test) imports whatsmeow; test code is not part of the binary.
 
 Notices that a distributed binary still needs (not yet collected): BoringSSL (Apache-2.0 and its other licences, `LICENSE` of
-the boring `signal-v5.3.0` checkout), LLVM libc++ and libunwind (Apache-2.0 WITH LLVM-exception, from llvm-mingw), winpthreads
+the boring `signal-v5.4.0` checkout), LLVM libc++ and libunwind (Apache-2.0 WITH LLVM-exception, from llvm-mingw), winpthreads
 and the mingw-w64 runtime (licence still to verify), and the Go modules of `go.mod`.

@@ -845,3 +845,45 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   from the GitHub release: a draft is invisible to a read-only token.
 - Local trial run on 2026-12-07 (Git Bash, the owner's token): whatsmeow `3fe87b230cba` → `f9f3b1a41006` newer; mautrix-signal
   `febc9a661a62` (9 days) → `a4e7a61c1e2c` newer; libsignal v0.106.1, newest tag v0.109.1; Go 1.27.4 current; release 0 days. Exit 0.
+
+## 2026-12-07 first monthly bump (whatsmeow `f9f3b1a`, mautrix-signal `a4e7a61`, libsignal v0.109.1)
+
+Read in the module cache (`go.mau.fi/mautrix-signal@v0.2611.1-0.20261205193840-a4e7a61c1e2c`), compared with `febc9a6`. The
+Signal sections above keep their `febc9a6` line numbers; the shifts below map them to `a4e7a61`.
+
+- **F3 provisioning, new step.** After the phone scanned the code the library sends `StateProvisioningProcessingResponse` with
+  `AllowContinue` (`sync.OnceFunc` that closes a channel, `provisioning.go:365-376`) and waits for it at most 10 s or until its
+  context ends; only then does it answer the provisioning request with 200 (the same write as before, no new send). The adapter
+  calls `AllowContinue` while the link context is live and never for a cancelled link (`sm/adapter/link.go`, `onProvisioning`).
+  Before the fix the new state would have failed every link as `networkRefused`.
+  Guard blind spot: `AllowContinue` is a library closure called through a func-valued field; the guard checks declared calls and
+  field writes, not calls through such fields. Re-read what `AllowContinue` does on every bump.
+  `confirmDevice` has a new invariant `panic` when `hasE164` is true and PNI keys are nil (`provisioning.go:471-474`); the keys are
+  generated whenever `hasE164` is true (`:178,194-195`), so it is unreachable; if it fired, the helper process would end without a
+  protocol line.
+- **F7 automatic sends, new path.** A `SyncMessage.PniChangeNumber` from the phone (`receiving.go:752-757`,
+  `handlePNIChangeNumber` `:938-981`) rewrites the local store in one transaction (`store/device.go:140-194`: deletes PNI pre-keys
+  and kyber pre-keys, stores the new signed and last-resort key, saves the PNI identity, `PutDevice` with the new `Number`), clears
+  the group credentials and starts `CheckAndUploadNewPreKeys(PNIPreKeyStore)` (`GET`/`PUT /v2/keys?identity=pni`). `PUT /v2/keys`
+  is allowed already (`sm/zbridge/rules.go`, `allowedRequests`); the store write is local, of the same kind as session writes.
+  After a number change `self.phoneLast2` from the link stays stale until the next start.
+- **Store interface.** `IdentityKeyStore` gained `RecordReceivedIdentity`; the helper implements no libsignalgo store interface
+  (only `store.EventBuffer`), the library's `sqlIdentityStore` returns nil. Nothing to add.
+- **No new stdout writers, no new `SendRequest`/`SendHTTPRequest`/`OpenWebsocket` calls** in the added library code; `go.mau.fi/util`
+  `42f343a` → `5cfd6c8` adds none either. The only new goroutine is the PNI pre-key upload above.
+- **Line shifts `febc9a6` → `a4e7a61`.** `provisioning.go`: `PerformProvisioning` 88 → 93, timeout 95 → 100, provisioning socket
+  97-101 → 102-106, `PutDevice` 244 → 249, `allowBackup` 319-322 → 324-327, raw writes 335,361,480 → 340,378,500, capabilities PUT
+  386 → 403, `Unlink` 393-399 → 410-416, link-confirm socket 423-427 → 440-444. `receiving.go`: unchanged up to 654, +6 from 655
+  (contacts blob 810 → 816), +52 from 938 (PNI identity fetch 956-965 → 1008-1017, `sendDeliveryReceipts` 1117 → 1169).
+  `groups.go`: `fetchGroupWithMasterKey` 660 → 650. `web/signalwebsocket.go` unchanged (the `zbridge/pin_test.go` sites hold).
+  The comments in `sm/adapter`, `sm/netfilter/rules.go` and `sm/zbridge/rules.go` name the new lines.
+- **libsignal v0.109.1** (`10415b1`), Rust 1.98.1 unchanged, boring `signal-v5.4.0` (was 5.3.0). `sm/notices/rust-crates.json`:
+  218 entries (was 212); new crates aes-gcm, ciborium(-io, -ll), half, hax-lib 0.5.0 (Apache-2.0, MIT or BSD-3-Clause), version
+  bumps of boring(-sys), tokio-boring, curve25519-dalek, ctutils, pin-project-lite, snow, spqr (AGPL-3.0-only, as before); none
+  without a licence file.
+- **`source_date_epoch`** is now the commit time of the mautrix commit as `bump.md` says (1796499520); the earlier value
+  1764806400 was a fixed date, so binaries differ from earlier builds even where the code did not change.
+- **WhatsApp, whatsmeow `3fe87b2` → `f9f3b1a`.** The diff touches only `download*.go` (unencrypted-media check, new
+  `MessageHistoryBundle`/"group-history" media type) and `CreateGroup` (`member_share_group_history_mode`); the WhatsApp helper
+  calls neither, nothing recorded above changes. The comments that say "whatsmeow 3fe87b2" name the version the code was read at.
+- **Contract fixtures** keep their sample `libraryVersion` strings (see `bump.md`, step 4).

@@ -17,7 +17,7 @@ import (
 
 const (
 	performProvisioning = "PerformProvisioning"
-	// allowBackupArg is the index of PerformProvisioning's allowBackup parameter (provisioning.go, signalmeow febc9a6).
+	// allowBackupArg is the index of PerformProvisioning's allowBackup parameter (provisioning.go, signalmeow a4e7a61).
 	allowBackupArg     = 3
 	provisioningArgs   = 4
 	falseIdent         = "false"
