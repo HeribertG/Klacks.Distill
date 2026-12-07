@@ -43,7 +43,7 @@ public class LocalApiTests
          "serviceAuthenticity"];
 
     private static readonly string[] AccountProperties =
-        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn", "kind", "processingMode", "aiAllowed", "notifyPreviewEnabled", "includeBotMessages", "iconKey", "mailOpenLinkState"];
+        ["id", "displayName", "host", "userName", "folder", "isEnabled", "lastSyncUtc", "lastError", "authKind", "needsSignIn", "kind", "processingMode", "aiAllowed", "notifyPreviewEnabled", "includeBotMessages", "iconKey", "mailOpenLinkState", "stepBackWhenRead"];
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
