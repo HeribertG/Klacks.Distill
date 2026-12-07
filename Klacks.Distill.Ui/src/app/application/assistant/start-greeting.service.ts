@@ -19,7 +19,8 @@
  * @param bubbleOpen - The bubble at the bar is shown
  * @param canSpeak - A greeting exists and the voice is ready with the switch for spoken replies on
  * @param speaking - The greeting is being read aloud
- * @param guideStep - The first step a welcome names, which the bubble offers to lead the owner to; null for any other greeting
+ * @param guideStep - The first step a welcome names, which the bubble offers to lead the owner to; null for any other greeting and
+ *   after declineGuide ("later"), which holds until reset, also when the bar is folded and unfolded
  */
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -58,6 +59,7 @@ export class StartGreetingService {
   private readonly bubble = signal(false);
   private readonly languageLoaded = toSignal(this.translate.onLangChange, { initialValue: null });
   private readonly autoSpeakPending = signal(false);
+  private readonly guideDeclined = signal(false);
   private requested = false;
   private dismissed = false;
   private request: Subscription | null = null;
@@ -74,7 +76,8 @@ export class StartGreetingService {
   readonly guideStep = computed<GuidedFirstStep | null>(() => {
     const answer = this.shown()?.answer;
     const step = answer?.facts.firstStep;
-    return answer === undefined || answer.kind === 'Short' || step === undefined || step === 'None' ? null : step;
+    if (this.guideDeclined() || answer === undefined || answer.kind === 'Short' || step === undefined || step === 'None') return null;
+    return step;
   });
 
   constructor() {
@@ -113,6 +116,10 @@ export class StartGreetingService {
     if (text !== null) this.speech.speakGreeting(text);
   }
 
+  declineGuide(): void {
+    this.guideDeclined.set(true);
+  }
+
   stopSpeaking(): void {
     this.speech.stop();
   }
@@ -123,6 +130,7 @@ export class StartGreetingService {
     this.shown.set(null);
     this.bubble.set(false);
     this.autoSpeakPending.set(false);
+    this.guideDeclined.set(false);
     this.dismissed = false;
   }
 

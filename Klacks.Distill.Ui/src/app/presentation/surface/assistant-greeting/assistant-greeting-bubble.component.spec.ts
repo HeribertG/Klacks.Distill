@@ -208,7 +208,7 @@ describe('AssistantGreetingBubbleComponent', () => {
       expect(lead).toHaveBeenCalledExactlyOnceWith('ConnectSource');
     });
 
-    it('removes only the question with "later": the greeting stays, nothing is opened and the focus goes to the close icon', async () => {
+    it('removes only the question with "later", also for a bubble made anew (bar folded and unfolded): the greeting stays, nothing is opened, the focus goes to the close icon', async () => {
       await show(welcome('ConnectAi'));
 
       laterButton()?.click();
@@ -220,6 +220,11 @@ describe('AssistantGreetingBubbleComponent', () => {
       expect(lead).not.toHaveBeenCalled();
       expect(closed).toBe(0);
       expect(document.activeElement).toBe(closeButton());
+
+      const again = TestBed.createComponent(AssistantGreetingBubbleComponent);
+      await settle(again);
+      expect((again.nativeElement as HTMLElement).querySelector('#assistant-greeting-text')).not.toBeNull();
+      expect((again.nativeElement as HTMLElement).querySelector('#assistant-greeting-guide')).toBeNull();
     });
 
     it('offers nothing for a greeting without a first step or a short greeting', async () => {

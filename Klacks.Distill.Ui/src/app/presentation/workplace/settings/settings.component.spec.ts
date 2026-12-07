@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { answerLinkedDeviceReads } from '../../../testing/linked-devices.testing';
 import { answerMcpReads } from '../../../testing/mcp.testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { modelOf, pollingSettingsOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
@@ -25,6 +25,7 @@ const SPEECH_SETTINGS = '/api/speech/settings';
 const SPEECH_STATUS = '/api/speech/status';
 const SPEECH_VOICE = '/api/speech/voice';
 const NOTIFICATION_SETTINGS = '/api/owner-notifications/settings';
+const SETTINGS_URL = '/settings';
 
 describe('SettingsComponent', () => {
   let harness: RouterTestingHarness;
@@ -58,7 +59,10 @@ describe('SettingsComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'settings', component: SettingsComponent }]),
+        provideRouter([
+          { path: 'settings', component: SettingsComponent },
+          { path: 'dashboard', children: [] },
+        ]),
         englishTranslation(),
       ],
     });
@@ -68,6 +72,7 @@ describe('SettingsComponent', () => {
     await harness.navigateByUrl(url);
     host = harness.routeNativeElement as HTMLElement;
     await settle(harness.fixture);
+    if (!url.startsWith(SETTINGS_URL)) return;
     answerSpeech();
     if (answerNow) await answerAll();
   };
@@ -367,6 +372,18 @@ describe('SettingsComponent', () => {
       TestBed.inject(FirstStepGuideService).lead(step);
       await settle(harness.fixture);
     };
+
+    it('comes from another page: opens /settings#ai, then highlights the providers card and focuses "add provider"', async () => {
+      await open('/dashboard', false);
+      await lead('ConnectAi');
+      host = harness.routeNativeElement as HTMLElement;
+      answerSpeech();
+      await answerAll();
+
+      expect(TestBed.inject(Router).url).toBe('/settings#ai');
+      expect(highlighted()).toEqual([host.querySelector('app-providers-card section.card')]);
+      expect(document.activeElement).toBe(host.querySelector('button.add-provider'));
+    });
 
     it('opens the AI section, waits for the last scroll, then highlights the providers card and focuses "add provider"', async () => {
       await open('/settings', false);

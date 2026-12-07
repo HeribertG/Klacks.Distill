@@ -10,7 +10,7 @@
  * bubble and opens the settings page at that step, "later" removes only the question and puts the focus on the close icon.
  * @param closed - Emits when the owner closed the bubble with its icon, so the bar can take the focus back
  */
-import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, Injector, output, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, Injector, output, viewChild } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
@@ -32,7 +32,6 @@ export class AssistantGreetingBubbleComponent {
   protected readonly greeting = inject(StartGreetingService);
   protected readonly speech = inject(AssistantSpeechService);
   protected readonly icons = ASSISTANT_GREETING_ICONS;
-  protected readonly guideDeclined = signal(false);
   private readonly guide = inject(FirstStepGuideService);
   private readonly injector = inject(Injector);
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
@@ -50,7 +49,7 @@ export class AssistantGreetingBubbleComponent {
   }
 
   protected later(): void {
-    this.guideDeclined.set(true);
+    this.greeting.declineGuide();
     afterNextRender(() => this.closeButton()?.nativeElement.focus(), { injector: this.injector });
   }
 
