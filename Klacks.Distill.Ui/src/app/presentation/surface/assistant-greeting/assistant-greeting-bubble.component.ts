@@ -22,6 +22,7 @@ import { AssistantSpeechService } from '../../../application/assistant/assistant
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { CHANNEL_NAME_SEPARATOR } from '../../../domain/constants/channel-setup.constants';
+import { isSourceKind } from '../../../domain/constants/source-kind-list.constants';
 import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
 import { GuidedFirstStep } from '../../../domain/models/assistant/guided-first-step.type';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
@@ -53,6 +54,7 @@ export class AssistantGreetingBubbleComponent {
     this.language();
     if (overview === null) return '';
     return overview.open
+      .filter(isSourceKind)
       .map((kind) => this.translate.instant(channelTextKey(overview.channels.find((channel) => channel.kind === kind)?.nameKey)))
       .join(CHANNEL_NAME_SEPARATOR);
   });

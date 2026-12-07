@@ -10,7 +10,8 @@
  * request of the assistant only opens the dialog of that kind. The service never sees a credential. A failure of a call the owner
  * started sets errorKey and unfolds the assistant bar, so the bubble shows it even while the guide is closed; a new call or close
  * clears it. The automatic offer after a key and the reminder's load fail quietly. A 401 shows no error: the session interceptor
- * already opens the sign-in. A kind in the server's open list that this client does not know is passed over.
+ * already opens the sign-in. A kind in the server's open list that this client does not know is passed over; when only such kinds are open, the guide closes
+ * without finishing, so a newer page keeps them.
  * @param overview - The last answer of the server, null before the first
  * @param view - What the bubble at the assistant bar shows
  * @param current - The kind the guide walks now, null when none
@@ -132,8 +133,12 @@ export class ChannelSetupGuideService {
   }
 
   private walkOrFinish(): void {
-    if (this.current() === null) {
+    if ((this.state()?.open.length ?? 0) === 0) {
       this.call(this.api.finish(), () => this.show('finished'));
+      return;
+    }
+    if (this.current() === null) {
+      this.close();
       return;
     }
     this.show('channel');

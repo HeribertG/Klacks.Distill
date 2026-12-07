@@ -15,6 +15,7 @@ import { StartGreetingService } from '../../../application/assistant/start-greet
 import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
 import { ChannelSetupOverview } from '../../../domain/models/channel-setup/channel-setup-overview.interface';
 import { channelSetupEntryOf, channelSetupOverviewOf } from '../../../testing/channel-setup.testing';
+import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { DataStartGreetingService } from '../../../infrastructure/api/data-start-greeting.service';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { factsOf, startGreetingOf } from '../../../testing/start-greeting.testing';
@@ -335,6 +336,13 @@ describe('AssistantGreetingBubbleComponent', () => {
       await settle(fixture);
 
       expect(textOf(reminder()?.querySelector('p') ?? null)).toBe('Noch offen in der Kanal-Führung: Postfach (E-Mail).');
+    });
+
+    it('names only the kinds this page knows, and shows no reminder when only unknown kinds are open', async () => {
+      const unknownKind = 'Fax' as unknown as SourceKind;
+      reminderOverview = channelSetupOverviewOf({ state: 'Postponed', channels: [channelSetupEntryOf({ chosen: true })], open: [unknownKind] });
+      await show(continuing());
+      expect(reminder()).toBeNull();
     });
 
     it('shows no reminder while no channel is open, and loads nothing for a greeting without the reminder', async () => {
