@@ -77,6 +77,17 @@ describe('unlock back-off', () => {
     expect(fake.storage.local.dump()).toEqual({ unlockBackoff: { failures: 5, blockedUntil: START + 60_000 } });
   });
 
+  it.each([
+    ['a negative count', { failures: -1_000, blockedUntil: 0 }],
+    ['a count that is no whole number', { failures: 0.5, blockedUntil: 0 }],
+  ])('does not let %s in the stored value buy extra attempts: it counts from zero', async (_name, stored) => {
+    await fake.storage.local.set({ unlockBackoff: stored });
+    await fail(4);
+    expect(await backoff.remainingMs()).toBe(0);
+    await fail(1);
+    expect(await backoff.remainingMs()).toBe(60_000);
+  });
+
   it('treats a stored value of the wrong shape as no failures', async () => {
     await fake.storage.local.set({ unlockBackoff: { failures: 'many', blockedUntil: null } });
     expect(await backoff.remainingMs()).toBe(0);

@@ -154,23 +154,30 @@ Ehrlich zu den Grenzen ("echter Klick"):
 
 Automatische Sperre: Neben dem Wecker (Alarm) steht beim Schlüssel ein Ablaufzeitpunkt. Er wird bei jedem Lesen geprüft, der
 Schlüssel wird also auch dann nicht mehr benutzt, wenn der Wecker ausbleibt. Lässt sich der Wecker nicht stellen, bleibt der Tresor
-gesperrt. Nach jeder Antwort des Servers wird der Schlüssel neu gelesen; ist er inzwischen weg oder ein anderer, wird nichts
-entschlüsselt, gespeichert oder aufgelistet. Jede Anfrage an Distill endet nach 15 Sekunden.
+gesperrt. Nach dem Lesen des Tresors, nach dem Reservieren eines Eintrags und vor jedem aufgelisteten Eintrag wird der Schlüssel
+neu gelesen; ist er inzwischen weg oder ein anderer, wird nichts entschlüsselt, gespeichert oder aufgelistet. (Nach einem
+Passwortwechsel wird bewusst mit dem neuen Schlüssel wieder entsperrt.) Jede Anfrage an Distill endet nach 15 Sekunden.
 
 Weitere Regeln seit der Sicherheitsprüfung:
 
 - Falsches Tresor-Passwort: Versuche laufen einzeln nacheinander. Ab dem fünften falschen Passwort in Folge ist das Entsperren
   gesperrt, zuerst eine Minute, mit jedem weiteren falschen Passwort doppelt so lange, höchstens eine Stunde. Nur das richtige
   Passwort setzt den Zähler zurück. Der Zähler liegt im lokalen Speicher der Erweiterung (eine Sperre oder ein Neustart des
-  Browsers leert den Sitzungsspeicher und würde ihn sonst zurücksetzen).
+  Browsers leert den Sitzungsspeicher und würde ihn sonst zurücksetzen). Wer den lokalen Speicher der Erweiterung schreiben kann,
+  kann den Zähler löschen; ein Server, der den gewickelten Schlüssel tauscht, kann die Person über die Bremse bis zu einer Stunde
+  aussperren.
 - Ein gespeichertes Passwort bleibt bei seiner Login-Adresse und seinen Seiten: Wer eines von beiden ändert, gibt das Passwort neu
   ein. Ein leeres Passwortfeld behält das gespeicherte nur, wenn beides gleich bleibt.
 - Ein Formular, dessen eigene Adresse (`action`) oder dessen Absende-Knopf (`formaction`) auf einen anderen Ursprung zeigt, wird nicht
   ausgefüllt, auch nicht im Probelauf. Eine `javascript:`-Adresse zählt als anderer Ursprung. Nicht erfasst: Seiten, die das
-  Formular per Skript an einen anderen Ort senden.
+  Formular per Skript an einen anderen Ort senden; Ziele auf demselben Ursprung, die Eingaben veröffentlichen (etwa ein Such- oder
+  Kommentar-Endpunkt); ein Passwortfeld ganz ohne Formular (ohne Skript sendet es nichts ab). Nebenwirkung: Ein echtes
+  Login-Formular, das an einen anderen Ursprung desselben Dienstes sendet, wird nicht ausgefüllt, und das wartende Ausfüllen endet
+  still.
 - Längen sind fest: Salt 16, Nonce 12, gewickelter Schlüssel 48 Bytes, Chiffrat eines Eintrags 17 bis 4096 Bytes. Ein Tresor mit
   anderen Schlüssel-Längen gilt als Server-Fehler. Ein Eintrag mit anderen Längen bleibt sichtbar ("nicht lesbar") und lässt sich
-  ersetzen oder löschen. Gesendet wird nie etwas mit anderen Längen.
+  ersetzen oder löschen. Gesendet wird nie etwas mit anderen Längen. Eine Anmeldung, die zu gross für einen Eintrag ist, wird
+  abgelehnt, bevor bei Distill ein Platz reserviert wird. Nicht begrenzt: Anzahl der Einträge und Gesamtgrösse einer Antwort.
 - Liegen für einen Dienst zwei Einträge vor, wird nicht gespeichert, bis einer gelöscht ist. Gelesen wird weiter der erste.
 
 Was die Erweiterung dem Server glauben muss (angenommene Risiken):

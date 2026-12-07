@@ -417,6 +417,17 @@ describe('vault service: entries', () => {
     expect(server.count('storeEntry')).toBe(2);
   });
 
+  it('6. refuses a login that is too large for one entry as invalid, before a place is reserved for it', async () => {
+    await givenUnlocked();
+    const wide = '€';
+    const sites = [1, 2, 3, 4, 5, 6, 7].map((site) => `https://a-rather-long-host-name-number-${site}.instagram.com`);
+    const large = { ...draft, username: wide.repeat(256), password: wide.repeat(1024), siteOrigins: sites };
+    expect(await service.saveEntry(large)).toEqual({ ok: false, error: 'invalid-entry' });
+    expect(server.count('reserveEntry')).toBe(0);
+    expect(server.entries).toEqual([]);
+    expect(await service.saveEntry({ ...large, siteOrigins: [] })).toEqual({ ok: true });
+  });
+
   it('6. needs a password for a new entry', async () => {
     await givenUnlocked();
     expect(await service.saveEntry({ ...draft, password: '' })).toEqual({ ok: false, error: 'invalid-entry' });

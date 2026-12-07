@@ -25,7 +25,8 @@ function isState(value: unknown): value is UnlockBackoffState {
   return (
     typeof candidate === 'object' &&
     candidate !== null &&
-    typeof candidate.failures === 'number' &&
+    Number.isSafeInteger(candidate.failures) &&
+    (candidate.failures as number) >= 0 &&
     typeof candidate.blockedUntil === 'number'
   );
 }

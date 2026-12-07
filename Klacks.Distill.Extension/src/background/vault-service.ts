@@ -21,6 +21,7 @@ import type { DeviceVaultView } from '../api/device-vault-view.interface.js';
 import { VaultApiError } from '../api/vault-api-error.js';
 import type { VaultApiPort } from '../api/vault-api-port.interface.js';
 import { fromBase64, toBase64 } from '../crypto/base64.js';
+import { encodeEntry } from '../crypto/entry-plaintext.js';
 import type { EntrySecret } from '../crypto/entry-secret.interface.js';
 import { VaultCryptoError } from '../crypto/vault-crypto-error.js';
 import { createVault, decryptEntry, encryptEntry, rewrapVault, unlockVault } from '../crypto/vault-crypto.js';
@@ -81,6 +82,14 @@ function hasSameTarget(previous: EntrySecret, loginUrl: string, siteOrigins: rea
     previous.siteOrigins.length === siteOrigins.length &&
     siteOrigins.every((origin) => previous.siteOrigins.includes(origin))
   );
+}
+
+function fitsOneEntry(secret: EntrySecret): boolean {
+  try {
+    return encodeEntry(secret).length > 0;
+  } catch {
+    return false;
+  }
 }
 
 function isValidDraft(draft: EntryDraft): boolean {
@@ -300,11 +309,12 @@ export class VaultService {
         if (!hasSameTarget(previous, draft.loginUrl, siteOrigins)) return fail(ANSWER_ERRORS.passwordRequired);
         password = previous.password;
       }
+      const secret: EntrySecret = { loginUrl: draft.loginUrl, username: draft.username, password, siteOrigins };
+      if (!fitsOneEntry(secret)) return fail(ANSWER_ERRORS.invalidEntry);
       const entryId = existing?.id ?? (await opened.api.reserveEntry(draft.serviceKey));
       if (!(await this.isStillOpen(opened))) return fail(ANSWER_ERRORS.locked);
       const version = (existing?.version ?? 0) + 1;
       const context = { vaultId: opened.view.vaultId, entryId, version, serviceKey: draft.serviceKey };
-      const secret: EntrySecret = { loginUrl: draft.loginUrl, username: draft.username, password, siteOrigins };
       await opened.api.storeEntry(entryId, version, await encryptEntry(opened.rawKey, context, secret));
       return OK;
     } catch (error) {
