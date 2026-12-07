@@ -77,7 +77,6 @@ import { SlackTokenDialogComponent } from './slack-token-dialog/slack-token-dial
 import { TelegramSignInDialogComponent } from './telegram-sign-in-dialog/telegram-sign-in-dialog.component';
 import { TelegramSignInDialogRequest } from './telegram-sign-in-dialog/telegram-sign-in-dialog-request.type';
 import { TelegramSignInDialogResult } from './telegram-sign-in-dialog/telegram-sign-in-dialog-result.interface';
-import { LinkedDeviceHelpersComponent } from './linked-device-helpers/linked-device-helpers.component';
 import { LinkedDeviceLinkDialogComponent } from './linked-device-link-dialog/linked-device-link-dialog.component';
 import { LinkedDeviceLinkRequest } from './linked-device-link-dialog/linked-device-link-request.type';
 import { LinkedDeviceLinkResult } from './linked-device-link-dialog/linked-device-link-result.interface';
@@ -161,7 +160,6 @@ const LINKED_DEVICE_CHOICES: Readonly<Partial<Record<AccountKindChoice, LinkedDe
     AccountIconComponent,
     IconCommandDirective,
     StatusDotComponent,
-    LinkedDeviceHelpersComponent,
     LinkedDeviceSessionComponent,
     ExplanationComponent,
   ],

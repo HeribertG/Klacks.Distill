@@ -224,7 +224,7 @@ describe('LinkedDeviceLinkDialogComponent', () => {
 
     it.each([
       [429, { kind: 'LinkPending' }, 'A link is already running.'],
-      [409, { kind: 'HelperMissing', reason: 'FileMissing' }, 'is not installed or cannot be found'],
+      [409, { kind: 'HelperMissing', reason: 'FileMissing' }, 'is missing in this installation'],
     ])('stays on the form and says why a start was refused (%s)', async (code, body, text) => {
       await open();
       await confirmWhatsApp();

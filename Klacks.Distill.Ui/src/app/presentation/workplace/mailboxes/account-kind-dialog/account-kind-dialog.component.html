@@ -51,11 +51,28 @@
       [title]="'account-kind.whatsapp-hint-title' | translate"
       [text]="'account-kind.whatsapp-hint' | translate"
     />
-    <p class="choice-hint choice-state" id="account-kind-whatsapp-state" role="status" aria-live="polite">
-      @if (whatsAppUnavailableKey(); as key) {
-        {{ key | translate: { network: whatsAppNetwork } }}
+    <div class="choice-state-row">
+      <p class="choice-hint choice-state" id="account-kind-whatsapp-state" role="status" aria-live="polite">
+        @if (whatsAppUnavailableKey(); as key) {
+          {{ key | translate: { network: whatsAppNetwork } }}
+        } @else if (whatsAppAging(); as helper) {
+          {{ 'linked-device.helper.age-warning' | translate: { days: helper.ageDays ?? '–', network: whatsAppNetwork } }}
+        }
+      </p>
+      @if (whatsAppUnavailableKey() !== null) {
+        <button
+          appIconCommand
+          type="button"
+          class="choice-check"
+          id="account-kind-whatsapp-check"
+          [label]="'linked-device.helper.check-again' | translate"
+          [disabled]="linkedDevices.helpersLoading()"
+          (click)="checkHelpersAgain()"
+        >
+          <fa-icon [icon]="icons.check" aria-hidden="true" />
+        </button>
       }
-    </p>
+    </div>
   </div>
   <div class="choice">
     <button
@@ -73,11 +90,28 @@
       [title]="'account-kind.signal-hint-title' | translate"
       [text]="'account-kind.signal-hint' | translate"
     />
-    <p class="choice-hint choice-state" id="account-kind-signal-state" role="status" aria-live="polite">
-      @if (signalUnavailableKey(); as key) {
-        {{ key | translate: { network: signalNetwork } }}
+    <div class="choice-state-row">
+      <p class="choice-hint choice-state" id="account-kind-signal-state" role="status" aria-live="polite">
+        @if (signalUnavailableKey(); as key) {
+          {{ key | translate: { network: signalNetwork } }}
+        } @else if (signalAging(); as helper) {
+          {{ 'linked-device.helper.age-warning' | translate: { days: helper.ageDays ?? '–', network: signalNetwork } }}
+        }
+      </p>
+      @if (signalUnavailableKey() !== null) {
+        <button
+          appIconCommand
+          type="button"
+          class="choice-check"
+          id="account-kind-signal-check"
+          [label]="'linked-device.helper.check-again' | translate"
+          [disabled]="linkedDevices.helpersLoading()"
+          (click)="checkHelpersAgain()"
+        >
+          <fa-icon [icon]="icons.check" aria-hidden="true" />
+        </button>
       }
-    </p>
+    </div>
   </div>
   <div class="choice">
     <button type="button" class="btn normal-btn choice-button" id="account-kind-mastodon" aria-describedby="account-kind-mastodon-hint" (click)="chooseMastodon()">

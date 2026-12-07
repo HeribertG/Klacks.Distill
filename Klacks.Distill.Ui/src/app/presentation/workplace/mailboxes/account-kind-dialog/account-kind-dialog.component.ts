@@ -3,15 +3,21 @@
 /**
  * Small dialog that asks what is to be added: a mailbox (the mailbox dialog follows), a Slack account (the Slack dialog
  * follows), a Telegram account (the Telegram dialog follows), a WhatsApp or Signal account (the linking dialog follows; offered only
- * when the helper program of that network is installed and verified, otherwise the choice is disabled and says why, also while the
- * helper list is still being checked), a Mastodon account (the Mastodon dialog follows) a Hacker News account (the Hacker News dialog follows) a Discourse forum (the Discourse dialog follows) or a Misskey server (the Misskey dialog follows), each with one plain sentence. It closes with the choice and is dismissed on cancel, Esc or a click on the
+ * when the helper program of that network, which comes with Distill, is present and verified; otherwise the choice is disabled and
+ * says why, also while the helper list is still being checked, and offers to check again; a usable but old helper adds the age
+ * warning), a Mastodon account (the Mastodon dialog follows) a Hacker News account (the Hacker News dialog follows) a Discourse forum (the Discourse dialog follows) or a Misskey server (the Misskey dialog follows), each with one plain sentence. It closes with the choice and is dismissed on cancel, Esc or a click on the
  * backdrop. Open it with openGuardedDialog and the page's injector.
  */
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { LinkedDevicesPageService } from '../../../../application/linked-devices/linked-devices-page.service';
 import { SIGNAL_NETWORK, WHATSAPP_NETWORK } from '../../../../domain/constants/linked-devices.constants';
+import { LinkedDeviceHelperInfo } from '../../../../domain/models/linked-devices/linked-device-helper-info.interface';
+import { LinkedDeviceNetwork } from '../../../../domain/models/linked-devices/linked-device-network.type';
+import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
+import { ACCOUNT_KIND_DIALOG_ICONS } from './account-kind-dialog-icons.constants';
 import { AccountKindChoice } from './account-kind-choice.type';
 import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 
@@ -27,21 +33,28 @@ const MISSKEY_CHOICE: AccountKindChoice = 'misskey';
 
 @Component({
   selector: 'app-account-kind-dialog',
-  imports: [TranslateModule, ExplanationComponent],
+  imports: [TranslateModule, ExplanationComponent, FaIconComponent, IconCommandDirective],
   templateUrl: './account-kind-dialog.component.html',
   styleUrl: './account-kind-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountKindDialogComponent {
   readonly activeModal = inject(NgbActiveModal);
-  private readonly linkedDevices = inject(LinkedDevicesPageService);
+  protected readonly linkedDevices = inject(LinkedDevicesPageService);
+  protected readonly icons = ACCOUNT_KIND_DIALOG_ICONS;
   readonly whatsAppNetwork = WHATSAPP_NETWORK;
   readonly signalNetwork = SIGNAL_NETWORK;
   readonly whatsAppUnavailableKey = computed(() => this.linkedDevices.unavailableKey(WHATSAPP_NETWORK));
   readonly signalUnavailableKey = computed(() => this.linkedDevices.unavailableKey(SIGNAL_NETWORK));
+  readonly whatsAppAging = computed(() => this.agingHelperOf(WHATSAPP_NETWORK));
+  readonly signalAging = computed(() => this.agingHelperOf(SIGNAL_NETWORK));
 
   constructor() {
     if (!this.linkedDevices.helpersAnswered()) this.linkedDevices.loadHelpers();
+  }
+
+  checkHelpersAgain(): void {
+    this.linkedDevices.loadHelpers();
   }
 
   chooseMail(): void {
@@ -78,5 +91,10 @@ export class AccountKindDialogComponent {
 
   chooseMisskey(): void {
     this.activeModal.close(MISSKEY_CHOICE);
+  }
+
+  private agingHelperOf(network: LinkedDeviceNetwork): LinkedDeviceHelperInfo | null {
+    const helper = this.linkedDevices.helperOf(network);
+    return helper?.available === true && helper.ageWarning ? helper : null;
   }
 }

@@ -202,7 +202,7 @@ describe('AccountsCardComponent: WhatsApp and Signal accounts', () => {
 
     it.each([
       ['SignInRequired', 'The link was ended on the phone or has expired.'],
-      ['HelperMissing', 'The helper program is not installed or cannot be found.'],
+      ['HelperMissing', 'The helper program is missing in this installation; it comes with the next Distill update.'],
       ['PrimaryDeviceIdle', 'Open the app on your phone, otherwise the network ends the link.'],
       ['NetworkTemporaryBan', 'The network has temporarily banned your account.'],
     ])('explains the last error %s in plain words', async (lastError, text) => {
@@ -280,29 +280,13 @@ describe('AccountsCardComponent: WhatsApp and Signal accounts', () => {
   });
 
   describe('the helper list', () => {
-    it('shows a usable helper with its version and an age warning, and why the other one cannot be used', async () => {
-      await open([]);
-      http
-        .expectOne({ method: 'GET', url: HELPERS })
-        .flush([helperOf('WhatsApp', { ageWarning: true, ageDays: 70 }), helperOf('Signal', { available: false, reason: 'NotConfigured' })]);
-      await settle(fixture);
-
-      const panel = host.querySelector('app-linked-device-helpers') as HTMLElement;
-      expect(textOf(panel.querySelector('[data-network="WhatsApp"]'))).toContain('ready, version 1.0.0');
-      expect(textOf(panel.querySelector('[data-network="WhatsApp"]'))).toContain('This version is 70 days old.');
-      expect(textOf(panel.querySelector('[data-network="Signal"]'))).toContain('The Signal helper program is not installed.');
-    });
-
-    it('checks again with its icon', async () => {
+    it('is not part of the card: helpers come with Distill and are shown only when adding an account', async () => {
       await open([]);
       http.expectOne({ method: 'GET', url: HELPERS }).flush(NO_HELPERS);
       await settle(fixture);
 
-      (host.querySelector('app-linked-device-helpers button') as HTMLButtonElement).click();
-      await settle(fixture);
-
-      expect(textOf(host.querySelector('[data-network="WhatsApp"]'))).toContain('Distill is checking the helper program');
-      http.expectOne({ method: 'GET', url: HELPERS }).flush(NO_HELPERS);
+      expect(host.querySelector('app-linked-device-helpers')).toBeNull();
+      expect(host.querySelector('[data-network]')).toBeNull();
     });
 
     it('reads no sessions when there is no WhatsApp or Signal account', async () => {

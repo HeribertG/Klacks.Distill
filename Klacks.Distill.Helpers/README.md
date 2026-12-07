@@ -284,8 +284,8 @@ On a Windows PC or another own server:
 Further:
 
 - Turn on full-disk encryption (BitLocker, LUKS): the store is encrypted, memory and the page file are not.
-- The binaries are unsigned. Antivirus products and Smart App Control may flag or block them; if the helper list shows a helper
-  as silent (`NoHello`), check that first and never work around it.
+- The binaries are unsigned. Antivirus products and Smart App Control may flag or block them; if the dialog "add account" says that
+  the helper did not answer when it started (`NoHello`), check that first and never work around it.
 - Licence: the helpers are AGPL-3.0-only. `THIRD-PARTY-NOTICES.txt` of `distill-sm` lists every Go module, Rust crate and
   runtime linked into it with its licence text; the WhatsApp helper's notices are in Distill's licences page
   (`Klacks.Distill.Ui/src/assets/licences/helpers.txt`). The corresponding source is this repository at the commit named in the

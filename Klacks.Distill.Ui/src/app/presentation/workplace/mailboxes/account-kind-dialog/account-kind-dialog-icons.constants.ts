@@ -2,6 +2,6 @@
 
 import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons';
 
-export const LINKED_DEVICE_HELPERS_ICONS = {
+export const ACCOUNT_KIND_DIALOG_ICONS = {
   check: faArrowsRotate,
 } as const;

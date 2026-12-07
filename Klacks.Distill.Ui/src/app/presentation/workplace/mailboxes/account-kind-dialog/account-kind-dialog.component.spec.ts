@@ -156,7 +156,7 @@ describe('AccountKindDialogComponent', () => {
       expect(button('account-kind-whatsapp').disabled).toBe(false);
       expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toBe('');
       expect(button('account-kind-signal').disabled).toBe(true);
-      expect(textOf(host.querySelector('#account-kind-signal-state'))).toBe('The Signal helper program is not installed.');
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).toBe('The Signal helper program is missing in this installation. It is part of Distill and comes with the next update.');
       expect(button('account-kind-signal').getAttribute('aria-describedby')).toBe('account-kind-signal-hint account-kind-signal-state');
       expect(textOf(host.querySelector('#account-kind-whatsapp-hint'))).toContain('Always without AI');
     });
@@ -188,7 +188,38 @@ describe('AccountKindDialogComponent', () => {
       await settle(fixture);
 
       expect(button('account-kind-whatsapp').disabled).toBe(true);
-      expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toContain('could not check whether the helper program is installed');
+      expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toContain('could not check whether the helper program is ready');
+    });
+
+    it('checks again from the icon next to an unusable helper, and offers no icon for a usable one', async () => {
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp'), helperOf('Signal', { available: false, reason: 'FileMissing' })]);
+      await settle(fixture);
+
+      expect(host.querySelector('#account-kind-whatsapp-check')).toBeNull();
+      const check = button('account-kind-signal-check');
+      expect(check.getAttribute('aria-label')).toBe('Check again');
+
+      check.click();
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).toContain('Distill is checking the helper program');
+      expect(button('account-kind-signal-check').disabled).toBe(true);
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp'), helperOf('Signal')]);
+      await settle(fixture);
+
+      expect(button('account-kind-signal').disabled).toBe(false);
+      expect(host.querySelector('#account-kind-signal-check')).toBeNull();
+    });
+
+    it('keeps an old but usable helper selectable and shows the age warning', async () => {
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp', { ageWarning: true, ageDays: 70 }), helperOf('Signal')]);
+      await settle(fixture);
+
+      expect(button('account-kind-whatsapp').disabled).toBe(false);
+      expect(textOf(host.querySelector('#account-kind-whatsapp-state'))).toBe(
+        'This helper program is 70 days old. WhatsApp stops accepting old versions at some point; the next Distill update brings the new one.',
+      );
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).toBe('');
     });
   });
 });
