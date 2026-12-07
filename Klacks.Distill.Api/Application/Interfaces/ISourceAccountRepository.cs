@@ -30,6 +30,12 @@ public interface ISourceAccountRepository
 
     Task<List<SourceAccount>> ListAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Counts the accounts per kind and names the newest creation time per kind, as one projection: no account row, name, host or
+    /// secret is loaded.
+    /// </summary>
+    Task<IReadOnlyList<SourceKindStat>> ListKindStatsAsync(CancellationToken cancellationToken);
+
     Task<List<SourceAccount>> ListEnabledAsync(CancellationToken cancellationToken);
 
     /// <summary>

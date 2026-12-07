@@ -69,6 +69,12 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
     public Task<List<SourceAccount>> ListAsync(CancellationToken cancellationToken) =>
         context.SourceAccounts.AsNoTracking().OrderBy(account => account.DisplayName).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<SourceKindStat>> ListKindStatsAsync(CancellationToken cancellationToken) =>
+        await context.SourceAccounts.AsNoTracking()
+            .GroupBy(account => account.Kind)
+            .Select(group => new SourceKindStat(group.Key, group.Count(), group.Max(account => account.CreatedUtc)))
+            .ToListAsync(cancellationToken);
+
     public Task<List<SourceAccount>> ListEnabledAsync(CancellationToken cancellationToken) =>
         context.SourceAccounts.AsNoTracking()
             .Where(account => account.IsEnabled)

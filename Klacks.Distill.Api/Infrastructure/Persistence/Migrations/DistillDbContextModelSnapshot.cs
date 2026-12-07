@@ -140,6 +140,58 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChannelSetupChoice", b =>
+                {
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("ChosenUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("chosen_utc");
+
+                    b.Property<bool>("Skipped")
+                        .HasColumnType("boolean")
+                        .HasColumnName("skipped");
+
+                    b.HasKey("Kind")
+                        .HasName("pk_channel_setup_choice");
+
+                    b.ToTable("channel_setup_choice", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_channel_setup_choice_kind", "kind IN (0, 1, 2, 3, 4, 5, 6, 7, 8)");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChannelSetupGuide", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("AutoOpenedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auto_opened_utc");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer")
+                        .HasColumnName("state");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_setup_guide");
+
+                    b.ToTable("channel_setup_guide", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_channel_setup_guide_single_row", "id = 1");
+
+                            t.HasCheckConstraint("ck_channel_setup_guide_state", "state IN (0, 1, 2, 3, 4)");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChatCursor", b =>
                 {
                     b.Property<Guid>("Id")

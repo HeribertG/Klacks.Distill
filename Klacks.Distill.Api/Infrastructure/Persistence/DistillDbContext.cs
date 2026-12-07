@@ -68,6 +68,10 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<McpCallLogEntry> McpCallLog => Set<McpCallLogEntry>();
 
+    public DbSet<ChannelSetupGuide> ChannelSetupGuides => Set<ChannelSetupGuide>();
+
+    public DbSet<ChannelSetupChoice> ChannelSetupChoices => Set<ChannelSetupChoice>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -422,6 +426,25 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 .WithMany()
                 .HasForeignKey(entry => entry.TokenId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ChannelSetupGuide>(entity =>
+        {
+            entity.ToTable(ChannelSetupCheckConstraints.TableGuide, table =>
+            {
+                table.HasCheckConstraint(ChannelSetupCheckConstraints.GuideSingleRowName, ChannelSetupCheckConstraints.GuideSingleRow);
+                table.HasCheckConstraint(ChannelSetupCheckConstraints.GuideStateName, ChannelSetupCheckConstraints.GuideState);
+            });
+            entity.Property(guide => guide.Id).ValueGeneratedNever();
+            entity.Ignore(guide => guide.Choices);
+        });
+
+        modelBuilder.Entity<ChannelSetupChoice>(entity =>
+        {
+            entity.ToTable(ChannelSetupCheckConstraints.TableChoice, table =>
+                table.HasCheckConstraint(ChannelSetupCheckConstraints.ChoiceKindName, ChannelSetupCheckConstraints.ChoiceKind));
+            entity.HasKey(choice => choice.Kind);
+            entity.Property(choice => choice.Kind).ValueGeneratedNever();
         });
     }
 }

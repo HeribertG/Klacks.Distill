@@ -60,6 +60,12 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
     public Task<List<SourceAccount>> ListAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_accounts.Values.Select(Copy).ToList());
 
+    public Task<IReadOnlyList<SourceKindStat>> ListKindStatsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SourceKindStat>>(_accounts.Values
+            .GroupBy(account => account.Kind)
+            .Select(group => new SourceKindStat(group.Key, group.Count(), group.Max(account => account.CreatedUtc)))
+            .ToList());
+
     public Task<List<SourceAccount>> ListEnabledAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_accounts.Values.Where(account => account.IsEnabled).Select(Copy).ToList());
 
