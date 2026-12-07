@@ -1,25 +1,29 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Writes the licence notices of every Rust crate that can be linked into libsignal_ffi (and so into distill-sm) as a plain JSON
- * data file: for each of the four target triples of build-linux.sh and build-windows.ps1 it lists the normal and build
- * dependencies of libsignal-ffi with `cargo tree -p libsignal-ffi -e normal,build --target <triple> --locked` (features resolved
- * as for `cargo build -p libsignal-ffi`; `cargo metadata` alone would unify features over the whole workspace and pull in the
- * Java and Node bindings) and takes licence, repository and directory of each crate from `cargo metadata`; the union is written.
- * The packages of the libsignal workspace itself become one entry "libsignal" (AGPL-3.0-only, the LICENSE at its root); every
- * other crate carries the licence files of its directory and of its subfolders up to depth 3 (vendored C sources such as
- * BoringSSL in boring-sys), with paths relative to the crate. Git crates without such a file fall back to the root of their
- * checkout. A crate published without any licence file takes its texts from the committed upstream store
+ * Writes the licence notices of the Rust code linked into libsignal_ffi (and so into distill-sm) as a plain JSON data file:
+ * the Rust standard library of the pinned toolchain (its COPYRIGHT-library.html as text) and every crate that
+ * `cargo tree -p libsignal-ffi -e normal,no-proc-macro --target <triple> --locked --offline` lists for one of the four target
+ * triples of build-linux.sh and build-windows.ps1 (features resolved as for `cargo build -p libsignal-ffi`; `cargo metadata`
+ * alone would unify features over the whole workspace and pull in the Java and Node bindings; build dependencies and proc macros
+ * are left out, they run at build time and are not linked, and they would resolve for the host). Licence, repository and
+ * directory of each crate come from `cargo metadata`; the union is written. The packages of the libsignal workspace itself become
+ * one entry "libsignal" (each must declare AGPL-3.0-only; the LICENSE at its root); every other crate carries the licence files
+ * of its directory and of its subfolders up to depth 5 (vendored C sources such as BoringSSL and its fiat code in boring-sys;
+ * test-only third-party folders are skipped), with paths relative to the crate. Git crates without such a file fall back to the
+ * root of their checkout. A crate published without any licence file takes its texts from the committed upstream store
  * (notices/rust-upstream.json, files under notices/rust-upstream/): each entry names the commit the crate was published from
- * (its .cargo_vcs_info.json must match) and the SHA-256 of every file; an entry that no crate uses any more is an error.
+ * (its .cargo_vcs_info.json must match; every file must come from that commit unless it carries a note saying where it is from)
+ * and the SHA-256 of every file; an entry that no crate uses any more is an error.
  * With --fetch-upstream, crates missing from the store are looked up on GitHub instead (repository from Cargo.toml, redirects
  * followed, licence files of the nearest folder on the path from the crate to the repository root, at the published commit),
  * written to the store and the manifest; a token in GH_TOKEN raises the API limit. Without it the script reads only local
- * files. Stops with a list when a crate has no licence text.
- * Build dependencies and proc macros run only at build time; they are listed anyway (a superset is safe for notices).
+ * files. --verify-upstream fetches every stored file again and compares it (monthly bump, docs/bump.md); it writes nothing.
+ * Stops with a list when a crate has no licence text.
  * Usage: node rust-notices.mjs <libsignalDir> <out.json> [--fetch-upstream]
+ *        node rust-notices.mjs --verify-upstream
  * @param libsignalDir - checkout of libsignal at libsignal_commit of pins.txt; cargo runs there (its rust-toolchain picks Rust),
- *   with CARGO_HOME, RUSTUP_HOME and PATH taken from the environment; run `cargo fetch --locked` there first
+ *   with CARGO_HOME, RUSTUP_HOME and PATH taken from the environment; run `cargo fetch --locked` (no target) there first
  * @param out.json - output file, sorted by name and version, deterministic
  */
 import { execFileSync } from 'node:child_process';
@@ -40,8 +44,12 @@ const LIBSIGNAL_LICENCE = 'AGPL-3.0-only';
 const LIBSIGNAL_LICENCE_FILE = 'LICENSE';
 const LICENCE_FILE = /^(licen[cs]e|unlicense|copying|notice)([-_.].*)?$/i;
 const CODE_FILE = /\.(rs|c|cc|cpp|h|hpp|py|go|js|ts|java|kt|swift|sh|toml|json|ya?ml|html)$/i;
-const MAX_DEPTH = 3;
-const SKIPPED_DIRS = new Set(['.git']);
+const MAX_DEPTH = 5;
+const SKIPPED_DIRS = new Set(['.git', 'googletest', 'benchmark', 'wycheproof_testvectors']);
+const RUST_STD_NAME = 'Rust standard library';
+const RUST_STD_LICENCE = 'MIT OR Apache-2.0 (with the notices of the file)';
+const RUST_STD_COPYRIGHT = ['share', 'doc', 'rust', 'COPYRIGHT-library.html'];
+const COMMIT = /^[0-9a-f]{40}$/;
 const CRATES_IO = 'https://crates.io/crates/';
 const GIT_PREFIX = 'git+';
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -54,13 +62,22 @@ const GITHUB_REPO = /^https:\/\/github\.com\/([^/]+)\/([^/#?]+?)(?:\.git)?\/?$/;
 const GITHUB_API = 'https://api.github.com';
 const GITHUB_RAW = 'https://raw.githubusercontent.com';
 const FETCH_FLAG = '--fetch-upstream';
+const VERIFY_FLAG = '--verify-upstream';
+const PERMISSIVE_GRANT = 'Permission to use, copy, modify, and/or distribute this software for any purpose';
 const LICENCE_MARKERS = {
-  'Apache-2.0': 'Apache License',
+  'Apache-2.0': 'TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION',
   MIT: 'Permission is hereby granted, free of charge',
-  'MPL-2.0': 'Mozilla Public License',
+  'MPL-2.0': '"Covered Software" means',
   'AGPL-3.0-only': 'GNU AFFERO GENERAL PUBLIC LICENSE',
-  'BSD-3-Clause': 'Redistribution and use in source and binary forms',
+  'BSD-2-Clause': 'Redistribution and use in source and binary forms',
+  'BSD-3-Clause': 'Neither the name',
+  ISC: PERMISSIVE_GRANT,
+  '0BSD': PERMISSIVE_GRANT,
+  Zlib: 'This notice may not be removed or altered from any source distribution',
+  Unlicense: 'This is free and unencumbered software released into the public domain',
+  'LLVM-exception': 'LLVM Exceptions to the Apache 2.0 License',
 };
+const HTML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -71,7 +88,7 @@ function pin(name) {
 }
 
 function readText(file) {
-  return readFileSync(file, 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n').trim();
+  return readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
 }
 
 function isFile(path) {
@@ -139,9 +156,55 @@ function readManifest() {
   return isFile(upstreamManifest) ? JSON.parse(readFileSync(upstreamManifest, 'utf8')) : [];
 }
 
+function repoOf(repository) {
+  const match = GITHUB_REPO.exec(repository ?? '');
+  if (!match || [match[1], match[2]].some((part) => part === '.' || part === '..')) {
+    throw new Error(`not a GitHub repository URL: ${repository}`);
+  }
+  return { owner: match[1], repo: match[2] };
+}
+
 function storePath(file) {
-  const [, owner, repo] = GITHUB_REPO.exec(file.repository);
-  return join(upstreamStore, owner, repo, file.commit, ...file.path.split('/'));
+  const { owner, repo } = repoOf(file.repository);
+  const segments = file.path.split('/');
+  if (!COMMIT.test(file.commit) || segments.some((part) => part === '' || part === '.' || part === '..')) {
+    throw new Error(`invalid store file ${file.repository} ${file.commit} ${file.path}`);
+  }
+  const path = resolve(upstreamStore, owner, repo, file.commit, ...segments);
+  if (!path.startsWith(resolve(upstreamStore) + sep)) throw new Error(`store path outside the store: ${file.path}`);
+  return path;
+}
+
+function htmlToText(html) {
+  return html
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6]|pre|tr|dt|dd|ul|ol|table)>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (all, code) => {
+      if (code[0] !== '#') return HTML_ENTITIES[code.toLowerCase()] ?? all;
+      return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10));
+    })
+    .split('\n')
+    .map((line) => line.replace(/\s+$/, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function rustStdEntry(libsignalDir) {
+  const run = (args) => execFileSync('rustc', args, { cwd: libsignalDir, encoding: 'utf8' }).trim();
+  const version = run(['--version']).split(' ')[1];
+  const wanted = pin('rust_version');
+  if (version !== wanted) throw new Error(`rustc in ${libsignalDir} is ${version}, pins.txt says rust_version ${wanted}`);
+  const file = join(run(['--print', 'sysroot']), ...RUST_STD_COPYRIGHT);
+  return {
+    name: RUST_STD_NAME,
+    version,
+    licence: RUST_STD_LICENCE,
+    source: 'https://github.com/rust-lang/rust',
+    texts: [{ path: `rust-toolchain:${RUST_STD_COPYRIGHT.join('/')}`, text: htmlToText(readFileSync(file, 'utf8')) }],
+  };
 }
 
 function upstreamTexts(entry, crateDir) {
@@ -150,9 +213,12 @@ function upstreamTexts(entry, crateDir) {
     throw new Error(`${entry.name} ${entry.version}: published from ${vcs?.commit ?? 'unknown'}, rust-upstream.json says ${entry.vcsCommit}`);
   }
   return entry.files.map((file) => {
+    if (file.commit !== entry.vcsCommit && !file.note) {
+      throw new Error(`${entry.name} ${entry.version}: ${file.path} is from ${file.commit}, not from the published commit, and has no note`);
+    }
     const text = readText(storePath(file));
     if (sha256(text) !== file.sha256) throw new Error(`${entry.name} ${entry.version}: ${file.path} does not match its SHA-256`);
-    const [, owner, repo] = GITHUB_REPO.exec(file.repository);
+    const { owner, repo } = repoOf(file.repository);
     return { path: `upstream:${owner}/${repo}@${file.commit.slice(0, 12)}/${file.path}`, text, ...(file.note ? { note: file.note } : {}) };
   });
 }
@@ -167,12 +233,19 @@ async function github(path) {
 
 async function fetchUpstream(pkg, crateDir) {
   const vcs = vcsCommit(crateDir);
-  const match = GITHUB_REPO.exec(pkg.repository ?? '');
-  if (!vcs || !match) return null;
-  const repo = await github(`/repos/${match[1]}/${match[2]}`);
+  if (!vcs || !COMMIT.test(vcs.commit) || !GITHUB_REPO.test(pkg.repository ?? '')) return null;
+  const declared = (pkg.license ?? '').split(/[\s()/]+/).filter((id) => id && !['OR', 'AND', 'WITH'].includes(id));
+  const unknown = declared.filter((id) => !LICENCE_MARKERS[id]);
+  if (declared.length === 0 || unknown.length > 0) {
+    console.error(`${pkg.name} ${pkg.version}: no marker for licence ${unknown.join(', ') || '(none declared)'}; add the texts by hand`);
+    return null;
+  }
+  const { owner, repo: name } = repoOf(pkg.repository);
+  const repo = await github(`/repos/${owner}/${name}`);
   const tree = await github(`/repos/${repo.full_name}/git/trees/${vcs.commit}?recursive=1`);
   if (tree.truncated) throw new Error(`${repo.full_name}@${vcs.commit}: tree truncated`);
-  const blobs = tree.tree.filter((t) => t.type === 'blob').map((t) => t.path);
+  const blobIds = new Map(tree.tree.filter((t) => t.type === 'blob').map((t) => [t.path, t.sha]));
+  const blobs = [...blobIds.keys()];
   const parts = vcs.path ? vcs.path.split('/') : [];
   for (let depth = parts.length; depth >= 0; depth--) {
     const folder = parts.slice(0, depth).join('/');
@@ -187,12 +260,11 @@ async function fetchUpstream(pkg, crateDir) {
     for (const path of names) {
       const response = await fetch(`${GITHUB_RAW}/${repo.full_name}/${vcs.commit}/${path}`);
       if (!response.ok) throw new Error(`${repository} ${path}: ${response.status}`);
-      fetched.push({ file: { repository, commit: vcs.commit, path }, raw: await response.text() });
+      fetched.push({ file: { repository, commit: vcs.commit, path, blob: blobIds.get(path) }, raw: await response.text() });
     }
-    const declared = (pkg.license ?? '').split(/[\s()/]+/).filter((id) => id && !['OR', 'AND', 'WITH'].includes(id));
-    const uncovered = declared.filter((id) => !fetched.some((f) => f.raw.includes(LICENCE_MARKERS[id] ?? id)));
-    if (declared.length === 0 || uncovered.length > 0) {
-      console.error(`${pkg.name} ${pkg.version}: ${repository}/${prefix} has no text for ${uncovered.join(', ') || 'an undeclared licence'}`);
+    const uncovered = declared.filter((id) => !fetched.some((f) => f.raw.includes(LICENCE_MARKERS[id])));
+    if (uncovered.length > 0) {
+      console.error(`${pkg.name} ${pkg.version}: ${repository}/${prefix} has no text for ${uncovered.join(', ')}`);
       return null;
     }
     const files = [];
@@ -206,6 +278,25 @@ async function fetchUpstream(pkg, crateDir) {
   return null;
 }
 
+async function verifyUpstream() {
+  const failed = [];
+  const seen = new Set();
+  for (const entry of readManifest()) {
+    for (const file of entry.files) {
+      const key = `${file.repository}@${file.commit}/${file.path}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const { owner, repo } = repoOf(file.repository);
+      const response = await fetch(`${GITHUB_RAW}/${owner}/${repo}/${file.commit}/${file.path}`);
+      const text = response.ok ? (await response.text()).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim() : null;
+      const ok = text !== null && sha256(text) === file.sha256 && sha256(readText(storePath(file))) === file.sha256;
+      console.log(`${ok ? 'ok    ' : 'FAILED'} ${key}`);
+      if (!ok) failed.push(key);
+    }
+  }
+  if (failed.length > 0) process.exit(1);
+}
+
 function cargo(libsignalDir, args) {
   return execFileSync('cargo', args, {
     cwd: libsignalDir,
@@ -217,7 +308,8 @@ function cargo(libsignalDir, args) {
 
 function linkedCrates(libsignalDir, triple) {
   const lines = cargo(libsignalDir, [
-    'tree', '-p', ROOT_PACKAGE, '-e', 'normal,build', '--target', triple, '--locked', '--prefix', 'none', '--format', '{p}',
+    'tree', '-p', ROOT_PACKAGE, '-e', 'normal,no-proc-macro', '--target', triple, '--locked', '--offline', '--prefix', 'none',
+    '--format', '{p}',
   ]).split('\n');
   return lines
     .map((line) => line.trim().split(' '))
@@ -227,6 +319,10 @@ function linkedCrates(libsignalDir, triple) {
 
 async function main() {
   const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === VERIFY_FLAG) {
+    await verifyUpstream();
+    return;
+  }
   const fetchMode = args.includes(FETCH_FLAG);
   const [libsignalArg, outArg] = args.filter((a) => a !== FETCH_FLAG);
   if (!libsignalArg || !outArg) {
@@ -234,7 +330,7 @@ async function main() {
     process.exit(2);
   }
   const libsignalDir = resolve(libsignalArg);
-  const meta = JSON.parse(cargo(libsignalDir, ['metadata', '--format-version', '1', '--locked']));
+  const meta = JSON.parse(cargo(libsignalDir, ['metadata', '--format-version', '1', '--locked', '--offline']));
   const byKey = new Map();
   for (const pkg of meta.packages) {
     const key = `${pkg.name}@${pkg.version}`;
@@ -259,6 +355,7 @@ async function main() {
     const crateDir = dirname(pkg.manifest_path);
     const inLibsignal = pkg.source === null && !relative(libsignalDir, crateDir).startsWith('..');
     if (inLibsignal) {
+      if (pkg.license !== LIBSIGNAL_LICENCE) throw new Error(`libsignal workspace member ${pkg.name} declares ${pkg.license}`);
       if (pkg.name === ROOT_PACKAGE) ffiVersion = pkg.version;
       continue;
     }
@@ -307,6 +404,7 @@ async function main() {
     source: 'https://github.com/signalapp/libsignal',
     texts: textsOf(libsignalDir, [join(libsignalDir, LIBSIGNAL_LICENCE_FILE)]),
   });
+  entries.push(rustStdEntry(libsignalDir));
 
   if (fetchMode) {
     manifest.sort((a, b) => compare(a.name, b.name) || compare(a.version, b.version));

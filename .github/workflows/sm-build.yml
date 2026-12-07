@@ -138,7 +138,40 @@ jobs:
           export RUSTUP_HOME=/opt/dsm/rustup CARGO_HOME=/opt/dsm/cargo PATH="/opt/dsm/cargo/bin:$PATH"
           (cd /opt/dsm/src/libsignal && cargo fetch --locked)
           node Klacks.Distill.Helpers/sm/scripts/rust-notices.mjs /opt/dsm/src/libsignal "$RUNNER_TEMP/rust-crates.json"
-          diff -q Klacks.Distill.Helpers/sm/notices/rust-crates.json "$RUNNER_TEMP/rust-crates.json"
+          committed=Klacks.Distill.Helpers/sm/notices/rust-crates.json
+          if ! cmp -s "$committed" "$RUNNER_TEMP/rust-crates.json"; then
+            keys() { node -e 'for (const e of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(`${e.name}@${e.version} ${e.licence} ${e.texts.length}`)' "$1"; }
+            diff <(keys "$committed") <(keys "$RUNNER_TEMP/rust-crates.json") || true
+            echo "::error title=rust-crates.json::differs from the pinned libsignal; the generated file is the artifact rust-crates (CI file is authoritative)"
+            exit 1
+          fi
+      - name: upload generated Rust crate notices on drift
+        if: failure() && matrix.target == 'linux-amd64' && matrix.replica == 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-crates
+          path: ${{ runner.temp }}/rust-crates.json
+          if-no-files-found: ignore
+          retention-days: 3
+      # Shared libraries the Linux helper needs at run time (system libraries, not shipped, so no notice); recorded in facts.md.
+      - name: dynamic libraries (linux)
+        if: matrix.os == 'linux' && matrix.replica == 1
+        run: readelf -d '${{ matrix.root }}/out/${{ matrix.exe }}' | grep NEEDED
+      # The runtime notices in sm/notices/native.json must be the files of the pinned llvm-mingw archive that was just used.
+      - name: native runtime notices (windows r1)
+        if: matrix.os == 'windows' && matrix.replica == 1
+        shell: pwsh
+        run: |
+          $notices = 'Klacks.Distill.Helpers/sm/notices'
+          foreach ($e in (Get-Content -Raw "$notices/native.json" | ConvertFrom-Json)) {
+            $inner = $e.archives."llvm-mingw_${{ matrix.arch }}"
+            $file = Join-Path '${{ matrix.root }}\tc\llvm-mingw_${{ matrix.arch }}' $inner
+            $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
+            if ($hash -ne $e.sha256) { throw "$($e.name): $inner is $hash, native.json says $($e.sha256)" }
+            $committed = (Get-FileHash -Algorithm SHA256 (Join-Path $notices $e.file)).Hash.ToLowerInvariant()
+            if ($committed -ne $e.sha256) { throw "$($e.name): committed $($e.file) is $committed, native.json says $($e.sha256)" }
+            Write-Host "$($e.name): $inner ok"
+          }
       - name: helper build info (windows)
         if: matrix.os == 'windows'
         shell: pwsh

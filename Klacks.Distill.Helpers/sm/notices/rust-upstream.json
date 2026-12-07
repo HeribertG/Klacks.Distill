@@ -8,19 +8,7 @@
     "repository": "https://github.com/kardeiz/objekt-clonable",
     "commit": "7ec332d7915c226bc59a4e5979e0490422874a89",
     "path": "LICENSE",
-    "sha256": "6747b9eb12f4a58e7b9ab52f5ffcf6388080c81e0622a6da4dd663ccd84e2153"
-   }
-  ]
- },
- {
-  "name": "dyn-clonable-impl",
-  "version": "0.9.2",
-  "vcsCommit": "7ec332d7915c226bc59a4e5979e0490422874a89",
-  "files": [
-   {
-    "repository": "https://github.com/kardeiz/objekt-clonable",
-    "commit": "7ec332d7915c226bc59a4e5979e0490422874a89",
-    "path": "LICENSE",
+    "blob": "288106b5e225ee363dbbddb21a8cfd8813c47b36",
     "sha256": "6747b9eb12f4a58e7b9ab52f5ffcf6388080c81e0622a6da4dd663ccd84e2153"
    }
   ]
@@ -34,19 +22,7 @@
     "repository": "https://github.com/pereq-dev/hax",
     "commit": "d8b5b3d3b666fee8943a351445d2b680105e8ea3",
     "path": "LICENSE",
-    "sha256": "8d5781434131dce541a60b273fdfee556d52f29987acb87461408c3e7a765712"
-   }
-  ]
- },
- {
-  "name": "hax-lib-macros",
-  "version": "0.3.7",
-  "vcsCommit": "d8b5b3d3b666fee8943a351445d2b680105e8ea3",
-  "files": [
-   {
-    "repository": "https://github.com/pereq-dev/hax",
-    "commit": "d8b5b3d3b666fee8943a351445d2b680105e8ea3",
-    "path": "LICENSE",
+    "blob": "9b7b24ebdade5b7d4ce74e476d62dbbee593f65b",
     "sha256": "8d5781434131dce541a60b273fdfee556d52f29987acb87461408c3e7a765712"
    }
   ]
@@ -61,7 +37,7 @@
     "commit": "31ba1a50e5397e00a304dbadc76531740e89ee48",
     "path": "text/MPL-2.0.txt",
     "sha256": "fb72181dd02473b6e42749e14362ede6ba6202540dcc2ce98299ed9051fbde61",
-    "note": "The upstream repository (github.com/celabshq/libcrux, crates/protocols/hpke) ships no MPL-2.0 text; this is the standard text of the licence declared in Cargo.toml, from the SPDX licence list v3.29.0."
+    "note": "The upstream repository (github.com/celabshq/libcrux, crates/protocols/hpke at the published commit; source: https://crates.io/crates/hpke-rs/0.7.0) ships no MPL-2.0 text; this is the standard text of the licence declared in Cargo.toml, from the SPDX licence list v3.29.0."
    }
   ]
  },
@@ -75,7 +51,7 @@
     "commit": "31ba1a50e5397e00a304dbadc76531740e89ee48",
     "path": "text/MPL-2.0.txt",
     "sha256": "fb72181dd02473b6e42749e14362ede6ba6202540dcc2ce98299ed9051fbde61",
-    "note": "The upstream repository (github.com/celabshq/libcrux, crates/protocols/hpke) ships no MPL-2.0 text; this is the standard text of the licence declared in Cargo.toml, from the SPDX licence list v3.29.0."
+    "note": "The upstream repository (github.com/celabshq/libcrux, crates/protocols/hpke at the published commit; source: https://crates.io/crates/hpke-rs-crypto/0.7.0) ships no MPL-2.0 text; this is the standard text of the licence declared in Cargo.toml, from the SPDX licence list v3.29.0."
    }
   ]
  },
@@ -88,12 +64,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "451259bb704d4a9dab8cd31ac68a97e766fbd2bc",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "451259bb704d4a9dab8cd31ac68a97e766fbd2bc",
     "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -107,12 +85,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -126,31 +106,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE-MIT",
-    "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
-   }
-  ]
- },
- {
-  "name": "libcrux-macros",
-  "version": "0.0.3",
-  "vcsCommit": "8ebe73237378c80b86a953ec8a77bdd3299918e7",
-  "files": [
-   {
-    "repository": "https://github.com/celabshq/libcrux",
-    "commit": "8ebe73237378c80b86a953ec8a77bdd3299918e7",
-    "path": "LICENSE",
-    "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
-   },
-   {
-    "repository": "https://github.com/celabshq/libcrux",
-    "commit": "8ebe73237378c80b86a953ec8a77bdd3299918e7",
-    "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -164,12 +127,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -183,12 +148,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "316fcd6c19c2e33bd0429e1319b6557d91038512",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "316fcd6c19c2e33bd0429e1319b6557d91038512",
     "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -202,12 +169,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -221,12 +190,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -240,12 +211,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -259,12 +232,14 @@
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE",
+    "blob": "b9000b9bdcba593e73aa283f9a7a7b4cc16e3d26",
     "sha256": "351e4d112ff5065e50b49bc604822ad06d73d6959b35e8ab3ce82b947d207b1f"
    },
    {
     "repository": "https://github.com/celabshq/libcrux",
     "commit": "c5fb80f37530ee9b2df9501ae5ff8cb4a973a4bd",
     "path": "LICENSE-MIT",
+    "blob": "e37060b8f11a166b0368a5144814fc081fbb3779",
     "sha256": "f5c71b74945d0d2dfe0f52ad2f5a5339c89927e81c704c84f7a35e989a943348"
    }
   ]
@@ -278,6 +253,7 @@
     "repository": "https://github.com/signalapp/mp4san",
     "commit": "ccc2bec881a730981886b144a9660b303126c6f3",
     "path": "LICENSE",
+    "blob": "fa6f0abf1434940262d06b87a269b594eb8cc4ed",
     "sha256": "4d372c9f3a45a82f26204704131f2c8e3a78c4210e9b45871ca7453da7e3f516"
    }
   ]
@@ -291,33 +267,8 @@
     "repository": "https://github.com/signalapp/mp4san",
     "commit": "ccc2bec881a730981886b144a9660b303126c6f3",
     "path": "LICENSE",
+    "blob": "fa6f0abf1434940262d06b87a269b594eb8cc4ed",
     "sha256": "4d372c9f3a45a82f26204704131f2c8e3a78c4210e9b45871ca7453da7e3f516"
-   }
-  ]
- },
- {
-  "name": "mp4san-derive",
-  "version": "0.5.4",
-  "vcsCommit": "ccc2bec881a730981886b144a9660b303126c6f3",
-  "files": [
-   {
-    "repository": "https://github.com/signalapp/mp4san",
-    "commit": "ccc2bec881a730981886b144a9660b303126c6f3",
-    "path": "LICENSE",
-    "sha256": "4d372c9f3a45a82f26204704131f2c8e3a78c4210e9b45871ca7453da7e3f516"
-   }
-  ]
- },
- {
-  "name": "partial-default-derive",
-  "version": "0.1.0",
-  "vcsCommit": "774357f231361adc5a52f9077a0756f0491ce37b",
-  "files": [
-   {
-    "repository": "https://github.com/signalapp/partial-default",
-    "commit": "774357f231361adc5a52f9077a0756f0491ce37b",
-    "path": "LICENSE",
-    "sha256": "0f1981d1a64e5d43a85ae08eedc779170dfbc38c5d65d95811f347bd7c65b370"
    }
   ]
  },
@@ -330,19 +281,7 @@
     "repository": "https://github.com/influxdata/pbjson",
     "commit": "48ee5989564e0ace82ad71b87736d3d1b2e0e1cd",
     "path": "LICENSE",
-    "sha256": "a99c2c17c9d418dd62e04461001e66d1eb791b833a43cbabcf55c6f85e994757"
-   }
-  ]
- },
- {
-  "name": "pbjson-build",
-  "version": "0.9.0",
-  "vcsCommit": "48ee5989564e0ace82ad71b87736d3d1b2e0e1cd",
-  "files": [
-   {
-    "repository": "https://github.com/influxdata/pbjson",
-    "commit": "48ee5989564e0ace82ad71b87736d3d1b2e0e1cd",
-    "path": "LICENSE",
+    "blob": "42d41dfd83f6fd1083a41ed35f6d2d994a2e9dcc",
     "sha256": "a99c2c17c9d418dd62e04461001e66d1eb791b833a43cbabcf55c6f85e994757"
    }
   ]
@@ -356,6 +295,7 @@
     "repository": "https://github.com/influxdata/pbjson",
     "commit": "48ee5989564e0ace82ad71b87736d3d1b2e0e1cd",
     "path": "LICENSE",
+    "blob": "42d41dfd83f6fd1083a41ed35f6d2d994a2e9dcc",
     "sha256": "a99c2c17c9d418dd62e04461001e66d1eb791b833a43cbabcf55c6f85e994757"
    }
   ]
@@ -369,19 +309,7 @@
     "repository": "https://github.com/grpc/grpc-rust",
     "commit": "6cb6056b5a748bc5a29bd48f4602dbc4e552bb7d",
     "path": "LICENSE",
-    "sha256": "a3318a9eb2a3b6525bbd9a9bd28f18290ff7d2a17c30968ea8a103e4bd23854a"
-   }
-  ]
- },
- {
-  "name": "tonic-prost-build",
-  "version": "0.14.6",
-  "vcsCommit": "6cb6056b5a748bc5a29bd48f4602dbc4e552bb7d",
-  "files": [
-   {
-    "repository": "https://github.com/grpc/grpc-rust",
-    "commit": "6cb6056b5a748bc5a29bd48f4602dbc4e552bb7d",
-    "path": "LICENSE",
+    "blob": "c7f571db6142050277458e1e29e9a6398c889567",
     "sha256": "a3318a9eb2a3b6525bbd9a9bd28f18290ff7d2a17c30968ea8a103e4bd23854a"
    }
   ]
@@ -395,6 +323,7 @@
     "repository": "https://github.com/signalapp/mp4san",
     "commit": "ccc2bec881a730981886b144a9660b303126c6f3",
     "path": "LICENSE",
+    "blob": "fa6f0abf1434940262d06b87a269b594eb8cc4ed",
     "sha256": "4d372c9f3a45a82f26204704131f2c8e3a78c4210e9b45871ca7453da7e3f516"
    }
   ]

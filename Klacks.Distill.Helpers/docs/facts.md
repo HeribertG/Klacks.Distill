@@ -744,19 +744,31 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
 
 ## 2026-12-07 Rust crate notices (plan B, task B2)
 
-- `sm/scripts/rust-notices.mjs` lists the crates with `cargo tree -p libsignal-ffi -e normal,build --target <triple> --locked`
-  per triple, not with `cargo metadata --filter-platform` as the plan said: `cargo metadata` unifies features over the whole
-  libsignal workspace and pulls in the Java and Node bindings. `cargo metadata` only supplies licence, repository and directory.
-  Two arguments (checkout, output); cargo, rustup and the registry come from the environment.
-- Result at libsignal v0.106.1 (`pins.txt`, WSL checkout `~/dsm/src/libsignal`): 314 entries (313 crates plus "libsignal"),
-  563 texts, 3.1 MB, byte-identical over two runs, no absolute paths. `boring-sys 5.3.0` carries `deps/boringssl/LICENSE`
-  (BoringSSL for B3).
-- 26 crates are published on crates.io without any licence file (libcrux family, hax-lib, hpke-rs, mp4san family,
-  partial-default-derive, pbjson family, tonic-prost, dyn-clonable). Their texts come from the upstream repository at the commit
-  of their `.cargo_vcs_info.json`, nearest folder from the crate path up to the root; stored under `sm/notices/rust-upstream/`
-  with `rust-upstream.json` (commit and SHA-256 per file). Fetched with `--fetch-upstream` (GitHub API, redirects followed);
-  CI and normal runs read only these committed files. Moved repositories: hacspec/hax → pereq-dev/hax, cryspen/libcrux →
-  celabshq/libcrux, privacyresearchgroup/mp4san → signalapp/mp4san, hyperium/tonic → grpc/grpc-rust.
+- `sm/scripts/rust-notices.mjs` lists the crates with `cargo tree -p libsignal-ffi -e normal,no-proc-macro --target <triple>
+  --locked --offline` per triple (the same command shape as `build-linux.sh:94`/`build-windows.ps1:147`), not with
+  `cargo metadata --filter-platform` as the plan said: `cargo metadata` unifies features over the whole libsignal workspace and
+  pulls in the Java and Node bindings. Build dependencies and proc macros are left out: they are not linked, and cargo resolves
+  them for the host, so a list with them would differ between hosts (review 2026-12-07: `winapi` via the build-only `fslock`).
+  `cargo metadata` only supplies licence, repository and directory. Two arguments (checkout, output); cargo, rustup and the
+  registry come from the environment.
+- The Rust standard library is linked into every staticlib and is not in `cargo tree`: the script adds it from the pinned
+  toolchain's `share/doc/rust/COPYRIGHT-library.html` (as text; `rustc --version` must equal `rust_version` of `pins.txt`).
+- Licence files are read up to depth 5 below each crate, skipping `googletest`, `benchmark` and `wycheproof_testvectors`:
+  `boring-sys` then carries `deps/boringssl/LICENSE` and `deps/boringssl/third_party/fiat/LICENSE` (fiat-crypto, compiled into
+  libcrypto by `crypto/curve25519/curve25519.cc` and `crypto/fipsmodule/ec/p256.cc.inc`; the BoringSSL LICENSE does not cover it).
+- Result at libsignal v0.106.1 (`pins.txt`, WSL checkout `~/dsm/src/libsignal`): 212 entries (210 crates, "libsignal", the
+  Rust standard library 1.98.1), 3.6 MB, byte-identical over two runs, no absolute paths. No crate directory and no upstream
+  repository of the stored crates has a NOTICE file (review 2026-12-07).
+- 17 crates are published on crates.io without any licence file (libcrux family, hax-lib, hpke-rs, mp4san family, pbjson,
+  pbjson-types, tonic-prost, dyn-clonable). Their texts come from the upstream repository at the commit of their
+  `.cargo_vcs_info.json`, nearest folder from the crate path up to the root; stored under `sm/notices/rust-upstream/` with
+  `rust-upstream.json` (commit, git blob id and SHA-256 per file; a file from another commit needs a note). Fetched with
+  `--fetch-upstream` (GitHub API, redirects followed); `--verify-upstream` fetches all again and compares (12 files ok on
+  2026-12-07). CI and normal runs read only these committed files. Moved repositories: hacspec/hax → pereq-dev/hax,
+  cryspen/libcrux → celabshq/libcrux, privacyresearchgroup/mp4san → signalapp/mp4san, hyperium/tonic → grpc/grpc-rust.
 - `hpke-rs` and `hpke-rs-crypto` 0.7.0 declare MPL-2.0, but celabshq/libcrux at `c5fb80f` holds only Apache-2.0 and MIT texts.
-  They carry the standard MPL-2.0 text from spdx/license-list-data v3.29.0 (`31ba1a5`), with a note saying so.
-- Drift check: sm-build, job linux-amd64 replica 1, after the build: `cargo fetch --locked` (all platforms), the script, `diff`.
+  They carry the standard MPL-2.0 text from spdx/license-list-data v3.29.0 (`31ba1a5`), with a note naming the source location
+  (MPL 3.2(a)).
+- Drift check: sm-build, job linux-amd64 replica 1, after the build: `cargo fetch --locked` (all platforms), the script, then a
+  comparison; on a difference the job prints the changed `name@version` lines and uploads the generated file (artifact
+  `rust-crates`), which is authoritative because the committed file was made on an aarch64 host.
