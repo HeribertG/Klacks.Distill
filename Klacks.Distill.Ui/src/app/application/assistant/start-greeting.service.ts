@@ -19,6 +19,7 @@
  * @param bubbleOpen - The bubble at the bar is shown
  * @param canSpeak - A greeting exists and the voice is ready with the switch for spoken replies on
  * @param speaking - The greeting is being read aloud
+ * @param guideStep - The first step a welcome names, which the bubble offers to lead the owner to; null for any other greeting
  */
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -31,6 +32,7 @@ import { seenMarkOf } from '../../domain/helpers/seen-mark.helper';
 import { ShownGreeting } from '../../domain/models/assistant/shown-greeting.interface';
 import { StartGreetingAnswer } from '../../domain/models/assistant/start-greeting-answer.interface';
 import { StartGreetingRequest } from '../../domain/models/assistant/start-greeting-request.interface';
+import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step.type';
 import { DataStartGreetingService } from '../../infrastructure/api/data-start-greeting.service';
 import { PreferenceStorageService } from '../../infrastructure/storage/preference-storage.service';
 import { LanguageService } from '../preferences/language.service';
@@ -69,6 +71,11 @@ export class StartGreetingService {
   });
   readonly canSpeak = computed(() => this.text() !== null && this.speech.enabled());
   readonly speaking = this.speech.greetingSpoken;
+  readonly guideStep = computed<GuidedFirstStep | null>(() => {
+    const answer = this.shown()?.answer;
+    const step = answer?.facts.firstStep;
+    return answer === undefined || answer.kind === 'Short' || step === undefined || step === 'None' ? null : step;
+  });
 
   constructor() {
     effect(() => {

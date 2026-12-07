@@ -13,6 +13,8 @@ import { dashboardStatus } from '../../../testing/dashboard.testing';
 import { ownerNotificationSettingsOf } from '../../../testing/owner-notifications.testing';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
+import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
+import { FIRST_STEP_GUIDE_HIGHLIGHT_CLASS, FIRST_STEP_GUIDE_HIGHLIGHT_MS } from '../../../domain/constants/first-step-guide.constants';
 import { SettingsComponent } from './settings.component';
 
 const ACCOUNTS = '/api/source-accounts';
@@ -356,6 +358,50 @@ describe('SettingsComponent', () => {
       await open('/settings#other');
 
       expect(scrolled).toEqual([]);
+    });
+  });
+
+  describe('the start greeting leads the owner to a first step', () => {
+    const highlighted = (): Element[] => Array.from(host.querySelectorAll(`.${FIRST_STEP_GUIDE_HIGHLIGHT_CLASS}`));
+    const lead = async (step: 'ConnectAi' | 'ConnectSource'): Promise<void> => {
+      TestBed.inject(FirstStepGuideService).lead(step);
+      await settle(harness.fixture);
+    };
+
+    it('opens the AI section, waits for the last scroll, then highlights the providers card and focuses "add provider"', async () => {
+      await open('/settings', false);
+      await lead('ConnectAi');
+
+      expect(scrolled.map((element) => element.id)).toContain('ai');
+      expect(highlighted()).toEqual([]);
+
+      await answerAll();
+
+      expect(highlighted()).toEqual([host.querySelector('app-providers-card section.card')]);
+      expect(document.activeElement).toBe(host.querySelector('button.add-provider'));
+      expect(TestBed.inject(FirstStepGuideService).target()).toBeNull();
+    });
+
+    it('also does it when the page is already open at that fragment, and the highlight goes away after a few seconds', async () => {
+      const timeouts = vi.spyOn(globalThis, 'setTimeout');
+      await open('/settings#accounts');
+      await lead('ConnectSource');
+
+      const card = host.querySelector('app-accounts-card section.card');
+      expect(highlighted()).toEqual([card]);
+      expect(document.activeElement).toBe(host.querySelector('button.add-mailbox'));
+
+      const removal = timeouts.mock.calls.find((call) => call[1] === FIRST_STEP_GUIDE_HIGHLIGHT_MS);
+      (removal?.[0] as () => void)();
+      expect(highlighted()).toEqual([]);
+      timeouts.mockRestore();
+    });
+
+    it('gives a plain link with a fragment no highlight and no focus', async () => {
+      await open('/settings#ai');
+
+      expect(highlighted()).toEqual([]);
+      expect(document.activeElement).not.toBe(host.querySelector('button.add-provider'));
     });
   });
 });

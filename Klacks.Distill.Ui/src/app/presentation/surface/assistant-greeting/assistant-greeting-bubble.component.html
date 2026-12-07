@@ -1,9 +1,26 @@
 <div class="greeting-live" role="status">
   @if (greeting.bubbleOpen() && greeting.text(); as text) {
     <div class="greeting" id="assistant-greeting">
-      <p class="greeting-text" id="assistant-greeting-text">{{ text }}</p>
+      <div class="greeting-body">
+        <p class="greeting-text" id="assistant-greeting-text">{{ text }}</p>
+        @if (greeting.guideStep(); as step) {
+          @if (!guideDeclined()) {
+            <div class="greeting-guide" id="assistant-greeting-guide">
+              <p class="greeting-guide-question" id="assistant-greeting-guide-question">{{ 'assistant.greeting.guide.question' | translate }}</p>
+              <span class="greeting-guide-answers">
+                <button type="button" class="btn btn-sm btn-primary" id="assistant-greeting-guide-yes" (click)="lead(step)">
+                  {{ 'assistant.greeting.guide.yes' | translate }}
+                </button>
+                <button type="button" class="btn btn-sm normal-btn" id="assistant-greeting-guide-later" (click)="later()">
+                  {{ 'assistant.greeting.guide.later' | translate }}
+                </button>
+              </span>
+            </div>
+          }
+        }
+      </div>
       <app-assistant-greeting-speak />
-      <button appIconCommand type="button" id="assistant-greeting-close" [label]="'assistant.greeting.close' | translate" (click)="close()">
+      <button #closeButton appIconCommand type="button" id="assistant-greeting-close" [label]="'assistant.greeting.close' | translate" (click)="close()">
         <fa-icon [icon]="icons.close" aria-hidden="true" />
       </button>
     </div>

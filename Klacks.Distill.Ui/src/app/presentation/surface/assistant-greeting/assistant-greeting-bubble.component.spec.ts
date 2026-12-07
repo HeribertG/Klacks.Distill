@@ -7,12 +7,13 @@ import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
+import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
 import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
 import { DataStartGreetingService } from '../../../infrastructure/api/data-start-greeting.service';
 import { settle, textOf } from '../../../testing/dom.testing';
-import { startGreetingOf } from '../../../testing/start-greeting.testing';
+import { factsOf, startGreetingOf } from '../../../testing/start-greeting.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AssistantGreetingBubbleComponent } from './assistant-greeting-bubble.component';
 
@@ -29,6 +30,7 @@ describe('AssistantGreetingBubbleComponent', () => {
   let speakGreeting: ReturnType<typeof vi.fn>;
   let stop: ReturnType<typeof vi.fn>;
   let closed: number;
+  let lead: ReturnType<typeof vi.fn>;
 
   const show = async (answer: StartGreetingAnswer): Promise<void> => {
     TestBed.configureTestingModule({
@@ -38,6 +40,7 @@ describe('AssistantGreetingBubbleComponent', () => {
         { provide: DataStartGreetingService, useValue: { welcome: () => of(answer) } },
         { provide: AssistantTurnService, useValue: { overlayOpen: signal(false) } },
         { provide: AssistantSpeechService, useValue: { enabled, greetingSpoken: speaking, failureKey, speakGreeting, stop } },
+        { provide: FirstStepGuideService, useValue: { lead } },
       ],
     });
     useEnglish();
@@ -51,6 +54,10 @@ describe('AssistantGreetingBubbleComponent', () => {
   const bubble = (): HTMLElement | null => host.querySelector('#assistant-greeting');
   const playButton = (): HTMLButtonElement | null => host.querySelector('button.greeting-speak');
   const closeButton = (): HTMLButtonElement | null => host.querySelector('#assistant-greeting-close');
+  const guideOffer = (): HTMLElement | null => host.querySelector('#assistant-greeting-guide');
+  const yesButton = (): HTMLButtonElement | null => host.querySelector('#assistant-greeting-guide-yes');
+  const laterButton = (): HTMLButtonElement | null => host.querySelector('#assistant-greeting-guide-later');
+  const welcome = (firstStep: 'ConnectAi' | 'ConnectSource'): StartGreetingAnswer => startGreetingOf({ facts: factsOf({ firstStep }) });
 
   beforeEach(() => {
     globalThis.localStorage.clear();
@@ -60,6 +67,7 @@ describe('AssistantGreetingBubbleComponent', () => {
     speakGreeting = vi.fn();
     stop = vi.fn();
     closed = 0;
+    lead = vi.fn();
   });
 
   afterEach(() => {
@@ -163,5 +171,64 @@ describe('AssistantGreetingBubbleComponent', () => {
 
     expect(host.querySelector('#assistant-greeting-error')).not.toBeNull();
     expect(textOf(host.querySelector('#assistant-greeting-error'))).not.toContain('speech.voice-error');
+  });
+
+  describe('the offer to lead the owner to the first step of a welcome', () => {
+    it('asks under the welcome whether it should lead the owner there, with the word buttons "yes" and "later"', async () => {
+      await show(welcome('ConnectAi'));
+
+      expect(textOf(host.querySelector('#assistant-greeting-text'))).toBe(
+        'Welcome! Glad you chose Distill. I will help you set it up. First, connect an AI provider: in "Settings", section "AI".',
+      );
+      expect(textOf(host.querySelector('#assistant-greeting-guide-question'))).toBe('Shall I take you there?');
+      expect(textOf(yesButton())).toBe('Yes, show me');
+      expect(textOf(laterButton())).toBe('Later');
+      expect(host.querySelector('[role="status"] #assistant-greeting-guide')).not.toBeNull();
+    });
+
+    it('leads to the AI with "yes", closes the bubble and leaves the focus to the settings page', async () => {
+      await show(welcome('ConnectAi'));
+      speaking.set(true);
+
+      yesButton()?.click();
+      await settle(fixture);
+
+      expect(lead).toHaveBeenCalledExactlyOnceWith('ConnectAi');
+      expect(bubble()).toBeNull();
+      expect(greeting.bubbleOpen()).toBe(false);
+      expect(stop).toHaveBeenCalledOnce();
+      expect(closed).toBe(0);
+    });
+
+    it('leads to the accounts for the step "connect a source"', async () => {
+      await show(welcome('ConnectSource'));
+
+      yesButton()?.click();
+
+      expect(lead).toHaveBeenCalledExactlyOnceWith('ConnectSource');
+    });
+
+    it('removes only the question with "later": the greeting stays, nothing is opened and the focus goes to the close icon', async () => {
+      await show(welcome('ConnectAi'));
+
+      laterButton()?.click();
+      await settle(fixture);
+
+      expect(guideOffer()).toBeNull();
+      expect(bubble()).not.toBeNull();
+      expect(textOf(host.querySelector('#assistant-greeting-text'))).toContain('Welcome!');
+      expect(lead).not.toHaveBeenCalled();
+      expect(closed).toBe(0);
+      expect(document.activeElement).toBe(closeButton());
+    });
+
+    it('offers nothing for a greeting without a first step or a short greeting', async () => {
+      await show(startGreetingOf({ kind: 'Short', facts: factsOf({ firstStep: 'ConnectAi' }) }));
+      expect(guideOffer()).toBeNull();
+      TestBed.resetTestingModule();
+
+      await show(startGreetingOf({ facts: factsOf({ firstStep: 'None' }) }));
+      expect(guideOffer()).toBeNull();
+    });
   });
 });

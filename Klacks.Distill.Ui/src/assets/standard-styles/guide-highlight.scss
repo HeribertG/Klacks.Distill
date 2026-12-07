@@ -1,0 +1,25 @@
+// The short highlight of the card the start greeting leads the owner to (class guide-highlight, set and removed by the
+// settings page). It is global because the card lives inside a child component. With reduced motion only the outline stays.
+
+@keyframes guide-highlight-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+
+  50% {
+    box-shadow: 0 0 0 6px var(--colorFocus);
+  }
+}
+
+.guide-highlight {
+  outline: 2px solid var(--accentColor);
+  outline-offset: 4px;
+  animation: guide-highlight-pulse 1s ease-in-out 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-highlight {
+    animation: none;
+  }
+}
