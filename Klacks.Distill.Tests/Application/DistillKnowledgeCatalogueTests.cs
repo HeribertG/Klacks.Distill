@@ -368,7 +368,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("After 6 wrong codes the setup is blocked for 15 minutes");
         text.ShouldNotContain("a new one is made");
         text.ShouldContain("switched off in the internet mode");
-        text.ShouldContain("not opened to the public");
+        text.ShouldContain("stays closed to the public");
         text.ShouldContain("(security_alerts)");
         text.ShouldNotContain("Planned, not there yet");
         text.ShouldContain("(passkeys)");
@@ -384,7 +384,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("After 10 wrong passwords within 24 hours");
         text.ShouldContain("twice as long, at most 24 hours");
         text.ShouldContain("in the internet mode every further wrong password then locks it again");
-        text.ShouldContain("its own brake per signed-in device");
+        text.ShouldContain("its own brake per device");
         text.ShouldContain("\"Security: sign-ins\"");
         text.ShouldContain("kept 180 days");
         text.ShouldContain("The assistant cannot read this log");
@@ -401,8 +401,10 @@ public class DistillKnowledgeCatalogueTests
         topic.ShouldBe(DistillKnowledgeTopic.TwoFactorSignIn);
         var text = _knowledge.Read(DistillKnowledgeTopic.TwoFactorSignIn);
 
-        text.ShouldContain("In the local mode it is optional; in the internet mode it is required");
-        text.ShouldContain("refuses to start in the internet mode while the owner has no authenticator");
+        text.ShouldContain("In the local mode it is optional");
+        text.ShouldContain("a passkey (recommended, see passkeys) or this app; the other can be added later");
+        text.ShouldContain("refuses to start in the internet mode while the owner has neither");
+        text.ShouldContain("can renew them under \"Authenticator app\" without connecting the app");
         text.ShouldContain("only after the owner enters one code from it");
         text.ShouldContain("10 recovery codes once");
         text.ShouldContain("only as hashes");
@@ -418,7 +420,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("only in the local mode");
         text.ShouldContain("ends every other signed-in session");
         text.ShouldContain("never repeat one");
-        text.ShouldNotContain("passkey", Case.Insensitive);
+        text.ShouldContain("(without the app: the passkey)");
     }
 
     [Test]
@@ -496,12 +498,14 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("The private key never leaves the device");
         text.ShouldContain("phishing-resistant");
         text.ShouldContain("within the last 15 minutes");
-        text.ShouldContain("can be skipped");
+        text.ShouldContain("a passkey (recommended) or the authenticator app");
+        text.ShouldContain("Without passkey support in the browser only the app is offered");
+        text.ShouldNotContain("can be skipped");
         text.ShouldContain("tied to the host name");
         text.ShouldContain("Only a passkey can lift the locks");
         text.ShouldContain("A lock of the password way never blocks a passkey");
         text.ShouldContain("Removing a passkey ends every other signed-in session");
-        text.ShouldContain("Removing the last passkey is allowed");
+        text.ShouldContain("The last passkey can be removed only while the authenticator app is connected");
         text.ShouldContain("passkeys included");
     }
 }
