@@ -3,9 +3,10 @@
 /**
  * Carries out the two fill triggers. A tab the extension opened from Distill gets a pending fill in session storage (tab, entry id,
  * login origin and path, the exact site origins of the service, deadline; never a secret), decided on every navigation event of that
- * tab: a top-frame navigation outside the site origins drops it silently; a ready top document on the exact login origin is first
- * looked at by a dry run that carries no secret, and only when that finds a login form is the secret loaded and injected, pinned to
- * the same document. The pending fill is removed before any injection and comes back only while no login form was found, or for the
+ * tab: a top-frame navigation outside the site origins drops it silently; a ready top document on the exact login origin, and for
+ * the first fill on the exact path of the stored login address, is first looked at by a dry run that carries no secret, and only when
+ * that finds a login form is the secret loaded and injected, pinned to the same document; lock and deadline are checked again right
+ * before that injection. The pending fill is removed before any injection and comes back only while no login form was found, or for the
  * password step after a username-only first step, so the secret enters one document at most per step. "Fill this tab" injects once
  * into the top frame of the active tab when an entry has exactly that tab's origin. A secret is injected only while unlocked and only
  * when its own login address has the origin being filled. Events are handled one after the other.
@@ -147,11 +148,14 @@ export class FillCoordinator {
   private async fillOpenedTab(pending: PendingFillState, documentId: string, mode: FillMode): Promise<TabFillOutcome> {
     if (documentId === '') return 'refused';
     const target: chrome.scripting.InjectionTarget = { tabId: pending.tabId, documentIds: [documentId] };
-    const look = this.request(pending.loginOrigin, mode, pending.loginPath, null);
-    const seen = await this.inject(target, look);
+    const onlyOnPath = mode === 'full' ? pending.loginPath : null;
+    const seen = await this.inject(target, this.request(pending.loginOrigin, mode, onlyOnPath, null));
     if (!OUTCOMES_WITH_A_FORM.includes(seen)) return seen;
     const secret = await this.secretFor(pending.entryId, pending.loginOrigin);
-    return typeof secret === 'string' ? secret : this.inject(target, this.request(pending.loginOrigin, mode, pending.loginPath, secret));
+    if (typeof secret === 'string') return secret;
+    if (this.now() > pending.deadline) return 'refused';
+    if ((await this.lock.current()) === null) return 'locked';
+    return this.inject(target, this.request(pending.loginOrigin, mode, onlyOnPath, secret));
   }
 
   private async fillTab(
@@ -184,13 +188,13 @@ export class FillCoordinator {
     return secret === null || toServiceOrigin(secret.loginUrl) !== loginOrigin ? 'refused' : secret;
   }
 
-  private request(loginOrigin: string, mode: FillMode, usernameStepPath: string | null, secret: EntrySecret | null): FillRequest {
+  private request(loginOrigin: string, mode: FillMode, onlyOnPath: string | null, secret: EntrySecret | null): FillRequest {
     return {
       expectedOrigin: loginOrigin,
       username: secret?.username ?? NO_SECRET,
       password: secret?.password ?? NO_SECRET,
       mode,
-      usernameStepPath,
+      onlyOnPath,
       dryRun: secret === null,
       waitMs: FILL_WAIT_MS,
       pollMs: FILL_POLL_MS,

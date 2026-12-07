@@ -107,10 +107,14 @@ export class FakeChrome {
     createdCount: 0,
     onAlarm: new FakeEvent<(alarm: FakeAlarm) => void>(),
     create: async (name: string, info: { delayInMinutes?: number }): Promise<void> => {
+      this.calls.push('alarms.create');
       this.alarms.active.set(name, { ...info });
       this.alarms.createdCount += 1;
     },
-    clear: async (name: string): Promise<boolean> => this.alarms.active.delete(name),
+    clear: async (name: string): Promise<boolean> => {
+      this.calls.push('alarms.clear');
+      return this.alarms.active.delete(name);
+    },
     fire: (name: string): void => {
       this.alarms.active.delete(name);
       this.alarms.onAlarm.emit({ name, scheduledTime: 0 });

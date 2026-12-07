@@ -124,9 +124,24 @@ describe('open a note link from Distill', () => {
     expect(fake.action.texts).toEqual([]);
   });
 
-  it('2. never matches a site by pattern', async () => {
-    await givenEntry('instagram', LOGIN_URL, [LOGIN_ORIGIN, 'https://*.instagram.com']);
-    await expectLeftToThePage(await open('instagram', 'https://help.instagram.com/'));
+  it('2. cannot even store a site as a pattern', async () => {
+    await expect(givenEntry('instagram', LOGIN_URL, [LOGIN_ORIGIN, 'https://*.instagram.com'])).rejects.toMatchObject({ code: 'entry-invalid' });
+  });
+
+  it('answers at once while an earlier tab is still being looked at, and still starts the fill of the new tab', async () => {
+    await givenEntry('instagram', LOGIN_URL, SITES);
+    expect(await open('instagram', LOGIN_URL)).toBe(true);
+    await settle();
+    let finishLook: (value: { frameId: number; result: unknown }[]) => void = () => undefined;
+    fake.scripting.executeScript = () => new Promise((resolve) => (finishLook = resolve));
+    void fills.onNavigation('dom-ready', { tabId: NEW_TAB, frameId: 0, url: LOGIN_URL, documentId: 'DOC1' });
+    await settle();
+    expect(fake.storage.session.dump()['pendingFill']).toBeUndefined();
+    const answer = await Promise.race([open('instagram', NOTE_URL), settle().then(() => 'still waiting')]);
+    expect(answer).toBe(true);
+    finishLook([{ frameId: 0, result: 'no-form' }]);
+    await settle();
+    expect((fake.storage.session.dump()['pendingFill'] as { tabId: number }).tabId).toBe(NEW_TAB + 1);
   });
 
   it('3. leaves the link to the page when there is no entry for the service', async () => {
@@ -236,22 +251,22 @@ describe('open a note link from Distill', () => {
     expect(await openEntry(fake.api, vault, fills, 'instagram', NOTE_URL, DISTILL_TAB, inTime)).toBe(true);
   });
 
-  it('12. fills the opened tab once a login page of the service appears, and no other tab', async () => {
+  it('12. fills the opened tab once the login page of the service appears, not the opened page itself and no other tab', async () => {
     await givenEntry('instagram', LOGIN_URL, SITES);
     fills.listen();
     expect(await open('instagram', NOTE_URL)).toBe(true);
-    fake.scripting.results.push('no-form', 'filled', 'filled');
+    fake.scripting.results.push('filled', 'filled');
     await fills.onNavigation('dom-ready', { tabId: DISTILL_TAB, frameId: 0, url: LOGIN_URL, documentId: 'OTHER' });
     expect(fake.scripting.executed).toEqual([]);
     await fills.onNavigation('dom-ready', { tabId: NEW_TAB, frameId: 0, url: NOTE_URL, documentId: 'DOC1' });
+    expect(fake.scripting.executed).toEqual([]);
     await fills.onNavigation('committed', { tabId: NEW_TAB, frameId: 0, url: `${LOGIN_URL}?next=%2Fp%2Fabc%2F`, documentId: 'DOC2' });
     await fills.onNavigation('dom-ready', { tabId: NEW_TAB, frameId: 0, url: `${LOGIN_URL}?next=%2Fp%2Fabc%2F`, documentId: 'DOC2' });
     expect(fake.scripting.executed.map((injection) => injection.target)).toEqual([
-      { tabId: NEW_TAB, documentIds: ['DOC1'] },
       { tabId: NEW_TAB, documentIds: ['DOC2'] },
       { tabId: NEW_TAB, documentIds: ['DOC2'] },
     ]);
-    expect((fake.scripting.executed[2]?.args?.[0] as { password: string }).password).toBe(ENTRY_PASSWORD);
+    expect((fake.scripting.executed[1]?.args?.[0] as { password: string }).password).toBe(ENTRY_PASSWORD);
     expect(fake.scripting.executed.filter((injection) => JSON.stringify(injection.args).includes(ENTRY_PASSWORD)).length).toBe(1);
   });
 });

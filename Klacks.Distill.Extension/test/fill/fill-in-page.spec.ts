@@ -12,7 +12,7 @@ const request: FillRequest = {
   username: 'owner@example.ch',
   password: 'S3cret!-pass',
   mode: 'full',
-  usernameStepPath: null,
+  onlyOnPath: null,
   dryRun: false,
   waitMs: 500,
   pollMs: 20,
@@ -210,7 +210,7 @@ describe('fillInPage', () => {
 
   it('11. on a page that is not the login page leaves a search form alone and reports no form', async () => {
     build('<form role="search"><input id="q" type="text" name="q"></form><form><input id="mail" type="email" name="newsletter"></form>');
-    expect(await fillInPage({ ...request, usernameStepPath: '/p/abc/', waitMs: 60 })).toBe('no-form');
+    expect(await fillInPage({ ...request, onlyOnPath: '/p/abc/', waitMs: 60 })).toBe('no-form');
     expect(input('#q').value).toBe('');
     expect(input('#mail').value).toBe('');
   });
@@ -218,15 +218,41 @@ describe('fillInPage', () => {
   it('11. takes the username-only step on the login page itself', async () => {
     expect(window.location.pathname).toBe(LOGIN_PATH);
     build('<form><input id="u" type="text" autocomplete="username"></form>');
-    expect(await fillInPage({ ...request, usernameStepPath: LOGIN_PATH })).toBe('username-only');
+    expect(await fillInPage({ ...request, onlyOnPath: LOGIN_PATH })).toBe('username-only');
     expect(input('#u').value).toBe(request.username);
   });
 
-  it('11. fills a login form with a password field on any page of the origin', async () => {
+  it('11. on a page that is not the login page leaves even a form with a password field alone', async () => {
     build('<form><input id="u" type="text"><input id="p" type="password"></form>');
-    expect(await fillInPage({ ...request, usernameStepPath: '/p/abc/' })).toBe('filled');
+    expect(await fillInPage({ ...request, onlyOnPath: '/p/abc/', waitMs: 60 })).toBe('no-form');
+    expect(input('#u').value).toBe('');
+    expect(input('#p').value).toBe('');
+  });
+
+  it('11. fills a login form with a password field on the login page itself', async () => {
+    build('<form><input id="u" type="text"><input id="p" type="password"></form>');
+    expect(await fillInPage({ ...request, onlyOnPath: LOGIN_PATH })).toBe('filled');
     expect(input('#u').value).toBe(request.username);
     expect(input('#p').value).toBe(request.password);
+  });
+
+  it('11. without a path limit fills on any page of the origin (fill this tab, and the password step)', async () => {
+    window.history.replaceState(null, '', '/challenge/password/');
+    build('<form><input id="u" type="text"><input id="p" type="password"></form>');
+    const outcome = await fillInPage({ ...request, onlyOnPath: null });
+    window.history.replaceState(null, '', LOGIN_PATH);
+    expect(outcome).toBe('filled');
+    expect(input('#p').value).toBe(request.password);
+  });
+
+  it('11. stops trying when the page leaves the login path while waiting for the form', async () => {
+    const waiting = fillInPage({ ...request, onlyOnPath: LOGIN_PATH, waitMs: 200, pollMs: 20 });
+    window.history.replaceState(null, '', '/p/abc/');
+    build('<form><input id="u" type="text"><input id="p" type="password"></form>');
+    const outcome = await waiting;
+    window.history.replaceState(null, '', LOGIN_PATH);
+    expect(outcome).toBe('no-form');
+    expect(input('#p').value).toBe('');
   });
 
   it.each([

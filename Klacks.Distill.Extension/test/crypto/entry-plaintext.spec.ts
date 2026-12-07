@@ -23,6 +23,7 @@ const invalidSiteOrigins: [string, unknown][] = [
   ['a site in capitals', [LOGIN_ORIGIN, 'https://HELP.instagram.com']],
   ['a site with the default port written out', [LOGIN_ORIGIN, 'https://help.instagram.com:443']],
   ['the same site twice', [LOGIN_ORIGIN, LOGIN_ORIGIN]],
+  ['a site with a wildcard host', [LOGIN_ORIGIN, 'https://*.instagram.com']],
   ['more sites than allowed', [...manyOrigins, 'https://one-too-many.example']],
   ['a site that is not text', [LOGIN_ORIGIN, 7]],
   ['sites that are not a list', LOGIN_ORIGIN],

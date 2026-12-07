@@ -3,7 +3,8 @@
 /**
  * The origin rules of the vault. A service login is HTTPS only, without credentials in the address, and is matched by exact origin
  * (scheme, host and port), never by suffix or registrable domain. The Distill address is HTTPS, or plain HTTP only on this computer
- * (localhost, 127.0.0.1), the two forms the local mode serves. Host permissions are requested per exact host.
+ * (localhost, 127.0.0.1), the two forms the local mode serves. Host permissions are requested per exact host; a host with a wildcard
+ * character is no address here, because a match pattern would read it as "every host".
  * @param url - An address typed by the owner or seen in a tab
  * @param expected - The exact origin stored with an entry
  * @param origin - An origin returned by these rules
@@ -12,10 +13,13 @@ const HTTPS = 'https:';
 const HTTP = 'http:';
 const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1'];
 const HOST_PATTERN_SUFFIX = '/*';
+const WILDCARD = '*';
+const INVALID_ORIGIN = 'invalid origin';
 
 function parse(url: string): URL | null {
   try {
-    return new URL(url);
+    const parsed = new URL(url);
+    return parsed.hostname.includes(WILDCARD) ? null : parsed;
   } catch {
     return null;
   }
@@ -42,6 +46,7 @@ export function toDistillOrigin(url: string): string | null {
 }
 
 export function hostPattern(origin: string): string {
-  const parsed = new URL(origin);
+  const parsed = parse(origin);
+  if (parsed === null || parsed.hostname === '') throw new Error(INVALID_ORIGIN);
   return `${parsed.protocol}//${parsed.hostname}${HOST_PATTERN_SUFFIX}`;
 }

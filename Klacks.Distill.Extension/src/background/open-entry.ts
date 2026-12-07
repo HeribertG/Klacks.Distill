@@ -5,7 +5,8 @@
  * where anything is filled. The extension opens the link itself only when all of this holds: the address is a plain HTTPS address,
  * the vault is unlocked, an entry for that service decrypts, the exact origin of the address is one of the site origins stored inside
  * that entry, the extension holds the host permission for exactly the login host, and the decision was reached within the time the
- * page waits for it. Then the address opens in a new tab next to Distill and a pending fill for that tab is started. In every other
+ * page waits for it. Then the address opens in a new tab next to Distill and a pending fill for that tab is queued; the answer does
+ * not wait for that queue, which may be busy looking at an earlier tab. In every other
  * case nothing is opened and the answer is false, so the page's own link opens as it always did. A locked vault never blocks a link;
  * it only shows the locked sign, on every tab, when an entry for that service exists. The answer is given before that sign is worked
  * out, so an ordinary link is not delayed.
@@ -63,6 +64,6 @@ export async function openEntry(
     tabId = undefined;
   }
   if (tabId === undefined) return false;
-  await fills.startPending(tabId, lookup.entryId, loginUrl, siteOrigins);
+  void fills.startPending(tabId, lookup.entryId, loginUrl, siteOrigins).catch(() => undefined);
   return true;
 }

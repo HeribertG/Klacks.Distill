@@ -28,6 +28,9 @@ describe('toServiceOrigin', () => {
     '',
     'not a url',
     'instagram.com',
+    'https://*.instagram.com/accounts/login/',
+    'https://*/login',
+    'https://www.*.com/',
   ])('%j gives nothing', (url) => {
     expect(toServiceOrigin(url)).toBeNull();
   });
@@ -82,6 +85,9 @@ describe('toDistillOrigin', () => {
     'ftp://localhost',
     'not a url',
     '',
+    'https://*.example.ch',
+    'https://*/',
+    'http://*/',
   ])('%j gives nothing', (url) => {
     expect(toDistillOrigin(url)).toBeNull();
   });
@@ -98,5 +104,9 @@ describe('hostPattern', () => {
   it('never contains a wildcard host', () => {
     expect(hostPattern('https://www.instagram.com')).not.toContain('*.');
     expect(hostPattern('https://www.instagram.com')).not.toContain('://*');
+  });
+
+  it.each(['https://*.instagram.com', 'https://*', 'http://*', 'not an origin'])('refuses to build a pattern from %s', (origin) => {
+    expect(() => hostPattern(origin)).toThrow();
   });
 });

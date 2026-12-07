@@ -12,5 +12,6 @@ export const LOCAL_KEYS = {
 
 export const SESSION_KEYS = {
   unlocked: 'unlocked',
+  unlockedUntil: 'unlockedUntil',
   pendingFill: 'pendingFill',
 } as const;

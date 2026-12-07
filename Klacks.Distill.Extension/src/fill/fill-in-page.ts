@@ -4,12 +4,12 @@
  * Runs inside the login page (isolated world, top frame only) and fills one login form once: it re-checks that it is the top frame
  * and that the page origin is exactly the expected one, waits up to the given time for a visible, enabled password field (or, in the
  * first step of a two-step login, a username field alone), sets the values through the native value setter and fires input and change
- * events so frameworks notice. The username-only step can be limited to one path, the path of the stored login address, so a search
- * form on another page of the same site is never taken for a login. A dry run looks for the form in the same way, reports what a fill
+ * events so frameworks notice. The fill can be limited to one path, the path of the stored login address, so a form on another page
+ * of the same site is never taken for the login; the path is checked again on every look. A dry run looks for the form in the same way, reports what a fill
  * would do and changes nothing; it carries no secret. The function never submits, never clicks and reads nothing back. It stays
  * self-contained because the browser serialises it into the page.
- * @param request - Expected origin, username, password, mode (full or password-only), the only path of the username-only step (null
- * for any path), whether this is a dry run, wait time and poll interval
+ * @param request - Expected origin, username, password, mode (full or password-only), the only path to fill on (null for any path),
+ * whether this is a dry run, wait time and poll interval
  */
 import type { FillOutcome } from './fill-outcome.type.js';
 import type { FillRequest } from './fill-request.interface.js';
@@ -56,6 +56,7 @@ export async function fillInPage(request: FillRequest): Promise<FillOutcome> {
   };
 
   const attempt = (): FillOutcome | null => {
+    if (request.onlyOnPath !== null && window.location.pathname !== request.onlyOnPath) return null;
     const password = Array.from(document.querySelectorAll<HTMLInputElement>(passwordSelector)).find(isUsable) ?? null;
     if (password !== null) {
       if (request.mode === 'full' && password.form !== null) {
@@ -65,8 +66,7 @@ export async function fillInPage(request: FillRequest): Promise<FillOutcome> {
       setValue(password, request.password);
       return 'filled';
     }
-    const usernameStepAllowed = request.usernameStepPath === null || window.location.pathname === request.usernameStepPath;
-    if (request.mode === 'full' && usernameStepAllowed) {
+    if (request.mode === 'full') {
       for (const form of Array.from(document.forms)) {
         const username = findUsername(form, null);
         if (username !== null) {

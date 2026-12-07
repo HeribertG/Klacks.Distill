@@ -112,9 +112,16 @@ die Adresse nimmt die Erweiterung aus dem `href` des Links.
 Regeln beim Ausfüllen im geöffneten Tab:
 
 - Nur das oberste Fenster, nur der genaue Login-Ursprung des Eintrags, an das Dokument gebunden (`documentId`).
+- Das erste Ausfüllen geschieht nur auf dem genauen Pfad der gespeicherten Login-Adresse (zum Beispiel `/accounts/login/`; Abfrage
+  und Anker zählen nicht). Der geöffnete Link stammt aus einer Notiz, sein Pfad gilt deshalb nie als Anmeldeseite: Auf jeder anderen
+  Seite des Login-Ursprungs wird gar nichts eingeschleust, auch kein Probelauf. Leitet der Dienst selbst auf seine Anmeldeseite
+  weiter, wird dort ausgefüllt.
 - Zuerst ein Probelauf ohne Geheimnis; erst wenn er ein Login-Formular findet, wird der Eintrag entschlüsselt und einmal eingesetzt.
-- Ein Formular ohne Passwortfeld (erster Schritt einer zweistufigen Anmeldung) gilt nur auf dem Pfad der gespeicherten Login-Adresse
-  als Anmeldung. Ein Suchfeld auf einer anderen Seite wird nie ausgefüllt.
+  Sperre und Frist werden unmittelbar vor dem Einsetzen noch einmal geprüft.
+- Nur der Passwort-Schritt nach einem Benutzernamen-Schritt (zweistufige Anmeldung) darf auf einem anderen Pfad des Login-Ursprungs
+  liegen. "Diesen Tab ausfüllen" (Symbol oder Alt+Umschalt+L) ist an keinen Pfad gebunden: Dort entscheidet die Person selbst.
+- Meldet sich ein Dienst auf einem anderen Pfad an als gespeichert, füllt der Öffnen-Knopf nicht aus. Dann hilft "Diesen Tab
+  ausfüllen" oder die genaue Login-Adresse im Eintrag.
 - Navigiert das oberste Fenster zu einem Ursprung ausserhalb der Seiten des Eintrags, endet das Ausfüllen still.
 - Nach dem Ausfüllen passiert nichts mehr, auch nicht nach der Rückleitung des Dienstes.
 - Gesperrter Tresor: Der Link öffnet wie bisher. Gibt es für den Dienst einen Eintrag, zeigt das Symbol der Erweiterung "!".
@@ -122,9 +129,36 @@ Regeln beim Ausfüllen im geöffneten Tab:
 Die Seiten eines Eintrags (`siteOrigins`) stehen verschlüsselt im Eintrag, neben der Login-Adresse: genaue `https`-Ursprünge, höchstens
 acht, der Login-Ursprung ist immer dabei. Vorgabe ist nur der Login-Ursprung; weitere trägt die Owner-Person in der Erweiterung ein.
 
-Was die Seite damit kann und was nicht: Sie schlägt eine Adresse vor, mehr nicht. Wo ausgefüllt wird, bestimmt allein der
-entschlüsselte Eintrag. Eine manipulierte Distill-Seite könnte nach einem echten Klick eine selbst gewählte Adresse auf einer Seite
-des Dienstes öffnen lassen (Pfad und Abfrage frei), aber keinen anderen Ursprung, und sie liest das Ausgefüllte nicht.
+Was die Seite damit kann und was nicht: Sie schlägt eine Adresse vor, mehr nicht. Wo ausgefüllt wird (Ursprung und Pfad), bestimmt
+allein der entschlüsselte Eintrag. Die Adresse eines Notiz-Links kommt von aussen (vom Absender der Nachricht); sie entscheidet nur,
+welche Seite sich öffnet.
+
+Ehrlich zu den Grenzen ("echter Klick"):
+
+- "Echt" heisst für den Browser: irgendein Klick oder die Eingabetaste auf irgendeinem Link mit dem Attribut. Eine manipulierte
+  Distill-Seite (zum Beispiel nach einem Fehler, der fremdes Skript einschleust) kann einen unsichtbaren Link über die Seite legen.
+  Jeder Klick der Person kann dann eine von der Seite gewählte Adresse auf einer Seite des Dienstes öffnen und das wartende
+  Ausfüllen starten. Ausgefüllt wird trotzdem nur auf der gespeicherten Login-Adresse; die Seite liest das Ausgefüllte nicht und
+  wählt weder Ursprung noch Pfad.
+- Die Seite erfährt pro Klick ein Bit und die Dauer: ob die Erweiterung den Link selbst geöffnet hat. Daraus lässt sich ablesen, ob
+  der Tresor offen ist und ob es für (Dienst, Ursprung) einen Eintrag gibt.
+- Ein Klick, den die Erweiterung übernimmt, zählt als Benutzung und verlängert die Zeit bis zur automatischen Sperre.
+- Bei gesperrtem Tresor fragt die Erweiterung pro Klick einmal bei Distill nach, ob es für den Dienst einen Eintrag gibt (für das "!").
+
+Automatische Sperre: Neben dem Wecker (Alarm) steht beim Schlüssel ein Ablaufzeitpunkt. Er wird bei jedem Lesen geprüft, der
+Schlüssel wird also auch dann nicht mehr benutzt, wenn der Wecker ausbleibt. Lässt sich der Wecker nicht stellen, bleibt der Tresor
+gesperrt.
+
+Was die Erweiterung dem Server glauben muss (angenommene Risiken):
+
+- Einen älteren Stand erkennt sie nicht. Liefert der Server einen früheren Eintrag (altes Passwort, alte Login-Adresse, alte Seiten)
+  oder zwei Einträge für denselben Dienst, entschlüsseln beide gültig; es gilt der erste. Das Design nimmt den Rückfall auf einen
+  älteren Gesamtstand hin; für einzelne Einträge gilt dasselbe.
+- Das Geräte-Token darf nicht nur lesen, sondern auch den gewickelten Schlüssel und Einträge überschreiben und löschen. Es liegt in
+  `chrome.storage.local`; dieser Speicher ist laut Chrome-Dokumentation standardmässig auch für Content-Scripts der Erweiterung
+  sichtbar. Wer das Token hat, bekommt nur Verschlüsseltes, kann den Tresor aber zerstören und das Tresor-Passwort offline raten.
+- Host-Freigaben bleiben nach "Verbindung trennen" und nach dem Löschen einer Anmeldung bestehen; die Person entzieht sie in den
+  Einstellungen der Erweiterung.
 
 Für die Abnahme (E3) zusätzlich offen:
 

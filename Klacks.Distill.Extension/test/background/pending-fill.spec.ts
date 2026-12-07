@@ -34,7 +34,19 @@ describe('decideOnNavigation', () => {
     expect(decideOnNavigation(pending, committed, NOW)).toEqual({ kind: 'ignore' });
     expect(decideOnNavigation(pending, domReady, NOW)).toEqual({ kind: 'fill', documentId: 'DOC1', mode: 'full' });
     expect(decideOnNavigation(pending, domReady, NOW + 60_000)).toEqual({ kind: 'fill', documentId: 'DOC1', mode: 'full' });
-    expect(decideOnNavigation(pending, { ...domReady, url: 'https://www.instagram.com/p/abc/' }, NOW)).toEqual({ kind: 'fill', documentId: 'DOC1', mode: 'full' });
+    expect(decideOnNavigation(pending, { ...domReady, url: `${LOGIN_URL}?next=%2Fp%2Fabc%2F#top` }, NOW)).toEqual({ kind: 'fill', documentId: 'DOC1', mode: 'full' });
+  });
+
+  it.each([
+    'https://www.instagram.com/p/abc/',
+    'https://www.instagram.com/',
+    'https://www.instagram.com/accounts/login',
+    'https://www.instagram.com/accounts/login/two/',
+    'https://www.instagram.com/Accounts/Login/',
+    'https://www.instagram.com/x?next=/accounts/login/',
+  ])('2. keeps waiting on %s: the first fill happens only on the path of the stored login address', (url) => {
+    expect(decideOnNavigation(pending, { ...committed, url }, NOW)).toEqual({ kind: 'ignore' });
+    expect(decideOnNavigation(pending, { ...domReady, url }, NOW)).toEqual({ kind: 'ignore' });
   });
 
   it('2. keeps waiting on a site of the service that is not the login origin, and never fills there', () => {
@@ -70,6 +82,13 @@ describe('decideOnNavigation', () => {
 
   it('5. fills only the password in the second step of a two-step login', () => {
     expect(decideOnNavigation({ ...pending, stage: 'password-only' }, domReady, NOW)).toEqual({ kind: 'fill', documentId: 'DOC1', mode: 'password-only' });
+  });
+
+  it('5. takes the password step on any path of the login origin, never on another site of the service', () => {
+    const second = { ...pending, stage: 'password-only' as const };
+    const elsewhere = { ...domReady, url: 'https://www.instagram.com/challenge/password/' };
+    expect(decideOnNavigation(second, elsewhere, NOW)).toEqual({ kind: 'fill', documentId: 'DOC1', mode: 'password-only' });
+    expect(decideOnNavigation(second, { ...domReady, url: 'https://help.instagram.com/accounts/login/' }, NOW)).toEqual({ kind: 'ignore' });
   });
 });
 

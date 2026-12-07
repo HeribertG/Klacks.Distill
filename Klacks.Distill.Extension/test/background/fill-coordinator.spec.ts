@@ -21,7 +21,7 @@ const SITES = [LOGIN_ORIGIN, HELP_ORIGIN];
 const secret: EntrySecret = { loginUrl: `${LOGIN_ORIGIN}${LOGIN_PATH}`, username: 'owner@example.ch', password: 'S3cret!-pass', siteOrigins: SITES };
 const ready: FakeNavigationDetails = { tabId: TAB_ID, frameId: 0, url: LOGIN_URL, documentId: 'DOC1' };
 const PENDING = { tabId: TAB_ID, entryId: ENTRY_ID, loginOrigin: LOGIN_ORIGIN, loginPath: LOGIN_PATH, allowedOrigins: SITES, deadline: START + 60_000, stage: 'full' };
-const DRY_RUN: FillRequest = { expectedOrigin: LOGIN_ORIGIN, username: '', password: '', mode: 'full', usernameStepPath: LOGIN_PATH, dryRun: true, waitMs: 8_000, pollMs: 250 };
+const DRY_RUN: FillRequest = { expectedOrigin: LOGIN_ORIGIN, username: '', password: '', mode: 'full', onlyOnPath: LOGIN_PATH, dryRun: true, waitMs: 8_000, pollMs: 250 };
 const REAL_FILL: FillRequest = { ...DRY_RUN, username: secret.username, password: secret.password, dryRun: false };
 
 let fake: FakeChrome;
@@ -118,10 +118,22 @@ describe('fill coordinator: a tab opened from Distill', () => {
     expect(fake.storage.session.json()).not.toContain(secret.password);
   });
 
-  it('3. on a page without a login form injects no secret, shows nothing and keeps waiting', async () => {
+  it('3. on another page of the login origin injects nothing at all, shows nothing and keeps waiting', async () => {
+    await start();
+    fake.scripting.results.push('filled', 'filled');
+    fake.webNavigation.emitCommitted({ ...ready, url: POST_URL });
+    fake.webNavigation.emitDomReady({ ...ready, url: POST_URL });
+    await settle();
+    expect(fake.scripting.executed).toEqual([]);
+    expect(loadSecret).not.toHaveBeenCalled();
+    expect(fake.action.texts).toEqual([]);
+    expect(pendingInStorage()).toEqual(PENDING);
+  });
+
+  it('3. on the login page without a login form injects no secret, shows nothing and keeps waiting', async () => {
     await start();
     fake.scripting.results.push('no-form');
-    fake.webNavigation.emitDomReady({ ...ready, url: POST_URL });
+    fake.webNavigation.emitDomReady(ready);
     await settle();
     expect(fake.scripting.executed.length).toBe(1);
     expect(requestOf(0)).toEqual(DRY_RUN);
@@ -134,7 +146,7 @@ describe('fill coordinator: a tab opened from Distill', () => {
   it('3. fills the login page that appears after a page without a form, and the secret enters one document only', async () => {
     await start();
     fake.scripting.results.push('no-form', 'filled', 'filled');
-    fake.webNavigation.emitDomReady({ ...ready, url: POST_URL });
+    fake.webNavigation.emitDomReady(ready);
     await settle();
     time = START + 20_000;
     fake.webNavigation.emitDomReady({ ...ready, documentId: 'DOC2' });
@@ -180,12 +192,12 @@ describe('fill coordinator: a tab opened from Distill', () => {
     expect(pendingInStorage()).toEqual({ ...PENDING, stage: 'password-only' });
     expect(fake.action.textOf(TAB_ID)).toBe('✓');
     time = START + 30_000;
-    fake.webNavigation.emitDomReady({ ...ready, documentId: 'DOC2' });
+    fake.webNavigation.emitDomReady({ ...ready, url: `${LOGIN_ORIGIN}/challenge/password/`, documentId: 'DOC2' });
     await settle();
     expect(fake.scripting.executed.length).toBe(4);
     expect(fake.scripting.executed[3]?.target).toEqual({ tabId: TAB_ID, documentIds: ['DOC2'] });
-    expect(requestOf(2)).toEqual({ ...DRY_RUN, mode: 'password-only' });
-    expect(requestOf(3)).toEqual({ ...REAL_FILL, mode: 'password-only' });
+    expect(requestOf(2)).toEqual({ ...DRY_RUN, mode: 'password-only', onlyOnPath: null });
+    expect(requestOf(3)).toEqual({ ...REAL_FILL, mode: 'password-only', onlyOnPath: null });
     fake.webNavigation.emitDomReady({ ...ready, documentId: 'DOC3' });
     await settle();
     expect(fake.scripting.executed.length).toBe(4);
@@ -275,6 +287,35 @@ describe('fill coordinator: a tab opened from Distill', () => {
     expect(pendingInStorage()).toBeUndefined();
   });
 
+  it('injects no secret when reading the entry took until after the deadline', async () => {
+    loadSecret.mockImplementation(async () => {
+      time = START + 60_001;
+      return secret;
+    });
+    await start();
+    fake.scripting.results.push('filled', 'filled');
+    fake.webNavigation.emitDomReady(ready);
+    await settle();
+    expect(fake.scripting.executed.length).toBe(1);
+    expect(injectionsWithSecret()).toBe(0);
+    expect(fake.action.texts).toEqual([]);
+    expect(pendingInStorage()).toBeUndefined();
+  });
+
+  it('injects no secret when the vault was locked while the entry was read, and shows the locked sign', async () => {
+    loadSecret.mockImplementation(async () => {
+      await lock.lock();
+      return secret;
+    });
+    await start();
+    fake.scripting.results.push('filled', 'filled');
+    fake.webNavigation.emitDomReady(ready);
+    await settle();
+    expect(injectionsWithSecret()).toBe(0);
+    expect(fake.action.textOf(TAB_ID)).toBe('!');
+    expect(pendingInStorage()).toBeUndefined();
+  });
+
   it('ends silently when the entry cannot be read', async () => {
     loadSecret.mockResolvedValue(null);
     await start();
@@ -321,7 +362,7 @@ describe('fill coordinator: fill this tab', () => {
     expect(fake.scripting.executed.length).toBe(1);
     expect(fake.scripting.executed[0]?.target).toEqual({ tabId: 7, frameIds: [0] });
     expect(fake.scripting.executed[0]?.func).toBe(fillInPage);
-    expect(requestOf(0)).toEqual({ ...REAL_FILL, usernameStepPath: null });
+    expect(requestOf(0)).toEqual({ ...REAL_FILL, onlyOnPath: null });
     expect(fake.action.textOf(7)).toBe('✓');
     expect(pendingInStorage()).toBeUndefined();
   });
