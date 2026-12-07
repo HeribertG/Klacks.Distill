@@ -543,4 +543,16 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("passkeys included");
         text.ShouldContain("add a second passkey or the app early");
     }
+
+    [Test]
+    public void The_channel_guide_nugget_says_the_assistant_creates_nothing_sees_no_credentials_and_names_the_mail_route()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelSetupGuide);
+
+        text.ShouldContain("never creates an account");
+        text.ShouldContain("never sees");
+        text.ShouldContain("choose Mail");
+        text.ShouldContain("Kanal mit Hilfe hinzufügen");
+        text.ShouldContain("the owner opens the confirmation page of his server himself");
+    }
 }

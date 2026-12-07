@@ -287,6 +287,7 @@ builder.Services.AddScoped<IMcpSettingsRepository, McpSettingsRepository>();
 builder.Services.AddScoped<IMcpSettingsReader, McpSettingsRepository>();
 builder.Services.AddScoped<IChannelSetupRepository, ChannelSetupRepository>();
 builder.Services.AddScoped<IChannelAvailabilityReader, ChannelAvailabilityReader>();
+builder.Services.AddScoped<IChannelSetupOverviewReader, ChannelSetupOverviewReader>();
 builder.Services.AddScoped<IMcpCallLogRepository, McpCallLogRepository>();
 builder.Services.AddSingleton<IMcpUnauthorizedThrottle, McpUnauthorizedThrottle>();
 builder.Services.AddDistillMcpServer();

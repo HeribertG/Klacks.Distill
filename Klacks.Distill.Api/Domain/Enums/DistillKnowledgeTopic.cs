@@ -33,4 +33,5 @@ public enum DistillKnowledgeTopic
     SecurityAlerts,
     RecoveryWay,
     AiProvidersAndModels,
+    ChannelSetupGuide,
 }
