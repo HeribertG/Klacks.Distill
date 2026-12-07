@@ -75,6 +75,11 @@ export const ApiRoutes = {
   OWNER_NOTIFICATIONS_RECIPIENT: '/api/owner-notifications/recipient',
   OWNER_NOTIFICATIONS_TEST: '/api/owner-notifications/test',
   OWNER_NOTIFICATIONS_OPEN: '/api/owner-notifications/open',
+  CHANNEL_SETUP: '/api/channel-setup',
+  CHANNEL_SETUP_AUTO_OPEN: '/api/channel-setup/auto-open',
+  CHANNEL_SETUP_CHOOSE: '/api/channel-setup/choose',
+  CHANNEL_SETUP_POSTPONE: '/api/channel-setup/postpone',
+  CHANNEL_SETUP_FINISH: '/api/channel-setup/finish',
 } as const;
 
 export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [
@@ -134,3 +139,4 @@ export const llmProviderModelsSyncUrl = (providerId: string): string => `${llmPr
 export const llmModelUrl = (modelId: string): string => `${ApiRoutes.LLM_MODELS}/${segment(modelId)}`;
 export const llmModelDefaultUrl = (modelId: string): string => `${llmModelUrl(modelId)}/default`;
 export const llmModelEnabledUrl = (modelId: string): string => `${llmModelUrl(modelId)}/enabled`;
+export const channelSetupSkipUrl = (kind: string): string => `${ApiRoutes.CHANNEL_SETUP}/skip/${segment(kind)}`;
