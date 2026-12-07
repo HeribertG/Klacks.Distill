@@ -20,9 +20,9 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <summary>
 /// The assistant's skill catalogue only reads: every type of the API assembly that implements <see cref="IAssistantSkill"/> declares
 /// <c>IsReadOnly = true</c>, and takes nothing but the allowed read-side dependencies in a constructor, field or property: the model
-/// facing read repository, the usage reader, the settings provider, the clock, the knowledge catalogue, the navigation state of the turn (it records one kind to open, never data) and the handler of a query
+/// facing read repository, the usage reader, the settings provider, the clock, the availability reader of the channel kinds, the knowledge catalogue, the navigation state of the turn (it records one kind to open, never data) and the handler of a query
 /// (a request type of <c>Application.Queries</c>, never of <c>Application.Commands</c>). Each allowed interface has reader-named
-/// methods only (List, Search, Find, Count, Get), so a write method added later to one of them fails here. The count of skill types
+/// methods only (List, Search, Find, Count, Get, Read), so a write method added later to one of them fails here. The count of skill types
 /// is pinned to the nine of delivery 1 plus count_notes and get_assistant_state (delivery 3) and list_owner_notifications (delivery 5) plus get_channel_setup and open_add_account (channel guide); another read skill is a conscious change of
 /// this test. The action skills (<see cref="IAssistantActionSkill"/>, delivery 3) say honestly that they are not read-only and take
 /// nothing but the proposer: never the executor, the mediator, a command handler or a write repository; a read skill may not take the
@@ -38,10 +38,11 @@ public class AssistantCatalogueReadOnlyGuardTests
     private const int ActionSkillCount = 9;
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-    private static readonly string[] ReaderPrefixes = ["List", "Search", "Find", "Count", "Get"];
+    private static readonly string[] ReaderPrefixes = ["List", "Search", "Find", "Count", "Get", "Read"];
 
     private static readonly Type[] AllowedInterfaces =
-        [typeof(IAssistantReadRepository), typeof(ILlmUsageReader), typeof(IDistillSettingsProvider), typeof(IDistillClock), typeof(ISpeechSettingsReader)];
+        [typeof(IAssistantReadRepository), typeof(ILlmUsageReader), typeof(IDistillSettingsProvider), typeof(IDistillClock), typeof(ISpeechSettingsReader),
+         typeof(IChannelAvailabilityReader)];
 
     private static readonly Type[] AllowedActionInterfaces = [typeof(IAssistantActionProposer)];
 
