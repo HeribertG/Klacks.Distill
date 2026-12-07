@@ -14,7 +14,8 @@ namespace Klacks.Distill.Tests.Architecture;
 /// with <c>BODY.PEEK[]</c>, fetch UID and FLAGS, disconnect), synchronous or asynchronous, and MailKit stays at the version whose
 /// message fetch was checked. A call counts as a MailKit call when MailKit's folder, store or client types declare a method of that
 /// name or MailKit extends them with one, so a new write member of MailKit is refused without being listed. A new member needs a review that it reads only, then an
-/// entry here with its reason.
+/// entry here with its reason. The text scan does not see generic calls (<c>Name&lt;T&gt;(</c>), method groups passed without a
+/// call, or member names that contain digits.
 /// </summary>
 [TestFixture]
 public partial class ImapReadOnlyGuardTests
@@ -82,8 +83,10 @@ public partial class ImapReadOnlyGuardTests
             .ToList();
 
         offenders.ShouldBeEmpty(
-            "A mail file calls a MailKit member that is not known to only read. Check that it changes nothing in the mailbox, "
-            + "then add it with its reason to AllowedSyncMembers or AllowedAsyncMembers in ImapReadOnlyGuardTests.");
+            "A mail file calls a member that shares its name with a MailKit member. If the call is not on a MailKit type (a string, "
+            + "list or builder method of the same name), allow it for that one file in MailCodeFiles.NonMailKitMembers. Only a MailKit "
+            + "member verified to change nothing in the mailbox goes with its reason into AllowedSyncMembers or AllowedAsyncMembers, "
+            + "because those lists allow the name in every mail file.");
     }
 
     [TestCase("Unsubscribe")]
