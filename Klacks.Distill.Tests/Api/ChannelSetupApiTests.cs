@@ -126,8 +126,13 @@ public class ChannelSetupApiTests
         second.GetProperty("overview").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
-    [TestCase("{\"kinds\":[\"Fax\"]}", "$.kinds[0]")]
-    [TestCase("{\"kinds\":[99]}", "Kinds")]
+    [TestCase("{\"kinds\":[\"Fax\"]}", "Kinds")]
+    [TestCase("{\"kinds\":[99]}", "$.kinds[0]")]
+    [TestCase("{\"kinds\":[2]}", "$.kinds[0]")]
+    [TestCase("{\"kinds\":[\"2\"]}", "Kinds")]
+    [TestCase("{\"kinds\":[\"imap\"]}", "Kinds")]
+    [TestCase("{\"kinds\":[\" Imap\"]}", "Kinds")]
+    [TestCase("{\"kinds\":[null]}", "Kinds")]
     [TestCase("{\"kinds\":[]}", "Kinds")]
     [TestCase("{\"kinds\":[\"Imap\",\"Imap\"]}", "Kinds")]
     [TestCase("{\"kinds\":null}", "Kinds")]

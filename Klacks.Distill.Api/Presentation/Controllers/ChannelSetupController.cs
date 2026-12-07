@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.ChannelSetup;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
@@ -14,7 +15,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// The channel setup guide (design 5): <c>GET</c> answers the overview (state, every kind of the channel catalogue with keys, flags and
 /// account counts, the open kinds, the display names of the services that come by mail). The writes change only the guide's own state
 /// and need the owner session and the request guard header like every write: <c>auto-open</c> claims the one self-opening,
-/// <c>choose</c> stores the picked kinds (400 for an empty, unknown, repeated or unavailable kind), <c>skip/{kind}</c> drops one kind
+/// <c>choose</c> stores the picked kinds (400 for an empty list, a number, a value that is not exactly the name of a kind, a repeated or an unavailable kind), <c>skip/{kind}</c> drops one kind
 /// (400 for a value that is not exactly the name of a kind, 409 for a kind that is not chosen), <c>postpone</c> and <c>finish</c> set
 /// the state. A body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is 413. Nothing here carries a name, host or secret.
 /// </summary>
@@ -35,7 +36,8 @@ public sealed class ChannelSetupController(IMediator mediator) : ControllerBase
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> Choose([FromBody] ChooseChannelsInput input, CancellationToken cancellationToken)
     {
-        var result = await mediator.Send(new ChooseChannelsCommand(input.Kinds!), cancellationToken);
+        var kinds = input.Kinds!.Select(name => Enum.Parse<SourceKind>(name!)).ToList();
+        var result = await mediator.Send(new ChooseChannelsCommand(kinds), cancellationToken);
         return result == ChannelSetupWriteResult.Done
             ? NoContent()
             : Refused(ChannelSetupErrorTexts.KindsKey, ChannelSetupErrorTexts.KindUnavailable);
@@ -44,7 +46,7 @@ public sealed class ChannelSetupController(IMediator mediator) : ControllerBase
     [HttpPost("skip/{kind}")]
     public async Task<IActionResult> Skip(string kind, CancellationToken cancellationToken)
     {
-        if (!TryParseKind(kind, out var parsed))
+        if (!SourceKindNames.TryParseExact(kind, out var parsed))
         {
             return Refused(ChannelSetupErrorTexts.KindKey, ChannelSetupErrorTexts.KindUnknown);
         }
@@ -66,11 +68,6 @@ public sealed class ChannelSetupController(IMediator mediator) : ControllerBase
         await mediator.Send(new FinishChannelSetupCommand(), cancellationToken);
         return NoContent();
     }
-
-    private static bool TryParseKind(string value, out SourceKind kind) =>
-        Enum.TryParse(value, ignoreCase: false, out kind)
-        && Enum.IsDefined(kind)
-        && string.Equals(kind.ToString(), value, StringComparison.Ordinal);
 
     private IActionResult Refused(string key, string text)
     {
