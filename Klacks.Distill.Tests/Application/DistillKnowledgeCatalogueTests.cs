@@ -81,6 +81,22 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_nugget_on_note_states_says_how_distill_learns_that_a_mail_was_read()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.NotesAndStates);
+
+        text.ShouldContain("never marks anything as read");
+        text.ShouldContain("no longer in the inbox");
+        text.ShouldContain("marked unread again");
+        text.ShouldContain("at the next fetch");
+        text.ShouldContain("stays open even when its mail is read or gone");
+        text.ShouldContain("Let read notes step back");
+        text.ShouldContain("asks the mailbox nothing");
+        text.ShouldContain("does not look yet");
+        text.ShouldContain("deleted after 90 days");
+    }
+
+    [Test]
     public void The_pseudonymisation_nugget_says_it_is_always_on_for_a_cloud_model_cannot_be_switched_off_and_covers_the_assistant_only()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation);
