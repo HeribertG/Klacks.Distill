@@ -148,6 +148,23 @@ public partial class NoSendCodeGuardTests
         "CreateAsync",
         "RenameAsync",
         "SubscribeAsync",
+        "ReplaceAsync",
+        "AddFlags",
+        "SetFlags",
+        "RemoveFlags",
+        "AddLabels",
+        "SetLabels",
+        "RemoveLabels",
+        ".Store(",
+        ".Expunge(",
+        ".MoveTo(",
+        ".CopyTo(",
+        ".Append(",
+        ".Replace(",
+        ".Delete(",
+        ".Create(",
+        ".Rename(",
+        ".Subscribe(",
     ];
 
     [Test]
@@ -311,6 +328,28 @@ public partial class NoSendCodeGuardTests
     public void The_imap_write_members_are_only_forbidden_in_files_that_reference_mailkit()
     {
         FindForbiddenTokens("await stream.CopyToAsync(target);").ShouldBeEmpty();
+    }
+
+    [TestCase("folder.AddFlags(uids, MessageFlags.Seen, true);", "AddFlags")]
+    [TestCase("folder.SetFlags(uids, MessageFlags.Seen, true);", "SetFlags")]
+    [TestCase("folder.RemoveFlags(uids, MessageFlags.Seen, true);", "RemoveFlags")]
+    [TestCase("folder.Store(uids, request);", ".Store(")]
+    [TestCase("folder.Expunge();", ".Expunge(")]
+    [TestCase("folder.MoveTo(uid, trash);", ".MoveTo(")]
+    [TestCase("folder.CopyTo(uid, trash);", ".CopyTo(")]
+    [TestCase("folder.Append(message);", ".Append(")]
+    [TestCase("await folder.ReplaceAsync(uid, message);", "ReplaceAsync")]
+    [TestCase("folder.Replace(uid, message);", ".Replace(")]
+    [TestCase("folder.AddLabels(uids, labels, true);", "AddLabels")]
+    [TestCase("folder.SetLabels(uids, labels, true);", "SetLabels")]
+    [TestCase("folder.RemoveLabels(uids, labels, true);", "RemoveLabels")]
+    [TestCase("folder.Delete();", ".Delete(")]
+    [TestCase("folder.Create(name, true);", ".Create(")]
+    [TestCase("folder.Rename(parent, name);", ".Rename(")]
+    [TestCase("folder.Subscribe();", ".Subscribe(")]
+    public void The_synchronous_and_label_writes_of_mailkit_are_forbidden_too(string line, string token)
+    {
+        FindForbiddenTokens("using MailKit;\n" + line).ShouldContain(token);
     }
 
     [Test]
