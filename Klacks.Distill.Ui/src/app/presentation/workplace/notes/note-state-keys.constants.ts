@@ -40,6 +40,11 @@ export const NOTE_STATE_REASON_KEYS: Readonly<Record<Exclude<NoteStateReason, 'R
   KeptOpenByYou: 'notes.state.reason.kept-open-by-you',
 };
 
+export const HELD_WHEN_GONE_KEYS: Readonly<Partial<Record<NoteStateReason, string>>> = {
+  HeldByAction: 'notes.state.reason.held-by-action-gone',
+  HeldByDeadline: 'notes.state.reason.held-by-deadline-gone',
+};
+
 export const READ_IN_SOURCE_KEYS: Readonly<Record<string, string>> = {
   Mail: 'notes.state.reason.read-in-mail',
   Slack: 'notes.state.reason.read-in-slack',

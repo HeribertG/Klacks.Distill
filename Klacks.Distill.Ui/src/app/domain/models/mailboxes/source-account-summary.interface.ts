@@ -23,4 +23,5 @@ export interface SourceAccountSummary {
   readonly includeBotMessages: boolean;
   readonly iconKey?: string | null;
   readonly mailOpenLinkState?: MailOpenLinkState;
+  readonly stepBackWhenRead?: boolean;
 }

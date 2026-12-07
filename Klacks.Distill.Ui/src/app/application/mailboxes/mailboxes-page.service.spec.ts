@@ -12,6 +12,7 @@ import { AccountAppearanceSave } from './account-appearance-save.interface';
 import { ProcessingModeChange } from './processing-mode-change.interface';
 import { MastodonTokenRenewal } from './mastodon-token-renewal.interface';
 import { SlackTokenRenewal } from './slack-token-renewal.interface';
+import { StepBackChange } from './step-back-change.interface';
 
 const LIST = '/api/source-accounts';
 const TEST = '/api/source-accounts/a-1/test';
@@ -833,6 +834,62 @@ describe('MailboxesPageService', () => {
     it('gives no text when the session ended (401)', () => {
       const result = change();
       one('PUT', MODE).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(result()).toEqual({ stored: false, errorKey: null });
+    });
+  });
+
+  describe('switching whether read notes step back', () => {
+    const STEP_BACK = '/api/source-accounts/a-1/step-back-when-read';
+    const change = (): (() => StepBackChange | undefined) => {
+      let result: StepBackChange | undefined;
+      service.changeStepBackWhenRead('a-1', false).subscribe((answer) => (result = answer));
+      return () => result;
+    };
+
+    it('sends the switch, marks the account busy, reads the list again and says it is stored', () => {
+      const result = change();
+      expect(service.activity()['a-1']).toBe('saving-step-back');
+
+      const request = one('PUT', STEP_BACK);
+      expect(request.request.body).toEqual({ enabled: false });
+      request.flush(null, NO_CONTENT);
+      reload();
+
+      expect(result()).toEqual({ stored: true, errorKey: null });
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it('sends nothing while another action runs on the same account', () => {
+      service.test('a-1');
+
+      const result = change();
+
+      http.expectNone({ method: 'PUT', url: STEP_BACK });
+      expect(result()).toBeUndefined();
+      one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+      reload();
+    });
+
+    it('says on the page that the account is gone (404) and reads the list again', () => {
+      const result = change();
+      one('PUT', STEP_BACK).flush(null, { status: 404, statusText: 'Not Found' });
+      reload([]);
+
+      expect(result()).toEqual({ stored: false, errorKey: 'mailboxes.error.gone' });
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('gives the generic text for any other refusal', () => {
+      const result = change();
+      one('PUT', STEP_BACK).flush(null, { status: 500, statusText: 'Server Error' });
+
+      expect(result()).toEqual({ stored: false, errorKey: 'errors.generic' });
+    });
+
+    it('gives no text when the session ended (401)', () => {
+      const result = change();
+      one('PUT', STEP_BACK).flush(null, { status: 401, statusText: 'Unauthorized' });
 
       expect(result()).toEqual({ stored: false, errorKey: null });
     });

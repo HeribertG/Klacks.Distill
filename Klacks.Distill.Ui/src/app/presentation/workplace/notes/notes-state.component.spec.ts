@@ -699,6 +699,23 @@ describe('NotesComponent: note state', () => {
     expect(action(cards()[1], 'release').getAttribute('title')).toBe('Stop keeping open');
   });
 
+  it('says on a held note whose mail is no longer in the inbox that it is gone, not that it was read', async () => {
+    await open(
+      pageOf([
+        note('a', { stateReason: 'HeldByAction', sourceReadState: 'Gone', sourceReadUtc: MARKED }),
+        note('b', { stateReason: 'HeldByDeadline', sourceReadState: 'Gone', sourceReadUtc: MARKED, deadline: '2026-12-01' }),
+        note('c', { stateReason: 'HeldByAction', sourceReadState: 'Read', sourceReadUtc: MARKED }),
+      ]),
+      counts(3, 0, 0),
+    );
+
+    expect(cards().map((card) => text(card.querySelector('.state-reason')))).toEqual([
+      'No longer in the inbox, task open',
+      'No longer in the inbox, deadline open',
+      'Read, task open',
+    ]);
+  });
+
   it('says all is done when the open tab is empty and other tabs have notes, and asks nothing about the AI', async () => {
     await open(pageOf([]), counts(0, 0, 4));
 

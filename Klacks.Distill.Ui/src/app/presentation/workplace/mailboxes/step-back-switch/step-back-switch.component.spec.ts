@@ -1,0 +1,119 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
+import { SourceAccountSummary } from '../../../../domain/models/mailboxes/source-account-summary.interface';
+import { settle, textOf } from '../../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
+import { StepBackSwitchComponent } from './step-back-switch.component';
+
+const STEP_BACK = '/api/source-accounts/a-1/step-back-when-read';
+const LIST = '/api/source-accounts';
+const GONE = 'This account no longer exists in Distill. The list has been reloaded.';
+
+const account = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary => ({
+  id: 'a-1',
+  displayName: 'Privat',
+  host: 'imap.example.org',
+  userName: 'ich@example.org',
+  folder: 'INBOX',
+  isEnabled: true,
+  lastSyncUtc: '2026-12-07T09:00:00Z',
+  lastError: null,
+  authKind: 'Password',
+  needsSignIn: false,
+  kind: 'Imap',
+  processingMode: 'Distill',
+  aiAllowed: true,
+  notifyPreviewEnabled: true,
+  includeBotMessages: true,
+  ...overrides,
+});
+
+describe('StepBackSwitchComponent', () => {
+  let fixture: ComponentFixture<StepBackSwitchComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+
+  const show = async (overrides: Partial<SourceAccountSummary> = {}): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [StepBackSwitchComponent],
+      providers: [englishTranslation(), provideHttpClient(), provideHttpClientTesting(), provideRouter([]), MailboxesPageService],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(StepBackSwitchComponent);
+    fixture.componentRef.setInput('account', account(overrides));
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+  };
+  const toggle = (): HTMLInputElement => host.querySelector('#step-back-a-1') as HTMLInputElement;
+  const flip = async (): Promise<void> => {
+    toggle().click();
+    await settle(fixture);
+  };
+
+  afterEach(() => http.verify({ ignoreCancelled: true }));
+
+  it('is a switch with its label and its collapsed explanation, and on when the list does not say otherwise', async () => {
+    await show();
+
+    expect(textOf(host.querySelector('.explanation-title'))).toBe('What this switch does');
+    expect(toggle().type).toBe('checkbox');
+    expect(toggle().getAttribute('role')).toBe('switch');
+    expect(toggle().checked).toBe(true);
+    expect(textOf(host.querySelector('label[for="step-back-a-1"]'))).toBe('Let read notes step back');
+    expect(textOf(host.querySelector('#step-back-a-1-hint'))).toContain('It never marks anything as read');
+    expect(textOf(host.querySelector('#step-back-a-1-hint'))).toContain('at most until they are deleted after 90 days');
+    expect(toggle().getAttribute('aria-describedby')).toBe('step-back-a-1-hint');
+  });
+
+  it('shows a switched-off account as off', async () => {
+    await show({ stepBackWhenRead: false });
+
+    expect(toggle().checked).toBe(false);
+  });
+
+  it('stores a change at once and reads the list again', async () => {
+    await show();
+
+    await flip();
+
+    const request = http.expectOne({ method: 'PUT', url: STEP_BACK });
+    expect(request.request.body).toEqual({ enabled: false });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne({ method: 'GET', url: LIST }).flush([account({ stepBackWhenRead: false })]);
+    await settle(fixture);
+    expect(host.querySelector('#step-back-a-1-error')).toBeNull();
+  });
+
+  it('puts the switch back and says why under it when the account is gone', async () => {
+    await show();
+
+    await flip();
+    http.expectOne({ method: 'PUT', url: STEP_BACK }).flush(null, { status: 404, statusText: 'Not Found' });
+    http.expectOne({ method: 'GET', url: LIST }).flush([]);
+    await settle(fixture);
+
+    expect(toggle().checked).toBe(true);
+    expect(textOf(host.querySelector('#step-back-a-1-error'))).toBe(GONE);
+    expect(toggle().getAttribute('aria-describedby')).toBe('step-back-a-1-hint step-back-a-1-error');
+  });
+
+  it('is locked while another action runs on the account', async () => {
+    await show();
+    const page = TestBed.inject(MailboxesPageService);
+
+    page.test('a-1');
+    await settle(fixture);
+
+    expect(toggle().disabled).toBe(true);
+    http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' }).flush({ ok: true, kind: 'Connected', messageCount: 1 });
+    http.expectOne({ method: 'GET', url: LIST }).flush([account()]);
+    await settle(fixture);
+    expect(toggle().disabled).toBe(false);
+  });
+});

@@ -1,0 +1,24 @@
+<div class="step-back-switch">
+  <div class="form-check form-switch">
+    <input
+      #toggle
+      class="form-check-input"
+      type="checkbox"
+      role="switch"
+      [id]="switchId()"
+      [checked]="enabled()"
+      [disabled]="busy()"
+      [attr.aria-describedby]="describedBy()"
+      (change)="change(toggle)"
+    />
+    <label class="form-check-label" [for]="switchId()">{{ 'mailboxes.step-back.label' | translate }}</label>
+  </div>
+  <app-explanation
+    [explanationId]="hintId()"
+    [title]="'mailboxes.step-back.hint-title' | translate"
+    [text]="'mailboxes.step-back.hint' | translate"
+  />
+  @if (errorKey(); as key) {
+    <small class="error" role="alert" [id]="errorId()">{{ key | translate }}</small>
+  }
+</div>

@@ -163,6 +163,14 @@ describe('DataSourceAccountsService', () => {
     expect(Object.hasOwn(cleared.request.body as object, 'iconKey')).toBe(true);
   });
 
+  it('switches whether read notes step back with PUT /api/source-accounts/{id}/step-back-when-read', () => {
+    service.setStepBackWhenRead('a-1', { enabled: false }).subscribe();
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/step-back-when-read' });
+    expect(request.request.body).toEqual({ enabled: false });
+    request.flush(null);
+  });
+
   it('encodes an id with a slash in every route, so it stays one path segment', () => {
     service.test('a/b').subscribe();
     service.remove('a/b').subscribe();
@@ -170,6 +178,7 @@ describe('DataSourceAccountsService', () => {
     service.setProcessingMode('a/b', { mode: 'Distill', notifyPreviewEnabled: true }).subscribe();
     service.rename('a/b', { displayName: 'x' }).subscribe();
     service.setIcon('a/b', { iconKey: null }).subscribe();
+    service.setStepBackWhenRead('a/b', { enabled: true }).subscribe();
 
     http.expectOne({ method: 'POST', url: '/api/source-accounts/a%2Fb/test' }).flush(null);
     http.expectOne({ method: 'DELETE', url: '/api/source-accounts/a%2Fb' }).flush(null);
@@ -177,5 +186,6 @@ describe('DataSourceAccountsService', () => {
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/processing-mode' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/display-name' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/icon' }).flush(null);
+    http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/step-back-when-read' }).flush(null);
   });
 });

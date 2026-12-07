@@ -118,6 +118,9 @@
                 @if (isMail(row.account) && isMicrosoft(row.account)) {
                   <small class="open-links-state" [class.attention]="openLinksNeedRenewal(row.account)">{{ openLinksStateKey(row.account) | translate }}</small>
                 }
+                @if (isMail(row.account)) {
+                  <app-step-back-switch [account]="row.account" />
+                }
                 <div class="row-status" role="status" aria-live="polite">
                   @if (isChecking(row.account)) {
                     <p class="result result-working">{{ (isLinkedDevice(row.account) ? 'mailboxes.testing-linked-device' : 'mailboxes.testing') | translate }}</p>

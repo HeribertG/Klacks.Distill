@@ -316,6 +316,19 @@ describe('AccountsCardComponent', () => {
       expect(button(older, 'open-links-button').disabled).toBe(false);
     });
 
+    it('shows the step-back switch in every mail row and in no chat row', async () => {
+      await open([
+        account(),
+        account({ ...MICROSOFT, id: 'm-1' }),
+        account({ id: 's-1', displayName: 'Team Muster', host: 'team.slack.com', userName: 'anna', folder: '', authKind: 'SlackUserToken', kind: 'Slack' }),
+      ]);
+
+      expect(host.querySelectorAll('app-step-back-switch').length).toBe(2);
+      expect(host.querySelector('#step-back-a-1')).not.toBeNull();
+      expect(host.querySelector('#step-back-m-1')).not.toBeNull();
+      expect(host.querySelector('#step-back-s-1')).toBeNull();
+    });
+
     it('does not let the open-link setup start while the mailbox needs a new sign-in', async () => {
       await open([account({ ...MICROSOFT, needsSignIn: true })]);
 

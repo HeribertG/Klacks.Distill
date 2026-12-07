@@ -135,3 +135,7 @@ export const ACCOUNT_APPEARANCE_ERROR_KEYS: Readonly<Partial<Record<number, stri
   [HttpStatus.BAD_REQUEST]: 'account-appearance.error.invalid',
   [HttpStatus.NOT_FOUND]: MAILBOX_GONE_KEY,
 };
+
+export const STEP_BACK_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.NOT_FOUND]: MAILBOX_GONE_KEY,
+};

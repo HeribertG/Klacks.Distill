@@ -2,7 +2,7 @@
 
 /**
  * HTTP client of the source accounts (mailboxes and chat accounts): list, create a password mailbox, connection test,
- * delete, password change, the processing mode of a chat account, the name and the icon of any account and the server
+ * delete, password change, the processing mode of a chat account, the name, the icon and the step-back switch of any account and the server
  * proposal for a mail address. Secrets are
  * only sent, never received. remove reads the header X-Distill-Remote-Logout of a removed Telegram account (none, done or failed).
  */
@@ -15,6 +15,7 @@ import {
   sourceAccountIconUrl,
   sourceAccountPasswordUrl,
   sourceAccountProcessingModeUrl,
+  sourceAccountStepBackUrl,
   sourceAccountTestUrl,
   sourceAccountUrl,
 } from '../../domain/constants/api-routes.constants';
@@ -29,6 +30,7 @@ import { SourceAccountSummary } from '../../domain/models/mailboxes/source-accou
 import { UpdateAccountIconRequest } from '../../domain/models/mailboxes/update-account-icon-request.interface';
 import { UpdateDisplayNameRequest } from '../../domain/models/mailboxes/update-display-name-request.interface';
 import { UpdateProcessingModeRequest } from '../../domain/models/mailboxes/update-processing-mode-request.interface';
+import { UpdateStepBackRequest } from '../../domain/models/mailboxes/update-step-back-request.interface';
 import { RemoteLogout } from '../../domain/models/telegram/remote-logout.type';
 
 @Injectable({ providedIn: 'root' })
@@ -71,5 +73,9 @@ export class DataSourceAccountsService {
 
   setIcon(id: string, body: UpdateAccountIconRequest): Observable<void> {
     return this.http.put<void>(sourceAccountIconUrl(id), body);
+  }
+
+  setStepBackWhenRead(id: string, body: UpdateStepBackRequest): Observable<void> {
+    return this.http.put<void>(sourceAccountStepBackUrl(id), body);
   }
 }
