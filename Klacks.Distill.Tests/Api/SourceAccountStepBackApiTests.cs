@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
@@ -25,7 +26,7 @@ public class SourceAccountStepBackApiTests
     public async Task OneTimeSetUp()
     {
         await TestDatabase.ResetAsync();
-        _factory = new DistillApiFactory();
+        _factory = DistillApiFactory.StartOnKestrel();
         _client = await _factory.CreateSignedInClientAsync();
     }
 
@@ -74,6 +75,17 @@ public class SourceAccountStepBackApiTests
         var id = await SeedAsync(SourceKind.Imap);
 
         (await Put(id, body)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        (await StoredAsync(id)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_body_over_the_settings_limit_is_413_and_nothing_changes()
+    {
+        var id = await SeedAsync(SourceKind.Imap);
+        var body = $"{{\"enabled\":false{new string(' ', SourceAccountRequestLimits.SettingsBodyBytes)}}}";
+
+        (await Put(id, body)).StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
 
         (await StoredAsync(id)).ShouldBeTrue();
     }

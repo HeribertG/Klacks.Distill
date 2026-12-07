@@ -26,6 +26,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// over the name limit, malformed). The icon is set or cleared with PUT …/icon: 204, 404, 400 (an unknown key, or a body without the
 /// <c>iconKey</c> property; an explicit null clears the icon). Whether read notes step back is switched with PUT …/step-back-when-read:
 /// 204, 404, 400 (a body without <c>enabled</c>, with null or another type); a session restricted to the recovery way gets 403.
+/// A body of these four settings routes over <see cref="SourceAccountRequestLimits.SettingsBodyBytes"/> is refused with 413 before
+/// it is read.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -67,6 +69,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
 
     [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("{id:guid}/processing-mode")]
+    [RequestSizeLimit(SourceAccountRequestLimits.SettingsBodyBytes)]
     public async Task<IActionResult> SetProcessingMode(Guid id, [FromBody] ProcessingModeInput input, CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new SetProcessingModeCommand(id, input.Mode!.Value, input.NotifyPreviewEnabled, input.IncludeBotMessages), cancellationToken);
@@ -80,6 +83,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
     }
 
     [HttpPut("{id:guid}/display-name")]
+    [RequestSizeLimit(SourceAccountRequestLimits.SettingsBodyBytes)]
     public async Task<IActionResult> Rename(Guid id, [FromBody] AccountDisplayNameInput input, CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new RenameSourceAccountCommand(id, input.DisplayName), cancellationToken);
@@ -93,6 +97,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
     }
 
     [HttpPut("{id:guid}/icon")]
+    [RequestSizeLimit(SourceAccountRequestLimits.SettingsBodyBytes)]
     public async Task<IActionResult> SetIcon(Guid id, [FromBody] AccountIconInput input, CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new SetAccountIconCommand(id, input.IconKey), cancellationToken);
@@ -107,6 +112,7 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
 
     [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPut("{id:guid}/step-back-when-read")]
+    [RequestSizeLimit(SourceAccountRequestLimits.SettingsBodyBytes)]
     public async Task<IActionResult> SetStepBackWhenRead(Guid id, [FromBody] StepBackWhenReadInput input, CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new SetStepBackWhenReadCommand(id, input.Enabled!.Value), cancellationToken);
