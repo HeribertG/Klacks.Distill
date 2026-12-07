@@ -10,10 +10,11 @@
  * bubble and opens the settings page at the AI, or for a first source the selection of the channel guide; "later" removes only the
  * question and puts the focus on the close icon. A greeting with the reminder of the channel guide loads the guide's state once and
  * names the channels still open under the sentence (never part of what is read aloud), with "continue" (closes the bubble and
- * resumes the guide) and "later" (removes only the reminder and puts the focus on the close icon).
+ * resumes the guide) and "later" (removes only the reminder and puts the focus on the close icon). The names follow a language change.
  * @param closed - Emits when the owner closed the bubble with its icon, so the bar can take the focus back
  */
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, output, untracked, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
@@ -45,9 +46,11 @@ export class AssistantGreetingBubbleComponent {
   private readonly translate = inject(TranslateService);
   private readonly injector = inject(Injector);
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
+  private readonly language = toSignal(this.translate.onLangChange, { initialValue: null });
 
   protected readonly reminderNames = computed(() => {
     const overview = this.channelGuide.overview();
+    this.language();
     if (overview === null) return '';
     return overview.open
       .map((kind) => this.translate.instant(channelTextKey(overview.channels.find((channel) => channel.kind === kind)?.nameKey)))

@@ -5,6 +5,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
@@ -323,6 +324,17 @@ describe('AssistantGreetingBubbleComponent', () => {
       expect(bubble()).not.toBeNull();
       expect(continueGuide).not.toHaveBeenCalled();
       expect(document.activeElement).toBe(closeButton());
+    });
+
+    it('names the open channels in the new language after a language change while the bubble is open', async () => {
+      reminderOverview = channelSetupOverviewOf({ state: 'Postponed', channels: [channelSetupEntryOf({ chosen: true })], open: ['Imap'] });
+      await show(continuing());
+      expect(textOf(reminder()?.querySelector('p') ?? null)).toBe('Still open in the channel guide: Mailbox (e-mail).');
+
+      TestBed.inject(TranslateService).use('de');
+      await settle(fixture);
+
+      expect(textOf(reminder()?.querySelector('p') ?? null)).toBe('Noch offen in der Kanal-Führung: Postfach (E-Mail).');
     });
 
     it('shows no reminder while no channel is open, and loads nothing for a greeting without the reminder', async () => {

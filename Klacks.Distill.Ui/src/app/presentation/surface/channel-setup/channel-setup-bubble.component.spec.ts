@@ -2,6 +2,7 @@
 
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslateService } from '@ngx-translate/core';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { ChannelGuideProgress } from '../../../domain/models/channel-setup/channel-guide-progress.interface';
 import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
@@ -172,6 +173,23 @@ describe('ChannelSetupBubbleComponent', () => {
     expect(textOf(host.querySelector('.channel-bubble p'))).toBe('Done. Connected: Mailbox (e-mail). Skipped: Telegram.');
     button('button.channel-close').click();
     expect(guide['close']).toHaveBeenCalledTimes(1);
+  });
+
+  it('the progress and the finished view follow a language change while the bubble is open', async () => {
+    overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf({ chosen: true, done: true })] }));
+    view.set('channel');
+    current.set('Imap');
+    progress.set({ index: 1, total: 1 });
+    await render();
+    expect(textOf(host.querySelector('.channel-progress'))).toBe('Channel 1 of 1: Mailbox (e-mail)');
+
+    TestBed.inject(TranslateService).use('de');
+    await settle(fixture);
+    expect(textOf(host.querySelector('.channel-progress'))).toBe('Kanal 1 von 1: Postfach (E-Mail)');
+
+    view.set('finished');
+    await settle(fixture);
+    expect(textOf(host.querySelector('.channel-bubble p'))).toBe('Fertig. Verbunden: Postfach (E-Mail). Übersprungen: keine.');
   });
 
   it('the finished view says "none" when nothing was skipped', async () => {
