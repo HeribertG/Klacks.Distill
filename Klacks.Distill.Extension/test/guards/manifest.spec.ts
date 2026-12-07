@@ -1,6 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from 'vitest';
+import { ERROR_TEXT_KEYS, FAILED_TEXT_KEY, SERVICE_TEXT_PREFIX, STATE_TEXT_KEYS } from '../../src/pages/page-texts.js';
+import { LOGIN_PRESETS } from '../../src/shared/login-presets.js';
+import { VAULT_SERVICE_KEYS } from '../../src/shared/vault-service-keys.js';
 import { listFiles, readText } from './project-files';
 
 const MANIFEST_FILE = 'static/manifest.json';
@@ -69,5 +72,33 @@ describe('translations', () => {
     ];
     expect(used.length).toBeGreaterThan(0);
     expect([...new Set(used)].filter((key) => !english.includes(key))).toEqual([]);
+  });
+
+  it('holds a label for every service key, and no label for anything else', () => {
+    const labels = english.filter((key) => key.startsWith(SERVICE_TEXT_PREFIX));
+    expect(labels).toEqual(VAULT_SERVICE_KEYS.map((key) => `${SERVICE_TEXT_PREFIX}${key}`).sort());
+  });
+
+  it('holds every text the pages pick at run time for a state or a refusal', () => {
+    const picked = [...Object.values(STATE_TEXT_KEYS), ...Object.values(ERROR_TEXT_KEYS), FAILED_TEXT_KEY];
+    expect(picked.filter((key) => !english.includes(key))).toEqual([]);
+  });
+
+  it('names the two places of a substituted number in every language', () => {
+    for (const locale of LOCALES) {
+      const messages = JSON.parse(readText(`static/_locales/${locale}/messages.json`)) as Record<string, { message: string }>;
+      for (const key of ['unlockDuration', 'unlockBackoff']) expect(messages[key]?.message).toContain('$1');
+    }
+  });
+});
+
+describe('login suggestions', () => {
+  it('exist only for known services and are HTTPS addresses that survive the origin rules unchanged', () => {
+    for (const [serviceKey, address] of Object.entries(LOGIN_PRESETS)) {
+      expect(VAULT_SERVICE_KEYS).toContain(serviceKey);
+      expect(new URL(address).href).toBe(address);
+      expect(new URL(address).protocol).toBe('https:');
+    }
+    expect(Object.keys(LOGIN_PRESETS).sort()).toEqual(['discord', 'github', 'hackernews', 'instagram']);
   });
 });

@@ -19,5 +19,203 @@
   },
   "badgeMissingPermission": {
     "message": "Le coffre des canaux ne peut pas encore remplir cette page : enregistrez une fois les identifiants dans l'extension"
+  },
+  "stateUnpaired": {
+    "message": "Non connecté à Distill"
+  },
+  "statePairingInvalid": {
+    "message": "La connexion à Distill n'est plus valable : veuillez vous reconnecter"
+  },
+  "stateLocked": {
+    "message": "Coffre verrouillé"
+  },
+  "stateUnlocked": {
+    "message": "Coffre déverrouillé"
+  },
+  "unlock": {
+    "message": "Déverrouiller"
+  },
+  "unlockDuration": {
+    "message": "Déverrouillé en $1 ms"
+  },
+  "unlockBackoff": {
+    "message": "Trop de tentatives erronées. Prochaine tentative dans $1 s"
+  },
+  "lock": {
+    "message": "Verrouiller"
+  },
+  "fillTab": {
+    "message": "Remplir cet onglet"
+  },
+  "manage": {
+    "message": "Gérer la connexion, le mot de passe du coffre et les identifiants"
+  },
+  "sectionConnection": {
+    "message": "Connexion à Distill"
+  },
+  "distillAddress": {
+    "message": "Adresse de Distill"
+  },
+  "pairingCode": {
+    "message": "Code d'association de Distill"
+  },
+  "deviceName": {
+    "message": "Nom de ce navigateur"
+  },
+  "pair": {
+    "message": "Connecter"
+  },
+  "forget": {
+    "message": "Déconnecter"
+  },
+  "sectionPassword": {
+    "message": "Mot de passe du coffre"
+  },
+  "vaultPassword": {
+    "message": "Mot de passe du coffre"
+  },
+  "passwordNew": {
+    "message": "Nouveau mot de passe du coffre (au moins 12 caractères)"
+  },
+  "passwordRepeat": {
+    "message": "Répétez le nouveau mot de passe du coffre"
+  },
+  "passwordTooShort": {
+    "message": "Le mot de passe du coffre doit compter au moins 12 caractères."
+  },
+  "passwordMismatch": {
+    "message": "Les deux saisies ne correspondent pas."
+  },
+  "passwordLostWarning": {
+    "message": "Si vous oubliez le mot de passe du coffre, personne ne peut récupérer les identifiants. Vous supprimez alors le coffre dans Distill et vous les saisissez à nouveau."
+  },
+  "createVault": {
+    "message": "Définir le mot de passe du coffre"
+  },
+  "changePassword": {
+    "message": "Changer le mot de passe du coffre"
+  },
+  "sectionEntries": {
+    "message": "Identifiants"
+  },
+  "service": {
+    "message": "Service"
+  },
+  "loginUrl": {
+    "message": "Adresse de connexion (https)"
+  },
+  "siteOrigins": {
+    "message": "Autres adresses du service (une par ligne, facultatif)"
+  },
+  "siteOriginsHint": {
+    "message": "Le coffre n'ouvre lui-même un lien de Distill que s'il pointe exactement vers l'adresse de connexion ou vers l'une de ces adresses, par exemple https://www.instagram.com. Il ne remplit jamais ailleurs que sur l'adresse de connexion."
+  },
+  "username": {
+    "message": "Nom d'utilisateur"
+  },
+  "password": {
+    "message": "Mot de passe (laissez vide lors de la modification : il reste inchangé)"
+  },
+  "save": {
+    "message": "Enregistrer les identifiants"
+  },
+  "edit": {
+    "message": "Modifier"
+  },
+  "delete": {
+    "message": "Supprimer"
+  },
+  "deleteConfirm": {
+    "message": "Vraiment supprimer ? Cliquez à nouveau pour confirmer"
+  },
+  "entryUnreadable": {
+    "message": "Illisible : veuillez enregistrer à nouveau"
+  },
+  "errorNetwork": {
+    "message": "Distill est injoignable."
+  },
+  "errorUnauthorized": {
+    "message": "La connexion à Distill n'est plus valable. Veuillez vous reconnecter."
+  },
+  "errorConflict": {
+    "message": "Le coffre a été modifié ou verrouillé entre-temps. Veuillez déverrouiller et réessayer."
+  },
+  "errorInvalid": {
+    "message": "La saisie n'est pas valable."
+  },
+  "errorCodeInvalid": {
+    "message": "Le code d'association est faux, expiré ou déjà utilisé."
+  },
+  "errorTooManyDevices": {
+    "message": "Trop de navigateurs sont déjà connectés. Retirez-en d'abord un dans Distill."
+  },
+  "errorTooManyEntries": {
+    "message": "Le coffre est plein."
+  },
+  "errorServiceTaken": {
+    "message": "Il existe déjà des identifiants pour ce service."
+  },
+  "errorAddress": {
+    "message": "L'adresse n'est pas valable. Seul https est admis, et pour Distill sur cet ordinateur aussi http://localhost."
+  },
+  "errorPermission": {
+    "message": "Cela ne fonctionne pas sans l'autorisation pour cette adresse."
+  },
+  "errorWrongPassword": {
+    "message": "Le mot de passe du coffre est faux."
+  },
+  "errorFailed": {
+    "message": "Cela n'a pas fonctionné. Veuillez réessayer."
+  },
+  "service_github": {
+    "message": "GitHub"
+  },
+  "service_facebook": {
+    "message": "Facebook"
+  },
+  "service_instagram": {
+    "message": "Instagram"
+  },
+  "service_linkedin": {
+    "message": "LinkedIn"
+  },
+  "service_reddit": {
+    "message": "Reddit"
+  },
+  "service_discord": {
+    "message": "Discord"
+  },
+  "service_tiktok": {
+    "message": "TikTok"
+  },
+  "service_snapchat": {
+    "message": "Snapchat"
+  },
+  "service_quora": {
+    "message": "Quora"
+  },
+  "service_pinterest": {
+    "message": "Pinterest"
+  },
+  "service_tumblr": {
+    "message": "Tumblr"
+  },
+  "service_teams": {
+    "message": "Microsoft Teams"
+  },
+  "service_slack": {
+    "message": "Slack"
+  },
+  "service_mastodon": {
+    "message": "Mastodon"
+  },
+  "service_misskey": {
+    "message": "Misskey"
+  },
+  "service_hackernews": {
+    "message": "Hacker News"
+  },
+  "service_discourse": {
+    "message": "Discourse"
   }
 }

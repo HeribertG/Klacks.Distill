@@ -19,5 +19,203 @@
   },
   "badgeMissingPermission": {
     "message": "La cassaforte dei canali non può ancora compilare questa pagina: salva una volta l'accesso nell'estensione"
+  },
+  "stateUnpaired": {
+    "message": "Non collegato a Distill"
+  },
+  "statePairingInvalid": {
+    "message": "Il collegamento a Distill non è più valido: collegati di nuovo"
+  },
+  "stateLocked": {
+    "message": "Cassaforte bloccata"
+  },
+  "stateUnlocked": {
+    "message": "Cassaforte sbloccata"
+  },
+  "unlock": {
+    "message": "Sblocca"
+  },
+  "unlockDuration": {
+    "message": "Sbloccata in $1 ms"
+  },
+  "unlockBackoff": {
+    "message": "Troppi tentativi errati. Prossimo tentativo tra $1 s"
+  },
+  "lock": {
+    "message": "Blocca"
+  },
+  "fillTab": {
+    "message": "Compila questa scheda"
+  },
+  "manage": {
+    "message": "Gestisci collegamento, password della cassaforte e accessi"
+  },
+  "sectionConnection": {
+    "message": "Collegamento a Distill"
+  },
+  "distillAddress": {
+    "message": "Indirizzo di Distill"
+  },
+  "pairingCode": {
+    "message": "Codice di abbinamento da Distill"
+  },
+  "deviceName": {
+    "message": "Nome di questo browser"
+  },
+  "pair": {
+    "message": "Collega"
+  },
+  "forget": {
+    "message": "Scollega"
+  },
+  "sectionPassword": {
+    "message": "Password della cassaforte"
+  },
+  "vaultPassword": {
+    "message": "Password della cassaforte"
+  },
+  "passwordNew": {
+    "message": "Nuova password della cassaforte (almeno 12 caratteri)"
+  },
+  "passwordRepeat": {
+    "message": "Ripeti la nuova password della cassaforte"
+  },
+  "passwordTooShort": {
+    "message": "La password della cassaforte deve avere almeno 12 caratteri."
+  },
+  "passwordMismatch": {
+    "message": "Le due immissioni non coincidono."
+  },
+  "passwordLostWarning": {
+    "message": "Se dimentichi la password della cassaforte, nessuno può recuperare gli accessi. In quel caso elimini la cassaforte in Distill e li inserisci di nuovo."
+  },
+  "createVault": {
+    "message": "Imposta la password della cassaforte"
+  },
+  "changePassword": {
+    "message": "Cambia la password della cassaforte"
+  },
+  "sectionEntries": {
+    "message": "Accessi"
+  },
+  "service": {
+    "message": "Servizio"
+  },
+  "loginUrl": {
+    "message": "Indirizzo di accesso (https)"
+  },
+  "siteOrigins": {
+    "message": "Altri indirizzi del servizio (uno per riga, facoltativo)"
+  },
+  "siteOriginsHint": {
+    "message": "La cassaforte apre da sé un link di Distill solo se punta esattamente all'indirizzo di accesso o a uno di questi indirizzi, per esempio https://www.instagram.com. Compila sempre e solo sull'indirizzo di accesso."
+  },
+  "username": {
+    "message": "Nome utente"
+  },
+  "password": {
+    "message": "Password (lascia vuoto durante la modifica: resta invariata)"
+  },
+  "save": {
+    "message": "Salva l'accesso"
+  },
+  "edit": {
+    "message": "Modifica"
+  },
+  "delete": {
+    "message": "Elimina"
+  },
+  "deleteConfirm": {
+    "message": "Eliminare davvero? Clicca di nuovo per confermare"
+  },
+  "entryUnreadable": {
+    "message": "Non leggibile: salvalo di nuovo"
+  },
+  "errorNetwork": {
+    "message": "Distill non è raggiungibile."
+  },
+  "errorUnauthorized": {
+    "message": "Il collegamento a Distill non è più valido. Collegati di nuovo."
+  },
+  "errorConflict": {
+    "message": "Nel frattempo la cassaforte è stata modificata o bloccata. Sblocca e riprova."
+  },
+  "errorInvalid": {
+    "message": "L'immissione non è valida."
+  },
+  "errorCodeInvalid": {
+    "message": "Il codice di abbinamento è errato, scaduto o già usato."
+  },
+  "errorTooManyDevices": {
+    "message": "Sono già collegati troppi browser. Rimuovine prima uno in Distill."
+  },
+  "errorTooManyEntries": {
+    "message": "La cassaforte è piena."
+  },
+  "errorServiceTaken": {
+    "message": "Per questo servizio esiste già un accesso."
+  },
+  "errorAddress": {
+    "message": "L'indirizzo non è valido. È ammesso https, e per Distill su questo computer anche http://localhost."
+  },
+  "errorPermission": {
+    "message": "Senza l'autorizzazione per questo indirizzo non funziona."
+  },
+  "errorWrongPassword": {
+    "message": "La password della cassaforte è errata."
+  },
+  "errorFailed": {
+    "message": "Non ha funzionato. Riprova."
+  },
+  "service_github": {
+    "message": "GitHub"
+  },
+  "service_facebook": {
+    "message": "Facebook"
+  },
+  "service_instagram": {
+    "message": "Instagram"
+  },
+  "service_linkedin": {
+    "message": "LinkedIn"
+  },
+  "service_reddit": {
+    "message": "Reddit"
+  },
+  "service_discord": {
+    "message": "Discord"
+  },
+  "service_tiktok": {
+    "message": "TikTok"
+  },
+  "service_snapchat": {
+    "message": "Snapchat"
+  },
+  "service_quora": {
+    "message": "Quora"
+  },
+  "service_pinterest": {
+    "message": "Pinterest"
+  },
+  "service_tumblr": {
+    "message": "Tumblr"
+  },
+  "service_teams": {
+    "message": "Microsoft Teams"
+  },
+  "service_slack": {
+    "message": "Slack"
+  },
+  "service_mastodon": {
+    "message": "Mastodon"
+  },
+  "service_misskey": {
+    "message": "Misskey"
+  },
+  "service_hackernews": {
+    "message": "Hacker News"
+  },
+  "service_discourse": {
+    "message": "Discourse"
   }
 }

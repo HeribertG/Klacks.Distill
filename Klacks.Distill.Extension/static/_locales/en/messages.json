@@ -19,5 +19,203 @@
   },
   "badgeMissingPermission": {
     "message": "The channel vault may not fill this page yet: save the login once in the extension"
+  },
+  "stateUnpaired": {
+    "message": "Not connected to Distill"
+  },
+  "statePairingInvalid": {
+    "message": "The connection to Distill is no longer valid: please connect again"
+  },
+  "stateLocked": {
+    "message": "Vault locked"
+  },
+  "stateUnlocked": {
+    "message": "Vault unlocked"
+  },
+  "unlock": {
+    "message": "Unlock"
+  },
+  "unlockDuration": {
+    "message": "Unlocked in $1 ms"
+  },
+  "unlockBackoff": {
+    "message": "Too many wrong attempts. Next attempt in $1 s"
+  },
+  "lock": {
+    "message": "Lock"
+  },
+  "fillTab": {
+    "message": "Fill this tab"
+  },
+  "manage": {
+    "message": "Manage connection, vault password and logins"
+  },
+  "sectionConnection": {
+    "message": "Connection to Distill"
+  },
+  "distillAddress": {
+    "message": "Address of Distill"
+  },
+  "pairingCode": {
+    "message": "Pairing code from Distill"
+  },
+  "deviceName": {
+    "message": "Name of this browser"
+  },
+  "pair": {
+    "message": "Connect"
+  },
+  "forget": {
+    "message": "Disconnect"
+  },
+  "sectionPassword": {
+    "message": "Vault password"
+  },
+  "vaultPassword": {
+    "message": "Vault password"
+  },
+  "passwordNew": {
+    "message": "New vault password (at least 12 characters)"
+  },
+  "passwordRepeat": {
+    "message": "Repeat the new vault password"
+  },
+  "passwordTooShort": {
+    "message": "The vault password needs at least 12 characters."
+  },
+  "passwordMismatch": {
+    "message": "The two entries do not match."
+  },
+  "passwordLostWarning": {
+    "message": "If you forget the vault password, nobody can recover the logins. You then delete the vault in Distill and enter them again."
+  },
+  "createVault": {
+    "message": "Set the vault password"
+  },
+  "changePassword": {
+    "message": "Change the vault password"
+  },
+  "sectionEntries": {
+    "message": "Logins"
+  },
+  "service": {
+    "message": "Service"
+  },
+  "loginUrl": {
+    "message": "Login address (https)"
+  },
+  "siteOrigins": {
+    "message": "Further addresses of the service (one per line, optional)"
+  },
+  "siteOriginsHint": {
+    "message": "The vault opens a link from Distill itself only when it points exactly to the login address or to one of these addresses, for example https://www.instagram.com. It only ever fills on the login address."
+  },
+  "username": {
+    "message": "Username"
+  },
+  "password": {
+    "message": "Password (leave empty when editing: it stays unchanged)"
+  },
+  "save": {
+    "message": "Save login"
+  },
+  "edit": {
+    "message": "Edit"
+  },
+  "delete": {
+    "message": "Delete"
+  },
+  "deleteConfirm": {
+    "message": "Really delete? Click again to confirm"
+  },
+  "entryUnreadable": {
+    "message": "Not readable: please save it again"
+  },
+  "errorNetwork": {
+    "message": "Distill cannot be reached."
+  },
+  "errorUnauthorized": {
+    "message": "The connection to Distill is no longer valid. Please connect again."
+  },
+  "errorConflict": {
+    "message": "The vault was changed or locked in the meantime. Please unlock and try again."
+  },
+  "errorInvalid": {
+    "message": "The input is not valid."
+  },
+  "errorCodeInvalid": {
+    "message": "The pairing code is wrong, expired or already used."
+  },
+  "errorTooManyDevices": {
+    "message": "Too many browsers are connected already. Remove one in Distill first."
+  },
+  "errorTooManyEntries": {
+    "message": "The vault is full."
+  },
+  "errorServiceTaken": {
+    "message": "There is already a login for this service."
+  },
+  "errorAddress": {
+    "message": "The address is not valid. Allowed is https, and for Distill on this computer also http://localhost."
+  },
+  "errorPermission": {
+    "message": "This does not work without the permission for this address."
+  },
+  "errorWrongPassword": {
+    "message": "The vault password is wrong."
+  },
+  "errorFailed": {
+    "message": "That did not work. Please try again."
+  },
+  "service_github": {
+    "message": "GitHub"
+  },
+  "service_facebook": {
+    "message": "Facebook"
+  },
+  "service_instagram": {
+    "message": "Instagram"
+  },
+  "service_linkedin": {
+    "message": "LinkedIn"
+  },
+  "service_reddit": {
+    "message": "Reddit"
+  },
+  "service_discord": {
+    "message": "Discord"
+  },
+  "service_tiktok": {
+    "message": "TikTok"
+  },
+  "service_snapchat": {
+    "message": "Snapchat"
+  },
+  "service_quora": {
+    "message": "Quora"
+  },
+  "service_pinterest": {
+    "message": "Pinterest"
+  },
+  "service_tumblr": {
+    "message": "Tumblr"
+  },
+  "service_teams": {
+    "message": "Microsoft Teams"
+  },
+  "service_slack": {
+    "message": "Slack"
+  },
+  "service_mastodon": {
+    "message": "Mastodon"
+  },
+  "service_misskey": {
+    "message": "Misskey"
+  },
+  "service_hackernews": {
+    "message": "Hacker News"
+  },
+  "service_discourse": {
+    "message": "Discourse"
   }
 }

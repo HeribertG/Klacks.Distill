@@ -1,0 +1,44 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The translation keys the extension's pages build at run time: the state line, the prefix of a service label and the text for each
+ * refusal word of the service worker or the Distill server. An unknown word gets the general failure text.
+ * @param error - The refusal word of an answer, if any
+ */
+import type { VaultState } from '../shared/vault-state.type.js';
+
+export const STATE_TEXT_KEYS: Readonly<Record<VaultState, string>> = {
+  unpaired: 'stateUnpaired',
+  'pairing-invalid': 'statePairingInvalid',
+  locked: 'stateLocked',
+  unlocked: 'stateUnlocked',
+};
+
+export const SERVICE_TEXT_PREFIX = 'service_';
+export const FAILED_TEXT_KEY = 'errorFailed';
+
+export const ERROR_TEXT_KEYS: Readonly<Record<string, string>> = {
+  network: 'errorNetwork',
+  unauthorized: 'errorUnauthorized',
+  'pairing-invalid': 'errorUnauthorized',
+  'not-paired': 'errorUnauthorized',
+  conflict: 'errorConflict',
+  VersionConflict: 'errorConflict',
+  'needs-unlock': 'errorConflict',
+  locked: 'errorConflict',
+  invalid: 'errorInvalid',
+  'invalid-entry': 'errorInvalid',
+  'invalid-message': 'errorInvalid',
+  'invalid-address': 'errorAddress',
+  'missing-permission': 'errorPermission',
+  'wrong-password': 'errorWrongPassword',
+  'password-too-short': 'passwordTooShort',
+  CodeInvalid: 'errorCodeInvalid',
+  TooManyDevices: 'errorTooManyDevices',
+  TooManyEntries: 'errorTooManyEntries',
+  ServiceKeyTaken: 'errorServiceTaken',
+};
+
+export function errorTextKey(error: string | undefined): string {
+  return error !== undefined && Object.hasOwn(ERROR_TEXT_KEYS, error) ? (ERROR_TEXT_KEYS[error] ?? FAILED_TEXT_KEY) : FAILED_TEXT_KEY;
+}

@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Distill</title>
+    <link rel="stylesheet" href="pages.css" />
+  </head>
+  <body class="manage">
+    <h1 data-i18n="extName"></h1>
+    <p id="state" role="status"></p>
+    <p id="message" role="alert" hidden></p>
+
+    <section id="connection">
+      <h2 data-i18n="sectionConnection"></h2>
+      <p id="paired" hidden>
+        <span id="paired-address"></span>
+        <button id="forget" type="button" class="icon" data-i18n-attr="forget">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M10 6l1-1a5 5 0 0 1 7 7l-1 1M14 18l-1 1a5 5 0 0 1-7-7l1-1M4 4l16 16" /></svg>
+        </button>
+      </p>
+      <form id="pair-form" hidden>
+        <label>
+          <span data-i18n="distillAddress"></span>
+          <input id="distill-address" type="text" inputmode="url" autocomplete="off" required />
+        </label>
+        <label>
+          <span data-i18n="pairingCode"></span>
+          <input id="pairing-code" type="text" autocomplete="off" maxlength="32" required />
+        </label>
+        <label>
+          <span data-i18n="deviceName"></span>
+          <input id="device-name" type="text" autocomplete="off" maxlength="60" value="Chrome" required />
+        </label>
+        <button id="pair" type="submit" class="icon" data-i18n-attr="pair">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M10 6l1-1a5 5 0 0 1 7 7l-1 1M14 18l-1 1a5 5 0 0 1-7-7l1-1" /></svg>
+        </button>
+      </form>
+    </section>
+
+    <section id="vault-password" hidden>
+      <h2 data-i18n="sectionPassword"></h2>
+      <form id="create-form" hidden>
+        <p data-i18n="passwordLostWarning"></p>
+        <label>
+          <span data-i18n="passwordNew"></span>
+          <input id="create-password" type="password" autocomplete="off" required />
+        </label>
+        <label>
+          <span data-i18n="passwordRepeat"></span>
+          <input id="create-repeat" type="password" autocomplete="off" required />
+        </label>
+        <button id="create-vault" type="submit" class="icon" data-i18n-attr="createVault">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+        </button>
+      </form>
+      <form id="unlock-form" hidden>
+        <label>
+          <span data-i18n="vaultPassword"></span>
+          <input id="unlock-password" type="password" autocomplete="off" required />
+        </label>
+        <button id="unlock" type="submit" class="icon" data-i18n-attr="unlock">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.5-2" /></svg>
+        </button>
+      </form>
+      <form id="change-form" hidden>
+        <label>
+          <span data-i18n="vaultPassword"></span>
+          <input id="change-old" type="password" autocomplete="off" required />
+        </label>
+        <label>
+          <span data-i18n="passwordNew"></span>
+          <input id="change-new" type="password" autocomplete="off" required />
+        </label>
+        <label>
+          <span data-i18n="passwordRepeat"></span>
+          <input id="change-repeat" type="password" autocomplete="off" required />
+        </label>
+        <nav>
+          <button id="change-password" type="submit" class="icon" data-i18n-attr="changePassword">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 5v4h-4M20 12a8 8 0 0 1-14 5l-2-2M4 19v-4h4" /></svg>
+          </button>
+          <button id="lock" type="button" class="icon" data-i18n-attr="lock">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+          </button>
+        </nav>
+      </form>
+    </section>
+
+    <section id="entries" hidden>
+      <h2 data-i18n="sectionEntries"></h2>
+      <ul id="entry-list"></ul>
+      <template id="entry-row">
+        <li>
+          <span class="entry-text">
+            <strong data-part="service"></strong>
+            <span data-part="origin"></span>
+            <span data-part="username"></span>
+          </span>
+          <button type="button" class="icon" data-action="edit" data-i18n-attr="edit">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 7l3 3" /></svg>
+          </button>
+          <button type="button" class="icon" data-action="delete" data-i18n-attr="delete">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6" /></svg>
+          </button>
+        </li>
+      </template>
+      <form id="entry-form">
+        <label>
+          <span data-i18n="service"></span>
+          <select id="entry-service" required></select>
+        </label>
+        <label>
+          <span data-i18n="loginUrl"></span>
+          <input id="entry-login-url" type="text" inputmode="url" autocomplete="off" required />
+        </label>
+        <label>
+          <span data-i18n="siteOrigins"></span>
+          <textarea id="entry-sites" rows="3" autocomplete="off" spellcheck="false"></textarea>
+          <small data-i18n="siteOriginsHint"></small>
+        </label>
+        <label>
+          <span data-i18n="username"></span>
+          <input id="entry-username" type="text" autocomplete="off" maxlength="256" required />
+        </label>
+        <label>
+          <span data-i18n="password"></span>
+          <input id="entry-password" type="password" autocomplete="off" maxlength="1024" />
+        </label>
+        <button id="save-entry" type="submit" class="icon" data-i18n-attr="save">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6" /></svg>
+        </button>
+      </form>
+    </section>
+    <script type="module" src="manage.js"></script>
+  </body>
+</html>

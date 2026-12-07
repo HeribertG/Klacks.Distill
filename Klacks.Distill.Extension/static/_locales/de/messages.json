@@ -19,5 +19,203 @@
   },
   "badgeMissingPermission": {
     "message": "Der Kanal-Tresor darf diese Seite noch nicht ausfüllen: Anmeldung in der Erweiterung einmal speichern"
+  },
+  "stateUnpaired": {
+    "message": "Nicht mit Distill verbunden"
+  },
+  "statePairingInvalid": {
+    "message": "Die Verbindung zu Distill gilt nicht mehr: bitte neu verbinden"
+  },
+  "stateLocked": {
+    "message": "Tresor gesperrt"
+  },
+  "stateUnlocked": {
+    "message": "Tresor entsperrt"
+  },
+  "unlock": {
+    "message": "Entsperren"
+  },
+  "unlockDuration": {
+    "message": "Entsperrt in $1 ms"
+  },
+  "unlockBackoff": {
+    "message": "Zu viele falsche Versuche. Nächster Versuch in $1 s"
+  },
+  "lock": {
+    "message": "Sperren"
+  },
+  "fillTab": {
+    "message": "Diesen Tab ausfüllen"
+  },
+  "manage": {
+    "message": "Verbindung, Tresor-Passwort und Anmeldungen verwalten"
+  },
+  "sectionConnection": {
+    "message": "Verbindung zu Distill"
+  },
+  "distillAddress": {
+    "message": "Adresse von Distill"
+  },
+  "pairingCode": {
+    "message": "Kopplungscode aus Distill"
+  },
+  "deviceName": {
+    "message": "Name dieses Browsers"
+  },
+  "pair": {
+    "message": "Verbinden"
+  },
+  "forget": {
+    "message": "Verbindung trennen"
+  },
+  "sectionPassword": {
+    "message": "Tresor-Passwort"
+  },
+  "vaultPassword": {
+    "message": "Tresor-Passwort"
+  },
+  "passwordNew": {
+    "message": "Neues Tresor-Passwort (mindestens 12 Zeichen)"
+  },
+  "passwordRepeat": {
+    "message": "Neues Tresor-Passwort wiederholen"
+  },
+  "passwordTooShort": {
+    "message": "Das Tresor-Passwort braucht mindestens 12 Zeichen."
+  },
+  "passwordMismatch": {
+    "message": "Die beiden Eingaben stimmen nicht überein."
+  },
+  "passwordLostWarning": {
+    "message": "Vergisst du das Tresor-Passwort, kann niemand die Anmeldungen wiederherstellen. Dann löschst du den Tresor in Distill und legst sie neu an."
+  },
+  "createVault": {
+    "message": "Tresor-Passwort festlegen"
+  },
+  "changePassword": {
+    "message": "Tresor-Passwort ändern"
+  },
+  "sectionEntries": {
+    "message": "Anmeldungen"
+  },
+  "service": {
+    "message": "Dienst"
+  },
+  "loginUrl": {
+    "message": "Login-Adresse (https)"
+  },
+  "siteOrigins": {
+    "message": "Weitere Adressen des Dienstes (eine pro Zeile, freiwillig)"
+  },
+  "siteOriginsHint": {
+    "message": "Der Tresor öffnet einen Link aus Distill nur selbst, wenn er genau auf die Login-Adresse oder auf eine dieser Adressen zeigt, zum Beispiel https://www.instagram.com. Ausgefüllt wird immer nur auf der Login-Adresse."
+  },
+  "username": {
+    "message": "Benutzername"
+  },
+  "password": {
+    "message": "Passwort (beim Bearbeiten leer lassen: es bleibt unverändert)"
+  },
+  "save": {
+    "message": "Anmeldung speichern"
+  },
+  "edit": {
+    "message": "Bearbeiten"
+  },
+  "delete": {
+    "message": "Löschen"
+  },
+  "deleteConfirm": {
+    "message": "Wirklich löschen? Zum Bestätigen nochmals klicken"
+  },
+  "entryUnreadable": {
+    "message": "Nicht lesbar: bitte neu speichern"
+  },
+  "errorNetwork": {
+    "message": "Distill ist nicht erreichbar."
+  },
+  "errorUnauthorized": {
+    "message": "Die Verbindung zu Distill gilt nicht mehr. Bitte neu verbinden."
+  },
+  "errorConflict": {
+    "message": "Der Tresor wurde inzwischen geändert oder gesperrt. Bitte entsperren und erneut versuchen."
+  },
+  "errorInvalid": {
+    "message": "Die Eingabe ist ungültig."
+  },
+  "errorCodeInvalid": {
+    "message": "Der Kopplungscode ist falsch, abgelaufen oder schon benutzt."
+  },
+  "errorTooManyDevices": {
+    "message": "Es sind schon zu viele Browser verbunden. Entferne zuerst einen in Distill."
+  },
+  "errorTooManyEntries": {
+    "message": "Der Tresor ist voll."
+  },
+  "errorServiceTaken": {
+    "message": "Für diesen Dienst gibt es schon eine Anmeldung."
+  },
+  "errorAddress": {
+    "message": "Die Adresse ist ungültig. Erlaubt ist https, für Distill auf diesem Computer auch http://localhost."
+  },
+  "errorPermission": {
+    "message": "Ohne die Freigabe für diese Adresse geht es nicht."
+  },
+  "errorWrongPassword": {
+    "message": "Das Tresor-Passwort ist falsch."
+  },
+  "errorFailed": {
+    "message": "Das hat nicht geklappt. Bitte erneut versuchen."
+  },
+  "service_github": {
+    "message": "GitHub"
+  },
+  "service_facebook": {
+    "message": "Facebook"
+  },
+  "service_instagram": {
+    "message": "Instagram"
+  },
+  "service_linkedin": {
+    "message": "LinkedIn"
+  },
+  "service_reddit": {
+    "message": "Reddit"
+  },
+  "service_discord": {
+    "message": "Discord"
+  },
+  "service_tiktok": {
+    "message": "TikTok"
+  },
+  "service_snapchat": {
+    "message": "Snapchat"
+  },
+  "service_quora": {
+    "message": "Quora"
+  },
+  "service_pinterest": {
+    "message": "Pinterest"
+  },
+  "service_tumblr": {
+    "message": "Tumblr"
+  },
+  "service_teams": {
+    "message": "Microsoft Teams"
+  },
+  "service_slack": {
+    "message": "Slack"
+  },
+  "service_mastodon": {
+    "message": "Mastodon"
+  },
+  "service_misskey": {
+    "message": "Misskey"
+  },
+  "service_hackernews": {
+    "message": "Hacker News"
+  },
+  "service_discourse": {
+    "message": "Discourse"
   }
 }
