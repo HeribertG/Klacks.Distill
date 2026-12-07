@@ -70,6 +70,8 @@ public class SourceAccountStepBackApiTests
     [TestCase("""{"enabled":null}""")]
     [TestCase("""{"enabled":"no"}""")]
     [TestCase("not json")]
+    [TestCase("null")]
+    [TestCase("[]")]
     public async Task A_body_without_a_true_or_false_is_refused_and_nothing_changes(string body)
     {
         var id = await SeedAsync(SourceKind.Imap);
