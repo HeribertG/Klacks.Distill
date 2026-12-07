@@ -856,8 +856,9 @@ Signal sections above keep their `febc9a6` line numbers; the shifts below map th
   context ends; only then does it answer the provisioning request with 200 (the same write as before, no new send). The adapter
   calls `AllowContinue` while the link context is live and never for a cancelled link (`sm/adapter/link.go`, `onProvisioning`).
   Before the fix the new state would have failed every link as `networkRefused`.
-  Guard blind spot: `AllowContinue` is a library closure called through a func-valued field; the guard checks declared calls and
-  field writes, not calls through such fields. Re-read what `AllowContinue` does on every bump.
+  The guard refused the call at first ("copy of library field ...AllowContinue": it cannot see into a library closure). It is now
+  allowed only as the function of a call through `guard.CallableLibraryFuncFields` (one entry, `TestOnlyAllowContinueMayBeCalled`);
+  a copy stays a finding (`bypass.go:97`). Re-read what `AllowContinue` does on every bump.
   `confirmDevice` has a new invariant `panic` when `hasE164` is true and PNI keys are nil (`provisioning.go:471-474`); the keys are
   generated whenever `hasE164` is true (`:178,194-195`), so it is unreachable; if it fired, the helper process would end without a
   protocol line.

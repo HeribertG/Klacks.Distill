@@ -93,3 +93,9 @@ func (*Adapter) forgetDevice(ctx context.Context, cli *signalmeow.Client, contai
 	_ = cli.ClearKeysAndDisconnect(ctx)
 	_ = container.DeleteDevice(ctx, data)
 }
+
+func continueAfterTheScan(r signalmeow.ProvisioningResponse) {
+	if r.AllowContinue != nil {
+		r.AllowContinue()
+	}
+}

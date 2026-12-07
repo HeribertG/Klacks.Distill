@@ -92,3 +92,7 @@ func plainUses(evt events.SignalEvent) bool {
 	}
 	return false
 }
+
+func keepContinue(r signalmeow.ProvisioningResponse) func() {
+	return r.AllowContinue
+}

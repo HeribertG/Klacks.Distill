@@ -73,6 +73,11 @@ func allowedValue(info *types.Info, full string, rhs ast.Expr) bool {
 // the tests can point it at their sample type.
 var BaseReadOnlyIn = map[string]bool{ownModule + "/sm/netfilter.Filter.Base": true}
 
+// CallableLibraryFuncFields are the function-valued library fields ("importpath.Type.Field") the helper may call directly, as the
+// function of a call expression; every other read of such a field (a copy, an argument, a return) stays a finding. AllowContinue
+// only closes the channel the provisioning waits on after the scan (provisioning.go:366-376); re-read it on every bump.
+var CallableLibraryFuncFields = map[string]bool{"go.mau.fi/mautrix-signal/pkg/signalmeow.ProvisioningResponse.AllowContinue": true}
+
 // libraryHeld returns the name of the library field or package variable through which e is reached, seen through parentheses,
 // dereferences, index expressions and field selections: the chain starts at a library package variable (pkgVar true), or one of
 // its fields (also an embedded one on the way) is declared in a library struct outside the data packages. "" when e is not
@@ -139,7 +144,8 @@ func libraryStepOnPath(recv types.Type, path []int, steps int) string {
 //     pointer, map, slice, channel, function or interface, also inside a struct or array) and it is not a library struct or
 //     library-only interface (libraryTyped; refused: http.Header, *grpc.ClientConn, http.RoundTripper, a data package's
 //     pointer); allowed are a further selection, the writes and address-ofs the field checks report, a comparison with
-//     == or !=, len and cap, an assignment to _, an error value, and on a package variable chain the value of the field BaseReadOnlyIn names;
+//     == or !=, len and cap, an assignment to _, an error value, on a package variable chain the value of the field BaseReadOnlyIn names,
+//     and the call of a field CallableLibraryFuncFields names;
 //   - a type assertion on it;
 //   - a copy of a whole library value that shares state through a dereference (st := *cli).
 func checkLibraryHeld(info *types.Info, decl ast.Decl, report func(ast.Node, string)) {
@@ -210,6 +216,9 @@ func checkHeldSelector(info *types.Info, v *ast.SelectorExpr, stack []ast.Node, 
 		return
 	}
 	if pkgVar && baseValueOfFilter(info, outer, stack) {
+		return
+	}
+	if call, ok := parent.(*ast.CallExpr); ok && call.Fun == outer && !pkgVar && CallableLibraryFuncFields[name] {
 		return
 	}
 	report(v, "copy of "+heldLabel(pkgVar)+" "+name)

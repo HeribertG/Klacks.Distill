@@ -307,6 +307,7 @@ func TestEverySignalBypassIsCaught(t *testing.T) {
 		"bypass/bypass.go:72: type assertion on library field " + sm + "/store.Device.RecipientStore",
 		"bypass/bypass.go:73: copy of library package variable " + sm + "/web.SignalHTTPClient.Transport",
 		"bypass/bypass.go:74: copy of library package variable " + sm + "/web.SignalHTTPClient.Transport",
+		"bypass/bypass.go:97: copy of library field " + sm + ".ProvisioningResponse.AllowContinue",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("findings\n%s\nwant exactly\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -323,6 +324,14 @@ func TestTheTransportIsReadOnlyAsTheFiltersBase(t *testing.T) {
 	const want = "bypass/bypass.go:77: copy of library package variable go.mau.fi/mautrix-signal/pkg/signalmeow/web.SignalHTTPClient.Transport"
 	if got := scan(t, sampleDir, "./bypass"); !slices.Contains(got, want) {
 		t.Fatalf("missing %q in:\n%s", want, strings.Join(got, "\n"))
+	}
+}
+
+// TestOnlyAllowContinueMayBeCalled pins CallableLibraryFuncFields: one entry, the call in good.go passes, a copy (bypass.go:97) does not.
+func TestOnlyAllowContinueMayBeCalled(t *testing.T) {
+	const allowContinue = "go.mau.fi/mautrix-signal/pkg/signalmeow.ProvisioningResponse.AllowContinue"
+	if len(guard.CallableLibraryFuncFields) != 1 || !guard.CallableLibraryFuncFields[allowContinue] {
+		t.Fatalf("CallableLibraryFuncFields must name exactly %s: %v", allowContinue, guard.CallableLibraryFuncFields)
 	}
 }
 
