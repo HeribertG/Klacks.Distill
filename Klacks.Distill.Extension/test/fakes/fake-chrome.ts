@@ -49,6 +49,14 @@ export class FakeStorageArea {
     this.values.clear();
   };
 
+  readonly accessLevels: unknown[] = [];
+  accessLevelError: Error | null = null;
+
+  setAccessLevel = async (options: unknown): Promise<void> => {
+    this.accessLevels.push(structuredClone(options));
+    if (this.accessLevelError !== null) throw this.accessLevelError;
+  };
+
   dump(): Record<string, unknown> {
     return structuredClone(Object.fromEntries(this.values));
   }

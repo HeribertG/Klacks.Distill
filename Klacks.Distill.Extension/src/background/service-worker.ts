@@ -2,17 +2,21 @@
 
 /**
  * The service worker of the vault extension: wiring only. Every listener is registered synchronously at start, so the browser can wake
- * the worker for any of them; all state lives in the extension's storage, never in this file.
+ * the worker for any of them; all state lives in the extension's storage, never in this file. Local storage is closed to content
+ * scripts first, at every start.
  */
 import { VaultApi } from '../api/vault-api.js';
 import { FillCoordinator } from './fill-coordinator.js';
 import { LockController } from './lock-controller.js';
 import { openEntry } from './open-entry.js';
 import { Router } from './router.js';
+import { hardenLocalStorage } from './storage-hardening.js';
 import { UnlockBackoff } from './unlock-backoff.js';
 import { VaultService } from './vault-service.js';
 
 const FILL_COMMAND = 'fill-current-tab';
+
+void hardenLocalStorage(chrome);
 
 const lock = new LockController(chrome);
 lock.listen();
