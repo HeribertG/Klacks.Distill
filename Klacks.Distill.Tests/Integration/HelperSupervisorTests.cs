@@ -206,6 +206,23 @@ public class HelperSupervisorTests
     }
 
     [Test]
+    public async Task Logged_out_deletes_the_store_folder_also_when_the_secret_has_become_unreadable()
+    {
+        var (account, link, _) = await _harness.SeedAsync();
+        await _harness.TickAsync();
+        var fake = _harness.Fakes.Last;
+        await fake.WaitForTypeAsync("connect");
+        _harness.Protector.UnprotectFails = true;
+
+        await fake.SendAsync("{\"t\":\"state\",\"state\":\"loggedOut\"}");
+        fake.Exit();
+        await _harness.Supervisor.WhenSessionEndedAsync(account);
+
+        _harness.Folders.Exists(account, link).ShouldBeFalse();
+        (await _harness.AccountAsync(account)).NeedsSignIn.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_missing_heartbeat_kills_and_restarts_the_helper()
     {
         _harness.SendHeartbeats = false;

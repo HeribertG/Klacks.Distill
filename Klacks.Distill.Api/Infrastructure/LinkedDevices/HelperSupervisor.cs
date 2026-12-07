@@ -34,7 +34,7 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// restarts with the same back-off but never counts toward the limit. Terminal states (outdated, logged out, keys in use, banned until
 /// its end) are not restarted, also when they come as the first state: the helper gets <c>shutdown</c> before the error is written,
 /// and nothing is cleared or connected; logged out marks the account as needing a new link (conditional on the secret it used) and
-/// deletes its store folder. Every tick writes again a crashing, rejected or terminal error (other than sign-in) that a failed write
+/// deletes the store folder of the link the helper was started with, also when the secret can no longer be read. Every tick writes again a crashing, rejected or terminal error (other than sign-in) that a failed write
 /// lost. The sync time is written after each drain and, for Signal, when traffic was seen, at most once a minute. Each message line
 /// runs in its own DI scope through <see cref="LinkedDeviceIntake"/>; a line of an account being removed is refused at once. Errors
 /// are written only when they change. A failed step of one account is logged by its type and does not stop the tick for the others;
@@ -397,6 +397,7 @@ public sealed class HelperSupervisor(
             slot.Session = link.Session;
             slot.SessionEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             slot.ProtectedSecretUsed = protectedSecret;
+            slot.LinkIdUsed = TryReadSecret(protectedSecret, out var adopted) ? adopted.LinkId : null;
             slot.SentPreview = true;
             slot.StayUntilUtc = Now.AddMinutes(LinkedDeviceDefaults.AfterLinkStayMinutes);
             link.Handler.Adopt();
@@ -616,6 +617,7 @@ public sealed class HelperSupervisor(
         slot.Session = session;
         slot.SessionEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         slot.ProtectedSecretUsed = account.ProtectedSecret;
+        slot.LinkIdUsed = secret.LinkId;
         slot.SentPreview = account.NotifyPreviewEnabled;
         HelperSessionEnd? opened;
         try
@@ -862,10 +864,7 @@ public sealed class HelperSupervisor(
                 break;
             case HelperNetworkState.LoggedOut:
                 slot.TerminalError = SourceAccountErrors.SignInRequired;
-                if (TryReadSecret(slot.ProtectedSecretUsed, out var secret))
-                {
-                    slot.DeleteLinkAfterEnd = secret.LinkId;
-                }
+                slot.DeleteLinkAfterEnd = slot.LinkIdUsed;
 
                 await MarkUnlinkedAsync(slot, slot.ProtectedSecretUsed);
                 break;

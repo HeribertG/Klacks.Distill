@@ -100,7 +100,7 @@ internal sealed class SupervisorHarness : IAsyncDisposable
 
     internal LogCapture Logs { get; } = new();
 
-    internal DataProtectionSecretProtector Protector { get; } = new(new EphemeralDataProtectionProvider());
+    internal SwitchableSecretProtector Protector { get; } = new(new DataProtectionSecretProtector(new EphemeralDataProtectionProvider()));
 
     internal FakeDistiller Distiller { get; } = new();
 

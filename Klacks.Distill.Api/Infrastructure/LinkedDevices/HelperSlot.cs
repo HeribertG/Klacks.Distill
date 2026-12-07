@@ -70,6 +70,8 @@ public sealed class HelperSlot(Guid accountId, HelperNetwork network, string? la
 
     public string ProtectedSecretUsed { get; set; } = string.Empty;
 
+    public Guid? LinkIdUsed { get; set; }
+
     public Guid? DeleteLinkAfterEnd { get; set; }
 
     public int NotifiedBefore { get; set; }
