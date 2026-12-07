@@ -1,9 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Tile "Passkeys" of the profile page (internet mode only): the owner's passkeys with name, creation and last use, adding one with a
+ * Tile "Passkeys" of the profile page (internet mode only): a plain explanation of what a passkey is and what the browser shows next,
+ * the owner's passkeys with name, creation and last use, adding one with a
  * name (fresh sign-in; the browser asks for the fingerprint, face or device PIN), renaming one in place, removing one after a
- * confirmation (the last one with a warning; the API then ends every other session) and lifting every lock of the sign-in brake (only
+ * confirmation (the last one with a warning; refused for an owner without the authenticator app; the API then ends every other session) and lifting every lock of the sign-in brake (only
  * after a passkey confirmed this session; the step-up dialog asks for it on the way). The list is read again after every change.
  * @param passkeys - The passkeys as the API listed them; null before the first answer
  * @param editingId - The passkey whose name is being changed; null when none is
@@ -19,6 +20,7 @@ import { passkeyErrorKey } from '../../../../application/session/passkey-error.h
 import {
   LOCKS_LIFT_ERROR_KEYS,
   PASSKEY_CHANGE_ERROR_KEYS,
+  PASSKEY_REMOVE_ERROR_KEYS,
   PASSKEYS_LOAD_ERROR_KEY,
 } from '../../../../application/session/session-error-keys.constants';
 import { PASSKEY_LABEL_MAX_LENGTH } from '../../../../domain/constants/passkey.constants';
@@ -111,7 +113,7 @@ export class ProfilePasskeysComponent implements OnInit {
   protected remove(passkey: Passkey): void {
     const last = (this.passkeys()?.length ?? 0) <= 1;
     this.confirmThen(REMOVE_KEY, this.translate.instant(last ? REMOVE_LAST_QUESTION_KEY : REMOVE_QUESTION_KEY, { label: passkey.label }), () =>
-      this.run(this.service.remove(passkey.id)),
+      this.run(this.service.remove(passkey.id), undefined, PASSKEY_REMOVE_ERROR_KEYS),
     );
   }
 

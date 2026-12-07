@@ -11,15 +11,18 @@ internal sealed class InMemoryOwnerAccountRepository(InMemoryOwnerSessionReposit
 
     internal List<OwnerRecoveryCode> RecoveryCodes { get; } = [];
 
+    internal OwnerPasskey? FirstPasskey { get; private set; }
+
     internal int RehashCount { get; private set; }
 
     internal Action? BeforeRehash { get; set; }
 
     public Task<OwnerAccount?> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Copy(Owner));
 
-    public Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken) => TryAddAsync(owner, [], cancellationToken);
+    public Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken) => TryAddAsync(owner, [], null, cancellationToken);
 
-    public Task<bool> TryAddAsync(OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, CancellationToken cancellationToken)
+    public Task<bool> TryAddAsync(
+        OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, OwnerPasskey? firstPasskey, CancellationToken cancellationToken)
     {
         if (Owner is not null)
         {
@@ -28,6 +31,7 @@ internal sealed class InMemoryOwnerAccountRepository(InMemoryOwnerSessionReposit
 
         Owner = Copy(owner);
         RecoveryCodes.AddRange(recoveryCodes);
+        FirstPasskey = firstPasskey;
         return Task.FromResult(true);
     }
 

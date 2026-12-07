@@ -28,6 +28,7 @@ public sealed class UnrestrictedRouteGuardTests
     {
         ["POST api/session/setup"] = Anonymous,
         ["POST api/session/setup/authenticator"] = Anonymous,
+        ["POST api/session/setup/passkey/options"] = Anonymous,
         ["POST api/session/login"] = Anonymous,
         ["POST api/session/logout"] = Anonymous,
         ["POST api/session/passkey/options"] = Anonymous,

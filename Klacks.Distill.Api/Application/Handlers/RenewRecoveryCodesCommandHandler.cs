@@ -2,16 +2,18 @@
 
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Replaces every recovery code with a new set, while an authenticator is set up (the codes stand in for its code); every earlier code,
-/// used or not, stops working at once. The route requires a fresh sign-in and, by <see cref="CurrentCodeRule"/>, a current code of the
+/// Replaces every recovery code with a new set, while an authenticator is set up or in the internet mode (where the owner has the
+/// authenticator or a passkey; the codes stand in for them); every earlier code, used or not, stops working at once. The route requires a fresh sign-in and, by <see cref="CurrentCodeRule"/>, a current code of the
 /// authenticator (checked by <see cref="StepUpCodeCheck"/>). The new codes are in the answer, the only time they are shown.
 /// </summary>
 /// <param name="repository">Reads the owner row</param>
@@ -21,6 +23,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="time">The creation time</param>
 /// <param name="events">Writes the sign-in log</param>
 /// <param name="gate">Announces the change instead when the session is restricted to the recovery way</param>
+/// <param name="deployment">The deployment mode</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class RenewRecoveryCodesCommandHandler(
     IOwnerAccountRepository repository,
@@ -30,6 +33,7 @@ public sealed class RenewRecoveryCodesCommandHandler(
     TimeProvider time,
     SignInEventRecorder events,
     RecoveryRestrictionGate gate,
+    IOptions<DeploymentOptions> deployment,
     ILogger<RenewRecoveryCodesCommandHandler> logger) : IRequestHandler<RenewRecoveryCodesCommand, SecondFactorOutcome>
 {
     public async Task<SecondFactorOutcome> Handle(RenewRecoveryCodesCommand request, CancellationToken cancellationToken)
@@ -40,7 +44,7 @@ public sealed class RenewRecoveryCodesCommandHandler(
             return new SecondFactorOutcome(SecondFactorResult.SetupRequired);
         }
 
-        if (!owner.HasTotp)
+        if (!owner.HasTotp && !deployment.Value.IsInternet)
         {
             return new SecondFactorOutcome(SecondFactorResult.NotPossible);
         }
@@ -68,7 +72,7 @@ public sealed class RenewRecoveryCodesCommandHandler(
         }
 
         var codes = secondFactor.NewRecoveryCodes(now);
-        if (!await factors.ReplaceRecoveryCodesAsync(codes.Rows, cancellationToken))
+        if (!await factors.ReplaceRecoveryCodesAsync(codes.Rows, !deployment.Value.IsInternet, cancellationToken))
         {
             return new SecondFactorOutcome(SecondFactorResult.NotPossible);
         }

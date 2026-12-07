@@ -13,8 +13,15 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// <param name="setupCode">The one-time setup code; needed in the internet mode only, ignored in the local mode</param>
 /// <param name="enrolmentId">The id of the waiting authenticator set-up of the setup; needed in the internet mode only</param>
 /// <param name="totpCode">The code that confirms that set-up; needed in the internet mode only</param>
+/// <param name="passkey">The first passkey instead of the authenticator (internet mode only): the ceremony id from the HttpOnly cookie,
+/// the label and the browser's answer; null when the setup chose the authenticator app</param>
 public sealed class SetupOwnerCommand(
-    string password, SignInDevice device, string? setupCode = null, string? enrolmentId = null, string? totpCode = null)
+    string password,
+    SignInDevice device,
+    string? setupCode = null,
+    string? enrolmentId = null,
+    string? totpCode = null,
+    SetupPasskeyAnswer? passkey = null)
     : IRequest<SetupOwnerOutcome>
 {
     public string Password { get; } = password;
@@ -26,4 +33,6 @@ public sealed class SetupOwnerCommand(
     public string? EnrolmentId { get; } = enrolmentId;
 
     public string? TotpCode { get; } = totpCode;
+
+    public SetupPasskeyAnswer? Passkey { get; } = passkey;
 }

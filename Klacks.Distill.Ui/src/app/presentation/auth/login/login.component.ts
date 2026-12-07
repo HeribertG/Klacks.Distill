@@ -9,7 +9,9 @@
  * and a refusal of the second step goes back to the password. The fields are emptied when the request is sent, whatever the answer.
  * When the API did not answer the state request, the page says so and offers to ask again. In the internet mode, when the browser
  * supports it, "Sign in with passkey" signs in without the password (the browser asks for the passkey); a cancelled prompt or a
- * refusal is shown on the same page. With an authenticator, "Cancel announced changes" cancels the recovery way with an app code.
+ * refusal is shown on the same page; it is offered in the code step too, with a line for an owner without the authenticator app (the
+ * setup chose a passkey), whose password is then forgotten. With an authenticator, "Cancel announced changes" cancels the recovery way
+ * with an app code; without one it tells to sign in with a passkey instead.
  * @param returnUrl - Query parameter: the page to open after sign-in (accepted only inside the app)
  */
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, input, signal, viewChild } from '@angular/core';

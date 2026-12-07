@@ -5,7 +5,14 @@ import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { factsOf, startGreetingOf } from '../../testing/start-greeting.testing';
 import { CORE_LANGUAGES } from '../constants/ui-languages.constants';
-import { GREETING_FACT_KEYS, GREETING_NOTHING_URGENT_KEY, GREETING_OPENING_KEYS, GREETING_SHORT_KEY } from '../constants/start-greeting.constants';
+import {
+  GREETING_FACT_KEYS,
+  GREETING_FIRST_STEP_KEYS,
+  GREETING_NOTHING_URGENT_KEY,
+  GREETING_OPENING_KEYS,
+  GREETING_SHORT_KEY,
+  GREETING_WELCOME_KEY,
+} from '../constants/start-greeting.constants';
 import { greetingPartsOf, nextGreetingVariant } from './start-greeting-template.helper';
 
 const I18N_FOLDER = join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..'), 'assets', 'i18n');
@@ -58,6 +65,22 @@ describe('greetingPartsOf', () => {
   it('says a lost sign-in once, with one key', () => {
     expect(keysOf(startGreetingOf({ facts: factsOf({ signInLost: true }) })).slice(1)).toEqual([GREETING_FACT_KEYS.SIGN_IN_LOST]);
   });
+
+  it('welcomes a fresh installation with its first step instead of the day part and the facts', () => {
+    expect(keysOf(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectAi', newNotes: 2 }) }))).toEqual([
+      GREETING_WELCOME_KEY,
+      GREETING_FIRST_STEP_KEYS.ConnectAi,
+    ]);
+    expect(keysOf(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectSource' }) }))).toEqual([
+      GREETING_WELCOME_KEY,
+      GREETING_FIRST_STEP_KEYS.ConnectSource,
+    ]);
+  });
+
+  it('greets as usual when the first step is None or missing (an older API), and a short greeting stays short', () => {
+    expect(keysOf(startGreetingOf({ facts: factsOf({ firstStep: 'None' }) }))).toEqual([GREETING_OPENING_KEYS.Morning[0], GREETING_NOTHING_URGENT_KEY]);
+    expect(keysOf(startGreetingOf({ kind: 'Short', facts: factsOf({ firstStep: 'ConnectAi' }) }))).toEqual([GREETING_SHORT_KEY]);
+  });
 });
 
 describe('nextGreetingVariant', () => {
@@ -76,6 +99,8 @@ describe('texts of the start greeting', () => {
   const allKeys = [
     GREETING_SHORT_KEY,
     GREETING_NOTHING_URGENT_KEY,
+    GREETING_WELCOME_KEY,
+    ...Object.values(GREETING_FIRST_STEP_KEYS),
     ...Object.values(GREETING_OPENING_KEYS).flat(),
     ...Object.values(GREETING_FACT_KEYS),
   ];

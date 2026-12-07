@@ -2,7 +2,9 @@
 
 /**
  * Tile "Authenticator app" of the profile page: whether an authenticator is connected and since when, how many recovery codes are left,
- * and the dialogs to connect or replace it, to make new recovery codes and (local mode only) to remove it. Every change needs a sign-in
+ * and the dialogs to connect or replace it, to make new recovery codes and (local mode only) to remove it. An owner of the internet mode
+ * without the app (the setup chose a passkey) sees that he signs in with the passkey, his recovery codes left, the renewal of the codes
+ * and the offer to connect the app as well. Every change needs a sign-in
  * within the last 15 minutes; the step-up dialog asks for it on the way. After a dialog that changed something the state is read again.
  * @param status - The state as the API reported it; null before the first answer
  * @param errorKey - i18n key of a failed read; null when there is none
@@ -13,6 +15,8 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule } from '@ngx-translate/core';
 import { LanguageService } from '../../../../application/preferences/language.service';
 import { SecondFactorService } from '../../../../application/session/second-factor.service';
+import { SessionService } from '../../../../application/session/session.service';
+import { isPasskeyOnlyOwner } from '../../../../domain/helpers/passkey-only-owner.helper';
 import { SECOND_FACTOR_LOAD_ERROR_KEY } from '../../../../application/session/session-error-keys.constants';
 import { formatTimestamp } from '../../../../domain/helpers/date-format.helper';
 import { SecondFactorStatus } from '../../../../domain/models/session/second-factor-status.interface';
@@ -38,9 +42,14 @@ export class ProfileSecondFactorComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly language = inject(LanguageService).language;
+  private readonly passkeysEnabled = inject(SessionService).passkeysEnabled;
 
   protected readonly status = signal<SecondFactorStatus | null>(null);
   protected readonly errorKey = signal<string | null>(null);
+
+  protected withPasskeyOnly(status: SecondFactorStatus): boolean {
+    return isPasskeyOnlyOwner(status, this.passkeysEnabled());
+  }
 
   ngOnInit(): void {
     this.load();

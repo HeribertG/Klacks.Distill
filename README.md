@@ -156,11 +156,15 @@ ohne Passwort und ohne Cookie. Versuche, die während einer Sperre abgewiesen we
 Codes (zum Beispiel Google Authenticator, Microsoft Authenticator, Aegis, 2FAS): QR-Code scannen oder Schlüssel abtippen, einen Code
 eingeben. Danach zeigt Distill einmal 10 Wiederherstellungscodes; bewahre sie getrennt vom Handy auf (kopieren oder als Textdatei
 herunterladen). Ab dann fragt die Anmeldung nach Passwort und Code; ohne Handy nimmst du einen Wiederherstellungscode, jeder gilt einmal.
-Im lokalen Modus ist die App freiwillig und lässt sich wieder entfernen; im Internet-Modus ist sie Pflicht. Das Verbinden einer App
+Im lokalen Modus ist die App freiwillig und lässt sich wieder entfernen; im Internet-Modus wählst du bei der Einrichtung nach dem
+Passwort einen zweiten Weg: einen Passkey (empfohlen) oder die App. Den anderen kannst du später unter «Mein Profil» dazunehmen; die
+Wiederherstellungscodes bekommst du bei beiden Wegen. Das Verbinden einer App
 beendet alle anderen Sitzungen. Änderungen an Passwort, App, Codes, Sitzungen, MCP-Schlüsseln und Benachrichtigungen brauchen eine
 Anmeldung aus den letzten 15 Minuten; sonst fragt Distill einmal nach Passwort (und Code) und du bleibst angemeldet.
 **Passkeys (nur Internet-Modus):** Unter «Mein Profil», «Passkeys» legst du Passkeys an (Fingerabdruck, Gesicht oder Geräte-PIN,
-zum Beispiel auf Handy, Laptop oder einem Sicherheitsschlüssel); die Einrichtung bietet das als letzten Schritt an. Danach meldest du
+zum Beispiel auf Handy, Laptop oder einem Sicherheitsschlüssel); Windows oder der Browser öffnet dafür ein eigenes Fenster, auf einem
+PC ohne Fingerabdruck-Leser geht es auch mit dem Handy per QR-Code. Hast du keine App verbunden, lässt sich der letzte Passkey nicht
+entfernen. Danach meldest du
 dich mit «Mit Passkey anmelden» ohne Passwort an, und ein Passkey bestätigt geschützte Änderungen. Ein gesperrter Passwortweg sperrt
 Passkeys nie. Nur nach einer Bestätigung mit Passkey hebt «Alle Sperren aufheben» jede Sperre der Anmeldebremse auf, nicht in einer
 Sitzung, die mit einem Wiederherstellungscode geöffnet wurde. Passwort plus Wiederherstellungscode sind trotzdem voller Zugang
@@ -240,7 +244,7 @@ schütze den Rechner entsprechend. Mit `-Pruefen` prüft das Skript nur die Verb
 
 Standard ist der lokale Modus: Distill läuft auf deinem Rechner unter `http://127.0.0.1:5080`, daran ändert sich nichts. Für einen
 eigenen Server hinter einem Reverse Proxy (HTTPS) gibt es den Internet-Modus. Er ist noch nicht für die Öffentlichkeit freigegeben:
-Seit L4 meldest du dich dort immer mit Passwort und dem Code einer Authenticator-App an (oder einem Wiederherstellungscode), aber
+Dort meldest du dich nie mit dem Passwort allein an, sondern mit Passkey oder mit Passwort und dem Code einer Authenticator-App (oder einem Wiederherstellungscode), aber
 jemand Fremdes kann die Anmeldung mit Passwort sperren, solange es noch keinen Passkey (L6) gibt, mit dem du an der Sperre vorbeikommst. **Stell den Internet-Modus bis dahin nicht
 öffentlich ins Netz:** Der Proxy lässt nur deine eigene Adresse durch, und Distill schreibt das beim Start als Warnung ins Log.
 Passkeys folgen. Die Konfiguration (Umgebungsvariablen mit `__` statt `:`):

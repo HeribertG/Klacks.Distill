@@ -23,6 +23,7 @@ describe('SetupComponent', () => {
   let translate: TranslateService;
 
   let passkeyCreate: ReturnType<typeof vi.fn>;
+  let passkeySupported = true;
   let platform: MockPlatformLocation;
 
   const configure = (codeRequired: boolean, passkeysEnabled: boolean, hash: string, routes: Routes): void => {
@@ -35,7 +36,7 @@ describe('SetupComponent', () => {
         provideHttpClientTesting(),
         provideRouter(routes),
         { provide: PlatformLocation, useValue: platform },
-        { provide: BrowserPasskeyService, useValue: { supported: () => true, create: passkeyCreate, get: vi.fn() } },
+        { provide: BrowserPasskeyService, useValue: { supported: () => passkeySupported, create: passkeyCreate, get: vi.fn() } },
         importProvidersFrom(TranslateModule.forRoot({ loader: { provide: TranslateLoader, useClass: BundledTranslateLoader } })),
       ],
     });
@@ -60,6 +61,7 @@ describe('SetupComponent', () => {
   };
 
   afterEach(() => {
+    passkeySupported = true;
     http.verify();
     vi.restoreAllMocks();
   });
@@ -81,6 +83,12 @@ describe('SetupComponent', () => {
 
   const submit = async (): Promise<void> => {
     (host.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  const chooseApp = async (): Promise<void> => {
+    (host.querySelector('#setup-choose-app') as HTMLButtonElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
   };
@@ -247,6 +255,7 @@ describe('SetupComponent', () => {
     await fill('a long enough password');
 
     await submit();
+    await chooseApp();
 
     const start = http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' });
     expect(start.request.body).toEqual({ setupCode: 'ABCD-EFGH-JKMN-PQRS' });
@@ -265,6 +274,7 @@ describe('SetupComponent', () => {
     await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
     await fill('a long enough password');
     await submit();
+    await chooseApp();
 
     await authenticatorAnswer(403);
 
@@ -337,6 +347,7 @@ describe('SetupComponent', () => {
     await confirmServer();
     await fill('a long enough password');
     await submit();
+    await chooseApp();
     const start = http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' });
     expect(start.request.body).toEqual({ setupCode: 'abcd-efgh-jkmn-pqrs' });
     start.flush(ENROLMENT);
@@ -382,45 +393,91 @@ describe('SetupComponent', () => {
     expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
   });
 
-  const toPasskeyStep = async (): Promise<void> => {
-    await toAuthenticator(true);
-    await type('setup-totp-code', '123456');
+  const toChoice = async (passkeysEnabled = true): Promise<void> => {
+    await create(true, passkeysEnabled);
+    await confirmServer();
+    await fill('a long enough password');
     await submit();
-    http.expectOne({ method: 'POST', url: '/api/session/setup' }).flush({ recoveryCodes: CODES });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    input('recovery-codes-saved').click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    (host.querySelector('#setup-finish') as HTMLButtonElement).click();
+  };
+
+  const toPasskeyStep = async (): Promise<void> => {
+    await toChoice();
+    (host.querySelector('#setup-choose-passkey') as HTMLButtonElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
   };
 
-  it('offers a passkey as the last step in the internet mode, which can be skipped', async () => {
-    await toPasskeyStep();
+  it('asks after the password for the second way in, recommends the passkey and sends nothing yet', async () => {
+    await toChoice();
 
-    expect(navigateByUrl).not.toHaveBeenCalled();
-    expect(host.querySelector('#setup-passkey-intro')).not.toBeNull();
-    (host.querySelector('#setup-passkey-skip') as HTMLButtonElement).click();
-    expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
-    expect(passkeyCreate).not.toHaveBeenCalled();
+    expect(host.querySelector('#setup-choice-intro')?.textContent).toContain('My profile');
+    expect(host.querySelector('#setup-choose-passkey')?.textContent).toContain('Passkey (recommended)');
+    expect(host.querySelector('#setup-choose-app')).not.toBeNull();
+    expect(host.querySelector('#setup-no-passkey')).toBeNull();
+    expect(host.querySelector('#setup-password')).toBeNull();
+    http.expectNone('/api/session/setup/authenticator');
+    http.expectNone('/api/session/setup/passkey/options');
   });
 
-  it('adds the first passkey with its name and then opens the dashboard', async () => {
+  it('offers only the app, with the reason, when the browser cannot do passkeys', async () => {
+    passkeySupported = false;
+    await toChoice();
+
+    expect(host.querySelector('#setup-choose-passkey')).toBeNull();
+    expect(host.querySelector('#setup-no-passkey')?.textContent).toContain('cannot set up passkeys');
+    await chooseApp();
+    http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' }).flush(ENROLMENT);
+  });
+
+  it('explains the passkey in plain words and sets up with password, setup code, name and the browser answer', async () => {
     await toPasskeyStep();
-    passkeyCreate.mockResolvedValue({ id: 'AQ', rawId: 'AQ', type: 'public-key', response: {}, clientExtensionResults: {} });
+    expect(host.querySelector('#setup-passkey-intro')?.textContent).toContain('fingerprint, face or device PIN');
+    expect(host.querySelector('#setup-passkey-intro')?.textContent).toContain('QR code');
+    expect(host.querySelector('#setup-passkey-intro')?.textContent).toContain('never leave the device');
+    const credential = { id: 'AQ', rawId: 'AQ', type: 'public-key', response: {}, clientExtensionResults: {} };
+    passkeyCreate.mockResolvedValue(credential);
     await type('setup-passkey-label', 'Laptop');
 
     await submit();
-    http.expectOne({ method: 'POST', url: '/api/session/passkeys/options' }).flush({ challenge: 'AQID' });
+    const options = http.expectOne({ method: 'POST', url: '/api/session/setup/passkey/options' });
+    expect(options.request.body).toEqual({ setupCode: 'abcd-efgh-jkmn-pqrs' });
+    options.flush({ challenge: 'AQID' });
     await fixture.whenStable();
-    const register = http.expectOne({ method: 'POST', url: '/api/session/passkeys' });
-    expect(register.request.body.label).toBe('Laptop');
-    register.flush({ id: 'x', label: 'Laptop', createdUtc: '2026-12-05T08:00:00Z', lastUsedUtc: null });
+    const setup = http.expectOne({ method: 'POST', url: '/api/session/setup' });
+    expect(setup.request.body.password).toBe('a long enough password');
+    expect(setup.request.body.setupCode).toBe('abcd-efgh-jkmn-pqrs');
+    expect(setup.request.body.passkeyLabel).toBe('Laptop');
+    expect(setup.request.body.passkeyCredential.id).toBe('AQ');
+    expect(setup.request.body.enrolmentId).toBeUndefined();
+    setup.flush({ recoveryCodes: CODES });
+    fixture.detectChanges();
     await fixture.whenStable();
 
+    expect(Array.from(host.querySelectorAll('#recovery-codes-list li')).map((item) => item.textContent?.trim())).toEqual(CODES);
+    input('recovery-codes-saved').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    (host.querySelector('#setup-finish') as HTMLButtonElement).click();
     expect(navigateByUrl).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('stays on the passkey step with a retry text when the ceremony expired, and can go back to the choice', async () => {
+    await toPasskeyStep();
+    passkeyCreate.mockResolvedValue({ id: 'AQ', rawId: 'AQ', type: 'public-key', response: {}, clientExtensionResults: {} });
+    await type('setup-passkey-label', 'Laptop');
+    await submit();
+    http.expectOne({ method: 'POST', url: '/api/session/setup/passkey/options' }).flush({ challenge: 'AQID' });
+    await fixture.whenStable();
+    http.expectOne({ method: 'POST', url: '/api/session/setup' }).flush(null, { status: 409, statusText: 'x' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(alertText()).toContain('Set up passkey');
+    expect(host.querySelector('#setup-passkey-label')).not.toBeNull();
+    (host.querySelector('#setup-back-to-choice') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector('#setup-choose-app')).not.toBeNull();
   });
 
   it('stays on the authenticator for a wrong app code and goes back to the start when the waiting set-up expired', async () => {
@@ -444,6 +501,7 @@ describe('SetupComponent', () => {
     await confirmServer();
     await fill('a long enough password');
     await submit();
+    await chooseApp();
 
     await authenticatorAnswer(403);
 
@@ -469,6 +527,7 @@ describe('SetupComponent', () => {
     await confirmServer();
     await fill('a long enough password');
     await submit();
+    await chooseApp();
 
     await authenticatorAnswer(429, null, { 'Retry-After': '900' });
     expect(alertText()).toBe('Too many wrong codes. The setup is blocked for 15 min; try again afterwards.');
@@ -477,6 +536,7 @@ describe('SetupComponent', () => {
     await submit();
     await fill('a long enough password');
     await submit();
+    await chooseApp();
     await authenticatorAnswer(429);
     expect(alertText()).toBe('Too many wrong codes. The setup is blocked for a while; try again later.');
   });
@@ -486,6 +546,7 @@ describe('SetupComponent', () => {
     await confirmServer();
     await fill('a long enough password');
     await submit();
+    await chooseApp();
 
     await authenticatorAnswer(404);
 

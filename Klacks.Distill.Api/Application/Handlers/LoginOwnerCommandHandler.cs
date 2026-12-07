@@ -21,7 +21,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <item>Password with authenticator code (<see cref="OwnerAuthMethod.PasswordTotp"/>): counted on the password way
 /// (<see cref="AuthThrottleCounters.ForPassword"/>) before anything is checked; both parts are always checked; the code's time step is
 /// stored atomically, so a code is never accepted twice.</item>
-/// <item>Password with recovery code (<see cref="OwnerAuthMethod.PasswordRecoveryCode"/>): every attempt counts on its own address counter
+/// <item>Password with recovery code (<see cref="OwnerAuthMethod.PasswordRecoveryCode"/>; with an authenticator, and always in the
+/// internet mode, whose owner may have chosen a passkey instead of the app at the setup): every attempt counts on its own address counter
 /// and on the whole password way, and is refused (locked) while one of them is locked, before anything is checked; so the recovery way
 /// never opens a second door for guessing passwords, and a lock of the whole password way never tells whether a password was right
 /// (a right password counts like a wrong one; a success clears the counters like a sign-in with the code of the app). Both parts are always checked, so the
@@ -78,7 +79,7 @@ public sealed class LoginOwnerCommandHandler(
             return new OwnerLoginOutcome(OwnerLoginResult.SecondFactorMissing, null, null);
         }
 
-        if (request.RecoveryCode is not null && owner.HasTotp)
+        if (request.RecoveryCode is not null && (owner.HasTotp || deployment.Value.IsInternet))
         {
             return await SignInWithRecoveryCodeAsync(owner, request, cancellationToken);
         }

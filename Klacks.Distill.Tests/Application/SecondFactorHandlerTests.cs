@@ -614,6 +614,7 @@ public class SecondFactorHandlerTests
                 _time,
                 NewRecorder(),
                 NewGate(),
+                Deployment(),
                 new CapturingLogger<RenewRecoveryCodesCommandHandler>(_logs))
             .Handle(
                 new RenewRecoveryCodesCommand(sessionId, sessionAuthMethod, currentCode, Device, IsRestricted(sessionAuthMethod)),

@@ -2,6 +2,7 @@
 
 using System.Buffers.Text;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
@@ -21,7 +22,10 @@ namespace Klacks.Distill.Api.Infrastructure.Identity;
 /// flood. A restart forgets them, but a replay would need the owner's signed answer and his cookie within the five minutes.
 /// Ceremonies of a signed-in session (step-up, registration) stay in memory under one lock, keyed by the SHA-256 of the random id in
 /// the cookie, at most <see cref="PasskeyDefaults.MaxPendingSessionCeremonies"/> (the oldest goes); they are taken once, whatever
-/// follows. Expired entries are dropped on every write.
+/// follows. The registration of the first passkey by the setup of the internet mode (no session yet) has one slot of its own: a new start
+/// replaces the waiting one (only a caller with the setup code starts one), it is kept under the SHA-256 of its random id and taken once
+/// when the id matches, so only the browser that holds the cookie of the latest start can answer it. Expired entries are dropped on
+/// every write.
 /// </summary>
 /// <param name="time">The moment expired ceremonies and claims are dropped at</param>
 /// <param name="protection">Encrypts and signs the anonymous sign-in ceremonies</param>
@@ -33,15 +37,21 @@ public sealed class PasskeyCeremonyStore(TimeProvider time, IDataProtectionProvi
     private readonly Lock _gate = new();
     private readonly Dictionary<string, PendingPasskeyCeremony> _sessionCeremonies = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _takenSignIns = new(StringComparer.Ordinal);
+    private (string Hash, PendingPasskeyCeremony Ceremony)? _setupCeremony;
 
     public string Begin(PendingPasskeyCeremony ceremony)
     {
+        if (ceremony.Purpose == PasskeyCeremonyPurpose.SetupRegistration)
+        {
+            return BeginSetup(ceremony);
+        }
+
         if (ceremony.SessionId is null)
         {
             return _protector.Protect(JsonSerializer.Serialize(ceremony));
         }
 
-        var id = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(PasskeyDefaults.ChallengeBytes));
+        var id = NewId();
         lock (_gate)
         {
             DropExpired(time.GetUtcNow().UtcDateTime);
@@ -62,6 +72,11 @@ public sealed class PasskeyCeremonyStore(TimeProvider time, IDataProtectionProvi
         if (string.IsNullOrEmpty(ceremonyId))
         {
             return null;
+        }
+
+        if (purpose == PasskeyCeremonyPurpose.SetupRegistration)
+        {
+            return sessionId is null ? TakeSetup(ceremonyId, nowUtc) : null;
         }
 
         if (sessionId is null)
@@ -92,6 +107,35 @@ public sealed class PasskeyCeremonyStore(TimeProvider time, IDataProtectionProvi
             _takenSignIns.Remove(ChallengeKey(ceremony));
         }
     }
+
+    private string BeginSetup(PendingPasskeyCeremony ceremony)
+    {
+        var id = NewId();
+        lock (_gate)
+        {
+            _setupCeremony = (OwnerSessionTokens.Hash(id), ceremony);
+        }
+
+        return id;
+    }
+
+    private PendingPasskeyCeremony? TakeSetup(string ceremonyId, DateTime nowUtc)
+    {
+        var hash = Encoding.ASCII.GetBytes(OwnerSessionTokens.Hash(ceremonyId));
+        lock (_gate)
+        {
+            if (_setupCeremony is not { } waiting
+                || !CryptographicOperations.FixedTimeEquals(hash, Encoding.ASCII.GetBytes(waiting.Hash)))
+            {
+                return null;
+            }
+
+            _setupCeremony = null;
+            return waiting.Ceremony.ExpiresUtc > nowUtc && waiting.Ceremony.SessionId is null ? waiting.Ceremony : null;
+        }
+    }
+
+    private static string NewId() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(PasskeyDefaults.ChallengeBytes));
 
     private PendingPasskeyCeremony? TakeSignIn(string ceremonyId, PasskeyCeremonyPurpose purpose, DateTime nowUtc)
     {
@@ -127,6 +171,11 @@ public sealed class PasskeyCeremonyStore(TimeProvider time, IDataProtectionProvi
         foreach (var expired in _takenSignIns.Where(entry => entry.Value <= nowUtc).Select(entry => entry.Key).ToList())
         {
             _takenSignIns.Remove(expired);
+        }
+
+        if (_setupCeremony is { } setup && setup.Ceremony.ExpiresUtc <= nowUtc)
+        {
+            _setupCeremony = null;
         }
     }
 

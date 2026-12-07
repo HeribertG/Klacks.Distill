@@ -359,6 +359,24 @@ describe('LoginComponent', () => {
     expect((host.querySelector('#login-passkey')?.textContent ?? '').trim()).toBe('Sign in with passkey');
   });
 
+  it('offers the passkey in the code step too, with a line for an owner without the app, and forgets the password', async () => {
+    await create(undefined, true);
+    TestBed.inject(SessionService).secondFactorRequired.set(true);
+    await type('correct horse battery');
+    await submit();
+
+    expect((host.querySelector('#login-passkey-instead')?.textContent ?? '').trim()).toBe('No authenticator app set up? Sign in with your passkey.');
+    passkeyGet.mockResolvedValue({ id: 'AQ', rawId: 'AQ', type: 'public-key', response: {}, clientExtensionResults: {} });
+    (host.querySelector('#login-passkey') as HTMLButtonElement).click();
+    http.expectOne({ method: 'POST', url: '/api/session/passkey/options' }).flush({ challenge: 'AQID' });
+    await fixture.whenStable();
+    const signIn = http.expectOne({ method: 'POST', url: '/api/session/passkey' });
+    expect(JSON.stringify(signIn.request.body)).not.toContain('correct horse battery');
+    signIn.flush(null);
+    await fixture.whenStable();
+    http.expectNone('/api/session/login');
+  });
+
   it('signs in with a passkey and opens the start page', async () => {
     await create(undefined, true);
     passkeyGet.mockResolvedValue({ id: 'AQ', rawId: 'AQ', type: 'public-key', response: {}, clientExtensionResults: {} });

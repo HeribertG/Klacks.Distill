@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Application.Interfaces;
@@ -51,6 +52,9 @@ public interface IOwnerPasskeyRepository
     /// <param name="id">The passkey</param>
     /// <param name="removedUtc">The moment, also the revocation time of the other sessions</param>
     /// <param name="keptSessionId">The session that asked for the removal; it stays</param>
-    /// <returns>False, and nothing is revoked, when no such passkey exists</returns>
-    Task<bool> RemoveAsync(Guid id, DateTime removedUtc, Guid keptSessionId, CancellationToken cancellationToken);
+    /// <param name="keepOneTrusted">True for an owner without the authenticator: the removal is refused, under the lock of the owner row,
+    /// when no other passkey trusted at <paramref name="removedUtc"/> would be left</param>
+    /// <returns>Nothing is revoked unless <see cref="PasskeyRemoval.Removed"/></returns>
+    Task<PasskeyRemoval> RemoveAsync(
+        Guid id, DateTime removedUtc, Guid keptSessionId, bool keepOneTrusted, CancellationToken cancellationToken);
 }

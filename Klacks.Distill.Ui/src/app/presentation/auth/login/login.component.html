@@ -44,6 +44,9 @@
         <button type="button" class="btn btn-link switch-code" id="login-switch-code" (click)="switchCodeKind()">
           {{ (codeKind() === 'totp' ? 'login.use-recovery-code' : 'login.use-authenticator') | translate }}
         </button>
+        @if (passkeyOffered() && codeKind() === 'totp') {
+          <p class="code-hint" id="login-passkey-instead">{{ 'login.passkey-instead' | translate }}</p>
+        }
       }
 
       <div class="field-error" id="login-error" role="alert" aria-live="assertive">
@@ -55,7 +58,7 @@
       <button type="submit" class="btn btn-primary save-btn mt-3" id="login-submit" [disabled]="busy()">
         {{ 'login.submit' | translate }}
       </button>
-      @if (passkeyOffered() && phase() === 'password') {
+      @if (passkeyOffered()) {
         <button type="button" class="btn normal-btn mt-2" id="login-passkey" [disabled]="busy()" (click)="signInWithPasskey()">
           {{ 'login.passkey' | translate }}
         </button>

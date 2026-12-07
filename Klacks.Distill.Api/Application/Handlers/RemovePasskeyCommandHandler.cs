@@ -11,16 +11,21 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Removes one passkey (the route needs a fresh sign-in) and, like every removal of a way in (login design §4.5), ends every other
-/// signed-in session; the asking one stays. Removing the last passkey is allowed (the UI warns). Written to the sign-in log as
+/// signed-in session; the asking one stays. Removing the last passkey is allowed while the owner has the authenticator app (the UI warns);
+/// an owner without it (the setup chose a passkey, owner decision 2026-12-07) keeps at least one trusted passkey, else the internet mode
+/// would have no second way in (<see cref="PasskeyResult.LastWayIn"/>, checked before an announcement and again under the lock of the
+/// owner row when the removal is done). Written to the sign-in log as
 /// <see cref="SignInEventKind.PasskeyRemoved"/>. From a restricted session (recovery way) the removal of a known passkey is announced and
 /// done only once released (<see cref="RecoveryRestrictionGate"/>).
 /// </summary>
+/// <param name="owners">Reads whether the owner has the authenticator</param>
 /// <param name="passkeys">Removes the passkey and revokes the other sessions</param>
 /// <param name="time">The moment of the removal</param>
 /// <param name="events">Writes the sign-in log</param>
 /// <param name="gate">Announces the change instead when the session is restricted to the recovery way</param>
 /// <param name="logger">Logs the outcome kind only</param>
 public sealed class RemovePasskeyCommandHandler(
+    IOwnerAccountRepository owners,
     IOwnerPasskeyRepository passkeys,
     TimeProvider time,
     SignInEventRecorder events,
@@ -29,9 +34,18 @@ public sealed class RemovePasskeyCommandHandler(
 {
     public async Task<PasskeyOutcome> Handle(RemovePasskeyCommand request, CancellationToken cancellationToken)
     {
-        if (!(await passkeys.ListAsync(cancellationToken)).Any(passkey => passkey.Id == request.Id))
+        var stored = await passkeys.ListAsync(cancellationToken);
+        if (!stored.Any(passkey => passkey.Id == request.Id))
         {
             return new PasskeyOutcome(PasskeyResult.NotFound);
+        }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        var keepOneTrusted = (await owners.FindAsync(cancellationToken))?.HasTotp != true;
+        if (keepOneTrusted && !stored.Any(passkey => passkey.Id != request.Id && passkey.IsTrustedAt(now)))
+        {
+            logger.LogWarning("Passkey removal refused: it is the last way in besides the password");
+            return new PasskeyOutcome(PasskeyResult.LastWayIn);
         }
 
         var change = new RestrictedChangeRequest(
@@ -41,9 +55,10 @@ public sealed class RemovePasskeyCommandHandler(
             return new PasskeyOutcome(PasskeyResult.Announced, EffectiveUtc: effectiveUtc);
         }
 
-        if (!await passkeys.RemoveAsync(request.Id, time.GetUtcNow().UtcDateTime, request.SessionId, cancellationToken))
+        var removal = await passkeys.RemoveAsync(request.Id, now, request.SessionId, keepOneTrusted, cancellationToken);
+        if (removal != PasskeyRemoval.Removed)
         {
-            return new PasskeyOutcome(PasskeyResult.NotFound);
+            return new PasskeyOutcome(removal == PasskeyRemoval.LastWayIn ? PasskeyResult.LastWayIn : PasskeyResult.NotFound);
         }
 
         logger.LogInformation("Passkey removed");

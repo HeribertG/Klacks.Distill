@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Application.Assistant.Greeting;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
@@ -35,6 +36,7 @@ public class StartGreetingApiTests
     private const int ReportedOutput = 25;
 
     private readonly FakeAssistantLlmResolver _resolver = new();
+    private readonly FixedStartGreetingFirstStepReader _firstStep = new();
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
 
@@ -46,9 +48,12 @@ public class StartGreetingApiTests
         {
             services.RemoveAll<IAssistantLlmResolver>();
             services.AddScoped<IAssistantLlmResolver>(_ => _resolver);
+            services.RemoveAll<IStartGreetingFirstStepReader>();
+            services.AddScoped<IStartGreetingFirstStepReader>(_ => _firstStep);
         });
         _client = await _factory.CreateSignedInClientAsync();
         _resolver.Llm = null;
+        _firstStep.Step = StartGreetingFirstStep.None;
     }
 
     [TearDown]
@@ -150,12 +155,38 @@ public class StartGreetingApiTests
         body.GetProperty("fallbackReason").GetString().ShouldBe("NoModel");
         new[] { "Morning", "Afternoon", "Evening" }.ShouldContain(body.GetProperty("daypart").GetString());
         body.GetProperty("facts").EnumerateObject().Select(property => property.Name).ShouldBe(
-            ["newNotes", "openNotes", "dueToday", "dueTomorrow", "overdue", "urgent", "failingAccounts", "signInLost"], ignoreOrder: true);
+            ["newNotes", "openNotes", "dueToday", "dueTomorrow", "overdue", "urgent", "failingAccounts", "signInLost", "firstStep"], ignoreOrder: true);
         body.GetProperty("facts").GetProperty("openNotes").GetInt32().ShouldBe(0);
         body.GetProperty("facts").GetProperty("signInLost").GetBoolean().ShouldBeFalse();
+        body.GetProperty("facts").GetProperty("firstStep").GetString().ShouldBe("None");
         body.GetProperty("tokens").GetProperty("input").GetInt32().ShouldBe(0);
         body.GetProperty("tokens").GetProperty("output").GetInt32().ShouldBe(0);
         DateOnly.ParseExact(body.GetProperty("day").GetString()!, "yyyy-MM-dd").ShouldBe(await TodayAsync());
+    }
+
+    [Test]
+    public async Task A_fresh_installation_is_welcomed_with_its_first_step_as_a_template_without_asking_the_model()
+    {
+        var provider = UseModel(GreetingScriptProvider.Says(Greeting));
+        _firstStep.Step = StartGreetingFirstStep.ConnectSource;
+
+        var body = await ReadAsync(await _client.PostAsync(WelcomePath, Json("{\"language\":\"de\"}")));
+
+        body.GetProperty("kind").GetString().ShouldBe("Full");
+        body.GetProperty("source").GetString().ShouldBe("Template");
+        body.GetProperty("facts").GetProperty("firstStep").GetString().ShouldBe("ConnectSource");
+        provider.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_fresh_installation_without_any_model_or_source_is_told_to_connect_an_ai_provider_first()
+    {
+        using var factory = new DistillApiFactory();
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var body = await ReadAsync(await client.PostAsync(WelcomePath, Json("{\"language\":\"en\"}")));
+
+        body.GetProperty("facts").GetProperty("firstStep").GetString().ShouldBe("ConnectAi");
     }
 
     [Test]

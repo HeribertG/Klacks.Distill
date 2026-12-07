@@ -11,4 +11,6 @@ public enum SetupOwnerResult
     SecondFactorMissing = 4,
     NoPendingEnrolment = 5,
     TotpRefused = 6,
+    PasskeyRefused = 7,
+    InvalidPasskeyLabel = 8,
 }

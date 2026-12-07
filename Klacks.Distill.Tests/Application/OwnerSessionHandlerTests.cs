@@ -180,7 +180,7 @@ public class OwnerSessionHandlerTests
             gate.Issue();
             var code = File.ReadAllText(file).Trim();
             var handler = new SetupOwnerCommandHandler(
-                _repository, _hasher, _clock, gate, _pending, NewSecondFactor(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+                _repository, _hasher, _clock, gate, _pending, NewSecondFactor(), NewPasskeyRegistrar(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
             var state = new GetSessionStateQueryHandler(_repository, _pictures, gate, Options.Create(new DeploymentOptions { Mode = DeploymentMode.Internet }));
 
             (await state.Handle(new GetSessionStateQuery(false), CancellationToken.None)).SetupCodeRequired.ShouldBeTrue();
@@ -444,7 +444,7 @@ public class OwnerSessionHandlerTests
             var gate = new SetupCodeGate(true, Path.Combine(folder, SetupCodeRules.FileName), _time, new CapturingLogger<SetupCodeGate>(_logs));
             gate.Issue();
             var handler = new SetupOwnerCommandHandler(
-                _repository, _hasher, _clock, gate, _pending, NewSecondFactor(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+                _repository, _hasher, _clock, gate, _pending, NewSecondFactor(), NewPasskeyRegistrar(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
 
             await handler.Handle(new SetupOwnerCommand(Password, Device, "AAAA-AAAA-AAAA-AAAA", UnknownEnrolment, AnyCode), CancellationToken.None);
 
@@ -566,7 +566,10 @@ public class OwnerSessionHandlerTests
         new(_repository, _pictures, LocalSetupCode(), Options.Create(new DeploymentOptions { Mode = DeploymentMode.Local }));
 
     private SetupOwnerCommandHandler NewSetupHandler() =>
-        new(_repository, _hasher, _clock, LocalSetupCode(), _pending, NewSecondFactor(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+        new(_repository, _hasher, _clock, LocalSetupCode(), _pending, NewSecondFactor(), NewPasskeyRegistrar(), NewIssuer(), NewRecorder(), new CapturingLogger<SetupOwnerCommandHandler>(_logs));
+
+    private SetupPasskeyRegistrar NewPasskeyRegistrar() =>
+        new(new PasskeyCeremonyStore(_time, new EphemeralDataProtectionProvider()), new RefusingRelyingParty());
 
     private OwnerSecondFactor NewSecondFactor() => new(_protector, _hasher, _factors, new CapturingLogger<OwnerSecondFactor>(_logs));
 

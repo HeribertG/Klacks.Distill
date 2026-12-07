@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { GreetingDaypart } from '../models/assistant/greeting-daypart.type';
+import { GreetingFirstStep } from '../models/assistant/greeting-first-step.type';
 import { GreetingVariantValue } from '../models/preferences/greeting-variant-value.type';
 import { MILLISECONDS_PER_SECOND } from './time.constants';
 
@@ -12,6 +13,12 @@ export const GREETING_VARIANTS: readonly GreetingVariantValue[] = ['0', '1', '2'
 
 export const GREETING_SHORT_KEY = 'assistant.greeting.short';
 export const GREETING_NOTHING_URGENT_KEY = 'assistant.greeting.fact.nothing-urgent';
+export const GREETING_WELCOME_KEY = 'assistant.greeting.welcome';
+
+export const GREETING_FIRST_STEP_KEYS: Readonly<Record<Exclude<GreetingFirstStep, 'None'>, string>> = {
+  ConnectAi: 'assistant.greeting.first-step.connect-ai',
+  ConnectSource: 'assistant.greeting.first-step.connect-source',
+};
 
 export const GREETING_OPENING_KEYS: Readonly<Record<GreetingDaypart, readonly [string, string, string]>> = {
   Morning: ['assistant.greeting.opening.morning.1', 'assistant.greeting.opening.morning.2', 'assistant.greeting.opening.morning.3'],

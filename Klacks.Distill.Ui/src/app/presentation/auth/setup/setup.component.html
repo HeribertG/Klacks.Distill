@@ -9,6 +9,9 @@
       @case ('password') {
         <p class="intro">{{ 'setup.intro' | translate: ruleParams() }}</p>
       }
+      @case ('choice') {
+        <p class="intro" id="setup-choice-intro">{{ 'setup.choice.intro' | translate }}</p>
+      }
       @case ('authenticator') {
         <p class="intro" id="setup-authenticator-intro">{{ 'setup.authenticator-intro' | translate }}</p>
       }
@@ -16,7 +19,11 @@
         <p class="intro">{{ 'setup.codes-intro' | translate }}</p>
       }
       @case ('passkey') {
-        <p class="intro" id="setup-passkey-intro">{{ 'setup.passkey-intro' | translate }}</p>
+        <div class="intro" id="setup-passkey-intro">
+          <p>{{ 'profile.passkeys.explain-what' | translate }}</p>
+          <p>{{ 'profile.passkeys.explain-next' | translate }}</p>
+          <p class="mb-0">{{ 'profile.passkeys.explain-private' | translate }}</p>
+        </div>
       }
     }
 
@@ -96,6 +103,24 @@
         />
       }
 
+      @if (phase() === 'choice') {
+        <div class="choices">
+          @if (passkeyPossible()) {
+            <button type="button" class="btn btn-primary save-btn choice" id="setup-choose-passkey" [disabled]="busy()" (click)="choosePasskey()">
+              <span class="choice-title">{{ 'setup.choice.passkey' | translate }}</span>
+              <span class="choice-hint">{{ 'setup.choice.passkey-hint' | translate }}</span>
+            </button>
+          } @else {
+            <p class="code-hint" id="setup-no-passkey">{{ 'setup.choice.no-passkey' | translate }}</p>
+          }
+          <button type="button" class="btn normal-btn choice" id="setup-choose-app" [disabled]="busy()" (click)="chooseAuthenticator()">
+            <span class="choice-title">{{ 'setup.choice.app' | translate }}</span>
+            <span class="choice-hint">{{ 'setup.choice.app-hint' | translate }}</span>
+          </button>
+          <p class="code-hint" id="setup-choice-later">{{ 'setup.choice.later' | translate }}</p>
+        </div>
+      }
+
       @if (phase() === 'passkey') {
         <label class="form-label" for="setup-passkey-label">{{ 'profile.passkeys.name' | translate }}</label>
         <input
@@ -129,15 +154,20 @@
         </button>
       } @else if (phase() === 'passkey') {
         <button type="submit" class="btn btn-primary save-btn mt-3" id="setup-passkey-add" [disabled]="busy()">
-          {{ 'profile.passkeys.add' | translate }}
+          {{ 'setup.passkey-submit' | translate }}
         </button>
-        <button type="button" class="btn normal-btn mt-2" id="setup-passkey-skip" [disabled]="busy()" (click)="skipPasskey()">
-          {{ 'setup.passkey-skip' | translate }}
+        <button type="button" class="btn normal-btn mt-2" id="setup-back-to-choice" [disabled]="busy()" (click)="backToChoice()">
+          {{ 'setup.back-to-choice' | translate }}
         </button>
-      } @else {
+      } @else if (phase() !== 'choice') {
         <button type="submit" class="btn btn-primary save-btn mt-3" id="setup-submit" [disabled]="busy()">
           {{ (phase() === 'authenticator' ? 'setup.confirm-authenticator' : codeRequired() ? 'setup.next' : 'setup.submit') | translate }}
         </button>
+        @if (phase() === 'authenticator') {
+          <button type="button" class="btn normal-btn mt-2" id="setup-back-to-choice" [disabled]="busy()" (click)="backToChoice()">
+            {{ 'setup.back-to-choice' | translate }}
+          </button>
+        }
       }
     </form>
   </main>

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Net.Mime;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Queries;
@@ -60,8 +61,12 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [EnableRateLimiting(SessionRateLimit.PolicyName)]
     public async Task<IActionResult> Setup([FromBody] OwnerSetupInput input, CancellationToken cancellationToken)
     {
+        var passkey = input.PasskeyCredential is { } credential
+            ? new SetupPasskeyAnswer(PasskeyCeremonyCookie.Take(HttpContext), input.PasskeyLabel, credential)
+            : null;
         var outcome = await mediator.Send(
-            new SetupOwnerCommand(input.Password, SignInDeviceReader.Read(HttpContext), input.SetupCode, input.EnrolmentId, input.TotpCode),
+            new SetupOwnerCommand(
+                input.Password, SignInDeviceReader.Read(HttpContext), input.SetupCode, input.EnrolmentId, input.TotpCode, passkey),
             cancellationToken);
         if (outcome.Result == SetupOwnerResult.Created)
         {
@@ -80,7 +85,8 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
             SetupOwnerResult.SetupCodeBlocked => TooManyAttempts(outcome.RetryAfter!.Value),
             SetupOwnerResult.SecondFactorMissing => SecondFactorMissing(),
             SetupOwnerResult.NoPendingEnrolment => Conflict(),
-            SetupOwnerResult.TotpRefused => UnprocessableEntity(),
+            SetupOwnerResult.TotpRefused or SetupOwnerResult.PasskeyRefused => UnprocessableEntity(),
+            SetupOwnerResult.InvalidPasskeyLabel => InvalidPasskeyLabel(),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
         };
     }
@@ -95,6 +101,27 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
         return outcome.Result switch
         {
             SecondFactorResult.Done => Ok(ToResponse(outcome.Enrolment!)),
+            SecondFactorResult.NotPossible or SecondFactorResult.AlreadyExists => NotFound(),
+            SecondFactorResult.SetupCodeRefused => StatusCode(StatusCodes.Status403Forbidden),
+            SecondFactorResult.SetupCodeBlocked => TooManyAttempts(outcome.RetryAfter!.Value),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null),
+        };
+    }
+
+    [AllowAnonymous]
+    [HttpPost("setup/passkey/options")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
+    public async Task<IActionResult> StartSetupPasskey([FromBody] SetupPasskeyOptionsInput input, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(new StartSetupPasskeyCommand(input.SetupCode, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+        if (outcome is { Result: SecondFactorResult.Done, Ceremony: { } ceremony })
+        {
+            PasskeyCeremonyCookie.Append(Response, ceremony);
+            return Content(ceremony.OptionsJson, MediaTypeNames.Application.Json);
+        }
+
+        return outcome.Result switch
+        {
             SecondFactorResult.NotPossible or SecondFactorResult.AlreadyExists => NotFound(),
             SecondFactorResult.SetupCodeRefused => StatusCode(StatusCodes.Status403Forbidden),
             SecondFactorResult.SetupCodeBlocked => TooManyAttempts(outcome.RetryAfter!.Value),
@@ -286,6 +313,12 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
             SecondFactorResult.Announced => AnnouncedChange.Answer(outcome.EffectiveUtc!.Value),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
         };
+
+    private ActionResult InvalidPasskeyLabel()
+    {
+        ModelState.AddModelError(nameof(OwnerSetupInput.PasskeyLabel), PasskeysController.PasskeyLabelText);
+        return ValidationProblem(ModelState);
+    }
 
     private ActionResult SecondFactorMissing(string codeField = nameof(OwnerLoginInput.TotpCode))
     {

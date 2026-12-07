@@ -15,7 +15,9 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// removed the owner adds nothing; the registering session must still be active (a cancel of the recovery way that committed while the
 /// request was on its way revoked it), and a known credential id is refused before the insert (and by the unique index). A passkey still
 /// in its wait gets its waiting row in the same transaction. The use of a passkey is
-/// one conditional update on its counter. A removal deletes the row and revokes every other active session in one transaction.
+/// one conditional update on its counter. A removal deletes the row and revokes every other active session in one transaction; for an
+/// owner without the authenticator it first locks the owner row and keeps the last trusted passkey, so two parallel removals cannot
+/// leave the internet mode without a second way in.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class OwnerPasskeyRepository(DistillDbContext context) : IOwnerPasskeyRepository
@@ -85,12 +87,29 @@ public sealed class OwnerPasskeyRepository(DistillDbContext context) : IOwnerPas
             .Where(passkey => passkey.Id == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(passkey => passkey.Label, label), cancellationToken) == 1;
 
-    public async Task<bool> RemoveAsync(Guid id, DateTime removedUtc, Guid keptSessionId, CancellationToken cancellationToken)
+    public async Task<PasskeyRemoval> RemoveAsync(
+        Guid id, DateTime removedUtc, Guid keptSessionId, bool keepOneTrusted, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        if (keepOneTrusted)
+        {
+            await context.Database
+                .SqlQueryRaw<string>(OwnerSessionCheckConstraints.OwnerRowLockSql, SingleRowIds.OwnerAccount)
+                .ToListAsync(cancellationToken);
+            var othersTrusted = await context.OwnerPasskeys.AnyAsync(
+                passkey => passkey.Id != id && (passkey.UntrustedUntilUtc == null || passkey.UntrustedUntilUtc <= removedUtc),
+                cancellationToken);
+            if (!othersTrusted)
+            {
+                return await context.OwnerPasskeys.AnyAsync(passkey => passkey.Id == id, cancellationToken)
+                    ? PasskeyRemoval.LastWayIn
+                    : PasskeyRemoval.NotFound;
+            }
+        }
+
         if (await context.OwnerPasskeys.Where(passkey => passkey.Id == id).ExecuteDeleteAsync(cancellationToken) != 1)
         {
-            return false;
+            return PasskeyRemoval.NotFound;
         }
 
         await context.PendingSecurityChanges.Where(change => change.TargetId == id).ExecuteDeleteAsync(cancellationToken);
@@ -101,6 +120,6 @@ public sealed class OwnerPasskeyRepository(DistillDbContext context) : IOwnerPas
             .Where(session => session.Id == keptSessionId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.PasskeyVerifiedUtc, (DateTime?)null), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return PasskeyRemoval.Removed;
     }
 }

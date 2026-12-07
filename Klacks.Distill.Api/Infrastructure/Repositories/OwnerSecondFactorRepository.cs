@@ -77,11 +77,12 @@ public sealed class OwnerSecondFactorRepository(DistillDbContext context) : IOwn
         return true;
     }
 
-    public async Task<bool> ReplaceRecoveryCodesAsync(IReadOnlyList<OwnerRecoveryCode> recoveryCodes, CancellationToken cancellationToken)
+    public async Task<bool> ReplaceRecoveryCodesAsync(
+        IReadOnlyList<OwnerRecoveryCode> recoveryCodes, bool requireTotp, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var locked = await context.OwnerAccounts
-            .Where(owner => owner.Id == SingleRowIds.OwnerAccount && owner.TotpEnrolledUtc != null)
+            .Where(owner => owner.Id == SingleRowIds.OwnerAccount && (!requireTotp || owner.TotpEnrolledUtc != null))
             .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.TotpEnrolledUtc, owner => owner.TotpEnrolledUtc), cancellationToken);
         if (locked != 1)
         {

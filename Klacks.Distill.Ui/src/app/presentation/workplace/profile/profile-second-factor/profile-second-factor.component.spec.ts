@@ -7,13 +7,14 @@ import { provideRouter } from '@angular/router';
 import { PreferenceStorageService } from '../../../../infrastructure/storage/preference-storage.service';
 import { textOf } from '../../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
+import { SessionService } from '../../../../application/session/session.service';
 import { ProfileSecondFactorComponent } from './profile-second-factor.component';
 
 describe('ProfileSecondFactorComponent', () => {
   let http: HttpTestingController;
   let host: HTMLElement;
 
-  const create = (status: object): void => {
+  const create = (status: object, passkeysEnabled = false): void => {
     TestBed.configureTestingModule({
       imports: [ProfileSecondFactorComponent],
       providers: [
@@ -26,6 +27,7 @@ describe('ProfileSecondFactorComponent', () => {
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SessionService).passkeysEnabled.set(passkeysEnabled);
     const fixture = TestBed.createComponent(ProfileSecondFactorComponent);
     fixture.detectChanges();
     http.expectOne({ method: 'GET', url: '/api/session/second-factor' }).flush(status);
@@ -54,5 +56,14 @@ describe('ProfileSecondFactorComponent', () => {
     expect(host.querySelector('#profile-second-factor-replace')).not.toBeNull();
     expect(host.querySelector('#profile-second-factor-renew')).not.toBeNull();
     expect(host.querySelector('#profile-second-factor-disable')).toBeNull();
+  });
+
+  it('tells an owner of the internet mode without the app that the passkey signs him in, with codes left, renewal and the app offer', () => {
+    create({ totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 9, canDisable: false, replaceNeedsCurrentCode: false, passkeyCount: 1 }, true);
+
+    expect(textOf(host.querySelector('#profile-second-factor-state'))).toBe('No app connected. You sign in with your passkey. You can connect the app as well.');
+    expect(textOf(host.querySelector('#profile-second-factor-codes-left'))).toBe('Unused recovery codes: 9');
+    expect(host.querySelector('#profile-second-factor-renew')).not.toBeNull();
+    expect(host.querySelector('#profile-second-factor-enable')).not.toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { BrowserPasskeyService } from '../../../infrastructure/webauthn/browser-passkey.service';
+import { SessionService } from '../../../application/session/session.service';
 import { StepUpDialogComponent } from './step-up-dialog.component';
 
 describe('StepUpDialogComponent', () => {
@@ -16,7 +17,7 @@ describe('StepUpDialogComponent', () => {
   let http: HttpTestingController;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
 
-  const create = async (totpEnabled: boolean, passkeyCount = 0, passkeyOnly = false): Promise<void> => {
+  const create = async (totpEnabled: boolean, passkeyCount = 0, passkeyOnly = false, passkeysEnabled = false): Promise<void> => {
     activeModal = { close: vi.fn(), dismiss: vi.fn() };
     TestBed.configureTestingModule({
       imports: [StepUpDialogComponent],
@@ -30,6 +31,7 @@ describe('StepUpDialogComponent', () => {
     });
     TestBed.inject(TranslateService).use('en');
     http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SessionService).passkeysEnabled.set(passkeysEnabled);
     fixture = TestBed.createComponent(StepUpDialogComponent);
     fixture.componentInstance.passkeyOnly.set(passkeyOnly);
     fixture.detectChanges();
@@ -143,5 +145,16 @@ describe('StepUpDialogComponent', () => {
     await create(true, 0, true);
     expect(host.querySelector('#step-up-passkey')).toBeNull();
     expect((host.querySelector('#step-up-hint')?.textContent ?? '').trim()).toContain('First set up a passkey');
+  });
+
+  it('asks an owner of the internet mode without the app for the passkey only, never for the password alone', async () => {
+    await create(false, 1, false, true);
+
+    expect(host.querySelector('#step-up-password')).toBeNull();
+    expect(host.querySelector('#step-up-submit')).toBeNull();
+    expect(host.querySelector('#step-up-passkey')).not.toBeNull();
+    expect((host.querySelector('#step-up-hint')?.textContent ?? '').trim()).toContain('No authenticator app is connected');
+    await submit();
+    http.expectNone('/api/session/step-up');
   });
 });

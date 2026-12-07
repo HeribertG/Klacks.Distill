@@ -7,11 +7,14 @@
 /// yes/no hints) and a time limit; the budget is checked before and the tokens of every call that was made are stored after,
 /// whatever came of it, like for a turn. The answer must pass the validator; every other outcome (no model, budget, limit of calls,
 /// time limit, failure, rejection) is a template with its reason and keeps the claim of the day's full greeting, because a greeting
-/// was shown. When the facts or the model path throw, or the client cancels, the claim is given back and the exception goes on, so
+/// was shown. A fresh installation that still lacks a first setup step (no default model ever chosen, or no source) and has nothing to
+/// report gets the welcome instead: always the fixed template with that step, never the model (there may be none, and a welcome has no
+/// numbers to word). A greeting with something to report is never replaced by the welcome. When the facts or the model path throw, or the client cancels, the claim is given back and the exception goes on, so
 /// the next request can still get the full greeting. The greeting is not part of the history, takes no turn lock and logs only kind,
 /// source, reason and counts.
 /// @param resolver - Gives the default model with its masking session
 /// @param facts - Counts the facts of a full greeting
+/// @param firstSteps - Tells which first setup step a fresh installation still lacks
 /// @param ledger - Gives the full greeting once per day and counts the model calls of the day
 /// @param settings - The effective start greeting mode and daily budget
 /// @param usage - Reads and stores the day's token usage
@@ -33,6 +36,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Greeting;
 public sealed class StartGreetingService(
     IAssistantLlmResolver resolver,
     StartGreetingFactsReader facts,
+    IStartGreetingFirstStepReader firstSteps,
     StartGreetingDayLedger ledger,
     IDistillSettingsProvider settings,
     ILlmUsageRepository usage,
@@ -61,10 +65,13 @@ public sealed class StartGreetingService(
 
         try
         {
-            var counted = await facts.ReadAsync(StartGreetingSince.Resolve(sinceUtc, clock.UtcNow), cancellationToken);
+            var read = await facts.ReadAsync(StartGreetingSince.Resolve(sinceUtc, clock.UtcNow), cancellationToken);
+            var firstStep = HasNothingToReport(read) ? await firstSteps.ReadAsync(cancellationToken) : StartGreetingFirstStep.None;
+            var counted = read with { FirstStep = firstStep };
             var template = new StartGreetingResult(
                 StartGreetingKind.Full, StartGreetingSource.Template, null, daypart, counted, null, StartGreetingTokens.None, day);
-            return Ended(mode == StartGreetingMode.Model ? await AskModelAsync(language, template, cancellationToken) : template);
+            var askModel = mode == StartGreetingMode.Model && firstStep == StartGreetingFirstStep.None;
+            return Ended(askModel ? await AskModelAsync(language, template, cancellationToken) : template);
         }
         catch
         {
@@ -205,6 +212,9 @@ public sealed class StartGreetingService(
             kind, source, why, length, charged);
         return result;
     }
+
+    private static bool HasNothingToReport(StartGreetingFacts read) =>
+        read with { FirstStep = StartGreetingFirstStep.None } == StartGreetingFacts.None;
 
     private static StartGreetingDaypart DaypartOf(int hour) =>
         hour < StartGreetingDefaults.MorningEndsAtHour

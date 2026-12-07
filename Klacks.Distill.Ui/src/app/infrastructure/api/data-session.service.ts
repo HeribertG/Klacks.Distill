@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * HTTP client of the session routes: state, first-start setup (with its authenticator in the internet mode), sign-in, sign-out of this
+ * HTTP client of the session routes: state, first-start setup (with its authenticator or first passkey in the internet mode), sign-in, sign-out of this
  * device, password change, the list of signed-in devices, signing out one of them, signing out everywhere, one page of the sign-in log,
  * and the second factor: its state, the step-up, the set-up, confirmation and removal of the authenticator and new recovery codes, and
  * the announced changes of the recovery way (list, cancel, cancel without a session with an app code). The session itself is
@@ -11,6 +11,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiRoutes } from '../../domain/constants/api-routes.constants';
+import { PasskeyCreationOptionsJson } from '../../domain/models/session/passkey-creation-options-json.interface';
 import { OwnerDevice } from '../../domain/models/session/owner-device.interface';
 import { PendingSecurityChanges } from '../../domain/models/session/pending-security-changes.interface';
 import { SignInEvent } from '../../domain/models/session/sign-in-event.interface';
@@ -39,6 +40,10 @@ export class DataSessionService {
 
   startSetupAuthenticator(setupCode: string): Observable<TotpEnrolment> {
     return this.http.post<TotpEnrolment>(ApiRoutes.SESSION_SETUP_AUTHENTICATOR, { setupCode });
+  }
+
+  startSetupPasskey(setupCode: string): Observable<PasskeyCreationOptionsJson> {
+    return this.http.post<PasskeyCreationOptionsJson>(ApiRoutes.SESSION_SETUP_PASSKEY_OPTIONS, { setupCode });
   }
 
   login(body: LoginRequest): Observable<void> {

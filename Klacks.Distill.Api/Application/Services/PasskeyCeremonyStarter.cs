@@ -10,7 +10,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <summary>
 /// Starts a passkey ceremony: the relying party writes the options with a new challenge, the store keeps them for
 /// <see cref="PasskeyDefaults.CeremonyMinutes"/> minutes under a new random id, bound to the purpose and, for a step-up or a
-/// registration, to the session that asked.
+/// registration, to the session that asked; the registration of the setup has no session and is bound to the one setup slot.
 /// </summary>
 /// <param name="relyingParty">Writes the options</param>
 /// <param name="ceremonies">Keeps the waiting ceremony</param>
@@ -28,6 +28,10 @@ public sealed class PasskeyCeremonyStarter(IPasskeyRelyingParty relyingParty, IP
     /// <param name="existingCredentialIds">The owner's passkeys</param>
     public StartedPasskeyCeremony StartRegistration(Guid sessionId, IReadOnlyList<byte[]> existingCredentialIds) =>
         Begin(PasskeyCeremonyPurpose.Registration, sessionId, relyingParty.CreateRegistrationOptions(existingCredentialIds));
+
+    /// <summary>The registration of the first passkey by the setup of the internet mode: no owner and no passkey exist yet.</summary>
+    public StartedPasskeyCeremony StartSetupRegistration() =>
+        Begin(PasskeyCeremonyPurpose.SetupRegistration, null, relyingParty.CreateRegistrationOptions([]));
 
     private StartedPasskeyCeremony Begin(PasskeyCeremonyPurpose purpose, Guid? sessionId, string optionsJson)
     {

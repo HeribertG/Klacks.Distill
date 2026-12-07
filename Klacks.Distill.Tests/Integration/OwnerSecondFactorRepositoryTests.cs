@@ -124,7 +124,7 @@ public class OwnerSecondFactorRepositoryTests
         owner.HasTotp.ShouldBeFalse();
         owner.TotpLastStep.ShouldBeNull();
         (await check.OwnerRecoveryCodes.CountAsync()).ShouldBe(0);
-        (await new OwnerSecondFactorRepository(check).ReplaceRecoveryCodesAsync([NewCode("x")], CancellationToken.None)).ShouldBeFalse();
+        (await new OwnerSecondFactorRepository(check).ReplaceRecoveryCodesAsync([NewCode("x")], true, CancellationToken.None)).ShouldBeFalse();
     }
 
     [Test]

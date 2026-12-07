@@ -8,12 +8,16 @@
  * sign-in instead. In the internet mode (the API reports setupCodeRequired) the setup needs the one-time setup code. The setup link
  * of the installation carries it in the fragment (/setup#code=…); SetupLinkCodeService took it out of the address before the router
  * started, and the page takes it from there once: then the code field is hidden and a line says that the code came from the link
- * (nothing is checked yet). Without a valid code in the link the first step asks the owner to confirm the server with the code. The code is checked only when the authenticator starts: a wrong code (403) or a
- * block after too many wrong codes (429, the wait in minutes) brings back the code step with the field. Then come the authenticator
- * (QR code and the key to type by hand, confirmed by one current code; the password and the setup code wait in memory only until the
- * setup is sent) and the recovery codes, shown once, which the owner confirms having kept before the dashboard opens. A waiting
- * authenticator that expired (409) sends the owner back to the password. When the browser supports passkeys, a last step offers to add
- * the first passkey (recommended, "Skip" opens the dashboard without one).
+ * (nothing is checked yet). Without a valid code in the link the first step asks the owner to confirm the server with the code. After
+ * the password the owner chooses the second way in (owner decision 2026-12-07): a passkey (recommended; offered only when the browser
+ * can do passkeys, otherwise a line says why only the app is left) or the authenticator app; the other can be added later in the
+ * profile. The password and the setup code wait in memory only until the setup is sent. The passkey step explains in plain words what
+ * a passkey is and what the browser shows next, then asks for a name and lets the browser create it; the setup sends it with the
+ * password. The authenticator step shows the QR code and the key to type by hand, confirmed by one current code. The code is checked
+ * when the chosen step starts: a wrong code (403) or a block after too many wrong codes (429, the wait in minutes) brings back the code
+ * step with the field. A passkey ceremony that expired (409) or was not accepted (422) is simply tried again from the same step; a
+ * waiting authenticator that expired (409) sends the owner back to the password. Both steps can go back to the choice. Then come the
+ * recovery codes, shown once, which the owner confirms having kept before the dashboard opens.
  */
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, OnDestroy, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
@@ -29,7 +33,7 @@ import {
   SETUP_CODE_MISSING_KEY,
   SETUP_ERROR_KEYS,
   SETUP_EXISTS_KEY,
-  PASSKEY_CHANGE_ERROR_KEYS,
+  SETUP_PASSKEY_ERROR_KEYS,
 } from '../../../application/session/session-error-keys.constants';
 import { PasskeyService } from '../../../application/session/passkey.service';
 import { passkeyErrorKey } from '../../../application/session/passkey-error.helper';
@@ -99,6 +103,7 @@ export class SetupComponent implements OnDestroy {
   readonly passkeyLabelMaxLength = PASSKEY_LABEL_MAX_LENGTH;
   readonly ruleParams = computed(() => ({ min: this.minLength(), max: this.maxLength() }));
   readonly groupedKey = computed(() => groupTotpKey(this.enrolment()?.secret ?? ''));
+  readonly passkeyPossible = computed(() => this.session.passkeysEnabled() && this.passkeys.supported());
 
   submit(event: Event): void {
     event.preventDefault();
@@ -108,9 +113,10 @@ export class SetupComponent implements OnDestroy {
       return;
     }
     if (this.phase() === 'passkey') {
-      this.addPasskey();
+      this.setUpWithPasskey();
       return;
     }
+    if (this.phase() === 'choice') return;
     if (this.phase() === 'server') {
       this.confirmServer();
       return;
@@ -124,7 +130,10 @@ export class SetupComponent implements OnDestroy {
     this.password.set('');
     this.repeat.set('');
     if (this.codeRequired()) {
-      this.startAuthenticator(password, this.setupCode());
+      this.heldPassword = password;
+      this.heldSetupCode = this.setupCode();
+      this.errorKey.set(null);
+      this.phase.set('choice');
       return;
     }
     this.busy.set(true);
@@ -141,34 +150,62 @@ export class SetupComponent implements OnDestroy {
   finish(): void {
     if (!this.codesSaved()) return;
     this.recoveryCodes.set([]);
-    if (this.session.passkeysEnabled() && this.passkeys.supported()) {
-      this.errorKey.set(null);
-      this.phase.set('passkey');
-      return;
-    }
     void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL);
   }
 
-  skipPasskey(): void {
+  choosePasskey(): void {
+    if (this.busy() || !this.passkeyPossible()) return;
+    this.errorKey.set(null);
+    this.phase.set('passkey');
+  }
+
+  chooseAuthenticator(): void {
     if (this.busy()) return;
-    void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL);
+    this.startAuthenticator(this.heldPassword, this.heldSetupCode);
   }
 
-  private addPasskey(): void {
+  backToChoice(): void {
+    if (this.busy()) return;
+    this.enrolment.set(null);
+    this.totpCode.set('');
+    this.errorKey.set(null);
+    this.phase.set('choice');
+  }
+
+  private setUpWithPasskey(): void {
     const label = passkeyLabelOf(this.passkeyLabel());
     if (label === null) {
-      this.errorKey.set(PASSKEY_CHANGE_ERROR_KEYS[HttpStatus.BAD_REQUEST] ?? null);
+      this.errorKey.set(SETUP_PASSKEY_ERROR_KEYS[HttpStatus.BAD_REQUEST] ?? null);
       return;
     }
     this.busy.set(true);
     this.errorKey.set(null);
     this.passkeys
-      .add(label)
+      .setUpOwner(this.heldPassword, this.heldSetupCode, label)
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
-        next: () => void this.router.navigateByUrl(DEFAULT_SIGNED_IN_URL),
-        error: (error: unknown) => this.errorKey.set(passkeyErrorKey(error, PASSKEY_CHANGE_ERROR_KEYS)),
+        next: (codes) => this.showRecoveryCodes(codes),
+        error: (error: unknown) => this.showPasskeyFailure(error),
       });
+  }
+
+  private showPasskeyFailure(error: unknown): void {
+    const status = statusOf(error);
+    if (status === HttpStatus.NOT_FOUND) {
+      this.forgetSecrets();
+      this.ownerExists.set(true);
+    } else if (BACK_TO_CODE_STATUSES.includes(status)) {
+      this.forgetSecrets();
+      this.backToCode();
+    }
+    this.errorParams.set({});
+    this.errorKey.set(passkeyErrorKey(error, SETUP_PASSKEY_ERROR_KEYS));
+  }
+
+  private showRecoveryCodes(codes: readonly string[] | null): void {
+    this.forgetSecrets();
+    this.recoveryCodes.set(codes ?? []);
+    this.phase.set('codes');
   }
 
   private confirmServer(): void {
@@ -206,6 +243,7 @@ export class SetupComponent implements OnDestroy {
         next: (enrolment) => {
           this.heldPassword = password;
           this.heldSetupCode = setupCode;
+          this.errorKey.set(null);
           this.enrolment.set(enrolment);
           this.phase.set('authenticator');
         },
@@ -227,11 +265,7 @@ export class SetupComponent implements OnDestroy {
       .setup(this.heldPassword, this.heldSetupCode, { enrolmentId: enrolment.enrolmentId ?? '', totpCode })
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
-        next: (codes) => {
-          this.forgetSecrets();
-          this.recoveryCodes.set(codes ?? []);
-          this.phase.set('codes');
-        },
+        next: (codes) => this.showRecoveryCodes(codes),
         error: (error: unknown) => this.showAuthenticatorFailure(error),
       });
   }
@@ -254,7 +288,11 @@ export class SetupComponent implements OnDestroy {
   private showFailure(error: unknown): void {
     const status = statusOf(error);
     this.ownerExists.set(status === HttpStatus.CONFLICT || (this.codeRequired() && status === HttpStatus.NOT_FOUND));
-    if (this.codeRequired() && BACK_TO_CODE_STATUSES.includes(status)) this.backToCode();
+    if (this.ownerExists()) this.forgetSecrets();
+    if (this.codeRequired() && BACK_TO_CODE_STATUSES.includes(status)) {
+      this.forgetSecrets();
+      this.backToCode();
+    }
     const minutes = lockedWaitMinutes(error);
     if (minutes !== null) {
       this.showKey(SETUP_CODE_BLOCKED_KEY, { minutes });

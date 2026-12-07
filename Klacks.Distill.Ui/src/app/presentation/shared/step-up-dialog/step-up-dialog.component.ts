@@ -8,7 +8,9 @@
  * ends. A wrong entry is 422 (never 401, the session stays), a lock 429 with the wait. While the request runs the dialog cannot be
  * closed. A recovery code is not accepted here. When the owner has a passkey and the browser supports it, "Confirm with passkey" is
  * offered as well (it renews the freshness the same way and also counts as a passkey proof); with passkeyOnly (lifting the locks)
- * the passkey is the only way, and without a passkey the dialog says so.
+ * the passkey is the only way, and without a passkey the dialog says so. An owner of the internet mode without the authenticator app
+ * (the setup chose a passkey) has no password way here (the internet mode never accepts the password alone), so the passkey is the
+ * only way for him too.
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -26,6 +28,7 @@ import {
   STEP_UP_ERROR_KEYS,
 } from '../../../application/session/session-error-keys.constants';
 import { SessionService } from '../../../application/session/session.service';
+import { isPasskeyOnlyOwner } from '../../../domain/helpers/passkey-only-owner.helper';
 import { lockedWaitMinutes } from '../../../application/shared/lock-wait.helper';
 import { statusOf } from '../../../application/shared/http-status.helper';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
@@ -46,6 +49,7 @@ export class StepUpDialogComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly passkeys = inject(PasskeyService);
   private readonly passwordField = viewChild(PasswordInputComponent);
+  private readonly passkeysEnabled = inject(SessionService).passkeysEnabled;
 
   readonly activeModal = inject(NgbActiveModal);
   readonly maxLength = inject(SessionService).passwordMaxLength;
@@ -58,6 +62,8 @@ export class StepUpDialogComponent implements OnInit {
   readonly passkeyOnly = signal(false);
   readonly passkeyCount = signal(0);
   readonly passkeyOffered = computed(() => this.passkeyCount() > 0 && this.passkeys.supported());
+  readonly withoutApp = signal(false);
+  readonly passwordWay = computed(() => !this.passkeyOnly() && !this.withoutApp());
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearFields());
@@ -71,6 +77,7 @@ export class StepUpDialogComponent implements OnInit {
         next: (status) => {
           this.needsCode.set(status.totpEnabled);
           this.passkeyCount.set(status.passkeyCount ?? 0);
+          this.withoutApp.set(isPasskeyOnlyOwner(status, this.passkeysEnabled()));
         },
         error: () => this.needsCode.set(true),
       });
@@ -78,7 +85,7 @@ export class StepUpDialogComponent implements OnInit {
 
   submit(event: Event): void {
     event.preventDefault();
-    if (this.busy() || this.passkeyOnly()) return;
+    if (this.busy() || !this.passwordWay()) return;
     if (this.password().trim() === '') {
       this.showKey(EMPTY_PASSWORD_KEY);
       return;

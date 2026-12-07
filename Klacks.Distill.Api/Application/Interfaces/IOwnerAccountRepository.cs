@@ -17,12 +17,15 @@ public interface IOwnerAccountRepository
     Task<bool> TryAddAsync(OwnerAccount owner, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Inserts the owner row together with its first recovery codes (the setup of the internet mode, which sets up the authenticator in
-    /// the same step), in one transaction. Returns false, and writes nothing, when an owner exists already.
+    /// Inserts the owner row together with its first recovery codes and, when the setup chose it, its first passkey (the setup of the
+    /// internet mode, which sets up the second factor in the same step), in one transaction. Returns false, and writes nothing, when an
+    /// owner exists already.
     /// </summary>
-    /// <param name="owner">The owner row, with its confirmed authenticator</param>
+    /// <param name="owner">The owner row, with its confirmed authenticator when the setup chose the app</param>
     /// <param name="recoveryCodes">The first recovery codes (hashes only)</param>
-    Task<bool> TryAddAsync(OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, CancellationToken cancellationToken);
+    /// <param name="firstPasskey">The first passkey when the setup chose it; null otherwise</param>
+    Task<bool> TryAddAsync(
+        OwnerAccount owner, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, OwnerPasskey? firstPasskey, CancellationToken cancellationToken);
 
     /// <summary>
     /// Stores a new password hash and, in the same transaction, revokes every session but <paramref name="keptSessionId"/>. Returns false,

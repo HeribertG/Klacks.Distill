@@ -81,6 +81,7 @@ builder.Services.AddScoped<RecoveryRestrictionCancel>();
 builder.Services.AddSingleton<IPasskeyCeremonyStore, PasskeyCeremonyStore>();
 builder.Services.AddSingleton<IPasskeyRelyingParty, Fido2PasskeyRelyingParty>();
 builder.Services.AddScoped<PasskeyCeremonyStarter>();
+builder.Services.AddScoped<SetupPasskeyRegistrar>();
 builder.Services.AddScoped<PasskeyAssertionCheck>();
 builder.Services.AddHostedService<OwnerSessionSweeper>();
 builder.Services.AddSingleton<ISetupCodeGate>(provider =>
@@ -268,6 +269,7 @@ builder.Services.AddSingleton<AssistantTurnGate>();
 builder.Services.AddScoped<IAssistantTurnService, AssistantTurnService>();
 builder.Services.AddSingleton<StartGreetingDayLedger>();
 builder.Services.AddScoped<StartGreetingFactsReader>();
+builder.Services.AddScoped<IStartGreetingFirstStepReader, StartGreetingFirstStepReader>();
 builder.Services.AddScoped<IStartGreetingService, StartGreetingService>();
 builder.Services.AddHostedService<AssistantHistorySweeper>();
 builder.Services.AddHostedService<McpCallLogSweeper>();

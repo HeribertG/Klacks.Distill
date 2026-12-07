@@ -100,6 +100,27 @@ describe('ProfilePasskeysComponent', () => {
     http.expectOne({ method: 'GET', url: '/api/session/passkeys' }).flush([]);
   });
 
+  it('explains in plain words what a passkey is, what the browser shows next and that nothing leaves the device', () => {
+    start([]);
+
+    const explanation = textOf(host.querySelector('#profile-passkeys-explain'));
+    expect(explanation).toContain('fingerprint, face or device PIN instead of a code');
+    expect(explanation).toContain('scan a QR code');
+    expect(explanation).toContain('never leave the device');
+  });
+
+  it('says why the last passkey of an owner without the app cannot be removed (409)', async () => {
+    start([PASSKEY]);
+
+    click('.delete-btn');
+    await fixture.whenStable();
+    http.expectOne({ method: 'DELETE', url: `/api/session/passkeys/${PASSKEY.id}` }).flush(null, { status: 409, statusText: 'x' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(textOf(host.querySelector('#profile-passkeys-error'))).toContain('no authenticator app is connected');
+  });
+
   it('lifts the locks after the confirmation', async () => {
     start([PASSKEY]);
 

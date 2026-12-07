@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 
 namespace Klacks.Distill.Api.Application.Handlers;
@@ -16,14 +17,18 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Creates the owner on first start, only while none exists. In the internet mode the request must name the one-time setup code,
 /// checked after the owner check and before anything is stored; the code is retired once the owner exists; too many wrong codes block
-/// the setup for a while. The internet mode also sets up the authenticator in the same step (login design §8): the request names the
-/// waiting set-up of <see cref="StartSetupTotpEnrolmentCommandHandler"/> by its enrolment id and confirms it with a code; the owner row is
-/// stored only together with the confirmed authenticator and the first recovery codes (one transaction), so an owner without a second
-/// factor never exists there, and the first session is signed in with <see cref="OwnerAuthMethod.PasswordTotp"/>. The recovery codes are
-/// in the answer, the only time they are shown. A missing set-up, a wrong enrolment id or a wrong code store nothing (every attempt with a
-/// set-up waiting counts against it, a wrong enrolment id too). The local mode needs no authenticator. The password is hashed before it
-/// reaches the repository. A wrong setup
-/// code and the finished setup are written to the sign-in log; a blocked code and a setup refused because an owner exists write nothing.
+/// the setup for a while. The internet mode also sets up exactly one second factor in the same step (login design §8; owner decision
+/// 2026-12-07 "passkey or app"): either the authenticator, named by the enrolment id of the waiting set-up of
+/// <see cref="StartSetupTotpEnrolmentCommandHandler"/> and confirmed with a code, or the first passkey, the browser's answer to the setup
+/// ceremony of <see cref="StartSetupPasskeyCommandHandler"/> (checked by <see cref="SetupPasskeyRegistrar"/>; only the browser holding the
+/// cookie of the latest start can answer it, once). Neither or both is refused before anything is checked. The owner row is stored only
+/// together with the confirmed second factor and the first recovery codes (one transaction), so an owner without a second factor never
+/// exists there, and the first session is signed in with <see cref="OwnerAuthMethod.PasswordTotp"/> or <see cref="OwnerAuthMethod.Passkey"/>
+/// (the passkey was just verified with user verification, so the session also counts as passkey-proved). The recovery codes are in the
+/// answer, the only time they are shown. A missing set-up or ceremony, a wrong enrolment id, a wrong code or a refused passkey answer
+/// store nothing (every attempt with a set-up waiting counts against it, a wrong enrolment id too; a ceremony is used up by any answer).
+/// The local mode needs no second factor. The password is hashed before it reaches the repository. A wrong setup code and the finished
+/// setup are written to the sign-in log; a blocked code and a setup refused because an owner exists write nothing.
 /// </summary>
 /// <param name="repository">Stores the owner row</param>
 /// <param name="hasher">Hashes the password</param>
@@ -31,6 +36,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="setupCode">Checks and retires the setup code of the internet mode</param>
 /// <param name="pending">The waiting authenticator set-up of the internet mode</param>
 /// <param name="secondFactor">Checks the confirming code, protects the secret, makes the recovery codes</param>
+/// <param name="passkeys">Checks the first passkey of the setup</param>
 /// <param name="sessions">Opens the first session</param>
 /// <param name="events">Writes the sign-in log</param>
 /// <param name="logger">Logs the outcome kind only</param>
@@ -41,6 +47,7 @@ public sealed class SetupOwnerCommandHandler(
     ISetupCodeGate setupCode,
     IPendingTotpEnrolmentStore pending,
     OwnerSecondFactor secondFactor,
+    SetupPasskeyRegistrar passkeys,
     OwnerSessionIssuer sessions,
     SignInEventRecorder events,
     ILogger<SetupOwnerCommandHandler> logger) : IRequestHandler<SetupOwnerCommand, SetupOwnerOutcome>
@@ -53,9 +60,19 @@ public sealed class SetupOwnerCommandHandler(
             return new SetupOwnerOutcome(SetupOwnerResult.AlreadyExists, null);
         }
 
-        if (setupCode.IsRequired && (request.EnrolmentId is null || request.TotpCode is null))
+        if (setupCode.IsRequired && !NamesExactlyOneSecondFactor(request))
         {
             return new SetupOwnerOutcome(SetupOwnerResult.SecondFactorMissing, null);
+        }
+
+        string? passkeyLabel = null;
+        if (setupCode.IsRequired && request.Passkey is not null)
+        {
+            passkeyLabel = PasskeyRules.NormalizeLabel(request.Passkey.Label);
+            if (passkeyLabel is null)
+            {
+                return new SetupOwnerOutcome(SetupOwnerResult.InvalidPasskeyLabel, null);
+            }
         }
 
         if (setupCode.IsRequired)
@@ -82,19 +99,15 @@ public sealed class SetupOwnerCommandHandler(
             PasswordChangedUtc = now,
         };
 
-        NewRecoveryCodes? codes = null;
-        if (setupCode.IsRequired)
+        var (refusal, codes, firstPasskey) = setupCode.IsRequired
+            ? await ConfirmSecondFactorAsync(request, owner, passkeyLabel, now, cancellationToken)
+            : (null, null, null);
+        if (refusal is not null)
         {
-            var refusal = ConfirmAuthenticator(request, owner, now);
-            if (refusal is not null)
-            {
-                return refusal;
-            }
-
-            codes = secondFactor.NewRecoveryCodes(now);
+            return refusal;
         }
 
-        if (!await repository.TryAddAsync(owner, codes?.Rows ?? [], cancellationToken))
+        if (!await repository.TryAddAsync(owner, codes?.Rows ?? [], firstPasskey, cancellationToken))
         {
             logger.LogWarning("Owner setup refused: another setup finished first");
             return new SetupOwnerOutcome(SetupOwnerResult.AlreadyExists, null);
@@ -102,10 +115,38 @@ public sealed class SetupOwnerCommandHandler(
 
         setupCode.Retire();
         logger.LogInformation("Owner account created");
-        var method = owner.HasTotp ? OwnerAuthMethod.PasswordTotp : OwnerAuthMethod.Password;
+        var method = owner.HasTotp
+            ? OwnerAuthMethod.PasswordTotp
+            : firstPasskey is not null ? OwnerAuthMethod.Passkey : OwnerAuthMethod.Password;
         var opened = await sessions.OpenAsync(owner.PasswordHash, method, request.Device, null, false, cancellationToken);
         await events.RecordAsync(SignInEventKind.Setup, SignInEventOutcome.Succeeded, method, request.Device, opened?.Id);
         return new SetupOwnerOutcome(SetupOwnerResult.Created, opened?.PlainToken, RecoveryCodes: codes?.Plain);
+    }
+
+    private async Task<(SetupOwnerOutcome? Refusal, NewRecoveryCodes? Codes, OwnerPasskey? Passkey)> ConfirmSecondFactorAsync(
+        SetupOwnerCommand request, OwnerAccount owner, string? passkeyLabel, DateTime now, CancellationToken cancellationToken)
+    {
+        if (request.Passkey is { } answer && passkeyLabel is { } label)
+        {
+            var verdict = await passkeys.RegisterAsync(answer, label, now, cancellationToken);
+            if (verdict.Refusal is { } passkeyRefusal)
+            {
+                logger.LogWarning("Owner setup refused: the passkey was not accepted ({Result})", passkeyRefusal);
+                return (new SetupOwnerOutcome(passkeyRefusal, null), null, null);
+            }
+
+            return (null, secondFactor.NewRecoveryCodes(now), verdict.Passkey);
+        }
+
+        var refusal = ConfirmAuthenticator(request, owner, now);
+        return refusal is not null ? (refusal, null, null) : (null, secondFactor.NewRecoveryCodes(now), null);
+    }
+
+    private static bool NamesExactlyOneSecondFactor(SetupOwnerCommand request)
+    {
+        var namesAuthenticator = request.EnrolmentId is not null || request.TotpCode is not null;
+        var authenticatorComplete = request.EnrolmentId is not null && request.TotpCode is not null;
+        return request.Passkey is not null ? !namesAuthenticator : authenticatorComplete;
     }
 
     private SetupOwnerOutcome? ConfirmAuthenticator(SetupOwnerCommand request, OwnerAccount owner, DateTime now)

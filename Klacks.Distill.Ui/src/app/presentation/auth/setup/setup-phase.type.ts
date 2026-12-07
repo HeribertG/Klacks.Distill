@@ -2,7 +2,7 @@
 
 /**
  * The steps of the first setup: confirming the server with the setup code (internet mode, only without a valid setup link), the
- * password, the authenticator (internet mode), the recovery codes (internet mode) and the first passkey (internet mode, when the
- * browser supports it; can be skipped).
+ * password, the choice of the second way in (internet mode: passkey or authenticator app), the passkey or the authenticator, and the
+ * recovery codes (internet mode).
  */
-export type SetupPhase = 'server' | 'password' | 'authenticator' | 'codes' | 'passkey';
+export type SetupPhase = 'server' | 'password' | 'choice' | 'passkey' | 'authenticator' | 'codes';

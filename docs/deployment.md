@@ -37,6 +37,18 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
 
 ## First installation
 
+**SSH keys on Windows:** every private key this guide creates or uses (the server key `-ServerKey`, the runner key, the backup
+fetch key) must be readable by your own Windows user only, otherwise the Windows OpenSSH refuses it with
+"UNPROTECTED PRIVATE KEY FILE" and the connection fails. Right after creating or copying a key, run once:
+
+```
+icacls <key> /inheritance:r /grant:r "%USERNAME%:R"      # cmd
+icacls <key> /inheritance:r /grant:r "$($env:USERNAME):R"  # PowerShell
+```
+
+(`deploy.ps1` and `fetch-backup.ps1` prefer the OpenSSH of Git for Windows, which does not check the ACL; a plain `ssh` or `scp`
+of Windows does, and so do both scripts on a PC without Git for Windows.)
+
 1. DNS: A and AAAA of the host name point to the server. UFW allows 22/tcp, 80/tcp and 443/tcp (no 443/udp: HTTP/3 is off).
 2. Copy the `deploy` folder to the server and run, as root:
    `bash deploy/server-setup.sh distill.klacks-software.ch 19`
@@ -52,8 +64,8 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
    (`https://<host>/setup#code=XXXX-XXXX-XXXX-XXXX`); keep it for step 6. **Agents and automation** deploy with
    `deploy.ps1 -HideSetupLink`: their output is logged, so the install then only names `sudo distill-setup-link`.
    Authorise the backup fetch key of the owner's PC (made there once with
-   `ssh-keygen -t ed25519 -N "" -C distill-fetch -f C:\SourceCode\Hetzner\distill_fetch_ed25519`, then
-   `icacls <key> /inheritance:r /grant:r "%USERNAME%:F"`): copy only the `.pub` file to the server and write, as root,
+   `ssh-keygen -t ed25519 -N "" -C distill-fetch -f C:\SourceCode\Hetzner\distill_fetch_ed25519`, then the key protection at the top of this section):
+   copy only the `.pub` file to the server and write, as root,
    `printf 'restrict,command="/usr/local/sbin/distill-fetch-serve" %s\n' "$(cat fetch.pub)" > /var/lib/distill-fetch/.ssh/authorized_keys`.
 5. Install the speech models once (Supertonic is under the BigScience OpenRAIL-M licence; the owner accepts it by installing):
    ```
@@ -64,7 +76,9 @@ child process of the API and runs in its sandbox; its path and SHA-256 come from
    ```
 6. First setup: open the setup link from step 4 from an allowed address. The page takes the one-time setup code from the link
    (the part after `#` never reaches the server, so it is in no Caddy or API log), removes it from the address bar and asks only for
-   the password, the authenticator and the recovery codes. Lost the link? `sudo distill-setup-link` on the server shows it again (it
+   the password, then for one second way, a passkey (recommended; Windows or the browser opens its own window, on a PC without a
+   fingerprint reader the phone works by QR code) or the authenticator app, and shows the recovery codes. The other way can be
+   added later in "Mein Profil". A browser without passkey support is offered only the app. Lost the link? `sudo distill-setup-link` on the server shows it again (it
    reads `PublicOrigin` and `SetupCodePath` from `/etc/distill/distill.env`, default **`/var/lib/distill/setup-code.txt`**, 0600, user
    `distill`, and first asks the API over its socket whether the setup is still open, so it never shows a dead link). Without a link the page first asks to confirm the server with the code. The code is never written to the journal; the
    journal only says that the setup is open and names `distill-setup-link`. Without the code file the command says whether Distill is
@@ -147,7 +161,8 @@ always the public origin and cannot be changed in the web UI.
 A sign-in with a recovery code is restricted (see "Recovery restriction" in `docs/api.md`): it can add a passkey, but it can change
 the password, the authenticator, the recovery codes or remove a passkey only 48 hours after announcing it, and it cannot touch the
 recipient, the AI providers, MCP or the other sessions. A sign-in with an older passkey or with the password and an app code cancels
-every announcement; without any session the sign-in page cancels with a current app code ("Angekündigte Änderungen abbrechen"). Reminders come 24 hours after an announcement and 2 hours before its wait ends. Only when the owner has neither a passkey nor the app is the reset above the way back.
+every announcement; without any session the sign-in page cancels with a current app code ("Angekündigte Änderungen abbrechen"). Reminders come 24 hours after an announcement and 2 hours before its wait ends. Only when the owner has neither a passkey nor the app is the reset above the way back. An owner who set up with a passkey has no
+app: he cancels by signing in with that passkey, and the last passkey cannot be removed while no app is connected (409).
 
 ## Backups and restore
 

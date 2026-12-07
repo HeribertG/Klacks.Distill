@@ -46,10 +46,13 @@ public interface IOwnerSecondFactorRepository
     /// <returns>False, and nothing written, when no authenticator is set up</returns>
     Task<bool> DisableTotpAsync(DateTime disabledUtc, Guid keptSessionId, CancellationToken cancellationToken);
 
-    /// <summary>Replaces every recovery code with a new set, in one transaction, but only while an authenticator is set up.</summary>
+    /// <summary>Replaces every recovery code with a new set, in one transaction under the lock of the owner row, while the owner exists
+    /// and, when <paramref name="requireTotp"/>, an authenticator is set up.</summary>
     /// <param name="recoveryCodes">The new recovery codes (hashes only)</param>
-    /// <returns>False, and nothing written, when no authenticator is set up</returns>
-    Task<bool> ReplaceRecoveryCodesAsync(IReadOnlyList<OwnerRecoveryCode> recoveryCodes, CancellationToken cancellationToken);
+    /// <param name="requireTotp">True in the local mode, where the codes stand in for the authenticator only; false in the internet mode,
+    /// where the owner may have a passkey instead</param>
+    /// <returns>False, and nothing written, when no owner exists or the authenticator required is not set up</returns>
+    Task<bool> ReplaceRecoveryCodesAsync(IReadOnlyList<OwnerRecoveryCode> recoveryCodes, bool requireTotp, CancellationToken cancellationToken);
 
     /// <summary>The recovery codes that were not used yet.</summary>
     Task<IReadOnlyList<OwnerRecoveryCode>> ListUnusedRecoveryCodesAsync(CancellationToken cancellationToken);

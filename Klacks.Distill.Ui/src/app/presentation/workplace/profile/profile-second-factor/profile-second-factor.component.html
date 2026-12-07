@@ -29,6 +29,17 @@
             </button>
           }
         </div>
+      } @else if (withPasskeyOnly(current)) {
+        <p id="profile-second-factor-state">{{ 'profile.second-factor.disabled-passkey' | translate }}</p>
+        <p id="profile-second-factor-codes-left">{{ 'profile.second-factor.codes-left' | translate: { count: current.recoveryCodesLeft } }}</p>
+        <div class="actions">
+          <button type="button" id="profile-second-factor-enable" class="save-btn" (click)="openEnrolment()">
+            {{ 'profile.second-factor.enable' | translate }}
+          </button>
+          <button type="button" id="profile-second-factor-renew" class="normal-btn" (click)="openRecoveryCodes()">
+            {{ 'profile.second-factor.renew' | translate }}
+          </button>
+        </div>
       } @else {
         <p id="profile-second-factor-state">{{ 'profile.second-factor.disabled' | translate }}</p>
         <button type="button" id="profile-second-factor-enable" class="save-btn" (click)="openEnrolment()">

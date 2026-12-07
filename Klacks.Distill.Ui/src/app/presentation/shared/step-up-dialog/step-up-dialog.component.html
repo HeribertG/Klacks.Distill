@@ -5,6 +5,8 @@
   <div class="modal-body">
     @if (passkeyOnly()) {
       <p class="hint" id="step-up-hint">{{ (passkeyOffered() ? 'step-up.passkey-only-hint' : 'step-up.passkey-none') | translate }}</p>
+    } @else if (withoutApp()) {
+      <p class="hint" id="step-up-hint">{{ 'step-up.passkey-only-no-app' | translate }}</p>
     } @else {
       <app-username-hint />
       <p class="hint" id="step-up-hint">{{ 'step-up.hint' | translate }}</p>
@@ -43,7 +45,7 @@
         {{ 'step-up.passkey' | translate }}
       </button>
     }
-    @if (!passkeyOnly()) {
+    @if (passwordWay()) {
       <button type="submit" class="btn btn-primary save-btn" id="step-up-submit" [disabled]="busy()">
         {{ 'step-up.submit' | translate }}
       </button>

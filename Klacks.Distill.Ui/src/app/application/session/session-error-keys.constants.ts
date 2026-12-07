@@ -62,6 +62,15 @@ export const SETUP_AUTHENTICATOR_ERROR_KEYS: Readonly<Partial<Record<number, str
   [HttpStatus.TOO_MANY_REQUESTS]: 'setup.error.code-blocked-unknown',
 };
 
+export const SETUP_PASSKEY_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'passkey.error.label',
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'setup.error.passkey-refused',
+  [HttpStatus.CONFLICT]: 'setup.error.passkey-expired',
+  [HttpStatus.NOT_FOUND]: 'setup.error.exists',
+  [HttpStatus.FORBIDDEN]: 'setup.error.code-wrong',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'setup.error.code-blocked-unknown',
+};
+
 export const LOGIN_WITH_CODE_WRONG_KEY = 'login.error.wrong-with-code';
 export const CODE_MISSING_KEY = 'second-factor.error.code-missing';
 export const CANCEL_WITH_CODE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
@@ -95,6 +104,11 @@ export const PASSKEY_CHANGE_ERROR_KEYS: Readonly<Partial<Record<number, string>>
   [HttpStatus.UNPROCESSABLE_ENTITY]: 'passkey.error.refused',
   [HttpStatus.CONFLICT]: 'passkey.error.limit',
   [HttpStatus.NOT_FOUND]: 'passkey.error.gone',
+};
+
+export const PASSKEY_REMOVE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  ...PASSKEY_CHANGE_ERROR_KEYS,
+  [HttpStatus.CONFLICT]: 'profile.passkeys.error-last-way-in',
 };
 
 export const PASSKEYS_LOAD_ERROR_KEY = 'passkey.error.load';

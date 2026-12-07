@@ -25,7 +25,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// (<c>passkey/options</c>, <c>passkey</c>), behind the flood brake; a refused answer is 401, a locked passkey way 429 with
 /// <c>Retry-After</c>, a missing owner 409. Signed in: the passkey step-up (<c>step-up/passkey/options</c>, <c>step-up/passkey</c>;
 /// 404 without a passkey, a refused answer 422, never 401), the list, a new passkey (fresh sign-in; 400 for a bad label, 422 for a
-/// refused answer, 409 at the limit), a new label (400, 404), the removal (fresh sign-in, ends every other session) and lifting every
+/// refused answer, 409 at the limit), a new label (400, 404), the removal (fresh sign-in, ends every other session; 409 for the last
+/// passkey of an owner without the authenticator app) and lifting every
 /// lock of the sign-in brake (<c>DELETE locks</c>, only with a passkey proof of this session within the freshness time; 409 for a
 /// session opened with a recovery code). No answer
 /// carries a credential id, a public key or the ceremony id.
@@ -149,16 +150,11 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
             return Refusal(outcome);
         }
 
-        Response.Cookies.Append(PasskeyCookie.Name, ceremony.CeremonyId, CookieOptions(TimeSpan.FromMinutes(PasskeyDefaults.CeremonyMinutes)));
+        PasskeyCeremonyCookie.Append(Response, ceremony);
         return Content(ceremony.OptionsJson, MediaTypeNames.Application.Json);
     }
 
-    private string? TakeCeremonyId()
-    {
-        var id = Request.Cookies[PasskeyCookie.Name];
-        Response.Cookies.Delete(PasskeyCookie.Name, CookieOptions(null));
-        return id;
-    }
+    private string? TakeCeremonyId() => PasskeyCeremonyCookie.Take(HttpContext);
 
     private IActionResult Refusal(PasskeyOutcome outcome)
     {
@@ -171,6 +167,7 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
                 return StatusCode(StatusCodes.Status429TooManyRequests);
             case PasskeyResult.SetupRequired:
             case PasskeyResult.LimitReached:
+            case PasskeyResult.LastWayIn:
                 return Conflict();
             case PasskeyResult.InvalidLabel:
                 ModelState.AddModelError(nameof(PasskeyLabelInput.Label), PasskeyLabelText);
@@ -183,14 +180,4 @@ public sealed class PasskeysController(IMediator mediator, IOptions<DeploymentOp
                 throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null);
         }
     }
-
-    private static CookieOptions CookieOptions(TimeSpan? maxAge) => new()
-    {
-        HttpOnly = true,
-        Secure = true,
-        SameSite = SameSiteMode.Strict,
-        Path = PasskeyCookie.Path,
-        IsEssential = true,
-        MaxAge = maxAge,
-    };
 }

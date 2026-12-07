@@ -10,8 +10,9 @@ namespace Klacks.Distill.Api.Application.Interfaces;
 /// in the cookie <c>__Host-distill_webauthn</c>. An anonymous sign-in ceremony is kept by nobody: its id is the ceremony itself,
 /// encrypted and signed, so a flood of starts cannot push out the owner's; its challenge is taken once and given back only when the
 /// answer was refused (<see cref="Release"/>). A ceremony of a session is kept in memory under the hash of a random id, has a budget of
-/// its own (a new one beyond it drops the oldest) and is taken once, whether its answer then passes or not. An expired ceremony is
-/// never returned.
+/// its own (a new one beyond it drops the oldest) and is taken once, whether its answer then passes or not. The registration of the setup
+/// (<see cref="PasskeyCeremonyPurpose.SetupRegistration"/>) has one slot: a new one replaces the waiting one, and it is taken once by the
+/// id of the latest start only. An expired ceremony is never returned.
 /// </summary>
 public interface IPasskeyCeremonyStore
 {
@@ -21,7 +22,7 @@ public interface IPasskeyCeremonyStore
 
     /// <summary>
     /// Removes the ceremony (always, so it is used once) and returns it only when it has not expired at <paramref name="nowUtc"/> and
-    /// was started for <paramref name="purpose"/> by <paramref name="sessionId"/> (null: the anonymous sign-in).
+    /// was started for <paramref name="purpose"/> by <paramref name="sessionId"/> (null: the anonymous sign-in or the setup).
     /// </summary>
     /// <param name="ceremonyId">The id from the cookie; null when the request carried none</param>
     /// <param name="purpose">What the answer is meant for</param>

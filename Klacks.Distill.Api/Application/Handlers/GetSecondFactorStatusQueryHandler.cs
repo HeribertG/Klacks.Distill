@@ -11,7 +11,8 @@ using Microsoft.Extensions.Options;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Tells the security page whether an authenticator is set up, since when, how many recovery codes are left, and whether it may be
+/// Tells the security page whether an authenticator is set up, since when, how many recovery codes are left (also without an
+/// authenticator in the internet mode, where the owner may have chosen a passkey at the setup), and whether it may be
 /// removed (only in the local mode), whether replacing it asks for a current code, and how many passkeys exist.
 /// </summary>
 /// <param name="repository">Reads the owner row</param>
@@ -29,17 +30,17 @@ public sealed class GetSecondFactorStatusQueryHandler(
     {
         var owner = await repository.FindAsync(cancellationToken);
         var passkeyCount = owner is null ? 0 : (await passkeys.ListAsync(cancellationToken)).Count;
-        if (owner is null || !owner.HasTotp)
+        if (owner is null || (!owner.HasTotp && !deployment.Value.IsInternet))
         {
             return new SecondFactorStatusResponse(false, null, 0, false, false, passkeyCount);
         }
 
         var left = (await factors.ListUnusedRecoveryCodesAsync(cancellationToken)).Count;
         return new SecondFactorStatusResponse(
-            true,
+            owner.HasTotp,
             owner.TotpEnrolledUtc,
             left,
-            !deployment.Value.IsInternet,
+            owner.HasTotp && !deployment.Value.IsInternet,
             CurrentCodeRule.Applies(owner, request.SessionAuthMethod),
             passkeyCount);
     }

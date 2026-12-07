@@ -58,11 +58,15 @@ export class SessionService {
   }
 
   /**
-   * Sets up the owner and signs in. Answers the first recovery codes (internet mode, where the setup also confirms the authenticator)
-   * or null (local mode).
+   * Sets up the owner and signs in. Answers the first recovery codes (internet mode, where the setup also confirms the authenticator or
+   * the first passkey) or null (local mode).
    */
-  setup(password: string, setupCode?: string, authenticator?: Pick<SetupRequest, 'enrolmentId' | 'totpCode'>): Observable<readonly string[] | null> {
-    const body: SetupRequest = { password, ...(setupCode === undefined ? {} : { setupCode }), ...authenticator };
+  setup(
+    password: string,
+    setupCode?: string,
+    secondFactor?: Pick<SetupRequest, 'enrolmentId' | 'totpCode' | 'passkeyLabel' | 'passkeyCredential'>,
+  ): Observable<readonly string[] | null> {
+    const body: SetupRequest = { password, ...(setupCode === undefined ? {} : { setupCode }), ...secondFactor };
     return this.api.setup(body).pipe(
       tap(() => this.markSignedIn()),
       map((answer) => answer?.recoveryCodes ?? null),

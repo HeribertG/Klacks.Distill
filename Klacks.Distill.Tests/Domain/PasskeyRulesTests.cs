@@ -141,5 +141,25 @@ public class PasskeyRulesTests
         store.TakeFor(sessionIds[1], PasskeyCeremonyPurpose.Registration, session, Start.UtcDateTime).ShouldNotBeNull();
     }
 
+    [Test]
+    public void The_setup_ceremony_has_one_slot_answered_once_by_the_id_of_the_latest_start_only()
+    {
+        var store = NewStore();
+        var ends = Start.UtcDateTime.AddMinutes(PasskeyDefaults.CeremonyMinutes);
+        var replaced = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SetupRegistration, null, "{\"challenge\":\"s1\"}", ends));
+        var latest = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SetupRegistration, null, "{\"challenge\":\"s2\"}", ends));
+
+        store.TakeFor(replaced, PasskeyCeremonyPurpose.SetupRegistration, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(latest, PasskeyCeremonyPurpose.SignIn, null, Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(latest, PasskeyCeremonyPurpose.Registration, Guid.NewGuid(), Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(latest, PasskeyCeremonyPurpose.SetupRegistration, Guid.NewGuid(), Start.UtcDateTime).ShouldBeNull();
+        store.TakeFor(latest, PasskeyCeremonyPurpose.SetupRegistration, null, Start.UtcDateTime).ShouldNotBeNull().OptionsJson.ShouldContain("s2");
+        store.TakeFor(latest, PasskeyCeremonyPurpose.SetupRegistration, null, Start.UtcDateTime).ShouldBeNull();
+
+        var expired = store.Begin(new PendingPasskeyCeremony(PasskeyCeremonyPurpose.SetupRegistration, null, "{}", ends));
+        store.TakeFor(expired, PasskeyCeremonyPurpose.SetupRegistration, null, ends).ShouldBeNull();
+        store.TakeFor(expired, PasskeyCeremonyPurpose.SetupRegistration, null, Start.UtcDateTime).ShouldBeNull();
+    }
+
     private static PasskeyCeremonyStore NewStore() => new(new AdjustableTimeProvider(Start), SharedProtection);
 }

@@ -69,9 +69,10 @@ internal sealed class InMemoryOwnerSecondFactorRepository(InMemoryOwnerAccountRe
         return Task.FromResult(true);
     }
 
-    public Task<bool> ReplaceRecoveryCodesAsync(IReadOnlyList<OwnerRecoveryCode> recoveryCodes, CancellationToken cancellationToken)
+    public Task<bool> ReplaceRecoveryCodesAsync(
+        IReadOnlyList<OwnerRecoveryCode> recoveryCodes, bool requireTotp, CancellationToken cancellationToken)
     {
-        if (owners.Owner is not { TotpEnrolledUtc: not null })
+        if (owners.Owner is null || (requireTotp && owners.Owner.TotpEnrolledUtc is null))
         {
             return Task.FromResult(false);
         }

@@ -1,6 +1,6 @@
 # Recovery way: sign-in with a recovery code
 
-A sign-in with the password and a recovery code is for an owner who lost the phone with the authenticator app. Because a stranger who found the password and a printed code would get in the same way, such a session is restricted until the owner's own way in confirms it or a wait has passed.
+A sign-in with the password and a recovery code is for an owner who lost the device with the app or the passkey. Because a stranger who found the password and a printed code would get in the same way, such a session is restricted until the owner's own way in confirms it or a wait has passed.
 
 What a restricted session may do at once: read and work with everything and add a new passkey.
 

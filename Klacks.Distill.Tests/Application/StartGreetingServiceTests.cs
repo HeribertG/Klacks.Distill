@@ -50,6 +50,10 @@ public class StartGreetingServiceTests
     private IAssistantLlmResolver _resolver = null!;
     private IDistillSettingsProvider _settings = null!;
     private IAssistantReadRepository _notes = null!;
+    private ILlmSettingsRepository _llmSettings = null!;
+    private ISourceAccountRepository _sources = null!;
+    private List<SourceAccount> _accounts = null!;
+    private bool _quiet;
     private InMemoryOwnerNotificationDispatchStore _situations = null!;
     private RecordingUsageRepository _usage = null!;
     private UsageRecordingBreaker _breaker = null!;
@@ -87,6 +91,86 @@ public class StartGreetingServiceTests
         _settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(new EffectiveDistillSettings("en", _budget, _mode)));
         _notes.CountNotesAsync(Arg.Any<AssistantNoteQuery>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(Count(call.Arg<AssistantNoteQuery>())));
+        _quiet = false;
+        _accounts = [new SourceAccount { Id = Guid.NewGuid() }];
+        _llmSettings = Substitute.For<ILlmSettingsRepository>();
+        _llmSettings.FindDefaultModelAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<LlmModelSetting?>(
+            new LlmModelSetting { Id = Guid.NewGuid(), ModelId = ModelId, ProviderId = "greeting-provider", IsEnabled = false, IsDefault = true }));
+        _sources = Substitute.For<ISourceAccountRepository>();
+        _sources.ListAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_accounts.ToList()));
+    }
+
+    [Test]
+    public async Task A_fresh_installation_without_a_default_model_is_welcomed_with_the_step_to_connect_an_ai_provider()
+    {
+        _quiet = true;
+        _llmSettings.FindDefaultModelAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<LlmModelSetting?>(null));
+        _accounts.Clear();
+
+        var greeting = await Service.ComposeAsync(English, null, CancellationToken.None);
+
+        greeting.ShouldNotBeNull();
+        greeting.Kind.ShouldBe(StartGreetingKind.Full);
+        greeting.Source.ShouldBe(StartGreetingSource.Template);
+        greeting.Facts.FirstStep.ShouldBe(StartGreetingFirstStep.ConnectAi);
+        greeting.FallbackReason.ShouldBeNull();
+        _resolverCalls.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task With_a_model_but_no_source_the_welcome_names_the_first_source_and_never_asks_the_model()
+    {
+        _quiet = true;
+        _accounts.Clear();
+        var provider = UseModel(GreetingScriptProvider.Says(Goodmorning));
+
+        var greeting = await Service.ComposeAsync(English, null, CancellationToken.None);
+
+        greeting.ShouldNotBeNull();
+        greeting.Facts.FirstStep.ShouldBe(StartGreetingFirstStep.ConnectSource);
+        greeting.Source.ShouldBe(StartGreetingSource.Template);
+        greeting.Text.ShouldBeNull();
+        _resolverCalls.ShouldBe(0);
+        provider.Requests.ShouldBeEmpty();
+        _usage.Added.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_default_model_that_is_switched_off_later_never_brings_the_welcome_back_and_the_template_mode_also_welcomes()
+    {
+        _quiet = true;
+        _mode = StartGreetingMode.TemplateOnly;
+
+        (await Service.ComposeAsync(English, null, CancellationToken.None)).ShouldNotBeNull().Facts.FirstStep.ShouldBe(StartGreetingFirstStep.None);
+        _ledger.ReleaseFull(_clock.Today);
+        _accounts.Clear();
+
+        (await Service.ComposeAsync(English, null, CancellationToken.None)).ShouldNotBeNull().Facts.FirstStep.ShouldBe(StartGreetingFirstStep.ConnectSource);
+    }
+
+    [Test]
+    public async Task A_greeting_with_something_to_report_is_never_replaced_by_the_welcome()
+    {
+        _accounts.Clear();
+        _llmSettings.FindDefaultModelAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<LlmModelSetting?>(null));
+
+        var greeting = await Service.ComposeAsync(English, null, CancellationToken.None);
+
+        greeting.ShouldNotBeNull().Facts.FirstStep.ShouldBe(StartGreetingFirstStep.None);
+        greeting.Facts.NewNotes.ShouldBe(FactsNew);
+    }
+
+    [Test]
+    public async Task The_welcome_comes_once_a_day_and_a_further_greeting_is_the_short_one()
+    {
+        _quiet = true;
+        _accounts.Clear();
+        (await Service.ComposeAsync(English, null, CancellationToken.None)).ShouldNotBeNull().Facts.FirstStep.ShouldBe(StartGreetingFirstStep.ConnectSource);
+
+        var again = await Service.ComposeAsync(English, null, CancellationToken.None);
+
+        again.ShouldNotBeNull().Kind.ShouldBe(StartGreetingKind.Short);
+        again.Facts.ShouldBe(StartGreetingFacts.None);
     }
 
     [Test]
@@ -616,6 +700,11 @@ public class StartGreetingServiceTests
         }
 
         var today = _clock.Today;
+        if (_quiet)
+        {
+            return 0;
+        }
+
         if (query.ReceivedSinceUtc is not null)
         {
             return FactsNew;
@@ -642,6 +731,7 @@ public class StartGreetingServiceTests
     private StartGreetingService Create() => new(
         _resolver,
         new StartGreetingFactsReader(_notes, new ListOpenOwnerNotificationsQueryHandler(_situations, _situations, _clock, Options.Create(new DeploymentOptions())), _clock),
+        new StartGreetingFirstStepReader(_llmSettings, _sources),
         _ledger,
         _settings,
         _usage,

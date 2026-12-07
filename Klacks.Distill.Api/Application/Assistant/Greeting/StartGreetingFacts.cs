@@ -14,8 +14,17 @@ namespace Klacks.Distill.Api.Application.Assistant.Greeting;
 /// <param name="Urgent">Open notes of high importance</param>
 /// <param name="FailingAccounts">How many fetch failures the owner notifications hold open and due</param>
 /// <param name="SignInLost">True while an account needs a new sign-in</param>
+/// <param name="FirstStep">The first setup step a fresh installation still lacks (then the greeting is a welcome); None otherwise</param>
 public sealed record StartGreetingFacts(
-    int NewNotes, int OpenNotes, int DueToday, int DueTomorrow, int Overdue, int Urgent, int FailingAccounts, bool SignInLost)
+    int NewNotes,
+    int OpenNotes,
+    int DueToday,
+    int DueTomorrow,
+    int Overdue,
+    int Urgent,
+    int FailingAccounts,
+    bool SignInLost,
+    StartGreetingFirstStep FirstStep = StartGreetingFirstStep.None)
 {
     public static StartGreetingFacts None { get; } = new(0, 0, 0, 0, 0, 0, 0, false);
 }
