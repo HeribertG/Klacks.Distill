@@ -224,6 +224,7 @@ builder.Services.AddScoped<IMicrosoftGraphTokenResolver, MicrosoftGraphTokenReso
 builder.Services.AddScoped<IOpenLinkConsentCompleter, OpenLinkConsentCompleter>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<INoteStateRepository, NoteStateRepository>();
+builder.Services.AddScoped<IMailReadStateRepository, MailReadStateRepository>();
 builder.Services.AddScoped<IAssistantReadRepository, AssistantReadRepository>();
 builder.Services.AddScoped<IAssistantDictionarySource, AssistantDictionarySource>();
 builder.Services.AddScoped<IPseudonymDictionarySource, PseudonymDictionarySource>();

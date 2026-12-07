@@ -21,7 +21,8 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// One password mailbox and a real pipeline over the test database, with the fake reader, the fake distiller and a clock the test
-/// moves between passes. Every pass runs in its own database context, as in the application.
+/// moves between passes. Every pass runs in its own database context, as in the application. With the read-state repository (the
+/// default) the pass asks for and stores read states; without it the pipeline is the one of the other tests.
 /// </summary>
 internal sealed class MailReadStatePipelineRig
 {
@@ -52,7 +53,7 @@ internal sealed class MailReadStatePipelineRig
         await context.SaveChangesAsync();
     }
 
-    internal async Task<PipelineRunResult> RunAsync()
+    internal async Task<PipelineRunResult> RunAsync(bool withReadStates = true)
     {
         await using var context = TestDatabase.CreateContext();
         var pipeline = new DistillPipeline(
@@ -75,7 +76,8 @@ internal sealed class MailReadStatePipelineRig
             new FakeLlmProviderFactory(),
             new FixedDistillSettingsProvider(
                 new EffectiveDistillSettings(DistillerDefaults.DefaultNoteLanguage, Budget, StartGreetingMode.Model)),
-            NullLogger<DistillPipeline>.Instance);
+            NullLogger<DistillPipeline>.Instance,
+            readStates: withReadStates ? new MailReadStateRepository(context) : null);
         return await pipeline.RunOnceAsync(CancellationToken.None);
     }
 

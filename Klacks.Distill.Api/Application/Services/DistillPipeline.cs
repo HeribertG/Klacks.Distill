@@ -64,6 +64,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// is neither resolved nor read (its last error becomes <see cref="SourceAccountErrors.UnsupportedSourceKind"/>), and the stored-bulk re-check covers mail accounts only. Mail accounts are handled before all other
 /// accounts (each group in the stored order), so a slow chat source never delays mail; a chat account's reading is bounded by
 /// <see cref="SlackDefaults.AccountReadTimeLimit"/>.
+/// With the read-state repository a mailbox's pass also learns, in the same read-only session, whether the owner read the mails of
+/// its notes or moved them away (<see cref="MailReadStatePass"/>): the notes to check are listed before the read, the answers are
+/// stored after the message loop and before the mailbox position; neither step ever fails the pass.
 /// </summary>
 /// <param name="accounts">Source accounts and their sync state</param>
 /// <param name="messages">Message references and notes</param>
@@ -82,6 +85,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="usageBreaker">The process-wide tally of token usage that could not be stored and the model gate it closes (a
 /// singleton in the application; when not given, one that lives as long as this pipeline instance)</param>
 /// <param name="verdictProviders">The provider rows whose verdict is trusted; the shipped table (<see cref="TrustedVerdictProviders.All"/>) when not given. Tests pass their own rows.</param>
+/// <param name="readStates">Lists the mail notes to check and stores the read state the mailbox reports; when not given (tests of other things) no read state is asked or stored</param>
 public sealed class DistillPipeline(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
@@ -98,7 +102,8 @@ public sealed class DistillPipeline(
     ILogger<DistillPipeline> logger,
     TimeProvider? timeProvider = null,
     UsageRecordingBreaker? usageBreaker = null,
-    IReadOnlyList<TrustedVerdictProvider>? verdictProviders = null) : IDistillPipeline
+    IReadOnlyList<TrustedVerdictProvider>? verdictProviders = null,
+    IMailReadStateRepository? readStates = null) : IDistillPipeline
 {
     private const int MailFirst = 0;
     private const int OthersAfterMail = 1;
@@ -115,6 +120,11 @@ public sealed class DistillPipeline(
     private ChatAccountPass ChatPass =>
         _chatPass ??= new ChatAccountPass(
             accounts, messages, cursors, chatReader, credentials, Processor, clock, timeProvider ?? TimeProvider.System, logger);
+
+    private MailReadStatePass? _readStatePass;
+
+    private MailReadStatePass? ReadStatePass =>
+        readStates is null ? null : _readStatePass ??= new MailReadStatePass(readStates, clock, logger);
 
     public async Task<PipelineRunResult> RunOnceAsync(CancellationToken cancellationToken)
     {
@@ -185,8 +195,10 @@ public sealed class DistillPipeline(
     private async Task<long?> ProcessAccountAsync(
         SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
+        var readState = ReadStatePass is { } preparing ? await preparing.PrepareAsync(account, cancellationToken) : null;
         var fetch = await ReadMailboxAsync(
-            account, (credential, token) => reader.FetchNewAsync(account, credential, token), recordCredentialFailure: true, cancellationToken);
+            account, (credential, token) => reader.FetchNewAsync(account, credential, token, readState), recordCredentialFailure: true,
+            cancellationToken);
         if (fetch is null)
         {
             return null;
@@ -266,6 +278,11 @@ public sealed class DistillPipeline(
         if (lastSeen is null && fetch.Messages.Count == 0 && fetch.UnreadableUid is null)
         {
             lastSeen = fetch.FolderTopUid;
+        }
+
+        if (ReadStatePass is { } recording)
+        {
+            await recording.RecordAsync(account, fetch, cancellationToken);
         }
 
         await accounts.SaveSyncStateAsync(account.Id, fetch.UidValidity, lastSeen, passError, clock.UtcNow, cancellationToken);
