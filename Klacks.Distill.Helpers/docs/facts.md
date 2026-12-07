@@ -759,7 +759,7 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
 - Result at libsignal v0.106.1 (`pins.txt`, WSL checkout `~/dsm/src/libsignal`): 212 entries (210 crates, "libsignal", the
   Rust standard library 1.98.1), 3.6 MB, byte-identical over two runs, no absolute paths. No crate directory and no upstream
   repository of the stored crates has a NOTICE file (review 2026-12-07).
-- 17 crates are published on crates.io without any licence file (libcrux family, hax-lib, hpke-rs, mp4san family, pbjson,
+- 19 crates are published on crates.io without any licence file (libcrux family, hax-lib, hpke-rs, mp4san family, pbjson,
   pbjson-types, tonic-prost, dyn-clonable). Their texts come from the upstream repository at the commit of their
   `.cargo_vcs_info.json`, nearest folder from the crate path up to the root; stored under `sm/notices/rust-upstream/` with
   `rust-upstream.json` (commit, git blob id and SHA-256 per file; a file from another commit needs a note). Fetched with
@@ -783,7 +783,11 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   x86_64 and aarch64 target folders hold identical files. The aarch64 archive is checked only by sm-build (step "native runtime
   notices", replica 1 of both Windows targets, file under `C:\dsm\tc\llvm-mingw_<arch>\` against `native.json`).
 - Linux: the dynamic libraries are system libraries (not shipped, no notice); sm-build prints them with `readelf -d` (step
-  "dynamic libraries"). The list is recorded here after the first run.
+  "dynamic libraries"). The WSL aarch64 build of 2026-12-05 needs libm, libstdc++, libgcc_s, libc and ld-linux (no libz); the
+  amd64 list is recorded after the first CI run. Statically linked parts on Linux need no notice: libgcc.a and crtbegin.o fall
+  under the GCC Runtime Library Exception, glibc's crt1.o/crti.o under glibc's own link exception. compiler-rt objects also sit
+  in the Linux `libsignal_ffi.a` (inside Rust's compiler_builtins, covered by the Rust standard library entry; the LLVM
+  exception waives attribution for object code).
 - `scripts/generate-third-party-licences.mjs` (helpers part) now also reads `rust-crates.json` and `native.json` (the hash of each
   native text is checked), adds them to `helpers.txt` and the catalogue, and writes `sm/THIRD-PARTY-NOTICES.txt`: a header with
   the AGPL-3.0-only licence, the source URL and the libsignal and mautrix-signal pins (no Distill commit: the file is committed,
@@ -793,3 +797,11 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   "declared; bundled code: … (see the texts)" (boring-sys: MIT; bundled code: Apache-2.0). Sizes: notices file 3.7 MB,
   `helpers.txt` 3.8 MB, catalogue 2.5 MB (was 0.46 MB; most of it is the Rust standard library's COPYRIGHT-library).
   Deterministic over two runs; the web and server parts of the catalogue are unchanged.
+- Review of B3 (2026-12-07): Go licences are now read from every linked package folder up to the module root:
+  `lukechampine.com/adiantum/internal/xchacha` has its own MIT licence (Andreas Auernhammer), linked by distill-wa and distill-sm.
+  `github.com/ncruces/go-sqlite3-wasm/v6` is SQLite translated with wasm2go; its build (`build/build.sh`, `-ffreestanding
+  -nostdlib`) uses no wasi-libc but the minimal C library of `github.com/ncruces/wasm2go` v0.4.22 (`libc-gen/c`, MIT, Nuno
+  Cruces), plus stb_sprintf and Doug Lea's malloc (both public domain); the wasm2go licence is added from
+  `scripts/third-party-licences/upstream/ncruces_wasm2go.txt` with a note. The notices file lists only the distill-sm versions
+  and programs of each module (no "Used by" for Go; Rust crates linked only into Windows or Linux builds are marked), the
+  "bundled code" label is an explicit list (boring-sys, ring) instead of a guess, and the Go standard library carries `PATENTS`.

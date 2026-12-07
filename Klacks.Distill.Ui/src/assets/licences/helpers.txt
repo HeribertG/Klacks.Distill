@@ -32,6 +32,31 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+................................................................................
+
+Additional IP Rights Grant (Patents)
+
+"This implementation" means the copyrightable works distributed by
+Google as part of the Go project.
+
+Google hereby grants to You a perpetual, worldwide, non-exclusive,
+no-charge, royalty-free, irrevocable (except as stated in this section)
+patent license to make, have made, use, offer to sell, sell, import,
+transfer and otherwise run, modify and propagate the contents of this
+implementation of Go, where such license applies only to those patent
+claims, both currently owned or controlled by Google and acquired in
+the future, licensable by Google that are necessarily infringed by this
+implementation of Go.  This grant does not include claims that would be
+infringed only as a consequence of further modification of this
+implementation.  If you or your agent or exclusive licensee institute or
+order or agree to the institution of patent litigation against any
+entity (including a cross-claim or counterclaim in a lawsuit) alleging
+that this implementation of Go or any code incorporated within this
+implementation of Go constitutes direct or contributory patent
+infringement, or inducement of patent infringement, then any patent
+rights granted to you under this License for this implementation of Go
+shall terminate as of the date such litigation is filed.
+
 --------------------------------------------------------------------------------
 
 Package: filippo.io/edwards25519
@@ -298,6 +323,34 @@ in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+................................................................................
+
+The translated code also contains the minimal C library of github.com/ncruces/wasm2go v0.4.22 (libc-gen, MIT, below), stb_sprintf (public domain) and the malloc of Doug Lea (public domain); SQLite itself is in the public domain.
+
+................................................................................
+
+MIT License
+
+Copyright (c) 2026 Nuno Cruces
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -3702,6 +3755,61 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+................................................................................
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Andreas Auernhammer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+The BSD 3-Clause "New" or "Revised" License (BSD)
+
+Copyright (c) 2009 The Go Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 --------------------------------------------------------------------------------
 
 Package: Rust standard library
@@ -3709,8 +3817,6 @@ Version: 1.98.1
 License: MIT OR Apache-2.0 (with the notices of the file)
 Source: https://github.com/rust-lang/rust
 Used by: distill-sm
-
-Copyright notices for The Rust Standard Library
 
 Copyright notices for The Rust Standard Library
 
@@ -32222,7 +32328,7 @@ DEALINGS IN THE SOFTWARE.
 
 Package: adler2
 Version: 2.0.1
-License: 0BSD OR MIT OR Apache-2.0; bundled code: ISC (see the texts)
+License: 0BSD OR MIT OR Apache-2.0
 Source: https://github.com/oyvindln/adler2
 Used by: distill-sm
 
@@ -36688,7 +36794,7 @@ limitations under the License.
 
 Package: boring-sys
 Version: 5.3.0
-License: MIT; bundled code: Apache-2.0 (see the texts)
+License: MIT; bundled code: BoringSSL (Apache-2.0 and others), fiat-crypto (Apache-2.0); see the texts
 Source: https://github.com/signalapp/boring
 Used by: distill-sm
 
@@ -51222,7 +51328,7 @@ Package: iana-time-zone
 Version: 0.1.65
 License: MIT OR Apache-2.0
 Source: https://github.com/strawlab/iana-time-zone
-Used by: distill-sm
+Used by: distill-sm (Linux builds)
 
 Apache License
                         Version 2.0, January 2004
@@ -52613,7 +52719,7 @@ DEALINGS IN THE SOFTWARE.
 
 Package: libcrux-hacl-rs
 Version: 0.0.5
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -52836,7 +52942,7 @@ SOFTWARE.
 
 Package: libcrux-hmac
 Version: 0.0.8
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -53059,7 +53165,7 @@ SOFTWARE.
 
 Package: libcrux-intrinsics
 Version: 0.0.8
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -53282,7 +53388,7 @@ SOFTWARE.
 
 Package: libcrux-ml-kem
 Version: 0.0.10
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -53505,7 +53611,7 @@ SOFTWARE.
 
 Package: libcrux-platform
 Version: 0.0.3
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -53728,7 +53834,7 @@ SOFTWARE.
 
 Package: libcrux-secrets
 Version: 0.0.6
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -53951,7 +54057,7 @@ SOFTWARE.
 
 Package: libcrux-sha2
 Version: 0.0.8
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -54174,7 +54280,7 @@ SOFTWARE.
 
 Package: libcrux-sha3
 Version: 0.0.10
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -54397,7 +54503,7 @@ SOFTWARE.
 
 Package: libcrux-traits
 Version: 0.0.8
-License: Apache-2.0; bundled code: MIT (see the texts)
+License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
 Used by: distill-sm
 
@@ -54620,7 +54726,7 @@ SOFTWARE.
 
 Package: libm
 Version: 0.2.16
-License: MIT; bundled code: Apache-2.0 (see the texts)
+License: MIT
 Source: https://github.com/rust-lang/compiler-builtins
 Used by: distill-sm
 
@@ -55795,7 +55901,7 @@ DEALINGS IN THE SOFTWARE.
 
 Package: macro_rules_attribute
 Version: 0.2.2
-License: Apache-2.0 OR MIT OR Zlib; bundled code: other (see the texts)
+License: Apache-2.0 OR MIT OR Zlib
 Source: https://github.com/danielhenrymantilla/macro_rules_attribute-rs
 Used by: distill-sm
 
@@ -56079,7 +56185,7 @@ SOFTWARE.
 
 Package: memchr
 Version: 2.8.2
-License: Unlicense OR MIT; bundled code: other (see the texts)
+License: Unlicense OR MIT
 Source: https://github.com/BurntSushi/memchr
 Used by: distill-sm
 
@@ -56142,7 +56248,7 @@ For more information, please refer to <http://unlicense.org/>
 
 Package: miniz_oxide
 Version: 0.8.9
-License: MIT OR Zlib OR Apache-2.0; bundled code: other (see the texts)
+License: MIT OR Zlib OR Apache-2.0
 Source: https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
 Used by: distill-sm
 
@@ -57858,7 +57964,7 @@ Package: openssl-probe
 Version: 0.2.1
 License: MIT OR Apache-2.0
 Source: https://github.com/rustls/openssl-probe
-Used by: distill-sm
+Used by: distill-sm (Linux builds)
 
 Apache License
                         Version 2.0, January 2004
@@ -63356,7 +63462,7 @@ DEALINGS IN THE SOFTWARE.
 
 Package: ring
 Version: 0.17.14
-License: Apache-2.0 AND ISC; bundled code: MIT, other (see the texts)
+License: Apache-2.0 AND ISC; bundled code: BoringSSL-derived code (Apache-2.0), fiat-crypto (Apache-2.0), once_cell (MIT OR Apache-2.0); see the texts
 Source: https://github.com/briansmith/ring
 Used by: distill-sm
 
@@ -64408,7 +64514,7 @@ Package: rustls-native-certs
 Version: 0.8.4
 License: Apache-2.0 OR ISC OR MIT
 Source: https://github.com/rustls/rustls-native-certs
-Used by: distill-sm
+Used by: distill-sm (Linux builds)
 
 Rustls is distributed under the following three licenses:
 
@@ -70647,7 +70753,7 @@ THE SOFTWARE.
 
 Package: typenum
 Version: 1.20.1
-License: MIT OR Apache-2.0; bundled code: other (see the texts)
+License: MIT OR Apache-2.0
 Source: https://github.com/paholg/typenum
 Used by: distill-sm
 
@@ -71361,7 +71467,7 @@ DEALINGS IN THE SOFTWARE.
 
 Package: untrusted
 Version: 0.9.0
-License: ISC; bundled code: other (see the texts)
+License: ISC
 Source: https://github.com/briansmith/untrusted
 Used by: distill-sm
 
@@ -71680,7 +71786,7 @@ Package: windows-link
 Version: 0.2.1
 License: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Used by: distill-sm
+Used by: distill-sm (Windows builds)
 
 Apache License
                            Version 2.0, January 2004
@@ -71914,7 +72020,7 @@ Package: windows-sys
 Version: 0.52.0
 License: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Used by: distill-sm
+Used by: distill-sm (Windows builds)
 
 Apache License
                            Version 2.0, January 2004
@@ -72148,7 +72254,7 @@ Package: windows-sys
 Version: 0.61.2
 License: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Used by: distill-sm
+Used by: distill-sm (Windows builds)
 
 Apache License
                            Version 2.0, January 2004
@@ -72382,7 +72488,7 @@ Package: windows-targets
 Version: 0.52.6
 License: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Used by: distill-sm
+Used by: distill-sm (Windows builds)
 
 Apache License
                            Version 2.0, January 2004
@@ -72616,7 +72722,7 @@ Package: windows_aarch64_gnullvm
 Version: 0.52.6
 License: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Used by: distill-sm
+Used by: distill-sm (Windows builds)
 
 Apache License
                            Version 2.0, January 2004

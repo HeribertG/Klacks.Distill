@@ -8,7 +8,8 @@
  * alone would unify features over the whole workspace and pull in the Java and Node bindings; build dependencies and proc macros
  * are left out, they run at build time and are not linked, and they would resolve for the host). Licence, repository and
  * directory of each crate come from `cargo metadata`; the union is written. The packages of the libsignal workspace itself become
- * one entry "libsignal" (each must declare AGPL-3.0-only; the LICENSE at its root); every other crate carries the licence files
+ * one entry "libsignal" (each must declare AGPL-3.0-only; the LICENSE at its root); every entry lists the target triples it is
+ * linked for (field targets, in the order of TRIPLES); every other crate carries the licence files
  * of its directory and of its subfolders up to depth 5 (vendored C sources such as BoringSSL and its fiat code in boring-sys;
  * test-only third-party folders are skipped), with paths relative to the crate. Git crates without such a file fall back to the
  * root of their checkout. A crate published without any licence file takes its texts from the committed upstream store
@@ -177,8 +178,9 @@ function storePath(file) {
 
 function htmlToText(html) {
   return html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(head|script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(td|th)>/gi, '\t')
     .replace(/<\/(p|div|li|h[1-6]|pre|tr|dt|dd|ul|ol|table)>/gi, '\n')
     .replace(/<[^>]*>/g, '')
     .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (all, code) => {
@@ -203,6 +205,7 @@ function rustStdEntry(libsignalDir) {
     version,
     licence: RUST_STD_LICENCE,
     source: 'https://github.com/rust-lang/rust',
+    targets: TRIPLES,
     texts: [{ path: `rust-toolchain:${RUST_STD_COPYRIGHT.join('/')}`, text: htmlToText(readFileSync(file, 'utf8')) }],
   };
 }
@@ -289,7 +292,10 @@ async function verifyUpstream() {
       const { owner, repo } = repoOf(file.repository);
       const response = await fetch(`${GITHUB_RAW}/${owner}/${repo}/${file.commit}/${file.path}`);
       const text = response.ok ? (await response.text()).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim() : null;
-      const ok = text !== null && sha256(text) === file.sha256 && sha256(readText(storePath(file))) === file.sha256;
+      const raw = text === null ? null : await (await fetch(`${GITHUB_RAW}/${owner}/${repo}/${file.commit}/${file.path}`)).arrayBuffer();
+      const blob = raw === null ? null : createHash('sha1').update(`blob ${raw.byteLength}\0`).update(Buffer.from(raw)).digest('hex');
+      const ok = text !== null && sha256(text) === file.sha256 && sha256(readText(storePath(file))) === file.sha256
+        && (!file.blob || blob === file.blob);
       console.log(`${ok ? 'ok    ' : 'FAILED'} ${key}`);
       if (!ok) failed.push(key);
     }
@@ -319,7 +325,8 @@ function linkedCrates(libsignalDir, triple) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.length === 1 && args[0] === VERIFY_FLAG) {
+  if (args.includes(VERIFY_FLAG)) {
+    if (args.length !== 1) throw new Error(`${VERIFY_FLAG} takes no other argument`);
     await verifyUpstream();
     return;
   }
@@ -337,11 +344,14 @@ async function main() {
     byKey.set(key, byKey.has(key) ? null : pkg);
   }
   const packages = new Map();
+  const targetsOf = new Map();
   for (const triple of TRIPLES) {
     for (const key of linkedCrates(libsignalDir, triple)) {
       const pkg = byKey.get(key);
       if (!pkg) throw new Error(`${key} from cargo tree is ${pkg === null ? 'ambiguous' : 'missing'} in cargo metadata`);
       packages.set(key, pkg);
+      if (!targetsOf.has(key)) targetsOf.set(key, []);
+      if (!targetsOf.get(key).includes(triple)) targetsOf.get(key).push(triple);
     }
   }
 
@@ -391,6 +401,7 @@ async function main() {
       version: pkg.version,
       licence: pkg.license ?? pkg.license_file ?? '',
       source: sourceOf(pkg),
+      targets: targetsOf.get(key),
       texts,
     });
   }
@@ -402,6 +413,7 @@ async function main() {
     version: ffiVersion,
     licence: LIBSIGNAL_LICENCE,
     source: 'https://github.com/signalapp/libsignal',
+    targets: TRIPLES,
     texts: textsOf(libsignalDir, [join(libsignalDir, LIBSIGNAL_LICENCE_FILE)]),
   });
   entries.push(rustStdEntry(libsignalDir));
