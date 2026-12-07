@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "Coffre des canaux Distill" },
+  "extDescription": { "message": "Conserve les identifiants web des services affichés par Distill, chiffrés avec votre mot de passe du coffre, et ne remplit un formulaire de connexion que lorsque vous le demandez." },
+  "commandFill": { "message": "Remplir le formulaire de connexion de cet onglet" }
+}

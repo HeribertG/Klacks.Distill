@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "Distill Channel Vault" },
+  "extDescription": { "message": "Keeps the web logins of the services Distill shows, encrypted with your vault password, and fills a login form only when you ask." },
+  "commandFill": { "message": "Fill the login form of this tab" }
+}

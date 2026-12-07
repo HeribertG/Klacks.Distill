@@ -1,0 +1,20 @@
+{
+  "name": "klacks-distill-extension",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": { "node": "^22.22.3 || ^24.15.0" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/node": "22.20.7",
+    "jsdom": "27.4.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

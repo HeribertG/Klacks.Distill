@@ -1,0 +1,5 @@
+{
+  "extName": { "message": "Distill Kanal-Tresor" },
+  "extDescription": { "message": "Bewahrt die Web-Anmeldungen der Dienste auf, die Distill zeigt, verschlüsselt mit deinem Tresor-Passwort, und füllt ein Anmeldeformular nur aus, wenn du es verlangst." },
+  "commandFill": { "message": "Anmeldeformular in diesem Tab ausfüllen" }
+}
