@@ -103,6 +103,33 @@ describe('StepBackSwitchComponent', () => {
     expect(toggle().getAttribute('aria-describedby')).toBe('step-back-a-1-hint step-back-a-1-error');
   });
 
+  it('shows the value of the list again when the list still has the old value after a stored change', async () => {
+    await show();
+
+    await flip();
+    http.expectOne({ method: 'PUT', url: STEP_BACK }).flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne({ method: 'GET', url: LIST }).flush([account()]);
+    fixture.componentRef.setInput('account', account());
+    await settle(fixture);
+
+    expect(toggle().checked).toBe(true);
+  });
+
+  it('puts the switch back when the change is refused because another action already runs on the account', async () => {
+    await show();
+
+    toggle().click();
+    toggle().click();
+    await settle(fixture);
+
+    expect(toggle().checked).toBe(false);
+    http.expectOne({ method: 'PUT', url: STEP_BACK }).flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne({ method: 'GET', url: LIST }).flush([account({ stepBackWhenRead: false })]);
+    fixture.componentRef.setInput('account', account({ stepBackWhenRead: false }));
+    await settle(fixture);
+    expect(toggle().checked).toBe(false);
+  });
+
   it('is locked while another action runs on the account', async () => {
     await show();
     const page = TestBed.inject(MailboxesPageService);
