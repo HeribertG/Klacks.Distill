@@ -6,7 +6,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 
 /// <summary>
 /// The one place that builds the external id of a mail message from the folder's UID validity and the message UID, and reads
-/// both back. A UID is a positive 32-bit number; anything else does not parse.
+/// both back. A UID is a positive 32-bit number; anything else does not parse. <see cref="PrefixOf"/> is the start every id of one
+/// UID validity shares (the separator included, so validity 7 never matches 71).
 /// </summary>
 public static class ExternalMessageId
 {
@@ -14,6 +15,8 @@ public static class ExternalMessageId
     private const int PartCount = 2;
 
     public static string Build(long uidValidity, long uid) => $"{uidValidity}{Separator}{uid}";
+
+    public static string PrefixOf(long uidValidity) => $"{uidValidity}{Separator}";
 
     public static bool TryParse(string externalId, out long uidValidity, out long uid)
     {

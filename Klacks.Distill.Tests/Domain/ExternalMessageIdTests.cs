@@ -34,4 +34,12 @@ public class ExternalMessageIdTests
     {
         ExternalMessageId.TryParse(externalId, out _, out _).ShouldBeFalse();
     }
+
+    [Test]
+    public void The_prefix_of_a_uid_validity_starts_every_id_built_with_it_and_no_id_of_another()
+    {
+        ExternalMessageId.PrefixOf(7).ShouldBe("7:");
+        ExternalMessageId.Build(7, 5).ShouldStartWith(ExternalMessageId.PrefixOf(7));
+        ExternalMessageId.Build(71, 5).ShouldNotStartWith(ExternalMessageId.PrefixOf(7));
+    }
 }
