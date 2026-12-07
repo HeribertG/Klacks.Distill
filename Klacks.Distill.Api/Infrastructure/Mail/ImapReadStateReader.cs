@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// Asks a folder that is open read-only for the flags of the new messages and of the stored notes to check, in one fetch of UID and
 /// FLAGS only (<see cref="FlagsOnly"/>; a flags fetch never sets <c>\Seen</c>, RFC 9051 §6.4.5). The stored UIDs are asked for only
 /// while the folder has the UID validity they were stored under. Nothing to ask sends no command. A failed fetch gives no state and
-/// the failure's type; a cancellation of the pass is passed on.
+/// the failure's type; a cancellation of the pass is passed on, and a cancellation the pass did not ask for (an internal timeout of
+/// the client) counts as a lost connection, so the session is not logged out and the read does not fail on the logout.
 /// </summary>
 internal static class ImapReadStateReader
 {
@@ -44,7 +45,7 @@ internal static class ImapReadStateReader
         {
             return ImapReadStateResult.Nothing with
             {
-                ConnectionLost = ImapConnectionFailures.IsConnectionLevel(exception),
+                ConnectionLost = exception is OperationCanceledException || ImapConnectionFailures.IsConnectionLevel(exception),
                 ErrorType = exception.GetType().Name,
             };
         }

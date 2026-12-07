@@ -146,16 +146,33 @@ public class MailReadStateRepositoryTests
         await MailReadStateSeed.NoteAsync(_account, "6:1", Earlier, Read);
         await MailReadStateSeed.NoteAsync(_account, "6:2", Earlier);
         await MailReadStateSeed.NoteAsync(_account, "7:3", Earlier, Read);
+        await MailReadStateSeed.NoteAsync(_account, "71:5", Earlier, Read);
+        var other = await NoteStateSeed.AccountAsync();
+        await MailReadStateSeed.NoteAsync(other, "6:9", Earlier, Read);
 
         var forgotten = await Repository().ForgetOtherUidValidityAsync(_account, Validity, Now, CancellationToken.None);
 
-        forgotten.ShouldBe(1);
+        forgotten.ShouldBe(2);
         var old = await MailReadStateSeed.ReadAsync(_account, "6:1");
         old.SourceReadState.ShouldBe(SourceReadState.Unknown);
         old.SourceReadUtc.ShouldBeNull();
         old.SourceCheckedUtc.ShouldBe(Now);
         (await MailReadStateSeed.ReadAsync(_account, "6:2")).SourceCheckedUtc.ShouldBeNull();
         (await MailReadStateSeed.ReadAsync(_account, "7:3")).SourceReadState.ShouldBe(SourceReadState.Read);
+        (await MailReadStateSeed.ReadAsync(_account, "71:5")).SourceReadState.ShouldBe(SourceReadState.Unknown);
+        var otherAccount = await MailReadStateSeed.ReadAsync(other, "6:9");
+        otherAccount.SourceReadState.ShouldBe(SourceReadState.Read);
+        otherAccount.SourceReadUtc.ShouldBe(Earlier);
+    }
+
+    [Test]
+    public async Task A_note_received_exactly_at_the_start_of_the_check_window_is_a_candidate()
+    {
+        await MailReadStateSeed.NoteAsync(_account, "7:1", Since);
+
+        var candidates = await ListAsync(Plenty);
+
+        candidates.ShouldBe(["7:1"]);
     }
 
     private static void Read(MessageNote note)

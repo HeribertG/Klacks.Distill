@@ -65,6 +65,16 @@ public class ImapReadStateMapperTests
     }
 
     [Test]
+    public void A_new_mail_already_marked_deleted_is_captured_as_gone_whether_it_was_read_or_not()
+    {
+        var states = ImapReadStateMapper.Captured(
+            [20, 21],
+            [new ImapFlagAnswer(20, MessageFlags.Deleted), new ImapFlagAnswer(21, MessageFlags.Seen | MessageFlags.Deleted)]);
+
+        states.ShouldBe(new Dictionary<long, SourceReadState> { [20] = SourceReadState.Gone, [21] = SourceReadState.Gone });
+    }
+
+    [Test]
     public void Read_and_gone_stay_two_different_states()
     {
         var states = ImapReadStateMapper.Checked([10, 11], [new ImapFlagAnswer(10, MessageFlags.Seen)]);

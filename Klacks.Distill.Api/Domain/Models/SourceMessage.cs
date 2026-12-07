@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// (<see cref="Services.InternetMessageIdRule"/>), null for a chat message or a mail without a usable one; it is mail metadata and,
 /// like the texts, never part of the string form. <see cref="Authentication"/> holds the plain facts of a mail's authentication
 /// headers (<see cref="MailAuthenticationFacts"/>), null for a chat message and for a message not read from a mailbox; it is never
-/// stored and never part of the string form. <see cref="ReadStateAtCapture"/> is what the mailbox said about the message when it was read (read, unread or gone; unknown when it was not asked, for every chat message and for a mail read again from the store); it is written into the note. The string form shows external id, platform and chat context
+/// stored and never part of the string form. <see cref="ReadStateAtCapture"/> is what the mailbox said about the message when it
+/// was read (read, unread or gone; unknown when it was not asked, for every chat message and for a mail read again from the store);
+/// it is written into the note. The string form shows external id, platform and chat context
 /// only, never a text or a name.
 /// </summary>
 public sealed record SourceMessage(

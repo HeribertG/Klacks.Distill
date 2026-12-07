@@ -85,6 +85,20 @@ public class ImapReadStateReaderTests
     }
 
     [Test]
+    public async Task A_cancellation_the_pass_did_not_ask_for_counts_as_a_lost_connection()
+    {
+        var result = await ImapReadStateReader.ReadAsync(
+            new MailReadStateRequest(Validity, [3]), Validity, [20],
+            (_, _) => Task.FromException<IReadOnlyList<ImapFlagAnswer>>(new OperationCanceledException("internal timeout")),
+            CancellationToken.None);
+
+        result.Checked.ShouldBeEmpty();
+        result.Captured.ShouldBeEmpty();
+        result.ErrorType.ShouldBe(nameof(OperationCanceledException));
+        result.ConnectionLost.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_cancelled_pass_is_not_swallowed()
     {
         using var cancelled = new CancellationTokenSource();
