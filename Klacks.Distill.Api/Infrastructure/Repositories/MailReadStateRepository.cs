@@ -14,13 +14,14 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// constraint (read time present exactly for read and gone) always holds, and only on rows whose state changes: an unchanged note
 /// is never written, so a pass never collides with the owner's "mark all shown done" on notes whose state did not move. The
 /// owner's columns (<c>done_utc</c>, <c>kept_open_utc</c>) are never written here. References are read for their account, external
-/// id and receive time only; nothing here selects rows for a model.
+/// id and receive time only; nothing here selects rows for a model. The check candidates are ordered without the note-state rule:
+/// only gone notes come last (their message left the folder), everything else newest received first.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class MailReadStateRepository(DistillDbContext context) : IMailReadStateRepository
 {
-    private const int OpenSourceStatesFirst = 0;
-    private const int SteppedBackSourceStatesAfter = 1;
+    private const int PresentSourceStatesFirst = 0;
+    private const int GoneSourceStatesLast = 1;
 
     public async Task<IReadOnlyList<string>> ListCheckCandidatesAsync(
         Guid accountId, long uidValidity, DateTime receivedSinceUtc, DateTime nowUtc, int take, CancellationToken cancellationToken)
@@ -35,9 +36,7 @@ public sealed class MailReadStateRepository(DistillDbContext context) : IMailRea
                 reference => reference.Id,
                 (note, reference) => new { note.SourceReadState, reference.SourceAccountId, reference.ExternalId, reference.ReceivedUtc })
             .Where(row => row.SourceAccountId == accountId && row.ReceivedUtc >= receivedSinceUtc && row.ExternalId.StartsWith(prefix))
-            .OrderBy(row => row.SourceReadState == SourceReadState.Read || row.SourceReadState == SourceReadState.Gone
-                ? SteppedBackSourceStatesAfter
-                : OpenSourceStatesFirst)
+            .OrderBy(row => row.SourceReadState == SourceReadState.Gone ? GoneSourceStatesLast : PresentSourceStatesFirst)
             .ThenByDescending(row => row.ReceivedUtc)
             .ThenBy(row => row.ExternalId)
             .Take(take)

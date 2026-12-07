@@ -9,7 +9,8 @@ public interface IMailReadStateRepository
     /// <summary>
     /// The external ids of the notes of one mail account whose read state a pass checks: not done, not expired at
     /// <paramref name="nowUtc"/>, received at or after <paramref name="receivedSinceUtc"/>, stored under
-    /// <paramref name="uidValidity"/>. Unknown and unread first, then read and gone; within each, newest received first.
+    /// <paramref name="uidValidity"/>. Gone last, everything else first (unknown, unread and read alike); within each, newest received
+    /// first. The order does not depend on the note-state rule.
     /// </summary>
     Task<IReadOnlyList<string>> ListCheckCandidatesAsync(
         Guid accountId, long uidValidity, DateTime receivedSinceUtc, DateTime nowUtc, int take, CancellationToken cancellationToken);

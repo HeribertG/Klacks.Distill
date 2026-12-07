@@ -374,8 +374,8 @@ Reading is not doing: a note with something to do is `Open` even when its messag
 | POST | `/api/telegram-sign-ins/{signInId}/cancel` | – | **204** the sign-in was ended (Distill disposed its connection; no request is made to Telegram); **404** unknown or already ended |
 
 **Read state (mail).** In every pass of a mail account whose switch is on, Distill asks the mailbox, in the same read-only
-session (`EXAMINE`), once for `UID FLAGS` of the new mails and of up to 500 notes of the last 14 days (open ones first, newest
-first) stored under the folder's current UID validity. `\Seen` = read, no `\Seen` = unread, `\Deleted` or no longer in the folder =
+session (`EXAMINE`), once for `UID FLAGS` of the new mails and of up to 500 notes of the last 14 days (newest first, gone ones
+last) stored under the folder's current UID validity. `\Seen` = read, no `\Seen` = unread, `\Deleted` or no longer in the folder =
 gone. A note's `sourceReadState` changes only when the answer differs (then `sourceReadUtc` and `sourceCheckedUtc` are set); a note
 with an expected action or a deadline stays open whatever the mailbox says. A changed UID validity sets the notes stored under the
 old one to `Unknown`. A failed flags request changes nothing and never fails the pass. Distill never sends `STORE`, `COPY`, `MOVE`,

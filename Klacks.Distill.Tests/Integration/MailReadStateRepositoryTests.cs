@@ -27,7 +27,7 @@ public class MailReadStateRepositoryTests
     }
 
     [Test]
-    public async Task The_candidates_are_the_open_source_states_newest_first_and_then_the_stepped_back_ones()
+    public async Task The_candidates_are_newest_first_whatever_their_read_state_and_the_gone_ones_last()
     {
         await MailReadStateSeed.NoteAsync(_account, "7:1", Now.AddDays(-1));
         await MailReadStateSeed.NoteAsync(_account, "7:2", Now.AddDays(-2), note => note.SourceReadState = SourceReadState.Unread);
@@ -36,7 +36,7 @@ public class MailReadStateRepositoryTests
 
         var candidates = await ListAsync(Plenty);
 
-        candidates.ShouldBe(["7:1", "7:2", "7:3", "7:4"]);
+        candidates.ShouldBe(["7:3", "7:1", "7:2", "7:4"]);
     }
 
     [Test]
