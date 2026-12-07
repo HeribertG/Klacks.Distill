@@ -1,0 +1,68 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Enums;
+using MailKit;
+
+namespace Klacks.Distill.Api.Infrastructure.Mail;
+
+/// <summary>
+/// Turns the answer of one completed flags-only fetch into read states. <c>\Seen</c> is read, its absence unread; a message flagged
+/// <c>\Deleted</c> is gone (it waits for its removal); a UID answered without flags gives no state. A UID of a stored note that the
+/// completed answer does not contain is gone: the message left the folder. A new UID the answer misses gives no state, never gone.
+/// Read and gone are always two different states.
+/// </summary>
+internal static class ImapReadStateMapper
+{
+    /// <param name="checkUids">The UIDs of stored notes that were asked for</param>
+    /// <param name="answers">Every line of the completed answer</param>
+    internal static IReadOnlyDictionary<long, SourceReadState> Checked(IReadOnlyList<long> checkUids, IReadOnlyList<ImapFlagAnswer> answers)
+    {
+        var flagsByUid = FlagsByUid(answers);
+        var states = new Dictionary<long, SourceReadState>();
+        foreach (var uid in checkUids.Distinct())
+        {
+            if (!flagsByUid.TryGetValue(uid, out var flags))
+            {
+                states[uid] = SourceReadState.Gone;
+            }
+            else if (flags is { } known)
+            {
+                states[uid] = StateOf(known);
+            }
+        }
+
+        return states;
+    }
+
+    /// <param name="newUids">The UIDs of the messages read in this pass</param>
+    /// <param name="answers">Every line of the completed answer</param>
+    internal static IReadOnlyDictionary<long, SourceReadState> Captured(IReadOnlyList<long> newUids, IReadOnlyList<ImapFlagAnswer> answers)
+    {
+        var flagsByUid = FlagsByUid(answers);
+        var states = new Dictionary<long, SourceReadState>();
+        foreach (var uid in newUids.Distinct())
+        {
+            if (flagsByUid.TryGetValue(uid, out var flags) && flags is { } known)
+            {
+                states[uid] = StateOf(known);
+            }
+        }
+
+        return states;
+    }
+
+    private static Dictionary<long, MessageFlags?> FlagsByUid(IReadOnlyList<ImapFlagAnswer> answers) =>
+        answers
+            .GroupBy(answer => answer.Uid)
+            .ToDictionary(group => group.Key, group => group.Select(answer => answer.Flags).FirstOrDefault(flags => flags is not null));
+
+    private static SourceReadState StateOf(MessageFlags flags)
+    {
+        if (flags.HasFlag(MessageFlags.Deleted))
+        {
+            return SourceReadState.Gone;
+        }
+
+        return flags.HasFlag(MessageFlags.Seen) ? SourceReadState.Read : SourceReadState.Unread;
+    }
+}
