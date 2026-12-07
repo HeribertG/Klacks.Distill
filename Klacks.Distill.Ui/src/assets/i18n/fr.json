@@ -372,6 +372,7 @@
   "assistant.skill.count-notes": "Compte vos notes",
   "assistant.skill.explain-distill": "Recherche comment fonctionne Distill",
   "assistant.skill.get-assistant-state": "Vérifie les réglages de l'assistant",
+  "assistant.skill.get-channel-setup": "Consulte le guide des canaux",
   "assistant.skill.get-note": "Ouvre une note",
   "assistant.skill.get-pipeline-status": "Vérifie l'état du traitement",
   "assistant.skill.get-token-budget": "Vérifie le budget de tokens",

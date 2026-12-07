@@ -352,7 +352,8 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("ChatGPT and claude.ai cannot reach Distill");
         text.ShouldContain("30 days");
         text.ShouldContain("24 hours");
-        text.ShouldContain("eleven of the assistant's twelve read skills");
+        text.ShouldContain("eleven of the assistant's thirteen read skills");
+        text.ShouldContain("the channel setup guide are left out");
         text.ShouldContain("leaves such an account out");
         text.ShouldContain("marked as foreign data");
         text.ShouldContain("20 failed sign-ins");
@@ -556,5 +557,14 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("choose Mail");
         text.ShouldContain("Kanal mit Hilfe hinzufügen");
         text.ShouldContain("the owner opens the confirmation page of his server himself");
+    }
+
+    [Test]
+    public void The_assistant_nugget_names_the_channel_guide_read_skill()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo);
+
+        text.ShouldContain(AssistantSkillNames.GetChannelSetup);
+        text.ShouldContain("channel setup guide");
     }
 }

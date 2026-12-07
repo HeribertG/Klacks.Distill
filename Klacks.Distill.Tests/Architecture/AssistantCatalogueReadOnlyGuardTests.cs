@@ -22,18 +22,18 @@ namespace Klacks.Distill.Tests.Architecture;
 /// facing read repository, the usage reader, the settings provider, the clock, the knowledge catalogue and the handler of a query
 /// (a request type of <c>Application.Queries</c>, never of <c>Application.Commands</c>). Each allowed interface has reader-named
 /// methods only (List, Search, Find, Count, Get), so a write method added later to one of them fails here. The count of skill types
-/// is pinned to the nine of delivery 1 plus count_notes and get_assistant_state (delivery 3) and list_owner_notifications (delivery 5); another read skill is a conscious change of
+/// is pinned to the nine of delivery 1 plus count_notes and get_assistant_state (delivery 3) and list_owner_notifications (delivery 5) plus get_channel_setup (channel guide); another read skill is a conscious change of
 /// this test. The action skills (<see cref="IAssistantActionSkill"/>, delivery 3) say honestly that they are not read-only and take
 /// nothing but the proposer: never the executor, the mediator, a command handler or a write repository; a read skill may not take the
 /// proposer. Proven by bad samples (a skill that
 /// declares itself writable, one that takes the usage repository, one that takes the handler of a command). The catalogue itself
-/// refuses a writable skill (<c>AssistantSkillCatalogueTests</c>) and the application resolves twelve read-only skills
+/// refuses a writable skill (<c>AssistantSkillCatalogueTests</c>) and the application resolves thirteen read-only skills
 /// (<c>AssistantSkillRegistrationTests</c>).
 /// </summary>
 [TestFixture]
 public class AssistantCatalogueReadOnlyGuardTests
 {
-    private const int ReadSkillCount = 12;
+    private const int ReadSkillCount = 13;
     private const int ActionSkillCount = 9;
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 

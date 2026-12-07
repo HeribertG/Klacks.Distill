@@ -15,7 +15,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 public sealed class ExplainDistillSkill(DistillKnowledgeCatalogue knowledge) : IAssistantSkill
 {
     private const string Text =
-        "Explain Distill itself (what the assistant can do, what goes to the model, pseudonymisation, history, notes and their states, retention, AI exclusion, token budget, sources, automatic reading and its interval, the notifications to the owner, external AI tools that connect to Distill). Use it for every question about how Distill works.";
+        "Explain Distill itself (what the assistant can do, what goes to the model, pseudonymisation, history, notes and their states, retention, AI exclusion, token budget, sources, the channel setup guide, automatic reading and its interval, the notifications to the owner, external AI tools that connect to Distill). Use it for every question about how Distill works.";
 
     private const string TopicText = "The topic to explain.";
 

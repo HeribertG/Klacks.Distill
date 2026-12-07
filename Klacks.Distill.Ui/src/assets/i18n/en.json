@@ -372,6 +372,7 @@
   "assistant.skill.count-notes": "Counting your notes",
   "assistant.skill.explain-distill": "Looking up how Distill works",
   "assistant.skill.get-assistant-state": "Checks the assistant settings",
+  "assistant.skill.get-channel-setup": "Checking the channel guide",
   "assistant.skill.get-note": "Opening a note",
   "assistant.skill.get-pipeline-status": "Checking the state of the processing",
   "assistant.skill.get-token-budget": "Checking the token budget",

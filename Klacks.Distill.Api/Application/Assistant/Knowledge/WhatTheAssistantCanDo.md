@@ -9,6 +9,7 @@ It can:
 - count the owner's notes (numbers only, by state, kind, importance, account, deadline and day; a day is the owner's local day, so "today" means today in the installation's time zone);
 - report the state of the pipeline (does a pass run, whether automatic reading is on and how often, how the last pass ended, how many notes are open, stepped back and done);
 - list the source accounts with their kind, mode, last sync and last error code;
+- tell where the channel setup guide stands (get_channel_setup): which kinds of channels Distill can read here, which the owner chose, connected, skipped or still has open (see "channel setup guide");
 - list failed messages and bulk messages;
 - report today's token use against the daily token budget;
 - list and explain Distill's own notifications to the owner (list_owner_notifications: which situations are open, whether the Telegram channel works, whether it is quiet now and when the next message may go); it cannot send them;
