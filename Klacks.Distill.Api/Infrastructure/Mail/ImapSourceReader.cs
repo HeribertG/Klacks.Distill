@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using MailKit;
 using MailKit.Search;
@@ -12,13 +13,16 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// mailbox changes, not even the seen flag. Transport encryption is mandatory. Without a stored position under the folder's UID
 /// validity the read covers the last <see cref="ImapDefaults.InitialBackfillDays"/> days; with one it covers the UIDs above it. The
 /// folder's top UID (taken when it is opened, before the search) is returned, so a pass that read nothing can store it as the position.
+/// With a read-state request it asks, in the same session, once for UID and FLAGS of the new messages and of the stored notes to
+/// check (<see cref="ImapReadStateReader"/>); that fetch changes nothing either, and its failure is logged by account id and
+/// exception type and never fails the read.
 /// </summary>
 /// <param name="timeProvider">Clock for the first-run window</param>
 /// <param name="logger">Logs an unreadable message by account id, UID and exception type, never by content</param>
 public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSourceReader> logger) : ISourceReader
 {
     public async Task<SourceFetchResult> FetchNewAsync(
-        SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
+        SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken, MailReadStateRequest? readState = null)
     {
         using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, credential, cancellationToken);
         var folder = session.Folder;
@@ -52,8 +56,36 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
                 unreadableUid, account.Id, collected.UnreadableErrorType);
         }
 
-        await session.DisconnectAsync(cancellationToken);
-        return new SourceFetchResult(uidValidity, collected.Messages, collected.UnreadableUid, folderTopUid);
+        var messages = collected.Messages;
+        IReadOnlyDictionary<long, SourceReadState>? checkedStates = null;
+        var connectionLost = false;
+        if (readState is not null)
+        {
+            var flags = await ImapReadStateReader.ReadAsync(
+                readState,
+                uidValidity,
+                messages.Select(message => message.Uid).ToList(),
+                async (ids, token) => (await folder.FetchAsync(
+                        ids.Select(id => new UniqueId((uint)id)).ToList(), ImapReadStateReader.FlagsOnly, token))
+                    .Select(summary => new ImapFlagAnswer(summary.UniqueId.Id, summary.Flags))
+                    .ToList(),
+                cancellationToken);
+            if (flags.ErrorType is { } flagsError)
+            {
+                logger.LogWarning("Read state of source account {AccountId} could not be read: {ErrorType}", account.Id, flagsError);
+            }
+
+            messages = ImapReadStateReader.WithCaptureStates(messages, flags.Captured);
+            checkedStates = flags.Checked;
+            connectionLost = flags.ConnectionLost;
+        }
+
+        if (!connectionLost)
+        {
+            await session.DisconnectAsync(cancellationToken);
+        }
+
+        return new SourceFetchResult(uidValidity, messages, collected.UnreadableUid, folderTopUid, checkedStates);
     }
 
     public async Task<StoredMessageFetch> FetchStoredAsync(

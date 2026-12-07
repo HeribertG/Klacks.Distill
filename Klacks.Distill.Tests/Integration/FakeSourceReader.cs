@@ -41,8 +41,18 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal int StoredAccessTokenRejections { get; set; }
 
-    public Task<SourceFetchResult> FetchNewAsync(SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
+    internal long CurrentUidValidity { get; set; } = UidValidity;
+
+    internal Dictionary<long, SourceReadState> ReadStates { get; } = [];
+
+    internal bool ReadStateFails { get; set; }
+
+    internal List<MailReadStateRequest?> ReceivedReadStateRequests { get; } = [];
+
+    public Task<SourceFetchResult> FetchNewAsync(
+        SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken, MailReadStateRequest? readState = null)
     {
+        ReceivedReadStateRequests.Add(readState);
         ReadAccountIds.Add(account.Id);
         ReadOrder?.Add(account.Id);
         ReceivedCredentials.Add(credential);
@@ -80,7 +90,24 @@ internal sealed class FakeSourceReader : ISourceReader
             FetchedUids.Add(message.Uid);
         }
 
-        return Task.FromResult(new SourceFetchResult(UidValidity, readable, unreadableUid, FolderTopUid));
+        if (readState is null)
+        {
+            return Task.FromResult(new SourceFetchResult(CurrentUidValidity, readable, unreadableUid, FolderTopUid));
+        }
+
+        if (ReadStateFails)
+        {
+            return Task.FromResult(new SourceFetchResult(
+                CurrentUidValidity, readable, unreadableUid, FolderTopUid, new Dictionary<long, SourceReadState>()));
+        }
+
+        var captured = readable
+            .Select(message => ReadStates.TryGetValue(message.Uid, out var state) ? message with { ReadStateAtCapture = state } : message)
+            .ToList();
+        var checkedStates = readState.UidValidity == CurrentUidValidity
+            ? readState.CheckUids.Distinct().ToDictionary(uid => uid, uid => ReadStates.GetValueOrDefault(uid, SourceReadState.Gone))
+            : new Dictionary<long, SourceReadState>();
+        return Task.FromResult(new SourceFetchResult(CurrentUidValidity, captured, unreadableUid, FolderTopUid, checkedStates));
     }
 
     public Task<StoredMessageFetch> FetchStoredAsync(
