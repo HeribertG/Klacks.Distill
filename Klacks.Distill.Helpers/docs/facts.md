@@ -741,3 +741,82 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   whatsmeow's store.
 - Root module: the module set of `go list -deps ./cmd/...` is identical before and after (the package set gains only `wa/walog`), so
   the helpers' licence notices are unchanged.
+
+## 2026-12-07 Rust crate notices (plan B, task B2)
+
+- `sm/scripts/rust-notices.mjs` lists the crates with `cargo tree -p libsignal-ffi -e normal,no-proc-macro --target <triple>
+  --locked --offline` per triple (the same command shape as `build-linux.sh:94`/`build-windows.ps1:147`), not with
+  `cargo metadata --filter-platform` as the plan said: `cargo metadata` unifies features over the whole libsignal workspace and
+  pulls in the Java and Node bindings. Build dependencies and proc macros are left out: they are not linked, and cargo resolves
+  them for the host, so a list with them would differ between hosts (review 2026-12-07: `winapi` via the build-only `fslock`).
+  `cargo metadata` only supplies licence, repository and directory. Two arguments (checkout, output); cargo, rustup and the
+  registry come from the environment.
+- The Rust standard library is linked into every staticlib and is not in `cargo tree`: the script adds it from the pinned
+  toolchain's `share/doc/rust/COPYRIGHT-library.html` (as text; `rustc --version` must equal `rust_version` of `pins.txt`).
+- Licence files are read up to depth 5 below each crate, skipping `googletest`, `benchmark` and `wycheproof_testvectors`:
+  `boring-sys` then carries `deps/boringssl/LICENSE` and `deps/boringssl/third_party/fiat/LICENSE` (fiat-crypto, compiled into
+  libcrypto by `crypto/curve25519/curve25519.cc` and `crypto/fipsmodule/ec/p256.cc.inc`; the BoringSSL LICENSE does not cover it).
+- Result at libsignal v0.106.1 (`pins.txt`, WSL checkout `~/dsm/src/libsignal`): 212 entries (210 crates, "libsignal", the
+  Rust standard library 1.98.1), 3.6 MB, byte-identical over two runs, no absolute paths. No crate directory and no upstream
+  repository of the stored crates has a NOTICE file (review 2026-12-07).
+- 19 crates are published on crates.io without any licence file (libcrux family, hax-lib, hpke-rs, mp4san family, pbjson,
+  pbjson-types, tonic-prost, dyn-clonable). Their texts come from the upstream repository at the commit of their
+  `.cargo_vcs_info.json`, nearest folder from the crate path up to the root; stored under `sm/notices/rust-upstream/` with
+  `rust-upstream.json` (commit, git blob id and SHA-256 per file; a file from another commit needs a note). Fetched with
+  `--fetch-upstream` (GitHub API, redirects followed); `--verify-upstream` fetches all again and compares (12 files ok on
+  2026-12-07). CI and normal runs read only these committed files. Moved repositories: hacspec/hax → pereq-dev/hax,
+  cryspen/libcrux → celabshq/libcrux, privacyresearchgroup/mp4san → signalapp/mp4san, hyperium/tonic → grpc/grpc-rust.
+- `hpke-rs` and `hpke-rs-crypto` 0.7.0 declare MPL-2.0, but celabshq/libcrux at `c5fb80f` holds only Apache-2.0 and MIT texts.
+  They carry the standard MPL-2.0 text from spdx/license-list-data v3.29.0 (`31ba1a5`), with a note naming the source location
+  (MPL 3.2(a)).
+- Drift check: sm-build, job linux-amd64 replica 1, after the build: `cargo fetch --locked` (all platforms), the script, then a
+  comparison; on a difference the job prints the changed `name@version` lines and uploads the generated file (artifact
+  `rust-crates`), which is authoritative because the committed file was made on an aarch64 host.
+
+## 2026-12-07 native runtimes and the notices file (plan B, task B3)
+
+- Windows: `build-windows.ps1:178` links `libc++.a`, `libunwind.a` and `libwinpthread.a` statically; every mingw program also
+  carries the MinGW-w64 runtime (CRT startup, libmingwex). Notices from the pinned llvm-mingw 20261202 archives
+  (`sm/notices/native.json`, texts in `sm/notices/native/`): the root `LICENSE.TXT` (LLVM, Apache-2.0 WITH LLVM-exception,
+  covers libc++, libc++abi, libunwind and compiler-rt), `COPYING.MinGW-w64-runtime.txt` (the file mingw-w64 itself names for
+  binaries) and `COPYING.winpthreads.txt` (MIT). Read from the x86_64 archive (`89853ce…`) on 2026-12-07; inside it the
+  x86_64 and aarch64 target folders hold identical files. The aarch64 archive is checked only by sm-build (step "native runtime
+  notices", replica 1 of both Windows targets, file under `C:\dsm\tc\llvm-mingw_<arch>\` against `native.json`).
+- Linux: the dynamic libraries are system libraries (not shipped, no notice); sm-build prints them with `readelf -d` (step
+  "dynamic libraries"). The WSL aarch64 build of 2026-12-05 needs libm, libstdc++, libgcc_s, libc and ld-linux (no libz); sm-build
+  47806413771 (2026-12-07, main `f9d28aa8`) shows the same set on linux-amd64 and linux-arm64: ld-linux, libc, libgcc_s, libm,
+  libstdc++. The same run passed the Rust drift check on amd64 (the aarch64-made `rust-crates.json` is identical) and the
+  native runtime check on both Windows archives. Statically linked parts on Linux need no notice: libgcc.a and crtbegin.o fall
+  under the GCC Runtime Library Exception, glibc's crt1.o/crti.o under glibc's own link exception. compiler-rt objects also sit
+  in the Linux `libsignal_ffi.a` (inside Rust's compiler_builtins, covered by the Rust standard library entry; the LLVM
+  exception waives attribution for object code).
+- `scripts/generate-third-party-licences.mjs` (helpers part) now also reads `rust-crates.json` and `native.json` (the hash of each
+  native text is checked), adds them to `helpers.txt` and the catalogue, and writes `sm/THIRD-PARTY-NOTICES.txt`: a header with
+  the AGPL-3.0-only licence, the source URL and the libsignal and mautrix-signal pins (no Distill commit: the file is committed,
+  the commit of a build goes into the release notes), then libsignal and mautrix-signal, the Go standard library and Go modules
+  of distill-sm, the Rust crates and the Rust standard library, the Windows-only runtimes. Go modules now also carry `PATENTS`
+  files (golang.org/x/*, protobuf; open since B1). Crates with bundled foreign code carry an explicit label (see the
+  review note below). Sizes: notices file 3.7 MB,
+  `helpers.txt` 3.8 MB, catalogue 2.5 MB (was 0.46 MB; most of it is the Rust standard library's COPYRIGHT-library).
+  Deterministic over two runs; the web and server parts of the catalogue are unchanged.
+- Review of B3 (2026-12-07): Go licences are now read from every linked package folder up to the module root:
+  `lukechampine.com/adiantum/internal/xchacha` has its own MIT licence (Andreas Auernhammer), linked by distill-wa and distill-sm.
+  `github.com/ncruces/go-sqlite3-wasm/v6` is SQLite translated with wasm2go; its build (`build/build.sh`, `-ffreestanding
+  -nostdlib`) uses no wasi-libc but the minimal C library of `github.com/ncruces/wasm2go` v0.4.22 (`libc-gen/c`, MIT, Nuno
+  Cruces), plus stb_sprintf and Doug Lea's malloc (both public domain); the wasm2go licence is added from
+  `scripts/third-party-licences/upstream/ncruces_wasm2go.txt` with a note. The notices file lists only the distill-sm versions
+  and programs of each module (no "Used by" for Go; Rust crates linked only into Windows or Linux builds are marked), the
+  "bundled code" label is an explicit list (boring-sys, ring) instead of a guess, and the Go standard library carries `PATENTS`.
+
+## 2026-12-07 release draft (plan B, task B4)
+
+- `sm-build` takes the input `release_tag` (`distill-sm-vYYYY.MM.N`). With it, replica 1 of every target uploads its helper as
+  artifact `bin-<target>`; the job `draft` runs only when every build and the replica comparison succeeded, checks each binary
+  against the compared `bin_sha256`, writes `SHA256SUMS`, adds `THIRD-PARTY-NOTICES.txt` and creates a GitHub release draft
+  (`--draft --latest=false --target <commit>`). Nothing is published and no tag exists until the owner publishes the draft.
+- Guards: the tag format is checked first in `check` and again in `draft`; an existing release (draft or published) or git tag
+  with that name stops the job (the release list is read fail-closed, GitHub allows several drafts with one tag name); after
+  creating, the job requires a draft with exactly 6 assets and deletes its own incomplete draft on failure. Release runs have
+  their own concurrency group and are not cancelled by a later dispatch.
+- Release assets carry no executable bit: the server install has to `chmod +x` the linux binary.
+- The notes link to the source tree at the commit; the link works once the repository is public.

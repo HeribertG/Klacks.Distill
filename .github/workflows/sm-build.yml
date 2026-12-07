@@ -2,8 +2,9 @@
 # distill-sm (Klacks.Distill.Helpers/sm): four native targets, each built twice (replicas 1 and 2, same fixed root), then the
 # hashes of libsignal_ffi.a, of the helper and of the probe are compared. Each build job first runs go vet, go test (with -race
 # on Linux) and the Signal guard against the freshly built libsignal_ffi.a (inside the build scripts: the tests link it), then
-# checks the helper's build info and starts it once. Only hashes are kept, never a binary (the notices are a separate plan).
-# Manual only until the build is green.
+# checks the helper's build info and starts it once. Only hashes are kept. With release_tag (distill-sm-vYYYY.MM.N), the job draft
+# uploads the replica-1 binaries of the four targets, SHA256SUMS and THIRD-PARTY-NOTICES.txt as a GitHub release DRAFT, but only
+# when both replicas of every target are identical; the owner publishes it. Manual only.
 name: sm-build
 on:
   workflow_dispatch:
@@ -12,11 +13,15 @@ on:
         description: 'Also run sm-probe against the server once per target and print only the device-link URL prefix and "ok"'
         type: boolean
         default: false
+      release_tag:
+        description: 'Create a release draft with this tag (distill-sm-vYYYY.MM.N); empty: no draft'
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
-  group: sm-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: sm-build-${{ github.ref }}-${{ inputs.release_tag }}
+  cancel-in-progress: ${{ inputs.release_tag == '' }}
 env:
   GOTOOLCHAIN: local
   GO_VERSION: '1.27.4'
@@ -28,6 +33,16 @@ jobs:
       run:
         working-directory: Klacks.Distill.Helpers/sm
     steps:
+      - name: release tag format
+        if: inputs.release_tag != ''
+        working-directory: .
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^distill-sm-v[0-9]{4}\.[0-9]{2}\.[0-9]+$ ]]; then
+            echo "release_tag must look like distill-sm-v2026.12.1, got: $RELEASE_TAG"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -130,6 +145,48 @@ jobs:
       - name: build, vet, test and guard (linux)
         if: matrix.os == 'linux'
         run: bash Klacks.Distill.Helpers/sm/scripts/build-linux.sh ${{ matrix.arch }} /opt/dsm true
+      # The committed Rust crate notices (sm/notices/rust-crates.json) must match the pinned libsignal: cargo fetch without a target
+      # fills the registry for all four triples, the script then reads only local files (the upstream store is committed).
+      - name: Rust crate notices drift (linux-amd64 r1)
+        if: matrix.target == 'linux-amd64' && matrix.replica == 1
+        run: |
+          export RUSTUP_HOME=/opt/dsm/rustup CARGO_HOME=/opt/dsm/cargo PATH="/opt/dsm/cargo/bin:$PATH"
+          (cd /opt/dsm/src/libsignal && cargo fetch --locked)
+          node Klacks.Distill.Helpers/sm/scripts/rust-notices.mjs /opt/dsm/src/libsignal "$RUNNER_TEMP/rust-crates.json"
+          committed=Klacks.Distill.Helpers/sm/notices/rust-crates.json
+          if ! cmp -s "$committed" "$RUNNER_TEMP/rust-crates.json"; then
+            keys() { node -e 'for (const e of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(`${e.name}@${e.version} ${e.licence} ${(e.targets ?? []).join(",")} ${require("crypto").createHash("sha256").update(JSON.stringify(e.texts)).digest("hex").slice(0, 16)}`)' "$1"; }
+            diff <(keys "$committed") <(keys "$RUNNER_TEMP/rust-crates.json") || true
+            echo "::error title=rust-crates.json::differs from the pinned libsignal; the generated file is the artifact rust-crates (CI file is authoritative)"
+            exit 1
+          fi
+      - name: upload generated Rust crate notices on drift
+        if: failure() && matrix.target == 'linux-amd64' && matrix.replica == 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-crates
+          path: ${{ runner.temp }}/rust-crates.json
+          if-no-files-found: ignore
+          retention-days: 3
+      # Shared libraries the Linux helper needs at run time (system libraries, not shipped, so no notice); recorded in facts.md.
+      - name: dynamic libraries (linux)
+        if: matrix.os == 'linux' && matrix.replica == 1
+        run: readelf -d '${{ matrix.root }}/out/${{ matrix.exe }}' | grep NEEDED
+      # The runtime notices in sm/notices/native.json must be the files of the pinned llvm-mingw archive that was just used.
+      - name: native runtime notices (windows r1)
+        if: matrix.os == 'windows' && matrix.replica == 1
+        shell: pwsh
+        run: |
+          $notices = 'Klacks.Distill.Helpers/sm/notices'
+          foreach ($e in (Get-Content -Raw "$notices/native.json" | ConvertFrom-Json)) {
+            $inner = $e.archives."llvm-mingw_${{ matrix.arch }}"
+            $file = Join-Path '${{ matrix.root }}\tc\llvm-mingw_${{ matrix.arch }}' $inner
+            $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
+            if ($hash -ne $e.sha256) { throw "$($e.name): $inner is $hash, native.json says $($e.sha256)" }
+            $committed = (Get-FileHash -Algorithm SHA256 (Join-Path $notices $e.file)).Hash.ToLowerInvariant()
+            if ($committed -ne $e.sha256) { throw "$($e.name): committed $($e.file) is $committed, native.json says $($e.sha256)" }
+            Write-Host "$($e.name): $inner ok"
+          }
       - name: helper build info (windows)
         if: matrix.os == 'windows'
         shell: pwsh
@@ -171,6 +228,24 @@ jobs:
         with:
           name: hashes-${{ matrix.target }}-r${{ matrix.replica }}
           path: ${{ matrix.root }}/out/hashes.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: release binary (windows r1)
+        if: inputs.release_tag != '' && matrix.replica == 1 && matrix.os == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\bin" | Out-Null
+          Copy-Item '${{ matrix.root }}\out\${{ matrix.exe }}' "$env:RUNNER_TEMP\bin\distill-sm-${{ matrix.target }}.exe"
+      - name: release binary (linux r1)
+        if: inputs.release_tag != '' && matrix.replica == 1 && matrix.os == 'linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp '${{ matrix.root }}/out/${{ matrix.exe }}' "$RUNNER_TEMP/bin/distill-sm-${{ matrix.target }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release_tag != '' && matrix.replica == 1
+        with:
+          name: bin-${{ matrix.target }}
+          path: ${{ runner.temp }}/bin/
           if-no-files-found: error
           retention-days: 7
 
@@ -218,3 +293,89 @@ jobs:
             echo "$target: $result (distill-sm $bin1 / $bin2, sm-probe $probe1 / $probe2, ffi $ffi1 / $ffi2)"
           done
           exit "$status"
+  # A draft only: nothing is published and no tag is created until the owner publishes it. The server deploy reads the draft.
+  draft:
+    needs: [build, compare]
+    if: inputs.release_tag != '' && needs.build.result == 'success' && needs.compare.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: release tag format
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^distill-sm-v[0-9]{4}\.[0-9]{2}\.[0-9]+$ ]]; then echo "bad release_tag"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bin-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: hashes-*-r1
+          path: hashes
+      - name: SHA256SUMS against the compared hashes
+        run: |
+          value() { awk -F= -v k="$2" '$1 == k { sub(/\r$/, "", $2); print $2 }' "$1"; }
+          cd release
+          for target in windows-amd64 windows-arm64 linux-amd64 linux-arm64; do
+            file="distill-sm-$target"; case "$target" in windows-*) file="$file.exe" ;; esac
+            want="$(value "../hashes/hashes-$target-r1/hashes.txt" bin_sha256)"
+            got="$(sha256sum "$file" | awk '{ print $1 }')"
+            if [ -z "$want" ] || [ "$got" != "$want" ]; then echo "::error title=$file::sha256 $got, compared build says $want"; exit 1; fi
+          done
+          sha256sum distill-sm-* > SHA256SUMS
+          cp ../Klacks.Distill.Helpers/sm/THIRD-PARTY-NOTICES.txt .
+          cat SHA256SUMS
+      - name: no release and no tag with this name yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          existing="$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[].tag_name')"
+          if grep -qxF "$RELEASE_TAG" <<< "$existing"; then
+            echo "::error::a release with tag $RELEASE_TAG exists already (draft or published)"
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null 2>&1; then
+            echo "::error::the git tag $RELEASE_TAG exists already"
+            exit 1
+          fi
+      - name: create the draft
+        id: create
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin() { awk -v n="$1" '$1 == n { print $2 }' Klacks.Distill.Helpers/sm/scripts/pins.txt; }
+          {
+            echo "distill-sm, the linked-device helper of Klacks Distill, built from commit $GITHUB_SHA."
+            echo
+            echo "- Licence: AGPL-3.0-only; third-party notices in THIRD-PARTY-NOTICES.txt (keep it next to the binary)."
+            echo "- Source: https://github.com/$GH_REPO/tree/$GITHUB_SHA/Klacks.Distill.Helpers/sm"
+            echo "- libsignal $(pin libsignal_version) at $(pin libsignal_commit) (https://github.com/signalapp/libsignal, AGPL-3.0-only)"
+            echo "- mautrix-signal at $(pin mautrix_commit) (https://github.com/mautrix/signal, AGPL-3.0-or-later)"
+            echo "- Reproducible: two independent builds per target produced identical binaries (sm-build run $GITHUB_RUN_ID)."
+            echo "- Check the download against SHA256SUMS; installation: Klacks.Distill.Helpers/README.md."
+          } > notes.md
+          echo "started=true" >> "$GITHUB_OUTPUT"
+          gh release create "$RELEASE_TAG" --draft --latest=false --target "$GITHUB_SHA" --title "distill-sm $RELEASE_TAG" \
+            --notes-file notes.md release/distill-sm-* release/SHA256SUMS release/THIRD-PARTY-NOTICES.txt
+          summary="$(gh release view "$RELEASE_TAG" --json isDraft,assets --jq '"\(.isDraft) \(.assets | length)"')"
+          echo "draft and asset count: $summary"
+          if [ "$summary" != "true 6" ]; then echo "::error::expected a draft with 6 assets, got: $summary"; exit 1; fi
+      - name: remove the incomplete draft
+        if: failure() && steps.create.outputs.started == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft | grep -qx true; then
+            gh release delete "$RELEASE_TAG" --yes
+            echo "removed the incomplete draft $RELEASE_TAG"
+          fi
