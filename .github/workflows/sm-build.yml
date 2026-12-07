@@ -140,7 +140,7 @@ jobs:
           node Klacks.Distill.Helpers/sm/scripts/rust-notices.mjs /opt/dsm/src/libsignal "$RUNNER_TEMP/rust-crates.json"
           committed=Klacks.Distill.Helpers/sm/notices/rust-crates.json
           if ! cmp -s "$committed" "$RUNNER_TEMP/rust-crates.json"; then
-            keys() { node -e 'for (const e of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(`${e.name}@${e.version} ${e.licence} ${e.texts.length}`)' "$1"; }
+            keys() { node -e 'for (const e of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(`${e.name}@${e.version} ${e.licence} ${(e.targets ?? []).join(",")} ${require("crypto").createHash("sha256").update(JSON.stringify(e.texts)).digest("hex").slice(0, 16)}`)' "$1"; }
             diff <(keys "$committed") <(keys "$RUNNER_TEMP/rust-crates.json") || true
             echo "::error title=rust-crates.json::differs from the pinned libsignal; the generated file is the artifact rust-crates (CI file is authoritative)"
             exit 1

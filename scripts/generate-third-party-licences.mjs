@@ -49,9 +49,16 @@ const SM_BUNDLED = {
   'boring-sys': 'BoringSSL (Apache-2.0 and others), fiat-crypto (Apache-2.0); see the texts',
   ring: 'BoringSSL-derived code (Apache-2.0), fiat-crypto (Apache-2.0), once_cell (MIT OR Apache-2.0); see the texts',
 };
+const SM_RUST_STD = 'Rust standard library';
+const SM_REVIEWED_TEXTS = [
+  'adler2', 'libcrux-hacl-rs', 'libcrux-hmac', 'libcrux-intrinsics', 'libcrux-ml-kem', 'libcrux-platform', 'libcrux-secrets',
+  'libcrux-sha2', 'libcrux-sha3', 'libcrux-traits', 'libm', 'macro_rules_attribute', 'memchr', 'miniz_oxide', 'typenum', 'untrusted',
+];
 const GO_UPSTREAM = {
   'github.com/ncruces/go-sqlite3-wasm/v6': {
+    version: 'v6.7.35401',
     file: 'ncruces_wasm2go.txt',
+    sha256: 'f4709d183ffd1d51f95880829e2529c3f20e5bf7d5baabc4400dab16fa628a1e',
     note: 'The translated code also contains the minimal C library and the TLSF allocator of github.com/ncruces/wasm2go v0.4.22 '
       + '(libc-gen, MIT, below); the rest is SQLite with its extensions (public domain) and the own code of the module (MIT-0).',
   },
@@ -119,9 +126,9 @@ const read = (path) => readFileSync(path, 'utf8').replace(/^﻿/, '').replace(/\
 const filesIn = (dir, pattern) => readdirSync(dir, { withFileTypes: true })
   .filter((entry) => entry.isFile() && pattern.test(entry.name)).map((entry) => join(dir, entry.name)).sort();
 
-function entry({ name, version, licence, source, usedBy, programs, texts }) {
+function entry({ name, version, licence, source, usedBy, texts }) {
   if (texts.length === 0) throw new Error(`No licence text for ${name} ${version}`);
-  return { name, version, licence, source, usedBy, programs, texts };
+  return { name, version, licence, source, usedBy, texts };
 }
 
 function asText({ name, version, licence, source, usedBy, texts }) {
@@ -254,14 +261,19 @@ function smRustEntries() {
   return crates.map(({ name, version, licence, source, targets, texts }) => {
     const bundled = SM_BUNDLED[name];
     const onlyFor = targets.every((triple) => triple.includes('windows')) ? SM_WINDOWS_ONLY
-      : targets.every((triple) => triple.includes('linux')) ? SM_LINUX_ONLY : SM_PROGRAM;
+      : targets.every((triple) => triple.includes('linux')) ? SM_LINUX_ONLY : undefined;
+    const declared = licence.split(/[\s()/]+/).map((id) => id.replace(/-(only|or-later)$|\+$/, ''));
+    const unexpected = texts.map(({ text }) => { try { return classify(text); } catch { return 'unknown'; } })
+      .filter((found) => !declared.includes(found));
+    if (unexpected.length > 0 && !bundled && !SM_REVIEWED_TEXTS.includes(name) && name !== SM_LIBSIGNAL && name !== SM_RUST_STD) {
+      throw new Error(`${name} ${version} carries ${[...new Set(unexpected)].join(', ')} texts beside ${licence}: add it to SM_BUNDLED or SM_REVIEWED_TEXTS`);
+    }
     return entry({
       name,
       version,
       licence: bundled ? `${licence}; bundled code: ${bundled}` : licence,
       source,
-      usedBy: [onlyFor],
-      programs: [SM_PROGRAM],
+      usedBy: onlyFor ? [onlyFor] : undefined,
       texts: texts.flatMap(({ text, note }) => (note ? [markNotice(note), text] : [text])),
     });
   });
@@ -271,7 +283,7 @@ function smNativeEntries() {
   const notices = join(helpersRoot, 'sm', 'notices');
   return JSON.parse(readFileSync(join(notices, 'native.json'), 'utf8')).map(({ name, version, licence, source, file, sha256: wanted }) => {
     if (sha256(readFileSync(join(notices, file), 'utf8')) !== wanted) throw new Error(`${file} does not match its SHA-256 in native.json`);
-    return entry({ name, version, licence, source, usedBy: [SM_WINDOWS_ONLY], programs: [SM_PROGRAM], texts: [read(join(notices, file))] });
+    return entry({ name, version, licence, source, usedBy: [SM_WINDOWS_ONLY], texts: [read(join(notices, file))] });
   });
 }
 
@@ -296,7 +308,8 @@ function smNoticesFile(smGoEntries, rustEntries, nativeEntries) {
     `libsignal ${pins.get('libsignal_version')} at commit ${pins.get('libsignal_commit')} (https://github.com/signalapp/libsignal, AGPL-3.0-only,`,
     'its Cargo.lock pins the Rust crates) as named in Klacks.Distill.Helpers/sm/scripts/pins.txt.',
     `It links mautrix-signal at commit ${pins.get('mautrix_commit')} (https://github.com/mautrix/signal, AGPL-3.0-or-later).`,
-    'Entries marked "(Windows builds)" or "(Linux builds)" are linked only into those builds.',
+    'Rust crates and runtimes marked "(Windows builds)" or "(Linux builds)" are linked only into those builds; every other entry is',
+    'listed for all builds.',
     '',
     SEPARATOR,
     '',
@@ -305,7 +318,7 @@ function smNoticesFile(smGoEntries, rustEntries, nativeEntries) {
   writeFileSync(join(helpersRoot, 'sm', 'THIRD-PARTY-NOTICES.txt'), `${header}\n${body.join('\n')}`, 'utf8');
 }
 
-function goLicenceTexts(moduleDir, packageDirs, upstream) {
+function goLicenceTexts(moduleDir, packageDirs, upstream, version) {
   const folders = new Set([moduleDir]);
   for (const packageDir of packageDirs) {
     for (let dir = packageDir; dir.startsWith(moduleDir) && dir !== moduleDir; dir = dirname(dir)) folders.add(dir);
@@ -316,7 +329,13 @@ function goLicenceTexts(moduleDir, packageDirs, upstream) {
     ...filesIn(dir, LICENCE_FILE).map(read),
     ...filesIn(dir, GO_NOTICE_FILE).map(read).map(markNotice),
   ]);
-  if (upstream) texts.push(markNotice(upstream.note), read(join(upstreamDir, upstream.file)));
+  if (upstream) {
+    const text = read(join(upstreamDir, upstream.file));
+    if (version !== upstream.version || sha256(text) !== upstream.sha256) {
+      throw new Error(`GO_UPSTREAM entry ${upstream.file} is for ${upstream.version}, the module is ${version}: check the note and the text again`);
+    }
+    texts.push(markNotice(upstream.note), text);
+  }
   return texts;
 }
 
@@ -355,14 +374,14 @@ function helperEntries() {
   const goRoot = goRun(['env', 'GOROOT'], helpersRoot).trim();
   const goVersion = goRun(['env', 'GOVERSION'], helpersRoot).trim();
   const standardLibrary = (programs) => entry({ name: 'Go standard library', version: goVersion, licence: 'BSD-3-Clause',
-    source: 'https://go.dev', usedBy: programs, programs,
-    texts: [read(join(goRoot, 'LICENSE')), ...filesIn(goRoot, GO_NOTICE_FILE).map(read).map(markNotice)] });
+    source: 'https://go.dev', usedBy: programs,
+    texts: [read(join(goRoot, 'LICENSE')), markNotice(read(join(goRoot, 'PATENTS')))] });
   const resolved = new Map();
   const versionTexts = (path, version, { cwd, packageDirs }) => {
     const key = `${path}@${version}`;
     if (!resolved.has(key)) {
       const { Dir, Version } = JSON.parse(goRun(['list', '-m', '-json', path], cwd));
-      const texts = goLicenceTexts(Dir, packageDirs, GO_UPSTREAM[path]);
+      const texts = goLicenceTexts(Dir, packageDirs, GO_UPSTREAM[path], Version);
       if (texts.length === 0) throw new Error(`No licence text for ${path} ${Version}`);
       resolved.set(key, { version: Version, texts });
     }
@@ -380,7 +399,6 @@ function helperEntries() {
       licence: [...new Set(versions.map(({ texts }) => classify(texts[0])))].join(LABEL_SEPARATOR),
       source: `https://pkg.go.dev/${path}`,
       usedBy: single ? versions[0].programs : versions.map(({ version, programs }) => `${programs.join(LABEL_SEPARATOR)} (${version})`),
-      programs: [...new Set(versions.flatMap(({ programs }) => programs))].sort(),
       texts: [...new Set(versions.flatMap(({ texts }) => texts))],
     });
   };

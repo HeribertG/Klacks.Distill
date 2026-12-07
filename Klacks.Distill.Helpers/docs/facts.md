@@ -793,8 +793,8 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
   the AGPL-3.0-only licence, the source URL and the libsignal and mautrix-signal pins (no Distill commit: the file is committed,
   the commit of a build goes into the release notes), then libsignal and mautrix-signal, the Go standard library and Go modules
   of distill-sm, the Rust crates and the Rust standard library, the Windows-only runtimes. Go modules now also carry `PATENTS`
-  files (golang.org/x/*, protobuf; open since B1). A crate whose texts include another licence than declared is labelled
-  "declared; bundled code: … (see the texts)" (boring-sys: MIT; bundled code: Apache-2.0). Sizes: notices file 3.7 MB,
+  files (golang.org/x/*, protobuf; open since B1). Crates with bundled foreign code carry an explicit label (see the
+  review note below). Sizes: notices file 3.7 MB,
   `helpers.txt` 3.8 MB, catalogue 2.5 MB (was 0.46 MB; most of it is the Rust standard library's COPYRIGHT-library).
   Deterministic over two runs; the web and server parts of the catalogue are unchanged.
 - Review of B3 (2026-12-07): Go licences are now read from every linked package folder up to the module root:

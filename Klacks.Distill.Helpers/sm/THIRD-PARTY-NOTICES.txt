@@ -6,7 +6,8 @@ The corresponding source also covers the dependencies pinned there: Klacks.Disti
 libsignal v0.106.1 at commit 904c8dc8216073b078a5f2f5090e3da8382e6a92 (https://github.com/signalapp/libsignal, AGPL-3.0-only,
 its Cargo.lock pins the Rust crates) as named in Klacks.Distill.Helpers/sm/scripts/pins.txt.
 It links mautrix-signal at commit febc9a661a626a98cfcb4c76171cbd1e4830a7bf (https://github.com/mautrix/signal, AGPL-3.0-or-later).
-Entries marked "(Windows builds)" or "(Linux builds)" are linked only into those builds.
+Rust crates and runtimes marked "(Windows builds)" or "(Linux builds)" are linked only into those builds; every other entry is
+listed for all builds.
 
 --------------------------------------------------------------------------------
 
@@ -17,7 +18,6 @@ Package: libsignal
 Version: 0.106.1
 License: AGPL-3.0-only
 Source: https://github.com/signalapp/libsignal
-Used by: distill-sm
 
 GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
@@ -3306,7 +3306,6 @@ Package: Rust standard library
 Version: 1.98.1
 License: MIT OR Apache-2.0 (with the notices of the file)
 Source: https://github.com/rust-lang/rust
-Used by: distill-sm
 
 Copyright notices for The Rust Standard Library
 
@@ -31582,7 +31581,6 @@ Package: addr2line
 Version: 0.25.1
 License: Apache-2.0 OR MIT
 Source: https://github.com/gimli-rs/addr2line
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -31820,7 +31818,6 @@ Package: adler2
 Version: 2.0.1
 License: 0BSD OR MIT OR Apache-2.0
 Source: https://github.com/oyvindln/adler2
-Used by: distill-sm
 
 Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
 
@@ -32071,7 +32068,6 @@ Package: aead
 Version: 0.6.1
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -32310,7 +32306,6 @@ Package: aes
 Version: 0.9.1
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/block-ciphers
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -32549,7 +32544,6 @@ Package: aes-gcm-siv
 Version: 0.12.0
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/AEADs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -32787,7 +32781,6 @@ Package: argon2
 Version: 0.5.3
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/password-hashes/tree/master/argon2
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -33025,7 +33018,6 @@ Package: arrayvec
 Version: 0.7.8
 License: MIT OR Apache-2.0
 Source: https://github.com/bluss/arrayvec
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -33263,7 +33255,6 @@ Package: asn1
 Version: 0.24.1
 License: BSD-3-Clause
 Source: https://github.com/alex/rust-asn1
-Used by: distill-sm
 
 Copyright (c) Alex Gaynor and individual contributors.
 All rights reserved.
@@ -33299,7 +33290,6 @@ Package: assert_matches
 Version: 1.5.0
 License: MIT/Apache-2.0
 Source: https://github.com/murarth/assert_matches
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -33537,7 +33527,6 @@ Package: async-compression
 Version: 0.4.42
 License: MIT OR Apache-2.0
 Source: https://github.com/Nullus157/async-compression
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -33771,7 +33760,6 @@ Package: atomic-take
 Version: 1.1.0
 License: MIT
 Source: https://github.com/Darksonn/atomic-take
-Used by: distill-sm
 
 The MIT License (MIT)
 
@@ -33807,7 +33795,6 @@ Package: atomic-waker
 Version: 1.1.2
 License: Apache-2.0 OR MIT
 Source: https://github.com/smol-rs/atomic-waker
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -34091,7 +34078,6 @@ Package: backtrace
 Version: 0.3.76
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/backtrace-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -34329,7 +34315,6 @@ Package: base64
 Version: 0.22.1
 License: MIT OR Apache-2.0
 Source: https://github.com/marshallpierce/rust-base64
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -34563,7 +34548,6 @@ Package: base64ct
 Version: 1.8.3
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/formats
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -34802,7 +34786,6 @@ Package: bincode
 Version: 1.3.3
 License: MIT
 Source: https://github.com/servo/bincode
-Used by: distill-sm
 
 The MIT License (MIT)
 
@@ -34832,7 +34815,6 @@ Package: bitflags
 Version: 2.13.0
 License: MIT OR Apache-2.0
 Source: https://github.com/bitflags/bitflags
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -35070,7 +35052,6 @@ Package: bitstream-io
 Version: 1.10.0
 License: MIT/Apache-2.0
 Source: https://github.com/tuffy/bitstream-io
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -35308,7 +35289,6 @@ Package: blake2
 Version: 0.10.6
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/hashes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -35547,7 +35527,6 @@ Package: block-buffer
 Version: 0.10.4
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -35785,7 +35764,6 @@ Package: block-buffer
 Version: 0.12.1
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -36023,7 +36001,6 @@ Package: block-padding
 Version: 0.4.2
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -36261,7 +36238,6 @@ Package: boring
 Version: 5.3.0
 License: Apache-2.0
 Source: https://github.com/signalapp/boring
-Used by: distill-sm
 
 Copyright 2011-2017 Google Inc.
           2013 Jack Lloyd
@@ -36286,7 +36262,6 @@ Package: boring-sys
 Version: 5.3.0
 License: MIT; bundled code: BoringSSL (Apache-2.0 and others), fiat-crypto (Apache-2.0); see the texts
 Source: https://github.com/signalapp/boring
-Used by: distill-sm
 
 Copyright (c) 2014 Alex Crichton
 Copyright (c) 2020 Ivan Nikulin <ifaaan@gmail.com>
@@ -36579,7 +36554,6 @@ Package: bytes
 Version: 1.12.0
 License: MIT
 Source: https://github.com/tokio-rs/bytes
-Used by: distill-sm
 
 Copyright (c) 2018 Carl Lerche
 
@@ -36613,7 +36587,6 @@ Package: cbc
 Version: 0.2.1
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/block-modes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -36852,7 +36825,6 @@ Package: cfg-if
 Version: 1.0.4
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/cfg-if
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -37090,7 +37062,6 @@ Package: chacha20
 Version: 0.10.2
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/stream-ciphers
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -37328,7 +37299,6 @@ Package: chacha20poly1305
 Version: 0.11.0
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/AEADs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -37566,7 +37536,6 @@ Package: chrono
 Version: 0.4.45
 License: MIT OR Apache-2.0
 Source: https://github.com/chronotope/chrono
-Used by: distill-sm
 
 Rust-chrono is dual-licensed under The MIT License [1] and
 Apache 2.0 License [2]. Copyright (c) 2014--2026, Kang Seonghoon and
@@ -37814,7 +37783,6 @@ Package: cipher
 Version: 0.5.2
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -38052,7 +38020,6 @@ Package: cmov
 Version: 0.5.4
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -38290,7 +38257,6 @@ Package: compression-codecs
 Version: 0.4.38
 License: MIT OR Apache-2.0
 Source: https://github.com/Nullus157/async-compression
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -38524,7 +38490,6 @@ Package: compression-core
 Version: 0.4.32
 License: MIT OR Apache-2.0
 Source: https://github.com/Nullus157/async-compression
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -38758,7 +38723,6 @@ Package: const-oid
 Version: 0.10.2
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/formats
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -38996,7 +38960,6 @@ Package: const-str
 Version: 1.1.0
 License: MIT
 Source: https://github.com/Nugine/const-str
-Used by: distill-sm
 
 MIT License
 
@@ -39026,7 +38989,6 @@ Package: cpubits
 Version: 0.1.1
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -39264,7 +39226,6 @@ Package: cpufeatures
 Version: 0.2.17
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -39502,7 +39463,6 @@ Package: cpufeatures
 Version: 0.3.0
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -39740,7 +39700,6 @@ Package: crc32fast
 Version: 1.5.0
 License: MIT OR Apache-2.0
 Source: https://github.com/srijs/rust-crc32fast
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -39974,7 +39933,6 @@ Package: crossbeam-deque
 Version: 0.8.7
 License: MIT OR Apache-2.0
 Source: https://github.com/crossbeam-rs/crossbeam
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -40214,7 +40172,6 @@ Package: crossbeam-epoch
 Version: 0.9.20
 License: MIT OR Apache-2.0
 Source: https://github.com/crossbeam-rs/crossbeam
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -40454,7 +40411,6 @@ Package: crossbeam-utils
 Version: 0.8.22
 License: MIT OR Apache-2.0
 Source: https://github.com/crossbeam-rs/crossbeam
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -40694,7 +40650,6 @@ Package: crypto-common
 Version: 0.1.7
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -40932,7 +40887,6 @@ Package: crypto-common
 Version: 0.2.2
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -41170,7 +41124,6 @@ Package: ctr
 Version: 0.10.1
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/block-modes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -41409,7 +41362,6 @@ Package: ctutils
 Version: 0.4.5
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -41647,7 +41599,6 @@ Package: curve25519-dalek
 Version: 5.0.0
 License: BSD-3-Clause
 Source: https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek
-Used by: distill-sm
 
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
@@ -41685,7 +41636,6 @@ Package: data-encoding
 Version: 2.11.0
 License: MIT
 Source: https://github.com/ia0/data-encoding
-Used by: distill-sm
 
 The MIT License (MIT)
 
@@ -41716,7 +41666,6 @@ Package: data-encoding-macro
 Version: 0.1.20
 License: MIT
 Source: https://github.com/ia0/data-encoding
-Used by: distill-sm
 
 The MIT License (MIT)
 
@@ -41747,7 +41696,6 @@ Package: derive_builder
 Version: 0.20.2
 License: MIT OR Apache-2.0
 Source: https://github.com/colin-kiegel/rust-derive-builder
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -41981,7 +41929,6 @@ Package: derive_more
 Version: 2.1.1
 License: MIT
 Source: https://github.com/JelteF/derive_more
-Used by: distill-sm
 
 The MIT License (MIT)
 
@@ -42011,7 +41958,6 @@ Package: digest
 Version: 0.10.7
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -42249,7 +42195,6 @@ Package: digest
 Version: 0.11.3
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -42488,7 +42433,6 @@ Package: downcast-rs
 Version: 2.0.2
 License: MIT OR Apache-2.0
 Source: https://github.com/marcianx/downcast-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -42726,7 +42670,6 @@ Package: dyn-clonable
 Version: 0.9.2
 License: MIT
 Source: https://github.com/kardeiz/objekt-clonable
-Used by: distill-sm
 
 The MIT License (MIT)
 
@@ -42756,7 +42699,6 @@ Package: dyn-clone
 Version: 1.0.20
 License: MIT OR Apache-2.0
 Source: https://github.com/dtolnay/dyn-clone
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -42967,7 +42909,6 @@ Package: ed25519
 Version: 3.0.0
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/signatures
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -43205,7 +43146,6 @@ Package: ed25519-dalek
 Version: 3.0.0
 License: BSD-3-Clause
 Source: https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek
-Used by: distill-sm
 
 Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved.
 
@@ -43242,7 +43182,6 @@ Package: either
 Version: 1.16.0
 License: MIT OR Apache-2.0
 Source: https://github.com/rayon-rs/either
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -43480,7 +43419,6 @@ Package: equivalent
 Version: 1.0.2
 License: Apache-2.0 OR MIT
 Source: https://github.com/indexmap-rs/equivalent
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -43718,7 +43656,6 @@ Package: flate2
 Version: 1.1.9
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/flate2-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -43956,7 +43893,6 @@ Package: fnv
 Version: 1.0.7
 License: Apache-2.0 / MIT
 Source: https://github.com/servo/rust-fnv
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -44194,7 +44130,6 @@ Package: foreign-types
 Version: 0.5.0
 License: MIT/Apache-2.0
 Source: https://github.com/sfackler/foreign-types
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -44426,7 +44361,6 @@ Package: foreign-types-shared
 Version: 0.3.1
 License: MIT/Apache-2.0
 Source: https://github.com/sfackler/foreign-types
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -44658,7 +44592,6 @@ Package: futures
 Version: 0.3.32
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -44898,7 +44831,6 @@ Package: futures-channel
 Version: 0.3.32
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -45138,7 +45070,6 @@ Package: futures-core
 Version: 0.3.32
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -45378,7 +45309,6 @@ Package: futures-executor
 Version: 0.3.32
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -45618,7 +45548,6 @@ Package: futures-io
 Version: 0.3.32
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -45858,7 +45787,6 @@ Package: futures-sink
 Version: 0.3.32
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -46098,7 +46026,6 @@ Package: futures-task
 Version: 0.3.32
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -46338,7 +46265,6 @@ Package: futures-util
 Version: 0.3.32
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -46578,7 +46504,6 @@ Package: generic-array
 Version: 0.14.7
 License: MIT
 Source: https://github.com/fizyk20/generic-array.git
-Used by: distill-sm
 
 The MIT License (MIT)
 
@@ -46608,7 +46533,6 @@ Package: getrandom
 Version: 0.2.17
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/getrandom
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -46847,7 +46771,6 @@ Package: getrandom
 Version: 0.3.4
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/getrandom
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -47086,7 +47009,6 @@ Package: getrandom
 Version: 0.4.3
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/getrandom
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -47325,7 +47247,6 @@ Package: ghash
 Version: 0.6.0
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/universal-hashes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -47563,7 +47484,6 @@ Package: gimli
 Version: 0.32.3
 License: MIT OR Apache-2.0
 Source: https://github.com/gimli-rs/gimli
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -47801,7 +47721,6 @@ Package: h2
 Version: 0.4.16
 License: MIT
 Source: https://github.com/hyperium/h2
-Used by: distill-sm
 
 Copyright (c) 2017 h2 authors
 
@@ -47835,7 +47754,6 @@ Package: hashbrown
 Version: 0.17.1
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/hashbrown
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -48073,7 +47991,6 @@ Package: hax-lib
 Version: 0.3.7
 License: Apache-2.0
 Source: https://github.com/hacspec/hax
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -48272,7 +48189,6 @@ Package: hex
 Version: 0.4.3
 License: MIT OR Apache-2.0
 Source: https://github.com/KokaKiwi/rust-hex
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -48505,7 +48421,6 @@ Package: hkdf
 Version: 0.13.0
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/KDFs/
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -48744,7 +48659,6 @@ Package: hmac
 Version: 0.13.0
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/MACs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -48982,7 +48896,6 @@ Package: hpke-rs
 Version: 0.7.0
 License: MPL-2.0
 Source: https://github.com/celabshq/libcrux
-Used by: distill-sm
 
 The upstream repository (github.com/celabshq/libcrux, crates/protocols/hpke at the published commit; source: https://crates.io/crates/hpke-rs/0.7.0) ships no MPL-2.0 text; this is the standard text of the licence declared in Cargo.toml, from the SPDX licence list v3.29.0.
 
@@ -49368,7 +49281,6 @@ Package: hpke-rs-crypto
 Version: 0.7.0
 License: MPL-2.0
 Source: https://github.com/celabshq/libcrux
-Used by: distill-sm
 
 The upstream repository (github.com/celabshq/libcrux, crates/protocols/hpke at the published commit; source: https://crates.io/crates/hpke-rs-crypto/0.7.0) ships no MPL-2.0 text; this is the standard text of the licence declared in Cargo.toml, from the SPDX licence list v3.29.0.
 
@@ -49754,7 +49666,6 @@ Package: http
 Version: 1.4.2
 License: MIT OR Apache-2.0
 Source: https://github.com/hyperium/http
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -49992,7 +49903,6 @@ Package: http-body
 Version: 1.0.1
 License: MIT
 Source: https://github.com/hyperium/http-body
-Used by: distill-sm
 
 Copyright (c) 2019-2024 Sean McArthur & Hyper Contributors
 
@@ -50026,7 +49936,6 @@ Package: http-body-util
 Version: 0.1.3
 License: MIT
 Source: https://github.com/hyperium/http-body
-Used by: distill-sm
 
 Copyright (c) 2019-2025 Sean McArthur & Hyper Contributors
 
@@ -50060,7 +49969,6 @@ Package: httparse
 Version: 1.10.1
 License: MIT OR Apache-2.0
 Source: https://github.com/seanmonstar/httparse
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -50292,7 +50200,6 @@ Package: httpdate
 Version: 1.0.3
 License: MIT OR Apache-2.0
 Source: https://github.com/pyfisch/httpdate
-Used by: distill-sm
 
 Apache License
 Version 2.0, January 2004
@@ -50524,7 +50431,6 @@ Package: hybrid-array
 Version: 0.4.13
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/hybrid-array
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -50762,7 +50668,6 @@ Package: hyper
 Version: 1.10.1
 License: MIT
 Source: https://github.com/hyperium/hyper
-Used by: distill-sm
 
 Copyright (c) 2014-2026 Sean McArthur
 
@@ -50790,7 +50695,6 @@ Package: hyper-util
 Version: 0.1.20
 License: MIT
 Source: https://github.com/hyperium/hyper-util
-Used by: distill-sm
 
 Copyright (c) 2023-2025 Sean McArthur
 
@@ -51056,7 +50960,6 @@ Package: indexmap
 Version: 2.14.0
 License: Apache-2.0 OR MIT
 Source: https://github.com/indexmap-rs/indexmap
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -51294,7 +51197,6 @@ Package: inout
 Version: 0.2.2
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -51533,7 +51435,6 @@ Package: intmap
 Version: 3.1.3
 License: MIT
 Source: https://github.com/JesperAxelsson/rust-intmap
-Used by: distill-sm
 
 Copyright (c) 2016 Jesper Axelsson
 
@@ -51549,7 +51450,6 @@ Package: itertools
 Version: 0.15.0
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-itertools/itertools
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -51787,7 +51687,6 @@ Package: itoa
 Version: 1.0.18
 License: MIT OR Apache-2.0
 Source: https://github.com/dtolnay/itoa
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -51998,7 +51897,6 @@ Package: libc
 Version: 0.2.186
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/libc
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -52211,7 +52109,6 @@ Package: libcrux-hacl-rs
 Version: 0.0.5
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -52434,7 +52331,6 @@ Package: libcrux-hmac
 Version: 0.0.8
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -52657,7 +52553,6 @@ Package: libcrux-intrinsics
 Version: 0.0.8
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -52880,7 +52775,6 @@ Package: libcrux-ml-kem
 Version: 0.0.10
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -53103,7 +52997,6 @@ Package: libcrux-platform
 Version: 0.0.3
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -53326,7 +53219,6 @@ Package: libcrux-secrets
 Version: 0.0.6
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -53549,7 +53441,6 @@ Package: libcrux-sha2
 Version: 0.0.8
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -53772,7 +53663,6 @@ Package: libcrux-sha3
 Version: 0.0.10
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -53995,7 +53885,6 @@ Package: libcrux-traits
 Version: 0.0.8
 License: Apache-2.0
 Source: https://github.com/cryspen/libcrux
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -54218,7 +54107,6 @@ Package: libm
 Version: 0.2.16
 License: MIT
 Source: https://github.com/rust-lang/compiler-builtins
-Used by: distill-sm
 
 rust-lang/libm as a whole is available for use under the MIT license:
 
@@ -54485,7 +54373,6 @@ Package: log
 Version: 0.4.33
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/log
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -54723,7 +54610,6 @@ Package: macro_rules_attribute
 Version: 0.2.2
 License: Apache-2.0 OR MIT OR Zlib
 Source: https://github.com/danielhenrymantilla/macro_rules_attribute-rs
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -54979,7 +54865,6 @@ Package: mediasan-common
 Version: 0.5.4
 License: MIT
 Source: https://github.com/privacyresearchgroup/mp4san
-Used by: distill-sm
 
 Copyright (c) 2022 jessa0
 
@@ -55007,7 +54892,6 @@ Package: memchr
 Version: 2.8.2
 License: Unlicense OR MIT
 Source: https://github.com/BurntSushi/memchr
-Used by: distill-sm
 
 This project is dual-licensed under the Unlicense and MIT licenses.
 
@@ -55070,7 +54954,6 @@ Package: miniz_oxide
 Version: 0.8.9
 License: MIT OR Zlib OR Apache-2.0
 Source: https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
-Used by: distill-sm
 
 MIT License
 
@@ -55327,7 +55210,6 @@ Package: mio
 Version: 1.2.1
 License: MIT
 Source: https://github.com/tokio-rs/mio
-Used by: distill-sm
 
 Copyright (c) 2014 Carl Lerche and other MIO contributors
 
@@ -55355,7 +55237,6 @@ Package: mp4san
 Version: 0.5.4
 License: MIT
 Source: https://github.com/privacyresearchgroup/mp4san
-Used by: distill-sm
 
 Copyright (c) 2022 jessa0
 
@@ -55383,7 +55264,6 @@ Package: nonzero_ext
 Version: 0.3.0
 License: Apache-2.0
 Source: https://github.com/antifuchs/nonzero_ext
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -55593,7 +55473,6 @@ Package: num-integer
 Version: 0.1.46
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-num/num-integer
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -55831,7 +55710,6 @@ Package: num-traits
 Version: 0.2.19
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-num/num-traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -56069,7 +55947,6 @@ Package: num_enum
 Version: 0.7.6
 License: BSD-3-Clause OR MIT OR Apache-2.0
 Source: https://github.com/illicitonion/num_enum
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -56310,7 +56187,6 @@ Package: object
 Version: 0.37.3
 License: Apache-2.0 OR MIT
 Source: https://github.com/gimli-rs/object
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -56548,7 +56424,6 @@ Package: once_cell
 Version: 1.21.4
 License: MIT OR Apache-2.0
 Source: https://github.com/matklad/once_cell
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -57022,7 +56897,6 @@ Package: partial-default
 Version: 0.1.0
 License: AGPL-3.0-only
 Source: https://github.com/signalapp/partial-default
-Used by: distill-sm
 
 GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
@@ -57692,7 +57566,6 @@ Package: password-hash
 Version: 0.5.0
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/traits/tree/master/password-hash
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -57930,7 +57803,6 @@ Package: pbjson
 Version: 0.9.0
 License: MIT
 Source: https://github.com/influxdata/pbjson
-Used by: distill-sm
 
 Copyright (c) 2020 InfluxData
 
@@ -57964,7 +57836,6 @@ Package: pbjson-types
 Version: 0.9.0
 License: MIT
 Source: https://github.com/influxdata/pbjson
-Used by: distill-sm
 
 Copyright (c) 2020 InfluxData
 
@@ -57998,7 +57869,6 @@ Package: percent-encoding
 Version: 2.3.2
 License: MIT OR Apache-2.0
 Source: https://github.com/servo/rust-url/
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -58236,7 +58106,6 @@ Package: pin-project
 Version: 1.1.13
 License: Apache-2.0 OR MIT
 Source: https://github.com/taiki-e/pin-project
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -58447,7 +58316,6 @@ Package: pin-project-lite
 Version: 0.2.17
 License: Apache-2.0 OR MIT
 Source: https://github.com/taiki-e/pin-project-lite
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -58658,7 +58526,6 @@ Package: poly1305
 Version: 0.9.1
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/universal-hashes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -58896,7 +58763,6 @@ Package: polyval
 Version: 0.7.3
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/universal-hashes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -59134,7 +59000,6 @@ Package: ppv-lite86
 Version: 0.2.21
 License: MIT OR Apache-2.0
 Source: https://github.com/cryptocorrosion/cryptocorrosion
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -59372,7 +59237,6 @@ Package: prost
 Version: 0.14.4
 License: Apache-2.0
 Source: https://github.com/tokio-rs/prost
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -59582,7 +59446,6 @@ Package: prost-types
 Version: 0.14.4
 License: Apache-2.0
 Source: https://github.com/tokio-rs/prost
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -59792,7 +59655,6 @@ Package: protobuf
 Version: 3.7.2
 License: MIT
 Source: https://github.com/stepancheg/rust-protobuf/
-Used by: distill-sm
 
 Copyright (c) 2019 Stepan Koltsov
 
@@ -59820,7 +59682,6 @@ Package: protobuf-support
 Version: 3.7.2
 License: MIT
 Source: https://github.com/stepancheg/rust-protobuf/
-Used by: distill-sm
 
 Copyright (c) 2019 Stepan Koltsov
 
@@ -59848,7 +59709,6 @@ Package: rand
 Version: 0.10.2
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/rand
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -60062,7 +59922,6 @@ Package: rand
 Version: 0.9.4
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/rand
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -60276,7 +60135,6 @@ Package: rand_chacha
 Version: 0.9.0
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/rand
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -60490,7 +60348,6 @@ Package: rand_core
 Version: 0.10.1
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/rand_core
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -60714,7 +60571,6 @@ Package: rand_core
 Version: 0.6.4
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/rand
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -60939,7 +60795,6 @@ Package: rand_core
 Version: 0.9.5
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/rand
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -61164,7 +61019,6 @@ Package: rand_distr
 Version: 0.5.1
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-random/rand_distr
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -61388,7 +61242,6 @@ Package: rangemap
 Version: 1.7.1
 License: MIT/Apache-2.0
 Source: https://github.com/jeffparsons/rangemap
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -61597,7 +61450,6 @@ Package: rayon
 Version: 1.12.0
 License: MIT OR Apache-2.0
 Source: https://github.com/rayon-rs/rayon
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -61835,7 +61687,6 @@ Package: rayon-core
 Version: 1.13.0
 License: MIT OR Apache-2.0
 Source: https://github.com/rayon-rs/rayon
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -62073,7 +61924,6 @@ Package: ref-cast
 Version: 1.0.25
 License: MIT OR Apache-2.0
 Source: https://github.com/dtolnay/ref-cast
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -62284,7 +62134,6 @@ Package: ring
 Version: 0.17.14
 License: Apache-2.0 AND ISC; bundled code: BoringSSL-derived code (Apache-2.0), fiat-crypto (Apache-2.0), once_cell (MIT OR Apache-2.0); see the texts
 Source: https://github.com/briansmith/ring
-Used by: distill-sm
 
 *ring* uses an "ISC" license, like BoringSSL used to use, for new code
 files. See LICENSE-other-bits for the text of that license.
@@ -62840,7 +62689,6 @@ Package: rustc-demangle
 Version: 0.1.27
 License: MIT/Apache-2.0
 Source: https://github.com/rust-lang/rustc-demangle
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -63078,7 +62926,6 @@ Package: rustls
 Version: 0.23.46
 License: Apache-2.0 OR ISC OR MIT
 Source: https://github.com/rustls/rustls
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -63602,7 +63449,6 @@ Package: rustls-pki-types
 Version: 1.15.0
 License: MIT OR Apache-2.0
 Source: https://github.com/rustls/pki-types
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -63840,7 +63686,6 @@ Package: rustls-platform-verifier
 Version: 0.7.1
 License: MIT OR Apache-2.0
 Source: https://github.com/rustls/rustls-platform-verifier
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -64074,7 +63919,6 @@ Package: rustls-webpki
 Version: 0.103.16
 License: ISC
 Source: https://github.com/rustls/webpki
-Used by: distill-sm
 
 Except as otherwise noted, this project is licensed under the following
 (ISC-style) terms:
@@ -64102,7 +63946,6 @@ Package: scopeguard
 Version: 1.2.0
 License: MIT OR Apache-2.0
 Source: https://github.com/bluss/scopeguard
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -64340,7 +64183,6 @@ Package: serde
 Version: 1.0.228
 License: MIT OR Apache-2.0
 Source: https://github.com/serde-rs/serde
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -64551,7 +64393,6 @@ Package: serde_core
 Version: 1.0.228
 License: MIT OR Apache-2.0
 Source: https://github.com/serde-rs/serde
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -64762,7 +64603,6 @@ Package: serde_json
 Version: 1.0.150
 License: MIT OR Apache-2.0
 Source: https://github.com/serde-rs/json
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -64973,7 +64813,6 @@ Package: serde_with
 Version: 3.21.0
 License: MIT OR Apache-2.0
 Source: https://github.com/jonasbb/serde_with/
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -65211,7 +65050,6 @@ Package: sha1
 Version: 0.10.6
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/hashes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -65451,7 +65289,6 @@ Package: sha1
 Version: 0.11.0
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/hashes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -65692,7 +65529,6 @@ Package: sha2
 Version: 0.11.0
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/hashes
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -65933,7 +65769,6 @@ Package: signature
 Version: 3.0.0
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -66171,7 +66006,6 @@ Package: simd-adler32
 Version: 0.3.9
 License: MIT
 Source: https://github.com/mcountryman/simd-adler32
-Used by: distill-sm
 
 MIT License
 
@@ -66201,7 +66035,6 @@ Package: slab
 Version: 0.4.12
 License: MIT
 Source: https://github.com/tokio-rs/slab
-Used by: distill-sm
 
 Copyright (c) 2019 Carl Lerche
 
@@ -66235,7 +66068,6 @@ Package: smallvec
 Version: 1.15.2
 License: MIT OR Apache-2.0
 Source: https://github.com/servo/rust-smallvec
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -66473,7 +66305,6 @@ Package: snow
 Version: 0.10.0
 License: Apache-2.0 OR MIT
 Source: https://github.com/mcginty/snow
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -66682,7 +66513,6 @@ Package: socket2
 Version: 0.6.4
 License: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/socket2
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -66920,7 +66750,6 @@ Package: sorted-vec
 Version: 0.8.10
 License: Apache-2.0
 Source: https://gitlab.com/spearman/sorted-vec
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -67130,7 +66959,6 @@ Package: spqr
 Version: 1.6.0
 License: AGPL-3.0-only
 Source: https://github.com/signalapp/SparsePostQuantumRatchet.git
-Used by: distill-sm
 
 GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
@@ -67800,7 +67628,6 @@ Package: static_assertions
 Version: 1.1.0
 License: MIT OR Apache-2.0
 Source: https://github.com/nvzqz/static-assertions-rs
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -68034,7 +67861,6 @@ Package: strum
 Version: 0.28.0
 License: MIT
 Source: https://github.com/Peternator7/strum
-Used by: distill-sm
 
 MIT License
 
@@ -68064,7 +67890,6 @@ Package: subtle
 Version: 2.6.1
 License: BSD-3-Clause
 Source: https://github.com/dalek-cryptography/subtle
-Used by: distill-sm
 
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
 Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved.
@@ -68102,7 +67927,6 @@ Package: sync_wrapper
 Version: 1.0.2
 License: Apache-2.0
 Source: https://github.com/Actyx/sync_wrapper
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -68287,7 +68111,6 @@ Package: thiserror
 Version: 1.0.69
 License: MIT OR Apache-2.0
 Source: https://github.com/dtolnay/thiserror
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -68498,7 +68321,6 @@ Package: thiserror
 Version: 2.0.18
 License: MIT OR Apache-2.0
 Source: https://github.com/dtolnay/thiserror
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -68709,7 +68531,6 @@ Package: tokio
 Version: 1.54.1
 License: MIT
 Source: https://github.com/tokio-rs/tokio
-Used by: distill-sm
 
 MIT License
 
@@ -68739,7 +68560,6 @@ Package: tokio-boring
 Version: 5.3.0
 License: MIT OR Apache-2.0
 Source: https://github.com/signalapp/boring
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -68978,7 +68798,6 @@ Package: tokio-socks
 Version: 0.5.3
 License: MIT
 Source: https://github.com/sticnarf/tokio-socks
-Used by: distill-sm
 
 MIT License
 
@@ -69008,7 +68827,6 @@ Package: tokio-stream
 Version: 0.1.18
 License: MIT
 Source: https://github.com/tokio-rs/tokio
-Used by: distill-sm
 
 MIT License
 
@@ -69038,7 +68856,6 @@ Package: tokio-tungstenite
 Version: 0.29.0
 License: MIT
 Source: https://github.com/snapview/tokio-tungstenite
-Used by: distill-sm
 
 Copyright (c) 2017 Daniel Abramov
 Copyright (c) 2017 Alexey Galakhov
@@ -69067,7 +68884,6 @@ Package: tokio-util
 Version: 0.7.18
 License: MIT
 Source: https://github.com/tokio-rs/tokio
-Used by: distill-sm
 
 MIT License
 
@@ -69097,7 +68913,6 @@ Package: tonic
 Version: 0.14.6
 License: MIT
 Source: https://github.com/hyperium/tonic
-Used by: distill-sm
 
 Copyright (c) 2025 Lucio Franco
 
@@ -69125,7 +68940,6 @@ Package: tonic-prost
 Version: 0.14.6
 License: MIT
 Source: https://github.com/hyperium/tonic
-Used by: distill-sm
 
 Copyright (c) 2025 Lucio Franco
 
@@ -69153,7 +68967,6 @@ Package: tower-layer
 Version: 0.3.3
 License: MIT
 Source: https://github.com/tower-rs/tower
-Used by: distill-sm
 
 Copyright (c) 2019 Tower Contributors
 
@@ -69187,7 +69000,6 @@ Package: tower-service
 Version: 0.3.3
 License: MIT
 Source: https://github.com/tower-rs/tower
-Used by: distill-sm
 
 Copyright (c) 2019 Tower Contributors
 
@@ -69221,7 +69033,6 @@ Package: tracing
 Version: 0.1.44
 License: MIT
 Source: https://github.com/tokio-rs/tracing
-Used by: distill-sm
 
 Copyright (c) 2019 Tokio Contributors
 
@@ -69255,7 +69066,6 @@ Package: tracing-core
 Version: 0.1.36
 License: MIT
 Source: https://github.com/tokio-rs/tracing
-Used by: distill-sm
 
 Copyright (c) 2019 Tokio Contributors
 
@@ -69313,7 +69123,6 @@ Package: try-lock
 Version: 0.2.5
 License: MIT
 Source: https://github.com/seanmonstar/try-lock
-Used by: distill-sm
 
 Copyright (c) 2018-2023 Sean McArthur
 Copyright (c) 2016 Alex Crichton
@@ -69342,7 +69151,6 @@ Package: tungstenite
 Version: 0.29.0
 License: MIT OR Apache-2.0
 Source: https://github.com/snapview/tungstenite-rs
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -69575,7 +69383,6 @@ Package: typenum
 Version: 1.20.1
 License: MIT OR Apache-2.0
 Source: https://github.com/paholg/typenum
-Used by: distill-sm
 
 MIT OR Apache-2.0
 
@@ -69813,7 +69620,6 @@ Package: unicode-segmentation
 Version: 1.13.3
 License: MIT OR Apache-2.0
 Source: https://github.com/unicode-rs/unicode-segmentation
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -70051,7 +69857,6 @@ Package: universal-hash
 Version: 0.6.1
 License: MIT OR Apache-2.0
 Source: https://github.com/RustCrypto/traits
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -70289,7 +70094,6 @@ Package: untrusted
 Version: 0.9.0
 License: ISC
 Source: https://github.com/briansmith/untrusted
-Used by: distill-sm
 
 // Copyright 2015-2016 Brian Smith.
 //
@@ -70311,7 +70115,6 @@ Package: uuid
 Version: 1.23.4
 License: Apache-2.0 OR MIT
 Source: https://github.com/uuid-rs/uuid
-Used by: distill-sm
 
 Apache License
                         Version 2.0, January 2004
@@ -70550,7 +70353,6 @@ Package: want
 Version: 0.3.1
 License: MIT
 Source: https://github.com/seanmonstar/want
-Used by: distill-sm
 
 Copyright (c) 2018-2019 Sean McArthur
 
@@ -70578,7 +70380,6 @@ Package: webpsan
 Version: 0.5.4
 License: MIT
 Source: https://github.com/privacyresearchgroup/mp4san
-Used by: distill-sm
 
 Copyright (c) 2022 jessa0
 
@@ -71776,7 +71577,6 @@ Package: x25519-dalek
 Version: 3.0.0
 License: BSD-3-Clause
 Source: https://github.com/dalek-cryptography/curve25519-dalek/tree/main/x25519-dalek
-Used by: distill-sm
 
 Copyright (c) 2017-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2019-2021 DebugSteven. All rights reserved.
@@ -71814,7 +71614,6 @@ Package: zerocopy
 Version: 0.8.53
 License: BSD-2-Clause OR Apache-2.0 OR MIT
 Source: https://github.com/google/zerocopy
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -72079,7 +71878,6 @@ Package: zeroize
 Version: 1.9.0
 License: Apache-2.0 OR MIT
 Source: https://github.com/RustCrypto/utils
-Used by: distill-sm
 
 Apache License
                            Version 2.0, January 2004
@@ -72317,7 +72115,6 @@ Package: zmij
 Version: 1.0.21
 License: MIT
 Source: https://github.com/dtolnay/zmij
-Used by: distill-sm
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

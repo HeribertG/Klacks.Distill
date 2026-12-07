@@ -178,11 +178,12 @@ function storePath(file) {
 
 function htmlToText(html) {
   return html
-    .replace(/<(head|script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(head|script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(td|th)>/gi, '\t')
     .replace(/<\/(p|div|li|h[1-6]|pre|tr|dt|dd|ul|ol|table)>/gi, '\n')
     .replace(/<[^>]*>/g, '')
+    .replace(/\t+\n/g, '\n')
     .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (all, code) => {
       if (code[0] !== '#') return HTML_ENTITIES[code.toLowerCase()] ?? all;
       return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10));
@@ -291,12 +292,12 @@ async function verifyUpstream() {
       seen.add(key);
       const { owner, repo } = repoOf(file.repository);
       const response = await fetch(`${GITHUB_RAW}/${owner}/${repo}/${file.commit}/${file.path}`);
-      const text = response.ok ? (await response.text()).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim() : null;
-      const raw = text === null ? null : await (await fetch(`${GITHUB_RAW}/${owner}/${repo}/${file.commit}/${file.path}`)).arrayBuffer();
+      const raw = response.ok ? await response.arrayBuffer() : null;
+      const text = raw === null ? null : new TextDecoder().decode(raw).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
       const blob = raw === null ? null : createHash('sha1').update(`blob ${raw.byteLength}\0`).update(Buffer.from(raw)).digest('hex');
       const ok = text !== null && sha256(text) === file.sha256 && sha256(readText(storePath(file))) === file.sha256
         && (!file.blob || blob === file.blob);
-      console.log(`${ok ? 'ok    ' : 'FAILED'} ${key}`);
+      console.log(`${ok ? 'ok    ' : 'FAILED'} ${key}${file.blob ? '' : ' (no blob id stored)'}`);
       if (!ok) failed.push(key);
     }
   }
