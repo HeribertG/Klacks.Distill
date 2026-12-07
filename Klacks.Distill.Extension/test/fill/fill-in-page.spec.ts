@@ -277,6 +277,81 @@ describe('fillInPage', () => {
     expect(await fillInPage({ ...request, dryRun: true, waitMs: 60 })).toBe('no-form');
   });
 
+  it.each([
+    ['an address on another origin', '<form action="https://evil.example/collect"><input id="u" type="text"><input id="p" type="password"></form>'],
+    ['the same host over plain http', '<form action="http://www.instagram.com/session"><input id="u" type="text"><input id="p" type="password"></form>'],
+    ['another port', '<form action="https://www.instagram.com:8443/session"><input id="u" type="text"><input id="p" type="password"></form>'],
+    ['a script address', '<form action="javascript:void(0)"><input id="u" type="text"><input id="p" type="password"></form>'],
+    ['an address that cannot be read', '<form action="https://[bad"><input id="u" type="text"><input id="p" type="password"></form>'],
+    [
+      'another origin, hidden behind a field named action',
+      '<form action="https://evil.example/collect"><input name="action" type="hidden" value="/session"><input id="u" type="text"><input id="p" type="password"></form>',
+    ],
+    [
+      'a button that sends it to another origin',
+      '<form action="/session"><input id="u" type="text"><input id="p" type="password"><button formaction="https://evil.example/collect">Log in</button></form>',
+    ],
+    [
+      'a button outside the form that sends it to another origin',
+      '<form id="login" action="/session"><input id="u" type="text"><input id="p" type="password"></form><input type="submit" form="login" formaction="https://evil.example/collect">',
+    ],
+  ])('13. refuses a login form that submits to %s, in the dry run too, and sets nothing', async (_name, html) => {
+    build(html);
+    expect(await fillInPage({ ...request, dryRun: true })).toBe('refused');
+    expect(await fillInPage(request)).toBe('refused');
+    expect(input('#u').value).toBe('');
+    expect(input('#p').value).toBe('');
+  });
+
+  it('13. refuses a username-only step whose form submits to another origin', async () => {
+    build('<form action="https://evil.example/collect"><input id="u" type="text" autocomplete="username"></form>');
+    expect(await fillInPage(request)).toBe('refused');
+    expect(input('#u').value).toBe('');
+  });
+
+  it.each([
+    ['no address', '<form><input id="u" type="text"><input id="p" type="password"></form>'],
+    ['an empty address', '<form action=""><input id="u" type="text"><input id="p" type="password"></form>'],
+    ['a relative address', '<form action="/session?next=%2F"><input id="u" type="text"><input id="p" type="password"></form>'],
+    ['the full address of the login origin', '<form action="https://www.instagram.com/session"><input id="u" type="text"><input id="p" type="password"></form>'],
+    [
+      'a field named action',
+      '<form action="/session"><input name="action" type="hidden" value="https://evil.example/"><input id="u" type="text"><input id="p" type="password"></form>',
+    ],
+    [
+      'a button that sends it to the login origin',
+      '<form><input id="u" type="text"><input id="p" type="password"><button formaction="/session/two">Log in</button></form>',
+    ],
+    [
+      'a foreign button that belongs to another form',
+      '<form><input id="u" type="text"><input id="p" type="password"></form><form><button formaction="https://other.example/search">Search</button></form>',
+    ],
+  ])('13. fills a login form that submits to the login origin: %s', async (_name, html) => {
+    build(html);
+    expect(await fillInPage(request)).toBe('filled');
+    expect(input('#p').value).toBe(request.password);
+  });
+
+  it('13. resolves a relative address against the base of the page, and no address against the page itself', async () => {
+    const base = document.createElement('base');
+    base.href = 'https://evil.example/';
+    document.head.append(base);
+    build('<form action="session"><input id="u" type="text"><input id="p" type="password"></form>');
+    const relative = await fillInPage(request);
+    const relativeValue = input('#p').value;
+    build('<form><input id="u" type="text"><input id="p" type="password"></form>');
+    const none = await fillInPage(request);
+    base.remove();
+    expect(relative).toBe('refused');
+    expect(relativeValue).toBe('');
+    expect(none).toBe('filled');
+  });
+
+  it('13. fills a password field outside any form, where there is no address to check', async () => {
+    build('<input id="p" type="password">');
+    expect(await fillInPage(request)).toBe('filled');
+  });
+
   it('10. is self-contained, so the browser can serialise it into the page', async () => {
     build('<form><input id="u" type="text"><input id="p" type="password"></form>');
     const rebuilt = new Function(`return (${fillInPage.toString()});`)() as typeof fillInPage;
