@@ -5,9 +5,12 @@
  * web.txt (the npm packages of the web interface), server.txt (the .NET runtime and the NuGet packages of a release publish of the Api) and
  * helpers.txt (the Go modules linked into the linked-device helper programs, and the Go standard library: the programs under cmd/ of
  * Klacks.Distill.Helpers for Windows, Linux and macOS, and distill-sm of the module sm for Windows and Linux, each on amd64 and
- * arm64; every module names the programs that use it),
+ * arm64; every module names the programs that use it; for distill-sm also the Rust crates and the Rust standard library of
+ * libsignal_ffi from sm/notices/rust-crates.json and the statically linked runtimes of the Windows builds from
+ * sm/notices/native.json, whose files must match their SHA-256),
  * plus third-party-licences.json for the page "Licences of the components used": the same components per part, each
- * distinct licence text once with the components that use it.
+ * distinct licence text once with the components that use it. The helpers part also writes
+ * Klacks.Distill.Helpers/sm/THIRD-PARTY-NOTICES.txt, the notices file shipped next to every distill-sm binary.
  * Run it after a dependency change:
  * node scripts/generate-third-party-licences.mjs [--only web|server|helpers] [--helpers <path of Klacks.Distill.Helpers>]
  * --only rebuilds one part; the other parts are taken unchanged from the existing third-party-licences.json.
@@ -15,6 +18,7 @@
  * component has no licence text.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -33,6 +37,13 @@ const TARGET_SYSTEMS = ['windows', 'linux', 'darwin'];
 const SIGNAL_TARGET_SYSTEMS = ['windows', 'linux'];
 const TARGET_ARCHITECTURES = ['amd64', 'arm64'];
 const NOTICE_FILE = /^(notice|third-party-notices)(\.(md|txt))?$/i;
+const GO_NOTICE_FILE = /^(notice|third-party-notices|patents)(\.(md|txt))?$/i;
+const SM_PROGRAM = 'distill-sm';
+const SM_WINDOWS_ONLY = `${SM_PROGRAM} (Windows builds)`;
+const SM_UPSTREAM_MODULE = 'go.mau.fi/mautrix-signal';
+const SM_LIBSIGNAL = 'libsignal';
+const SM_RUST_STD = 'Rust standard library';
+const SOURCE_URL = 'https://github.com/HeribertG/Klacks.Distill';
 
 const NUGET_UPSTREAM = [
   ['EFCore.NamingConventions', 'efcore_EFCore.NamingConventions.txt'],
@@ -222,6 +233,70 @@ function serverEntries() {
   }
 }
 
+const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+
+function declaredWithBundled(declared, texts) {
+  const bundled = new Set();
+  for (const text of texts) {
+    try {
+      const recognised = classify(text);
+      if (!declared.includes(recognised)) bundled.add(recognised);
+    } catch {
+      bundled.add('other');
+    }
+  }
+  return bundled.size === 0 ? declared : `${declared}; bundled code: ${[...bundled].sort().join(LABEL_SEPARATOR)} (see the texts)`;
+}
+
+function smRustEntries() {
+  const crates = JSON.parse(readFileSync(join(helpersRoot, 'sm', 'notices', 'rust-crates.json'), 'utf8'));
+  return crates.map(({ name, version, licence, source, texts }) => {
+    const own = texts.flatMap(({ text, note }) => (note ? [markNotice(note), text] : [text]));
+    const plain = texts.map(({ text }) => text);
+    const label = name === SM_RUST_STD || name === SM_LIBSIGNAL ? licence : declaredWithBundled(licence, plain);
+    return entry({ name, version, licence: label, source, usedBy: [SM_PROGRAM], texts: own });
+  });
+}
+
+function smNativeEntries() {
+  const notices = join(helpersRoot, 'sm', 'notices');
+  return JSON.parse(readFileSync(join(notices, 'native.json'), 'utf8')).map(({ name, version, licence, source, file, sha256: wanted }) => {
+    const raw = readFileSync(join(notices, file), 'utf8');
+    if (sha256(raw) !== wanted) throw new Error(`${file} does not match its SHA-256 in native.json`);
+    return entry({ name, version, licence, source, usedBy: [SM_WINDOWS_ONLY], texts: [read(join(notices, file))] });
+  });
+}
+
+function smNoticesFile(goEntries, rustEntries, nativeEntries) {
+  const pins = new Map(readFileSync(join(helpersRoot, 'sm', 'scripts', 'pins.txt'), 'utf8').split(/\r?\n/)
+    .filter((line) => line && !line.startsWith('#')).map((line) => line.split(/\s+/)));
+  const usedBySm = ({ usedBy }) => usedBy.some((program) => program === SM_PROGRAM || program.startsWith(`${SM_PROGRAM} (`));
+  const goForSm = goEntries.filter(usedBySm);
+  const upstream = [
+    ...rustEntries.filter(({ name }) => name === SM_LIBSIGNAL),
+    ...goForSm.filter(({ name }) => name === SM_UPSTREAM_MODULE),
+  ];
+  const sections = [
+    ['Signal protocol libraries', upstream],
+    ['Go standard library and Go modules', goForSm.filter(({ name }) => name !== SM_UPSTREAM_MODULE)],
+    ['Rust crates and the Rust standard library (inside libsignal_ffi)', rustEntries.filter(({ name }) => name !== SM_LIBSIGNAL)],
+    ['Runtimes linked statically into the Windows builds only (llvm-mingw)', nativeEntries],
+  ];
+  const header = [
+    'distill-sm: third-party notices',
+    '',
+    'distill-sm is part of Klacks Distill and is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only).',
+    `Source code: ${SOURCE_URL} (folder Klacks.Distill.Helpers/sm); the commit of a build is named in its release notes.`,
+    `It links libsignal ${pins.get('libsignal_version')} (commit ${pins.get('libsignal_commit')}, https://github.com/signalapp/libsignal)`,
+    `and mautrix-signal (commit ${pins.get('mautrix_commit')}, https://github.com/mautrix/signal), both AGPL-3.0.`,
+    '',
+    SEPARATOR,
+    '',
+  ].join('\n');
+  const body = sections.map(([title, entries]) => `${title}\n${'='.repeat(title.length)}\n\n${entries.map(asText).join('\n')}`);
+  writeFileSync(join(helpersRoot, 'sm', 'THIRD-PARTY-NOTICES.txt'), `${header}\n${body.join('\n')}`, 'utf8');
+}
+
 function helperEntries() {
   if (!helpersRoot || !existsSync(join(helpersRoot, 'go.mod'))) throw new Error('Klacks.Distill.Helpers not found; pass --helpers <path>');
   const goRun = (goArgs, cwd, extra = {}) => execFileSync('go', goArgs,
@@ -256,10 +331,10 @@ function helperEntries() {
   const standardLibrary = entry({ name: 'Go standard library', version: goVersion, licence: 'BSD-3-Clause', source: 'https://go.dev',
     usedBy: allPrograms, texts: [read(join(goRoot, 'LICENSE'))] });
   const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  return [standardLibrary, ...[...modules.keys()].sort(byCodeUnit).map((path) => {
+  const goEntries = [standardLibrary, ...[...modules.keys()].sort(byCodeUnit).map((path) => {
     const versions = [...modules.get(path).entries()].sort(([a], [b]) => byCodeUnit(a, b)).map(([, { cwd, programs }]) => {
       const { Dir, Version } = JSON.parse(goRun(['list', '-m', '-json', path], cwd));
-      const texts = [...filesIn(Dir, LICENCE_FILE).map(read), ...filesIn(Dir, NOTICE_FILE).map(read).map(markNotice)];
+      const texts = [...filesIn(Dir, LICENCE_FILE).map(read), ...filesIn(Dir, GO_NOTICE_FILE).map(read).map(markNotice)];
       if (texts.length === 0) throw new Error(`No licence text for ${path} ${Version}`);
       return { version: Version, programs: [...programs].sort(), texts };
     });
@@ -273,6 +348,10 @@ function helperEntries() {
       texts: [...new Set(versions.flatMap(({ texts }) => texts))],
     });
   })];
+  const rustEntries = smRustEntries();
+  const nativeEntries = smNativeEntries();
+  smNoticesFile(goEntries, rustEntries, nativeEntries);
+  return [...goEntries, ...rustEntries, ...nativeEntries];
 }
 
 function storedSections(rebuilt) {

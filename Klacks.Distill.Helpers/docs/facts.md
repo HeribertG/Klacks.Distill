@@ -772,3 +772,24 @@ Example linux-amd64: `bin_sha256=3abd14be6e2a9d3809b4dc68df4549d322ca51318ce0188
 - Drift check: sm-build, job linux-amd64 replica 1, after the build: `cargo fetch --locked` (all platforms), the script, then a
   comparison; on a difference the job prints the changed `name@version` lines and uploads the generated file (artifact
   `rust-crates`), which is authoritative because the committed file was made on an aarch64 host.
+
+## 2026-12-07 native runtimes and the notices file (plan B, task B3)
+
+- Windows: `build-windows.ps1:178` links `libc++.a`, `libunwind.a` and `libwinpthread.a` statically; every mingw program also
+  carries the MinGW-w64 runtime (CRT startup, libmingwex). Notices from the pinned llvm-mingw 20261202 archives
+  (`sm/notices/native.json`, texts in `sm/notices/native/`): the root `LICENSE.TXT` (LLVM, Apache-2.0 WITH LLVM-exception,
+  covers libc++, libc++abi, libunwind and compiler-rt), `COPYING.MinGW-w64-runtime.txt` (the file mingw-w64 itself names for
+  binaries) and `COPYING.winpthreads.txt` (MIT). Read from the x86_64 archive (`89853ce…`) on 2026-12-07; inside it the
+  x86_64 and aarch64 target folders hold identical files. The aarch64 archive is checked only by sm-build (step "native runtime
+  notices", replica 1 of both Windows targets, file under `C:\dsm\tc\llvm-mingw_<arch>\` against `native.json`).
+- Linux: the dynamic libraries are system libraries (not shipped, no notice); sm-build prints them with `readelf -d` (step
+  "dynamic libraries"). The list is recorded here after the first run.
+- `scripts/generate-third-party-licences.mjs` (helpers part) now also reads `rust-crates.json` and `native.json` (the hash of each
+  native text is checked), adds them to `helpers.txt` and the catalogue, and writes `sm/THIRD-PARTY-NOTICES.txt`: a header with
+  the AGPL-3.0-only licence, the source URL and the libsignal and mautrix-signal pins (no Distill commit: the file is committed,
+  the commit of a build goes into the release notes), then libsignal and mautrix-signal, the Go standard library and Go modules
+  of distill-sm, the Rust crates and the Rust standard library, the Windows-only runtimes. Go modules now also carry `PATENTS`
+  files (golang.org/x/*, protobuf; open since B1). A crate whose texts include another licence than declared is labelled
+  "declared; bundled code: … (see the texts)" (boring-sys: MIT; bundled code: Apache-2.0). Sizes: notices file 3.7 MB,
+  `helpers.txt` 3.8 MB, catalogue 2.5 MB (was 0.46 MB; most of it is the Rust standard library's COPYRIGHT-library).
+  Deterministic over two runs; the web and server parts of the catalogue are unchanged.

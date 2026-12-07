@@ -63,12 +63,12 @@ jobs:
         run: |
           (cd Klacks.Distill.Helpers/sm && go mod download)
           node scripts/generate-third-party-licences.mjs --only helpers --helpers Klacks.Distill.Helpers
-          if [ -n "$(git status --porcelain -- Klacks.Distill.Helpers)" ]; then
+          if [ -n "$(git status --porcelain -- Klacks.Distill.Helpers ':!Klacks.Distill.Helpers/sm/THIRD-PARTY-NOTICES.txt')" ]; then
             echo "the generator changed go.mod or go.sum"
             git status --porcelain -- Klacks.Distill.Helpers
             exit 1
           fi
-          git diff --exit-code -- Klacks.Distill.Ui/src/assets/licences || {
+          git diff --exit-code -- Klacks.Distill.Ui/src/assets/licences Klacks.Distill.Helpers/sm/THIRD-PARTY-NOTICES.txt || {
             echo "run: node scripts/generate-third-party-licences.mjs --only helpers --helpers Klacks.Distill.Helpers, then commit the files"
             exit 1
           }

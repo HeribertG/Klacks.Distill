@@ -1,0 +1,38 @@
+[
+ {
+  "name": "LLVM libc++, libc++abi, libunwind and compiler-rt builtins",
+  "version": "llvm-mingw 20261202",
+  "licence": "Apache-2.0 WITH LLVM-exception",
+  "source": "https://github.com/mstorsjo/llvm-mingw/releases/tag/20261202",
+  "file": "native/llvm-LICENSE.txt",
+  "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+  "archives": {
+   "llvm-mingw_amd64": "llvm-mingw-20261202-ucrt-x86_64/LICENSE.TXT",
+   "llvm-mingw_arm64": "llvm-mingw-20261202-ucrt-aarch64/LICENSE.TXT"
+  }
+ },
+ {
+  "name": "MinGW-w64 runtime",
+  "version": "llvm-mingw 20261202",
+  "licence": "ZPL-2.1, BSD-style, public domain and others (see text)",
+  "source": "https://www.mingw-w64.org",
+  "file": "native/mingw-w64-runtime-COPYING.txt",
+  "sha256": "1db8da07b436c68833c0673ffee3d9fcb2526047f3820b81661865dfedc79a1f",
+  "archives": {
+   "llvm-mingw_amd64": "llvm-mingw-20261202-ucrt-x86_64/x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt",
+   "llvm-mingw_arm64": "llvm-mingw-20261202-ucrt-aarch64/aarch64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt"
+  }
+ },
+ {
+  "name": "winpthreads",
+  "version": "llvm-mingw 20261202",
+  "licence": "MIT",
+  "source": "https://www.mingw-w64.org",
+  "file": "native/winpthreads-COPYING.txt",
+  "sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177",
+  "archives": {
+   "llvm-mingw_amd64": "llvm-mingw-20261202-ucrt-x86_64/x86_64-w64-mingw32/share/mingw32/COPYING.winpthreads.txt",
+   "llvm-mingw_arm64": "llvm-mingw-20261202-ucrt-aarch64/aarch64-w64-mingw32/share/mingw32/COPYING.winpthreads.txt"
+  }
+ }
+]
