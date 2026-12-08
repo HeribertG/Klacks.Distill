@@ -48,6 +48,11 @@ if (OwnerResetCommandLine.IsRequested(args))
     return await OwnerResetCommandLine.RunAsync(args);
 }
 
+if (AiKeyCommandLine.IsRequested(args))
+{
+    return await AiKeyCommandLine.RunAsync(args, Console.In, Console.Out, Console.Error);
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddDistillSecretFiles();
 builder.AddDistillDeployment();

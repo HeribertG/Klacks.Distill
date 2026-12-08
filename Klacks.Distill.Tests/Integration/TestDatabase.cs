@@ -22,6 +22,9 @@ internal static class TestDatabase
     internal static string ConnectionString =>
         TestDatabaseGuard.Require(Environment.GetEnvironmentVariable(ConnectionVariable) ?? LocalDefault);
 
+    /// <summary>The test database as a configuration argument of a command line entry point of the API.</summary>
+    internal static string ConnectionArgument => $"--ConnectionStrings:{DistillDatabaseSetup.ConnectionStringName}={ConnectionString}";
+
     internal static DbContextOptionsBuilder<DistillDbContext> CreateOptionsBuilder() =>
         Configure(new DbContextOptionsBuilder<DistillDbContext>());
 
