@@ -2,11 +2,15 @@
 
 using System.Net;
 using System.Text;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Vault;
 using Klacks.Distill.Api.Domain.Constants;
+using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
@@ -15,7 +19,8 @@ namespace Klacks.Distill.Tests.Api;
 /// The pairing route of the vault extension on the real server: a waiting code is exchanged once for a device token (201 with a JSON
 /// body, the database keeps only the hash), only for a request from a browser-extension origin and with the guard header; a wrong code
 /// is refused and the fifth one burns the waiting code; a refusal for the origin, the name or the missing header never uses the code up;
-/// a body over the limit is 413; the eleventh active browser is refused. The refusal words are the ones the extension reads.
+/// a body over the limit is 413; the eleventh active browser is refused without using the code up; in the internet mode the route sits
+/// behind the flood brake (429 with <c>Retry-After</c>, the code stays). The refusal words are the ones the extension reads.
 /// </summary>
 [TestFixture]
 public class VaultPairingApiTests
@@ -26,6 +31,8 @@ public class VaultPairingApiTests
     private const string PlainKeyProperty = "plainKey";
     private const int AnswerPropertyCount = 2;
     private const int TokenLength = 57;
+    private const string PublicOrigin = "https://distill.klacks-software.ch";
+    private const string ProxyNetwork = "172.30.0.0/24";
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -177,5 +184,67 @@ public class VaultPairingApiTests
         var refused = await VaultApiTestSupport.SendPairAsync(_client);
 
         await VaultApiTestSupport.ShouldBeRefusedAsync(refused, HttpStatusCode.Conflict, "TooManyDevices");
+    }
+
+    [Test]
+    public async Task At_the_device_limit_a_valid_code_is_409_and_still_works_after_a_revocation()
+    {
+        for (var index = 0; index < VaultDefaults.MaxActiveDevices; index++)
+        {
+            await VaultApiTestSupport.PairAsync(_client);
+        }
+
+        await VaultApiTestSupport.SeedPairingCodeAsync();
+        var refused = await VaultApiTestSupport.SendPairAsync(_client);
+        await VaultApiTestSupport.ShouldBeRefusedAsync(refused, HttpStatusCode.Conflict, "TooManyDevices");
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var devices = new VaultDeviceRepository(context);
+            var oldest = (await devices.ListAsync(CancellationToken.None))[^1];
+            (await devices.RevokeAsync(oldest.Id, DateTime.UtcNow, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        (await VaultApiTestSupport.SendPairAsync(_client)).StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Test]
+    public async Task In_the_internet_mode_the_pairing_sits_behind_the_flood_brake()
+    {
+        await TestDatabase.RemoveOwnerAsync();
+        var folder = Path.Combine(Path.GetTempPath(), $"distill-vault-brake-{Guid.NewGuid():N}");
+        try
+        {
+            using var factory = new DistillApiFactory(
+                settings: InternetModeApiTests.InternetSettings(Path.Combine(folder, SetupCodeRules.FileName), ProxyNetwork));
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri(PublicOrigin),
+                AllowAutoRedirect = false,
+                HandleCookies = false,
+            });
+
+            for (var request = 0; request < SessionRateLimit.PermitsPerWindow; request++)
+            {
+                var wrong = await VaultApiTestSupport.SendPairAsync(client, VaultApiTestSupport.WrongPairingCode);
+                await VaultApiTestSupport.ShouldBeRefusedAsync(wrong, HttpStatusCode.Forbidden, "CodeInvalid");
+            }
+
+            await VaultApiTestSupport.SeedPairingCodeAsync();
+            var refused = await VaultApiTestSupport.SendPairAsync(client);
+
+            refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+            int.Parse(refused.Headers.GetValues(HeaderNames.RetryAfter).Single()).ShouldBeInRange(1, SessionRateLimit.WindowSeconds);
+            (await refused.Content.ReadAsStringAsync()).ShouldBeEmpty();
+            await using var context = TestDatabase.CreateContext();
+            (await context.ChannelVaults.AsNoTracking().SingleAsync()).PairingCodeHash.ShouldNotBeNull();
+        }
+        finally
+        {
+            await TestDatabase.RemoveOwnerAsync();
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
     }
 }

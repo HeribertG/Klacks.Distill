@@ -18,6 +18,9 @@ public interface IVaultDeviceRepository
     /// <param name="maxActive">How many devices may be active</param>
     Task<bool> AddWithinLimitAsync(VaultDevice device, int maxActive, CancellationToken cancellationToken);
 
+    /// <summary>How many devices are active (not revoked).</summary>
+    Task<int> CountActiveAsync(CancellationToken cancellationToken);
+
     /// <summary>The device with this hash that is not revoked, or null.</summary>
     /// <param name="tokenHash">Lower-case hex SHA-256 of the token string</param>
     Task<VaultDevice?> FindActiveByHashAsync(string tokenHash, CancellationToken cancellationToken);

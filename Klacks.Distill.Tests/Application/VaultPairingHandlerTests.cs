@@ -17,8 +17,8 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// The two pairing handlers against fake repositories and a fixed clock: the created code is stored only as the hash of its normalised
 /// form with the lifetime, and an exchange refuses a foreign origin or a bad name before it touches the code, refuses a malformed or
-/// unknown code, refuses past the device limit, and otherwise stores a device with the hash of the issued token. No string form of an
-/// answer shows a secret.
+/// unknown code, refuses at the device limit before it touches the code (the atomic addition still refuses past it), and otherwise
+/// stores a device with the hash of the issued token. No string form of an answer shows a secret.
 /// </summary>
 [TestFixture]
 public sealed class VaultPairingHandlerTests
@@ -149,6 +149,42 @@ public sealed class VaultPairingHandlerTests
         outcome.Result.ShouldBe(ExchangeVaultPairingCodeResult.TooManyDevices);
         outcome.Issued.ShouldBeNull();
         await _devices.Received(1).AddWithinLimitAsync(Arg.Any<VaultDevice>(), VaultDefaults.MaxActiveDevices, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task At_the_device_limit_a_valid_code_is_too_many_devices_and_is_not_consumed()
+    {
+        _devices.CountActiveAsync(Arg.Any<CancellationToken>()).Returns(VaultDefaults.MaxActiveDevices);
+
+        var outcome = await Exchange(ValidCode, DeviceName, ValidOrigin);
+
+        outcome.Result.ShouldBe(ExchangeVaultPairingCodeResult.TooManyDevices);
+        outcome.Issued.ShouldBeNull();
+        await _vaults.DidNotReceiveWithAnyArgs().ConsumePairingCodeAsync(default!, default, default);
+        await _devices.DidNotReceiveWithAnyArgs().AddWithinLimitAsync(default!, default, default);
+    }
+
+    [Test]
+    public async Task Below_the_device_limit_the_code_is_consumed()
+    {
+        _devices.CountActiveAsync(Arg.Any<CancellationToken>()).Returns(VaultDefaults.MaxActiveDevices - 1);
+
+        var outcome = await Exchange(ValidCode, DeviceName, ValidOrigin);
+
+        outcome.Result.ShouldBe(ExchangeVaultPairingCodeResult.Paired);
+        await _vaults.ReceivedWithAnyArgs(1).ConsumePairingCodeAsync(default!, default, default);
+    }
+
+    [Test]
+    public async Task A_malformed_code_at_the_device_limit_is_code_invalid_without_a_repository_call()
+    {
+        _devices.CountActiveAsync(Arg.Any<CancellationToken>()).Returns(VaultDefaults.MaxActiveDevices);
+
+        var outcome = await Exchange("ABC", DeviceName, ValidOrigin);
+
+        outcome.Result.ShouldBe(ExchangeVaultPairingCodeResult.CodeInvalid);
+        await _devices.DidNotReceiveWithAnyArgs().CountActiveAsync(default);
+        await _vaults.DidNotReceiveWithAnyArgs().ConsumePairingCodeAsync(default!, default, default);
     }
 
     [Test]

@@ -29,7 +29,8 @@ public interface IChannelVaultRepository
 
     /// <summary>
     /// Uses the waiting code once, by a conditional update: true only when the hash matches, the code has not expired and fewer than the
-    /// allowed wrong attempts were made. Every refusal while a code waits counts as a wrong attempt; the fifth one, or an expiry, burns the code.
+    /// allowed wrong attempts were made. Every refusal while a code waits counts as a wrong attempt, and it is counted in the same update
+    /// that compares it, so attempts at the same moment never get more comparisons than allowed; the fifth one, or an expiry, burns the code.
     /// </summary>
     /// <param name="codeHash">Lower-case hex SHA-256 of the code the caller sent</param>
     /// <param name="nowUtc">The moment the expiry is checked against</param>

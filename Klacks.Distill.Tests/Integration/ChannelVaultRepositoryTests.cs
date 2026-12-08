@@ -13,7 +13,8 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// The channel vault against the test database: the single row is created once with a vault id, a pairing code is consumed once and is
-/// burnt by an expiry or by five wrong attempts, the wrapped key is stored only over the expected key version, an entry is reserved once
+/// burnt by an expiry or by five wrong attempts (each wrong attempt is counted before any comparison of another attempt can pass it, also
+/// under concurrency), the wrapped key is stored only over the expected key version, an entry is reserved once
 /// per service key and within the limit, a stored entry moves only to the next version, a reset starts a new vault, and the database
 /// itself refuses a service key that is not listed, a nonce of the wrong length, weak key-derivation iterations and more wrong attempts
 /// than allowed.
@@ -29,6 +30,7 @@ public sealed class ChannelVaultRepositoryTests
     private const int CiphertextBytes = 32;
     private const int SmallLimit = 1;
     private const int RaceRounds = 10;
+    private const int ParallelAttempts = 20;
     private const int OneMinute = 1;
     private const int ElevenMinutes = VaultDefaults.PairingCodeLifetimeMinutes + 1;
     private const int SecondRowId = 2;
@@ -147,6 +149,72 @@ public sealed class ChannelVaultRepositoryTests
         }
 
         (await repository.ConsumePairingCodeAsync(HashA, now, CancellationToken.None)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_right_guess_sent_while_the_fifth_wrong_attempt_runs_is_refused()
+    {
+        await using (var seedContext = TestDatabase.CreateContext())
+        {
+            var seed = new ChannelVaultRepository(seedContext);
+            await seed.SetPairingCodeAsync(HashA, CodeExpiry, First, CancellationToken.None);
+            for (var attempt = 0; attempt < VaultDefaults.MaxPairingFailures - 1; attempt++)
+            {
+                (await seed.ConsumePairingCodeAsync(HashB, First.AddMinutes(OneMinute), CancellationToken.None)).ShouldBeFalse();
+            }
+        }
+
+        bool? rightGuess = null;
+        var interceptor = new AfterFirstUpdateInterceptor(async () =>
+        {
+            await using var otherContext = TestDatabase.CreateContext();
+            rightGuess = await new ChannelVaultRepository(otherContext)
+                .ConsumePairingCodeAsync(HashA, First.AddMinutes(OneMinute), CancellationToken.None);
+        });
+        await using var fifthContext = new DistillDbContext(TestDatabase.CreateOptionsBuilder().AddInterceptors(interceptor).Options);
+
+        (await new ChannelVaultRepository(fifthContext).ConsumePairingCodeAsync(HashB, First.AddMinutes(OneMinute), CancellationToken.None))
+            .ShouldBeFalse();
+
+        interceptor.Fired.ShouldBeTrue();
+        rightGuess.ShouldBe(false);
+        (await new ChannelVaultRepository(fifthContext).FindAsync(CancellationToken.None))!.PairingCodeHash.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Twenty_wrong_attempts_at_the_same_moment_burn_the_code_and_a_right_guess_afterwards_fails()
+    {
+        for (var round = 0; round < RaceRounds; round++)
+        {
+            await TestDatabase.ResetAsync();
+            await using (var seedContext = TestDatabase.CreateContext())
+            {
+                await new ChannelVaultRepository(seedContext).SetPairingCodeAsync(HashA, CodeExpiry, First, CancellationToken.None);
+            }
+
+            var contexts = Enumerable.Range(0, ParallelAttempts).Select(_ => TestDatabase.CreateContext()).ToList();
+            try
+            {
+                var results = await Task.WhenAll(contexts.Select(context =>
+                    new ChannelVaultRepository(context).ConsumePairingCodeAsync(HashB, First.AddMinutes(OneMinute), CancellationToken.None)));
+
+                results.ShouldAllBe(result => !result);
+            }
+            finally
+            {
+                foreach (var context in contexts)
+                {
+                    await context.DisposeAsync();
+                }
+            }
+
+            await using var check = TestDatabase.CreateContext();
+            var repository = new ChannelVaultRepository(check);
+            var vault = await repository.FindAsync(CancellationToken.None);
+            vault!.PairingCodeHash.ShouldBeNull();
+            vault.PairingCodeFailures.ShouldBe(0);
+            (await repository.ConsumePairingCodeAsync(HashA, First.AddMinutes(OneMinute), CancellationToken.None)).ShouldBeFalse();
+        }
     }
 
     [Test]

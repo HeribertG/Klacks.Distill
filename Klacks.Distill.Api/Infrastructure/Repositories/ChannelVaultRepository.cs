@@ -12,11 +12,13 @@ using Npgsql;
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
-/// Stores the channel vault: the single vault row (created on first use with a fresh vault id; two first uses at once end with one row),
-/// the one pairing code (used at most once by a conditional update; every wrong attempt while a code waits counts, and the fifth or an
-/// expiry burns it), the wrapped key (written only over the expected key version), and the entries (a reservation counts and inserts
-/// under a table lock so the limit and the one-entry-per-key rule hold under concurrency; a stored entry moves only to the next
-/// version). A reset deletes the entries and the row in one transaction, so the next use starts a new vault with a new id.
+/// Stores the channel vault: the single vault row (created on first use with a fresh vault id; two first uses at once end with one
+/// row), the one pairing code (used at most once by a conditional update; a wrong attempt is counted first, in the same conditional
+/// update that compares it, and a right one is used only while fewer than the allowed wrong attempts were counted, so attempts at the
+/// same moment never get more comparisons than allowed; the fifth wrong attempt or an expiry burns the code), the wrapped key (written
+/// only over the expected key version), and the entries (a reservation counts and inserts under a table lock so the limit and the
+/// one-entry-per-key rule hold under concurrency; a stored entry moves only to the next version). A reset deletes the entries and the
+/// row in one transaction, so the next use starts a new vault with a new id.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class ChannelVaultRepository(DistillDbContext context) : IChannelVaultRepository
@@ -63,6 +65,13 @@ public sealed class ChannelVaultRepository(DistillDbContext context) : IChannelV
 
     public async Task<bool> ConsumePairingCodeAsync(string codeHash, DateTime nowUtc, CancellationToken cancellationToken)
     {
+        await context.ChannelVaults
+            .Where(vault => vault.Id == SingleRowIds.ChannelVault && vault.PairingCodeHash != null
+                && vault.PairingCodeFailures < VaultDefaults.MaxPairingFailures
+                && !(vault.PairingCodeHash == codeHash && vault.PairingCodeExpiresUtc > nowUtc))
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(vault => vault.PairingCodeFailures, vault => vault.PairingCodeFailures + 1),
+                cancellationToken);
         var consumed = await ClearCodeAsync(
             vault => vault.PairingCodeHash == codeHash && vault.PairingCodeExpiresUtc > nowUtc
                 && vault.PairingCodeFailures < VaultDefaults.MaxPairingFailures,
@@ -72,12 +81,6 @@ public sealed class ChannelVaultRepository(DistillDbContext context) : IChannelV
             return true;
         }
 
-        await context.ChannelVaults
-            .Where(vault => vault.Id == SingleRowIds.ChannelVault && vault.PairingCodeHash != null
-                && vault.PairingCodeFailures < VaultDefaults.MaxPairingFailures)
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(vault => vault.PairingCodeFailures, vault => vault.PairingCodeFailures + 1),
-                cancellationToken);
         await ClearCodeAsync(
             vault => vault.PairingCodeHash != null
                 && (vault.PairingCodeFailures >= VaultDefaults.MaxPairingFailures || vault.PairingCodeExpiresUtc <= nowUtc),

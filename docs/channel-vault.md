@@ -35,7 +35,9 @@ Nach einem Update von Distill baust du den Ordner neu und lädst die Erweiterung
 1. **Kopplungscode erzeugen.** In Distill: Einstellungen, Abschnitt «Kanal-Tresor», «Kopplungscode erzeugen». Verlangt Distill eine
    frische Anmeldung, meldest du dich noch einmal an. Eine Sitzung, die mit einem Wiederherstellungscode geöffnet wurde, darf keinen
    Code erzeugen. Der Code besteht aus zwei Vierergruppen, gilt **10 Minuten** und nur **einmal**. Ein neuer Code ersetzt den
-   wartenden. Nach **fünf falschen Eingaben** ist der wartende Code verbraucht, auch wenn danach der richtige eingegeben wird.
+   wartenden. Nach **fünf falschen Eingaben** ist der wartende Code verbraucht, auch wenn danach der richtige eingegeben wird; das
+   gilt auch, wenn viele Eingaben gleichzeitig eintreffen. Sind schon **10 Browser** gekoppelt, lehnt Distill das Koppeln ab, ohne den
+   Code zu verbrauchen: Nach dem Widerrufen eines Browsers funktioniert derselbe Code noch, solange er gilt.
 2. **Verbinden.** In der Erweiterung die Optionen öffnen (Rechtsklick auf das Symbol, «Optionen», oder im Fenster des Symbols der
    Knopf «Verbindung, Tresor-Passwort und Anmeldungen verwalten»). Dort die Adresse von Distill (`https`; auf demselben PC auch
    `http://localhost`), den Code und einen Namen für diesen Browser eintragen und «Verbinden» wählen. Der Browser fragt, ob die
@@ -104,6 +106,11 @@ falschen Passwort doppelt so lang, höchstens eine Stunde; nur das richtige Pass
 - Eine **manipulierte Distill-Seite** (zum Beispiel nach einem Fehler, der fremdes Skript einschleust) könnte dich bei einem Klick auf
   eine Seite des Dienstes leiten und dort einmal ausfüllen lassen, aber nur auf der gespeicherten Login-Adresse, und sie liest das
   Ausgefüllte nicht (Einzelheiten im technischen Teil unten).
+- **Das Koppeln braucht keine Anmeldung.** Die Prüfung auf die Herkunft «Browser-Erweiterung» hält Webseiten fern, aber kein Programm
+  ausserhalb eines Browsers: Es kann jede Herkunft angeben. Wer Distill erreicht, kann den Code darum nicht erraten (40 Bit, höchstens
+  fünf Versuche), aber mit fünf falschen Eingaben einen wartenden Code verbrauchen; du erzeugst dann einen neuen. Im Internet-Betrieb
+  bremst Distill zu viele Anfragen einer Adresse (429), und auf deinem Internet-Server lässt die Adressliste von Caddy ohnehin nur
+  deine eigenen Adressen zu Distill durch.
 - Host-Freigaben des Browsers bleiben nach dem Trennen und nach dem Löschen einer Anmeldung bestehen; du entziehst sie in den
   Einstellungen der Erweiterung.
 - Der Tresor hat **noch keinen Blick von aussen** erhalten. Vor wirklich wichtigen Passwörtern ist eine externe Prüfung offen (Owner-Entscheid

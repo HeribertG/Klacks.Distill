@@ -9,20 +9,23 @@ using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Api.Presentation.Vault;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
 /// The routes of the vault browser extension. Every route except the pairing needs a device token (<see cref="VaultPolicies.Device"/>);
-/// the owner's session cookie opens none of them. The pairing is anonymous: it exchanges the one-time code from the settings for a device
-/// token, only for a request whose <c>Origin</c> is a browser-extension origin. The server stores and returns only ciphertext, nonces,
-/// key-derivation parameters and non-secret service keys; it never sees a password. A body over
-/// <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413. A refusal carries the name of the result and nothing else. The
-/// extension treats any 401 as the end of its pairing, so no action here answers 401: that status belongs to the token check alone.
-/// Only a 204 has an empty body, and no route redirects. Every other path below the prefix, every other verb of a known path and an id that
-/// is no GUID end at the last action, which answers 404 to a valid device token and 401 (the same token check) to any other request, so a
-/// request the extension gets wrong never falls to the owner's cookie and never ends its pairing.
+/// the owner's session cookie opens none of them. The pairing is anonymous: it exchanges the one-time code from the settings for a
+/// device token, only for a request whose <c>Origin</c> is a browser-extension origin, behind the flood brake
+/// <see cref="SessionRateLimit"/> (internet mode only, 429 with <c>Retry-After</c> and an empty body). The extension origin keeps web pages
+/// out, not a client outside a browser. The server stores and returns only ciphertext, nonces, key-derivation parameters and non-secret
+/// service keys; it never sees a password. A body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413. A refusal
+/// carries the name of the result and nothing else. The extension treats any 401 as the end of its pairing, so no action here answers
+/// 401: that status belongs to the token check alone. Only a 204 and the 429 of the flood brake have an empty body, and no route
+/// redirects. Every other path below the prefix, every other verb of a known path and an id that is no GUID end at the last action,
+/// which answers 404 to a valid device token and 401 (the same token check) to any other request, so a request the extension gets wrong
+/// never falls to the owner's cookie and never ends its pairing.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -34,8 +37,10 @@ public sealed class VaultDeviceController(IMediator mediator) : ControllerBase
     /// <response code="201">Paired. Body: the device id and its one-time token string.</response>
     /// <response code="400"><c>NameInvalid</c> or a malformed body.</response>
     /// <response code="403"><c>OriginInvalid</c> or <c>CodeInvalid</c> (wrong, used, expired or burnt code).</response>
-    /// <response code="409"><c>TooManyDevices</c>.</response>
+    /// <response code="409"><c>TooManyDevices</c> (the code stays usable).</response>
+    /// <response code="429">The flood brake of the internet mode, with <c>Retry-After</c> and an empty body.</response>
     [AllowAnonymous]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
     [HttpPost("pair")]
     public async Task<IActionResult> Pair([FromBody] VaultPairInput input, CancellationToken cancellationToken)
     {

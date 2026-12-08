@@ -31,6 +31,9 @@ public sealed class VaultDeviceRepository(DistillDbContext context) : IVaultDevi
         return true;
     }
 
+    public Task<int> CountActiveAsync(CancellationToken cancellationToken) =>
+        context.VaultDevices.CountAsync(row => row.RevokedUtc == null, cancellationToken);
+
     public Task<VaultDevice?> FindActiveByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
         context.VaultDevices.AsNoTracking()
             .FirstOrDefaultAsync(row => row.TokenHash == tokenHash && row.RevokedUtc == null, cancellationToken);

@@ -16,7 +16,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Exchanges the pairing code for a device token. The origin must be an extension origin and the trimmed name one to
 /// <see cref="VaultDefaults.DeviceNameLength"/> characters without a control character; both are checked before the code is touched, so a
 /// refusal for either never burns the code. A code that cannot be one is refused without a repository call; a valid code is used once.
-/// At most <see cref="VaultDefaults.MaxActiveDevices"/> devices may be active, checked and stored in one atomic step of the repository.
+/// At most <see cref="VaultDefaults.MaxActiveDevices"/> devices may be active: at the limit the exchange is refused before the code is
+/// touched, so the code stays usable after a revocation; the count and the insert are still one atomic step of the repository.
 /// Only the hash of the token is stored, bound to the origin; the token string is in the answer once.
 /// </summary>
 /// <param name="vaults">Uses the waiting pairing code</param>
@@ -39,8 +40,18 @@ public sealed class ExchangeVaultPairingCodeCommandHandler(IChannelVaultReposito
         }
 
         var code = VaultSecretGenerator.NormalizePairingCode(request.Input.Code);
+        if (code is null)
+        {
+            return Refused(ExchangeVaultPairingCodeResult.CodeInvalid);
+        }
+
+        if (await devices.CountActiveAsync(cancellationToken) >= VaultDefaults.MaxActiveDevices)
+        {
+            return Refused(ExchangeVaultPairingCodeResult.TooManyDevices);
+        }
+
         var now = time.GetUtcNow().UtcDateTime;
-        if (code is null || !await vaults.ConsumePairingCodeAsync(VaultSecretGenerator.Hash(code), now, cancellationToken))
+        if (!await vaults.ConsumePairingCodeAsync(VaultSecretGenerator.Hash(code), now, cancellationToken))
         {
             return Refused(ExchangeVaultPairingCodeResult.CodeInvalid);
         }
