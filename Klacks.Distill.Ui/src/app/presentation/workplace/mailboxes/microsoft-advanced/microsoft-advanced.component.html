@@ -1,0 +1,56 @@
+<details class="advanced" data-testid="microsoft-advanced">
+  <summary>{{ 'mailboxes.advanced.title' | translate }}</summary>
+  <p class="intro">{{ 'mailboxes.advanced.intro' | translate }}</p>
+  @if (stateKey(); as key) {
+    <p class="state" data-testid="microsoft-advanced-state">{{ key | translate: { id: page.settings()?.ownClientId } }}</p>
+  }
+  @if (page.loadErrorKey(); as key) {
+    <p class="load-error" role="alert" data-testid="microsoft-advanced-load-error">{{ key | translate }}</p>
+  }
+  <div class="field">
+    <label class="form-label" for="microsoft-advanced-input">{{ 'mailboxes.advanced.label' | translate }}</label>
+    <input
+      class="form-control id-input"
+      type="text"
+      id="microsoft-advanced-input"
+      autocomplete="off"
+      spellcheck="false"
+      data-testid="microsoft-advanced-input"
+      aria-describedby="microsoft-advanced-warning microsoft-advanced-message"
+      #field
+      [attr.maxlength]="maxLength"
+      [value]="draft()"
+      [readOnly]="busy()"
+      (input)="edit(field.value)"
+      (keydown.enter)="save()"
+    />
+    <div class="form-text" id="microsoft-advanced-warning">{{ 'mailboxes.advanced.warning' | translate }}</div>
+  </div>
+  <div class="actions">
+    <button
+      appIconCommand
+      type="button"
+      data-testid="microsoft-advanced-save"
+      [label]="'mailboxes.advanced.save' | translate"
+      [disabled]="!canSave()"
+      (click)="save()"
+    >
+      <fa-icon [icon]="icons.save" aria-hidden="true" />
+    </button>
+    <button
+      appIconCommand
+      type="button"
+      data-testid="microsoft-advanced-reset"
+      [label]="'mailboxes.advanced.reset' | translate"
+      [disabled]="!canReset()"
+      (click)="reset()"
+    >
+      <fa-icon [icon]="icons.reset" aria-hidden="true" />
+    </button>
+  </div>
+  <div class="message-line" id="microsoft-advanced-message" role="status">
+    @if (messageKey(); as key) {
+      <p class="message" data-testid="microsoft-advanced-message">{{ key | translate }}</p>
+    }
+  </div>
+</details>

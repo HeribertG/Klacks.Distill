@@ -13,7 +13,8 @@
  * guide, even when it is already open at that fragment, and after the last scroll it highlights the card of the target control for a
  * few seconds (no pulse with reduced motion) and focuses that control; without the control it focuses the section itself, so the
  * focus never falls back to the page. A plain link with a fragment gets no highlight and no focus.
- * Two icon commands next to the title open or close all sections at once.
+ * Two icon commands next to the title open or close all sections at once. Below the accounts card sits the closed block "Erweitert"
+ * (an own Microsoft application id), which loads on its own and takes no part in the scrolling.
  * @param open - Which sections are open
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, Injector, afterNextRender, signal, untracked, OnInit } from '@angular/core';
@@ -32,6 +33,7 @@ import { IconCommandDirective } from '../../shared/icon-command/icon-command.dir
 import { SettingsSectionHeaderComponent } from '../../shared/settings-section-header/settings-section-header.component';
 import { AiSettingsComponent } from '../ai-settings/ai-settings.component';
 import { AccountsCardComponent } from '../mailboxes/accounts-card.component';
+import { MicrosoftAdvancedComponent } from '../mailboxes/microsoft-advanced/microsoft-advanced.component';
 import { McpSettingsCardComponent } from '../mcp/mcp-settings-card.component';
 import { OwnerNotificationSettingsCardComponent } from '../owner-notifications/owner-notification-settings-card.component';
 import { SpeechMicrophoneTestCardComponent } from '../speech/speech-microphone-test-card.component';
@@ -61,6 +63,7 @@ const LOADING_SECTION_COUNT = 2;
     SettingsSectionHeaderComponent,
     AiSettingsComponent,
     AccountsCardComponent,
+    MicrosoftAdvancedComponent,
     SpeechSettingsCardComponent,
     SpeechVoiceCardComponent,
     SpeechMicrophoneTestCardComponent,

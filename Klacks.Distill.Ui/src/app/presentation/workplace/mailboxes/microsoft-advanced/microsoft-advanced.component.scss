@@ -1,0 +1,53 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../../page";
+
+:host {
+  display: block;
+}
+
+.advanced {
+  padding: 12px 30px 0;
+
+  summary {
+    margin-bottom: 8px;
+    cursor: pointer;
+    font-size: var(--fontSizeLabel);
+    font-weight: 600;
+    color: var(--standartTextColor);
+  }
+}
+
+.intro,
+.state {
+  @include page.settings-card-note;
+}
+
+.load-error {
+  margin: 0 0 12px;
+  color: var(--bs-danger);
+}
+
+.icon-command {
+  @include page.icon-command;
+}
+
+.id-input {
+  max-width: 460px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.message-line {
+  min-height: 1.5em;
+  margin-top: 8px;
+  color: var(--colorLabel);
+}
+
+.message {
+  margin: 0;
+}

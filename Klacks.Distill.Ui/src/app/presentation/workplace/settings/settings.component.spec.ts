@@ -25,6 +25,7 @@ const SPEECH_SETTINGS = '/api/speech/settings';
 const SPEECH_STATUS = '/api/speech/status';
 const SPEECH_VOICE = '/api/speech/voice';
 const NOTIFICATION_SETTINGS = '/api/owner-notifications/settings';
+const MICROSOFT_SETTINGS = '/api/microsoft-sign-in/settings';
 const SETTINGS_URL = '/settings';
 
 describe('SettingsComponent', () => {
@@ -51,6 +52,7 @@ describe('SettingsComponent', () => {
     for (const request of statusRequests) request.flush({ engine: 'LocalStt', ready: true, reason: null });
     http.expectOne(SPEECH_VOICE).flush({ ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' });
     http.expectOne(NOTIFICATION_SETTINGS).flush(ownerNotificationSettingsOf());
+    http.expectOne(MICROSOFT_SETTINGS).flush({ ready: true, ownClientId: null });
     answerMcpReads(http);
   };
 
@@ -119,6 +121,19 @@ describe('SettingsComponent', () => {
     expect(body('settings-section-speech').querySelector('app-speech-microphone-test-card')).not.toBeNull();
     expect(body('settings-section-notifications').querySelector('app-owner-notification-settings-card')).not.toBeNull();
     expect(body('settings-section-mcp').querySelector('app-mcp-settings-card')).not.toBeNull();
+  });
+
+  it('holds the closed block "Advanced" for an own Microsoft application id below the accounts card', async () => {
+    await open();
+
+    const section = body('settings-section-accounts');
+    const block = section.querySelector('app-microsoft-advanced') as HTMLElement;
+    expect(block).not.toBeNull();
+    expect(block.closest('.container-profilline')).toBeNull();
+    expect(section.querySelector('.container-profilline')?.compareDocumentPosition(block)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect((block.querySelector('details') as HTMLDetailsElement).open).toBe(false);
+    expect(textOf(block.querySelector('summary'))).toBe('Advanced');
+    expect(textOf(block.querySelector('[data-testid="microsoft-advanced-state"]'))).toBe('At the moment the standard of Distill applies.');
   });
 
   it('loads the AI lists and the accounts once, when the page opens, and shows the four cards', async () => {

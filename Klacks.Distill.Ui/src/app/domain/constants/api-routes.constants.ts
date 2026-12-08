@@ -38,6 +38,7 @@ export const ApiRoutes = {
   SOURCE_ACCOUNTS: '/api/source-accounts',
   MAILBOX_PROPOSAL: '/api/mailbox-settings/proposal',
   MICROSOFT_SIGN_INS: '/api/microsoft-sign-ins',
+  MICROSOFT_SIGN_IN_SETTINGS: '/api/microsoft-sign-in/settings',
   TELEGRAM_SIGN_INS: '/api/telegram-sign-ins',
   SLACK_ACCOUNTS: '/api/slack-accounts',
   MASTODON_ACCOUNTS: '/api/mastodon-accounts',
