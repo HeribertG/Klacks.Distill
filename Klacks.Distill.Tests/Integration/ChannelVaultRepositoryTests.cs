@@ -150,6 +150,17 @@ public sealed class ChannelVaultRepositoryTests
     }
 
     [Test]
+    public async Task A_code_that_already_has_the_allowed_wrong_attempts_is_never_consumed_even_with_the_right_hash()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new ChannelVaultRepository(context);
+        await repository.SetPairingCodeAsync(HashA, CodeExpiry, First, CancellationToken.None);
+        await context.Database.ExecuteSqlRawAsync($"UPDATE channel_vault SET pairing_code_failures = {VaultDefaults.MaxPairingFailures}");
+
+        (await repository.ConsumePairingCodeAsync(HashA, First.AddMinutes(OneMinute), CancellationToken.None)).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task A_wrong_attempt_without_a_waiting_code_counts_nothing()
     {
         await using var context = TestDatabase.CreateContext();
