@@ -13,9 +13,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// </summary>
 internal static class ProviderBaseUrlRule
 {
-    private const char PathSeparator = '/';
-    private const char QueryStart = '?';
-    private const char FragmentStart = '#';
+    internal const char PathSeparator = '/';
+    internal const char QueryStart = '?';
+    internal const char FragmentStart = '#';
 
     /// <param name="baseUrl">The endpoint as sent</param>
     /// <param name="requiresApiKey">Whether the provider will need a key</param>

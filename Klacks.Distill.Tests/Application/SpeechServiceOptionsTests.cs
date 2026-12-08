@@ -37,4 +37,19 @@ public class SpeechServiceOptionsTests
     [TestCase("not a url")]
     public void A_refused_address_has_no_normalised_form(string configured) =>
         new SpeechServiceOptions { LocalSttUrl = configured }.NormalizedLocalSttUrl.ShouldBeNull();
+
+    [Test]
+    public void The_internal_service_host_is_allowed_over_http_when_a_key_is_set() =>
+        new SpeechServiceOptions { LocalSttUrl = "http://distill-stt:8000", InternalServiceHost = "distill-stt", ApiKey = "k" }
+            .NormalizedLocalSttUrl.ShouldBe("http://distill-stt:8000/");
+
+    [TestCase("http://distill-stt:8000", "distill-stt", null)]
+    [TestCase("http://other:8000", "distill-stt", "k")]
+    [TestCase("http://distill-stt.example.org:8000", "distill-stt.example.org", "k")]
+    [TestCase("http://10.213.0.34:8000", "10.213.0.34", "k")]
+    [TestCase("http://user:pw@distill-stt:8000", "distill-stt", "k")]
+    [TestCase("http://distill-stt:8000/?a=1", "distill-stt", "k")]
+    [TestCase("http://distill-stt:8000", "", "k")]
+    public void Anything_else_stays_refused(string url, string host, string? key) =>
+        new SpeechServiceOptions { LocalSttUrl = url, InternalServiceHost = host, ApiKey = key }.NormalizedLocalSttUrl.ShouldBeNull();
 }
