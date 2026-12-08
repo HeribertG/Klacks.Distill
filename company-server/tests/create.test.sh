@@ -14,6 +14,13 @@ test_create_writes_sealed_secrets_its_own_role_and_shows_the_link() (
     assert_not_contains "$out" "$(<"$dir/secrets/$secret")" "no secret on screen ($secret)"
     assert_not_contains "$calls" "$(<"$dir/secrets/$secret")" "no secret as an argument ($secret)"
   done
+  local db_password arguments
+  db_password="$(sed -n 's/.*;Password=//p' "$dir/secrets/ConnectionStrings__Default")"
+  arguments="$(grep '^docker ' "$STUB_CALLS")"
+  assert_eq "${#db_password}" "64" "database password found"
+  assert_not_contains "$arguments" "$db_password" "database password never an argument"
+  assert_not_contains "$out" "$db_password" "database password never on screen"
+  assert_contains "$calls" "PASSWORD '$db_password'" "database password only on the stdin of psql"
   assert_file_mode "$dir/keyring/keyring-certificate.pfx" 400
   assert_contains "$calls" "CREATE ROLE distill_anna LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT PASSWORD" "own role"
   assert_contains "$calls" "CREATE DATABASE distill_anna OWNER distill_anna" "own database"
@@ -50,7 +57,15 @@ test_the_ai_key_comes_from_stdin_and_goes_only_to_the_container_stdin() (
   assert_not_contains "$out" "sk-company-1" "never printed"
 )
 
+test_create_refuses_an_ai_provider_switch_without_a_value() (
+  new_root
+  local out; out="$(bash "$tool" create anna anna.distill.test --ai-provider < /dev/null 2>&1)" && assert_eq created refused "missing provider id"
+  assert_contains "$out" "--ai-provider needs a provider id." "message"
+  [[ ! -e "$DISTILL_COMPANY_ETC/instances/anna" ]] || assert_eq written untouched "nothing written"
+)
+
 test_create_writes_sealed_secrets_its_own_role_and_shows_the_link
+test_create_refuses_an_ai_provider_switch_without_a_value
 test_a_second_instance_gets_the_next_slot
 test_create_refuses_a_taken_name_or_host
 test_the_ai_key_comes_from_stdin_and_goes_only_to_the_container_stdin

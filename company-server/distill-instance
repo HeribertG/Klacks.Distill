@@ -185,8 +185,8 @@ render_stt_keys() {
 reload_postgres() { echo "SELECT pg_reload_conf();" | superuser_sql > /dev/null; }
 
 reload_caddy() {
-  compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null
-  compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null
+  compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null \
+    && compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null
 }
 
 api_session() {
@@ -373,8 +373,14 @@ cmd_allow() {
   chmod 0644 "$file.partial"
   mv -f "$file.partial" "$file"
   if ! reload_caddy; then
-    if [[ -f "$file.previous" ]]; then mv -f "$file.previous" "$file"; reload_caddy || true; fi
-    die "Caddy refused the list; the previous list is in force again."
+    if [[ -f "$file.previous" ]]; then
+      mv -f "$file.previous" "$file"
+      reload_caddy || true
+      die "Caddy refused the list; the previous list is in force again."
+    fi
+    install -m 0644 "$opt_dir/current/templates/allowlist-closed.caddy" "$file"
+    reload_caddy || true
+    die "Caddy refused the list; there was no previous list, so the closed list (nobody) is in force."
   fi
   rm -f "$file.previous"
   echo "Allowed: ${matcher#@allowed }"

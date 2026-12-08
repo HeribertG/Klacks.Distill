@@ -60,7 +60,32 @@ test_set_ai_key_refuses_a_bad_endpoint_an_unknown_instance_and_an_empty_key() (
   assert_not_contains "$(<"$STUB_CALLS")" "--set-ai-key" "nothing reached a container"
 )
 
+test_allow_refuses_a_prefix_out_of_range() (
+  with_two
+  ! bash "$tool" allow 203.0.113.0/33 > /dev/null 2>&1 || assert_eq accepted refused "ipv4 /33"
+  ! bash "$tool" allow 2001:db8::/129 > /dev/null 2>&1 || assert_eq accepted refused "ipv6 /129"
+)
+
+test_allow_keeps_the_previous_list_when_caddy_refuses_the_new_one() (
+  with_two
+  bash "$tool" allow 203.0.113.0/24 > /dev/null 2>&1
+  ! STUB_CADDY_FAILS=1 bash "$tool" allow 198.51.100.0/24 > /dev/null 2>&1 || assert_eq accepted refused "caddy refused"
+  assert_eq "$(tail -n1 "$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")" "@allowed remote_ip 203.0.113.0/24" "previous list back"
+  [[ ! -e "$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy.previous" ]] || assert_eq left removed "no copy left behind"
+)
+
+test_allow_falls_back_to_the_closed_list_when_there_was_none() (
+  with_two
+  rm -f "$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy"
+  local out; out="$(STUB_CADDY_FAILS=1 bash "$tool" allow 198.51.100.0/24 2>&1)" && assert_eq accepted refused "caddy refused"
+  assert_eq "$(tail -n1 "$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")" "@allowed not remote_ip 0.0.0.0/0 ::/0" "closed list"
+  assert_contains "$out" "closed list" "message names the closed list"
+)
+
 test_set_ai_key_all_reaches_every_instance_with_stdin_only
+test_allow_refuses_a_prefix_out_of_range
+test_allow_keeps_the_previous_list_when_caddy_refuses_the_new_one
+test_allow_falls_back_to_the_closed_list_when_there_was_none
 test_set_ai_key_passes_the_expected_endpoint_right_after_the_provider
 test_set_ai_key_refuses_a_bad_endpoint_an_unknown_instance_and_an_empty_key
 test_lock_ai_off_renders_false_and_restarts_only_that_instance
