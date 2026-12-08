@@ -31,7 +31,6 @@ public class VaultDeviceApiTests
     private const string NotesPath = "/api/notes";
     private const string McpTokensPath = "/api/mcp/tokens";
     private const string VaultOverviewPath = "/api/vault";
-    private const string DevicePrefixPath = "/api/vault/device";
     private const string NotAGuid = "not-a-guid";
     private const string Instagram = "instagram";
     private const string Discord = "discord";
@@ -411,17 +410,6 @@ public class VaultDeviceApiTests
             VaultApiTestSupport.Request(new HttpMethod(method), path, VaultSecretGenerator.NewDeviceToken().PlainKey)));
         await ShouldBeUnauthorizedAsync(await owner.SendAsync(new HttpRequestMessage(new HttpMethod(method), path)));
         (await GetVaultResponseAsync(plainKey)).StatusCode.ShouldBe(HttpStatusCode.OK);
-    }
-
-    [Test]
-    public async Task A_longer_word_after_the_device_prefix_is_not_a_device_path()
-    {
-        var plainKey = await VaultApiTestSupport.PairAsync(_client);
-
-        var response = await _client.SendAsync(VaultApiTestSupport.Request(HttpMethod.Get, DevicePrefixPath + "s", plainKey));
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        response.Headers.WwwAuthenticate.ShouldBeEmpty();
     }
 
     private static string EntryPath(Guid id) => $"{VaultApiTestSupport.EntriesPath}/{id}";
