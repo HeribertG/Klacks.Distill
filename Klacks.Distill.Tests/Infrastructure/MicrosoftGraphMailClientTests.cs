@@ -10,8 +10,10 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
-/// The Graph client sends one GET on the fixed host, selects only id and webLink, escapes the Message-ID for OData, and turns every
-/// answer into a result kind; nothing contacts Microsoft, and no token, Message-ID or link reaches the log (decision D14).
+/// The Graph client sends one GET on the fixed host, selects only id, webLink, parentFolderId and receivedDateTime, escapes the Message-ID for OData,
+/// and turns every answer into a result kind; with several copies it asks for the well-known folder ids, Inbox first and Deleted
+/// Items only when needed, and opens the Inbox copy, else one outside Deleted Items (owner decision of 2026-12-08); nothing contacts
+/// Microsoft, and no token, Message-ID or link reaches the log (decision D14).
 /// </summary>
 [TestFixture]
 public class MicrosoftGraphMailClientTests
@@ -19,6 +21,11 @@ public class MicrosoftGraphMailClientTests
     private const string AccessToken = "graph-access-marker-7a8b";
     private const string MessageId = "<o'brien.marker@example.org>";
     private const string WebLink = "https://outlook.live.com/owa/?ItemID=AQMk-weblink-marker&exvsurl=1&viewmodel=ReadMessageItem";
+    private const string OtherLink = "https://outlook.live.com/owa/?ItemID=AQMk-other-marker&exvsurl=1&viewmodel=ReadMessageItem";
+    private const string TrashLink = "https://outlook.live.com/owa/?ItemID=AQMk-trash-marker&exvsurl=1&viewmodel=ReadMessageItem";
+    private const string InboxId = "AQMk-inbox";
+    private const string TrashId = "AQMk-deleteditems";
+    private const string ArchiveId = "AQMk-archive";
     private const int RetryAfterSeconds = 17;
 
     private LogCapture _logs = null!;
@@ -42,8 +49,8 @@ public class MicrosoftGraphMailClientTests
         uri.AbsolutePath.ShouldBe("/v1.0/me/messages");
         var query = QueryHelpers.ParseQuery(uri.Query);
         query.Keys.ShouldBe(["$select", "$top", "$filter"], ignoreOrder: true);
-        query["$select"].ToString().ShouldBe("id,webLink");
-        query["$top"].ToString().ShouldBe("2");
+        query["$select"].ToString().ShouldBe("id,webLink,parentFolderId,receivedDateTime");
+        query["$top"].ToString().ShouldBe("10");
         query["$filter"].ToString().ShouldBe("internetMessageId eq '<o''brien.marker@example.org>'");
         handler.Authorizations.Single().ShouldBe($"Bearer {AccessToken}");
         LogShowsNothingOfTheMail();
@@ -58,14 +65,106 @@ public class MicrosoftGraphMailClientTests
     }
 
     [Test]
-    public async Task Two_hits_are_ambiguous()
+    public async Task With_several_copies_the_inbox_copy_is_opened_after_one_folder_request()
     {
-        var handler = new FakeGraphHttpHandler(HttpStatusCode.OK, FakeGraphHttpHandler.Answer(WebLink, WebLink));
+        var handler = new FakeGraphHttpHandler(
+            HttpStatusCode.OK, FakeGraphHttpHandler.AnswerCopies((OtherLink, ArchiveId), (WebLink, InboxId), (TrashLink, TrashId)));
+        handler.FolderIds["inbox"] = InboxId;
+        handler.FolderIds["deleteditems"] = TrashId;
+
+        var result = await Client(handler).FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None);
+
+        result.ShouldSatisfyAllConditions(
+            () => result.Kind.ShouldBe(GraphWebLinkLookupKind.Found),
+            () => result.WebLink.ShouldBe(WebLink));
+        handler.Uris.Count.ShouldBe(2);
+        handler.Uris[1].AbsolutePath.ShouldBe("/v1.0/me/mailFolders/inbox");
+        QueryHelpers.ParseQuery(handler.Uris[1].Query).ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            pair => pair.Key.ShouldBe("$select"), pair => pair.Value.ToString().ShouldBe("id"));
+        handler.Methods.ShouldAllBe(method => method == HttpMethod.Get);
+        handler.Authorizations.ShouldAllBe(authorization => authorization == $"Bearer {AccessToken}");
+        LogShowsNothingOfTheMail();
+    }
+
+    [Test]
+    public async Task Without_an_inbox_copy_the_first_copy_outside_deleted_items_is_opened()
+    {
+        var handler = new FakeGraphHttpHandler(
+            HttpStatusCode.OK, FakeGraphHttpHandler.AnswerCopies((TrashLink, TrashId), (WebLink, ArchiveId), (OtherLink, ArchiveId)));
+        handler.FolderIds["inbox"] = InboxId;
+        handler.FolderIds["deleteditems"] = TrashId;
+
+        var result = await Client(handler).FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None);
+
+        result.WebLink.ShouldBe(WebLink);
+        handler.Uris.Select(uri => uri.AbsolutePath).ShouldBe(["/v1.0/me/messages", "/v1.0/me/mailFolders/inbox", "/v1.0/me/mailFolders/deleteditems"]);
+    }
+
+    [Test]
+    public async Task When_every_copy_is_in_deleted_items_the_first_one_is_opened()
+    {
+        var handler = new FakeGraphHttpHandler(HttpStatusCode.OK, FakeGraphHttpHandler.AnswerCopies((TrashLink, TrashId), (WebLink, TrashId)));
+        handler.FolderIds["inbox"] = InboxId;
+        handler.FolderIds["deleteditems"] = TrashId;
+
+        (await Client(handler).FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None)).WebLink.ShouldBe(TrashLink);
+    }
+
+    [Test]
+    public async Task Several_copies_stay_ambiguous_when_the_folders_cannot_be_read()
+    {
+        var handler = new FakeGraphHttpHandler(HttpStatusCode.OK, FakeGraphHttpHandler.AnswerCopies((WebLink, InboxId), (TrashLink, TrashId)));
 
         var result = await Client(handler).FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None);
 
         result.Kind.ShouldBe(GraphWebLinkLookupKind.Ambiguous);
         result.WebLink.ShouldBeNull();
+        handler.Uris.Count.ShouldBe(3);
+        LogShowsNothingOfTheMail();
+    }
+
+    [TestCase(HttpStatusCode.Unauthorized, GraphWebLinkLookupKind.Unauthorized)]
+    [TestCase(HttpStatusCode.Forbidden, GraphWebLinkLookupKind.Forbidden)]
+    [TestCase(HttpStatusCode.TooManyRequests, GraphWebLinkLookupKind.RateLimited)]
+    public async Task A_refused_folder_request_ends_the_lookup_with_its_kind(HttpStatusCode status, GraphWebLinkLookupKind expected)
+    {
+        var handler = new FakeGraphHttpHandler(
+            HttpStatusCode.OK, FakeGraphHttpHandler.AnswerCopies((WebLink, InboxId), (TrashLink, TrashId)), TimeSpan.FromSeconds(RetryAfterSeconds))
+        {
+            FolderStatus = status,
+        };
+
+        var result = await Client(handler).FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None);
+
+        result.Kind.ShouldBe(expected);
+        handler.Uris.Count.ShouldBe(2);
+        if (expected == GraphWebLinkLookupKind.RateLimited)
+        {
+            result.RetryAfterSeconds.ShouldBe(RetryAfterSeconds);
+        }
+    }
+
+    [Test]
+    public async Task Of_two_inbox_copies_the_oldest_received_is_opened_whatever_the_answer_order()
+    {
+        var handler = new FakeGraphHttpHandler(
+            HttpStatusCode.OK,
+            FakeGraphHttpHandler.AnswerDatedCopies(
+                (OtherLink, InboxId, "2026-12-08T09:00:00Z"), (WebLink, InboxId, "2026-12-01T09:00:00Z")));
+        handler.FolderIds["inbox"] = InboxId;
+
+        (await Client(handler).FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None)).WebLink.ShouldBe(WebLink);
+    }
+
+    [Test]
+    public async Task Copies_without_a_web_link_are_left_aside()
+    {
+        var handler = new FakeGraphHttpHandler(HttpStatusCode.OK, """{"value":[{"id":"x"},{"id":"y","webLink":"https://outlook.live.com/owa/?ItemID=y"}]}""");
+
+        var result = await Client(handler).FindWebLinkAsync(AccessToken, MessageId, CancellationToken.None);
+
+        result.WebLink.ShouldBe("https://outlook.live.com/owa/?ItemID=y");
+        handler.Uris.Count.ShouldBe(1);
     }
 
     [TestCase("""{"value":[{"id":"x"}]}""")]

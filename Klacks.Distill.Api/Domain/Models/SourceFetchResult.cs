@@ -13,7 +13,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="FolderTopUid">The highest UID the folder could hold when it was opened (its next UID less one; 0 for a folder that
 /// never held a message), taken before the search, or null when the server did not tell. A pass that read nothing and has no stored
 /// position under this UID validity stores it as the position, so later passes read by UID instead of by date</param>
-/// <param name="CheckedReadStates">Per UID of a checked stored note its read state in the folder (read, unread or gone), or null
+/// <param name="CheckedReadStates">Per UID of a checked stored note its read state in the folder (read, unread, gone or deleted), or null
 /// when no read state was asked; empty when the flags could not be read. A UID without an entry is left as it is</param>
 public sealed record SourceFetchResult(
     long UidValidity,

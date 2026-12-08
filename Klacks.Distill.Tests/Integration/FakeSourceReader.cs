@@ -47,6 +47,8 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal bool ReadStateFails { get; set; }
 
+    internal HashSet<string> TrashedMessageIds { get; } = [];
+
     internal List<MailReadStateRequest?> ReceivedReadStateRequests { get; } = [];
 
     public Task<SourceFetchResult> FetchNewAsync(
@@ -105,9 +107,21 @@ internal sealed class FakeSourceReader : ISourceReader
             .Select(message => ReadStates.TryGetValue(message.Uid, out var state) ? message with { ReadStateAtCapture = state } : message)
             .ToList();
         var checkedStates = readState.UidValidity == CurrentUidValidity
-            ? readState.CheckUids.Distinct().ToDictionary(uid => uid, uid => ReadStates.GetValueOrDefault(uid, SourceReadState.Gone))
+            ? readState.CheckUids.Distinct().ToDictionary(uid => uid, uid => CheckedState(readState, uid))
             : new Dictionary<long, SourceReadState>();
         return Task.FromResult(new SourceFetchResult(CurrentUidValidity, captured, unreadableUid, FolderTopUid, checkedStates));
+    }
+
+    private SourceReadState CheckedState(MailReadStateRequest readState, long uid)
+    {
+        if (ReadStates.TryGetValue(uid, out var state))
+        {
+            return state;
+        }
+
+        return readState.TrashCheckMessageIds?.TryGetValue(uid, out var messageId) == true && TrashedMessageIds.Contains(messageId)
+            ? SourceReadState.Deleted
+            : SourceReadState.Gone;
     }
 
     public Task<StoredMessageFetch> FetchStoredAsync(

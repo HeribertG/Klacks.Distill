@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,11 +12,12 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <summary>
 /// Reads and writes what a mailbox says about the read state of its mails. Every write is one UPDATE of <c>message_note</c> that
 /// sets only <c>source_read_state</c>, <c>source_read_utc</c> and <c>source_checked_utc</c>, in one statement so that the check
-/// constraint (read time present exactly for read and gone) always holds, and only on rows whose state changes: an unchanged note
+/// constraint (read time present exactly for read, gone and deleted) always holds, and only on rows whose state changes: an unchanged note
 /// is never written, so a pass never collides with the owner's "mark all shown done" on notes whose state did not move. The
 /// owner's columns (<c>done_utc</c>, <c>kept_open_utc</c>) are never written here. References are read for their account, external
-/// id and receive time only; nothing here selects rows for a model. The check candidates are ordered without the note-state rule:
-/// only gone notes come last (their message left the folder), everything else newest received first.
+/// id, receive time and Message-ID only; nothing here selects rows for a model. The check candidates are ordered without the
+/// note-state rule: only gone notes come last (their message left the folder), everything else newest received first. A note deleted
+/// in its source is no candidate and is not set back to unknown on a new UID validity: its deletion was found by Message-ID.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class MailReadStateRepository(DistillDbContext context) : IMailReadStateRepository
@@ -23,24 +25,27 @@ public sealed class MailReadStateRepository(DistillDbContext context) : IMailRea
     private const int PresentSourceStatesFirst = 0;
     private const int GoneSourceStatesLast = 1;
 
-    public async Task<IReadOnlyList<string>> ListCheckCandidatesAsync(
+    public async Task<IReadOnlyList<MailReadStateCandidate>> ListCheckCandidatesAsync(
         Guid accountId, long uidValidity, DateTime receivedSinceUtc, DateTime nowUtc, int take, CancellationToken cancellationToken)
     {
         var prefix = ExternalMessageId.PrefixOf(uidValidity);
         return await context.MessageNotes
             .Where(NoteExpiry.NotExpiredAt(nowUtc))
-            .Where(note => note.DoneUtc == null)
+            .Where(note => note.DoneUtc == null && note.SourceReadState != SourceReadState.Deleted)
             .Join(
                 context.MessageRefs,
                 note => note.MessageRefId,
                 reference => reference.Id,
-                (note, reference) => new { note.SourceReadState, reference.SourceAccountId, reference.ExternalId, reference.ReceivedUtc })
+                (note, reference) => new
+                {
+                    note.SourceReadState, reference.SourceAccountId, reference.ExternalId, reference.ReceivedUtc, reference.InternetMessageId,
+                })
             .Where(row => row.SourceAccountId == accountId && row.ReceivedUtc >= receivedSinceUtc && row.ExternalId.StartsWith(prefix))
             .OrderBy(row => row.SourceReadState == SourceReadState.Gone ? GoneSourceStatesLast : PresentSourceStatesFirst)
             .ThenByDescending(row => row.ReceivedUtc)
             .ThenBy(row => row.ExternalId)
             .Take(take)
-            .Select(row => row.ExternalId)
+            .Select(row => new MailReadStateCandidate(row.ExternalId, row.SourceReadState, row.InternetMessageId))
             .ToListAsync(cancellationToken);
     }
 
@@ -79,7 +84,9 @@ public sealed class MailReadStateRepository(DistillDbContext context) : IMailRea
             .Where(reference => reference.SourceAccountId == accountId && !reference.ExternalId.StartsWith(prefix))
             .Select(reference => reference.Id);
         return await context.MessageNotes
-            .Where(note => references.Contains(note.MessageRefId) && note.SourceReadState != SourceReadState.Unknown)
+            .Where(note => references.Contains(note.MessageRefId)
+                && note.SourceReadState != SourceReadState.Unknown
+                && note.SourceReadState != SourceReadState.Deleted)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(note => note.SourceReadState, SourceReadState.Unknown)

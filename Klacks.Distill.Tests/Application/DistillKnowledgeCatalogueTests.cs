@@ -187,7 +187,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("never sends anything");
         text.ShouldContain("passwords");
         text.ShouldContain("AI is off");
-        text.ShouldContain("does not stay under \"Done\" with the mark \"Read\" or \"Moved\"");
+        text.ShouldContain("does not stay under \"Done\" with the mark \"Read\", \"Moved\" or \"Deleted\"");
     }
 
     [Test]

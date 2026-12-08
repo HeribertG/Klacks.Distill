@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Models;
 using MailKit;
 using MailKit.Search;
+using MimeKit;
 
 namespace Klacks.Distill.Api.Infrastructure.Mail;
 
@@ -14,12 +15,16 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// folder's top UID (taken when it is opened, before the search) is returned, so a pass that read nothing can store it as the position.
 /// With a read-state request it asks, in the same session, once for UID and FLAGS of the new messages and of the stored notes to
 /// check (<see cref="ImapReadStateReader"/>); that fetch changes nothing either, and its failure is logged by account id and
-/// exception type and never fails the read.
+/// exception type and never fails the read. A checked stored note that just left the folder is then looked up in the trash folder by
+/// its Message-ID (<see cref="ImapTrashLookup"/>, at most <see cref="ImapDefaults.MaxTrashLookupsPerPass"/> per pass), to tell a
+/// deleted mail from a moved one; that lookup changes nothing either and never fails the read.
 /// </summary>
 /// <param name="timeProvider">Clock for the first-run window</param>
 /// <param name="logger">Logs an unreadable message by account id, UID and exception type, never by content</param>
 public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSourceReader> logger) : ISourceReader
 {
+    private static readonly string MessageIdHeader = HeaderId.MessageId.ToHeaderName();
+
     public async Task<SourceFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken, MailReadStateRequest? readState = null)
     {
@@ -55,7 +60,7 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
                 unreadableUid, account.Id, collected.UnreadableErrorType);
         }
 
-        var states = await ReadStatesAsync(account, folder, readState, uidValidity, collected.Messages, cancellationToken);
+        var states = await ReadStatesAsync(account, session, readState, uidValidity, collected.Messages, cancellationToken);
         var messages = states is null ? collected.Messages : ImapReadStateMapper.ApplyCaptured(collected.Messages, states.Captured);
 
         if (states?.ConnectionLost != true)
@@ -68,7 +73,7 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
 
     private async Task<ImapReadStateResult?> ReadStatesAsync(
         SourceAccount account,
-        IMailFolder folder,
+        ImapFolderSession session,
         MailReadStateRequest? readState,
         long uidValidity,
         IReadOnlyList<SourceMessage> messages,
@@ -79,6 +84,7 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
             return null;
         }
 
+        var folder = session.Folder;
         var states = await ImapReadStateReader.ReadAsync(
             readState,
             uidValidity,
@@ -91,9 +97,24 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
         if (states.ErrorType is { } flagsError)
         {
             logger.LogWarning("Read state of source account {AccountId} could not be read: {ErrorType}", account.Id, flagsError);
+            return states;
         }
 
-        return states;
+        IMailFolder? trash = null;
+        var resolved = await ImapTrashLookup.ResolveAsync(
+            states,
+            readState.TrashCheckMessageIds,
+            ImapDefaults.MaxTrashLookupsPerPass,
+            async token => (trash = await session.OpenTrashReadOnlyAsync(token)) is not null,
+            async (messageId, token) => (await trash!.SearchAsync(SearchQuery.HeaderContains(MessageIdHeader, messageId), token)).Count > 0,
+            cancellationToken);
+        if (resolved.ErrorType is { } trashError)
+        {
+            logger.LogWarning(
+                "Deleted mails of source account {AccountId} could not be looked up in the trash: {ErrorType}", account.Id, trashError);
+        }
+
+        return resolved;
     }
 
     public async Task<StoredMessageFetch> FetchStoredAsync(

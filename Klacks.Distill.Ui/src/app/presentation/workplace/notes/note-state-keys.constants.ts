@@ -38,6 +38,7 @@ export const NOTE_STATE_REASON_KEYS: Readonly<Record<NoteStateReason, string>> =
   HeldByAction: 'notes.state.reason.held-by-action',
   HeldByDeadline: 'notes.state.reason.held-by-deadline',
   KeptOpenByYou: 'notes.state.reason.kept-open-by-you',
+  DeletedInSource: 'notes.state.reason.deleted',
 };
 
 export const HELD_WHEN_GONE_KEYS: Readonly<Partial<Record<NoteStateReason, string>>> = {

@@ -17,7 +17,7 @@
  *
  * Actions:
  * - An action hides its card when it is subscribed and it certainly moves the note out of the list (leavesStateTab, with the
- *   state the list asks for: the tab, or SteppedBack while the filter "read or moved" applies). The undo of a "done" (undo true)
+ *   state the list asks for: the tab, or SteppedBack while the filter "read, moved or deleted" applies). The undo of a "done" (undo true)
  *   restores the exact earlier state, so it never hides the card and shows it again.
  * - A failure shows the card again. A 404 keeps it hidden (the note is gone).
  * - Every answer, also a failure, reloads the list (the current page) and the counts: the 204 carries no state.

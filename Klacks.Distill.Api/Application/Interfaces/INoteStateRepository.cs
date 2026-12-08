@@ -17,8 +17,8 @@ public interface INoteStateRepository
     Task<bool> SetFactAsync(Guid messageRefId, NoteFact fact, DateTime? setUtc, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Reopens the note of a message reference: clears "done" and, when its message was read or moved in its source, also sets "kept
-    /// open" (a time stored earlier is kept), so the note goes back to Open instead of staying under Done as read or moved. One
+    /// Reopens the note of a message reference: clears "done" and, when its message was read, moved or deleted in its source, also sets "kept
+    /// open" (a time stored earlier is kept), so the note goes back to Open instead of staying under Done as read, moved or deleted. One
     /// UPDATE. Returns false when no note belongs to that reference.
     /// </summary>
     Task<bool> ReopenAsync(Guid messageRefId, DateTime keptOpenUtc, CancellationToken cancellationToken);

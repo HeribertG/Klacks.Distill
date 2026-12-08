@@ -83,7 +83,9 @@ internal sealed class MailReadStatePipelineRig
 
     internal static SourceMessage Mail(long uid, SourceReadState readStateAtCapture = SourceReadState.Unknown) => new(
         uid, ExternalMessageId.Build(FakeSourceReader.UidValidity, uid), "Anna", "anna@example.org", $"Subject {uid}", Start, "Body",
-        false, MessagePlatform.Mail, ReadStateAtCapture: readStateAtCapture);
+        false, MessagePlatform.Mail, ReadStateAtCapture: readStateAtCapture, InternetMessageId: MessageIdOf(uid));
+
+    internal static string MessageIdOf(long uid) => $"<mail-{uid}@example.org>";
 
     internal static string IdOf(long uid) => ExternalMessageId.Build(FakeSourceReader.UidValidity, uid);
 }

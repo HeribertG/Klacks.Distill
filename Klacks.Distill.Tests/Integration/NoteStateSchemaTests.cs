@@ -57,7 +57,9 @@ public class NoteStateSchemaTests
     [TestCase(SourceReadState.Read, false, false)]
     [TestCase(SourceReadState.Gone, true, true)]
     [TestCase(SourceReadState.Gone, false, false)]
-    public async Task The_read_time_is_stored_exactly_for_read_and_gone(SourceReadState state, bool withReadTime, bool stored)
+    [TestCase(SourceReadState.Deleted, true, true)]
+    [TestCase(SourceReadState.Deleted, false, false)]
+    public async Task The_read_time_is_stored_exactly_for_read_gone_and_deleted(SourceReadState state, bool withReadTime, bool stored)
     {
         var accountId = await NoteStateSeed.AccountAsync();
 

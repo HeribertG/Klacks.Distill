@@ -12,5 +12,5 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// <param name="Fact">Done or kept open</param>
 /// <param name="Set">True sets the fact (idempotent, the first time stays), false clears it</param>
 /// <param name="Undo">Only for clearing "done": true is the undo of a "done" just set and clears only "done", so the note gets back its
-/// exact earlier state; false (the default) is an explicit reopen, which also keeps a note read or moved in its source open</param>
+/// exact earlier state; false (the default) is an explicit reopen, which also keeps a note read, moved or deleted in its source open</param>
 public sealed record SetNoteFactCommand(Guid MessageRefId, NoteFact Fact, bool Set, bool Undo = false) : IRequest<NoteFactResult>;

@@ -2,9 +2,9 @@
 
 /**
  * The i18n key of the reason badge of a note, or null when it shows none. A note Distill took out of Open itself carries the
- * short mark "read" (read in its source, the same word for every source) or "moved" (moved or deleted out of the inbox, maybe
- * unread). A note held open by a task or a deadline says "no longer in the inbox" instead of "read" when its mail was moved or
- * deleted. A reason this UI does not know shows no badge, never its raw value.
+ * short mark "read" (read in its source, the same word for every source), "moved" (left the inbox, maybe unread, and was not
+ * found in the trash) or "deleted" (found in the mailbox's trash). A note held open by a task or a deadline says "no longer in the
+ * inbox" instead of "read" when its mail was moved; a deleted mail never holds a note open. A reason this UI does not know shows no badge, never its raw value.
  * @param note - The reason and the read state in the source of the note
  */
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';

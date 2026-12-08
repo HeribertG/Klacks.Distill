@@ -72,7 +72,8 @@ public class NoteStateRepositoryTests
 
     [TestCase(SourceReadState.Read)]
     [TestCase(SourceReadState.Gone)]
-    public async Task Reopening_a_note_read_or_moved_in_its_source_clears_done_and_keeps_it_open(SourceReadState readState)
+    [TestCase(SourceReadState.Deleted)]
+    public async Task Reopening_a_note_read_moved_or_deleted_in_its_source_clears_done_and_keeps_it_open(SourceReadState readState)
     {
         var messageRefId = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note =>
         {

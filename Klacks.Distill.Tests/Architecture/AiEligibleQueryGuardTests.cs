@@ -57,7 +57,7 @@ public partial class AiEligibleQueryGuardTests
             "retention purge: lists bare mail references by id and mailbox position; they hold no text",
         ["MessagePurgeRepository.ApplyAsync"] = "retention purge: the deletion and the baring by id; never a selection for a model",
         ["MailReadStateRepository.ListCheckCandidatesAsync"] =
-            "external ids of one account's mail notes for the read-state check in the mailbox; never a selection for a model",
+            "external ids, stored read states and Message-IDs of one account's mail notes for the read-state and trash check in the mailbox; never a selection for a model",
         ["MailReadStateRepository.SaveReadStateAsync"] = "writes the read state of notes by external id; not a selection",
         ["MailReadStateRepository.ForgetOtherUidValidityAsync"] =
             "sets the read state of notes under an old UID validity to unknown; not a selection",

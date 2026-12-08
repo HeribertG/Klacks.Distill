@@ -744,7 +744,7 @@ describe('NotesComponent: note state', () => {
   it('says all is done when the open tab is empty and other tabs have notes, and asks nothing about the AI', async () => {
     await open(pageOf([]), counts(0, 0, 4));
 
-    expect(text(host.querySelector('.empty'))).toContain('All done. Done notes, also the read and moved ones, are under "Done".');
+    expect(text(host.querySelector('.empty'))).toContain('All done. Done notes, also the read, moved and deleted ones, are under "Done".');
     expect(http.match((candidate) => candidate.url.startsWith('/api/llm')).length).toBe(0);
   });
 

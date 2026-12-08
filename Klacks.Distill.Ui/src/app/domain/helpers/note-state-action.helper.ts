@@ -2,14 +2,14 @@
 
 /**
  * Which actions a note card offers, and whether an action certainly moves the note out of the list that is shown.
- * A done note offers "reopen"; a note Distill took out of Open itself (SteppedBack, listed under Done with the mark "read" or
- * "moved") "done" and "keep open"; an open note "done" and "keep open", or "done" and "stop keeping open" when it is kept open
+ * A done note offers "reopen"; a note Distill took out of Open itself (SteppedBack, listed under Done with the mark "read", "moved" or
+ * "deleted") "done" and "keep open"; an open note "done" and "keep open", or "done" and "stop keeping open" when it is kept open
  * (independent of the read state of the source). A note state this UI does not know is treated like an open one. Only the moves
- * that the rule makes certain count as leaving: done out of Open or out of the filter "read or moved", reopen out of Done (a
- * reopened note whose message was read or moved is also kept open, so it always goes back to Open), keep open out of Done or
+ * that the rule makes certain count as leaving: done out of Open or out of the filter "read, moved or deleted", reopen out of Done (a
+ * reopened note whose message was read, moved or deleted is also kept open, so it always goes back to Open), keep open out of Done or
  * out of that filter. Every other change is shown after the reload.
  * @param note - The state and the kept-open time of the note
- * @param state - The state the list asks for (the tab, or SteppedBack while the filter "read or moved" applies)
+ * @param state - The state the list asks for (the tab, or SteppedBack while the filter "read, moved or deleted" applies)
  * @param action - The action the owner chose
  */
 import { NoteAction } from '../models/notes/note-action.type';

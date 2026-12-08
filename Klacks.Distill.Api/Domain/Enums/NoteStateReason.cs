@@ -13,4 +13,5 @@ public enum NoteStateReason
     HeldByAction = 3,
     HeldByDeadline = 4,
     KeptOpenByYou = 5,
+    DeletedInSource = 6,
 }

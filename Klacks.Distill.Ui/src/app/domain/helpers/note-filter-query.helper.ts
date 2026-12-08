@@ -4,9 +4,9 @@
  * Reads the notes filter from the query parameters of the address and writes a filter change back as query parameters,
  * so a bookmark, a reload and the back button keep the filters. The state tab (`state`, default Open, left out of the
  * address) and the age filter (`older`, days) live there too; the tab is not a filter: it does not make a selection active
- * and reset keeps it. The filter "read or moved" (`read=yes`) narrows the tabs Done and All to the notes Distill took out of Open
+ * and reset keeps it. The filter "read, moved or deleted" (`read=yes`) narrows the tabs Done and All to the notes Distill took out of Open
  * itself (the state SteppedBack, noteStateQuery); under Open it holds none of them, so there it is not applied and does not count as
- * an active filter. An old address with the former tab `state=SteppedBack` is read as Done with "read or moved". An importance, kind, deadline or order the UI does not
+ * an active filter. An old address with the former tab `state=SteppedBack` is read as Done with "read, moved or deleted". An importance, kind, deadline or order the UI does not
  * know is dropped; the account id is taken as it is (the account list may still be loading). The default order is left
  * out of the address. The search term "q" belongs to the header search and is only read here, never written.
  * @param read - Returns the value of one query parameter, or null when it is missing

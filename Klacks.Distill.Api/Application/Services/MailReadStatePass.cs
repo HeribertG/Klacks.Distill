@@ -13,8 +13,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// is on; with it off nothing is asked at all, design D17), and after the message loop it stores what the mailbox answered, one
 /// write per state, only on notes whose state changes, and sets the notes stored under another UID validity back to unknown (also with
 /// the switch off, so that stale facts never come back). Neither step ever fails the mail read: a failure is logged with the account
-/// id and the exception type and writes nothing (design D10). Logs carry the account id and counts only (D13). Read and gone are
-/// stored as two different states.
+/// id and the exception type and writes nothing (design D10). Logs carry the account id and counts only (D13). Read, gone (moved)
+/// and deleted are stored as three different states. A listed note not stored as gone yet hands its Message-ID on, so the reader can
+/// look for it in the trash when it just left the folder.
 /// </summary>
 /// <param name="repository">Lists the notes to check and stores the answers</param>
 /// <param name="clock">UTC now</param>
@@ -38,19 +39,25 @@ internal sealed class MailReadStatePass(IMailReadStateRepository repository, IDi
         try
         {
             var now = clock.UtcNow;
-            var externalIds = await repository.ListCheckCandidatesAsync(
+            var candidates = await repository.ListCheckCandidatesAsync(
                 account.Id, uidValidity, now.AddDays(-MailReadStateDefaults.CheckDays), now, MailReadStateDefaults.MaxCheckUidsPerPass,
                 cancellationToken);
             var uids = new List<long>();
-            foreach (var externalId in externalIds)
+            var trashChecks = new Dictionary<long, string>();
+            foreach (var candidate in candidates)
             {
-                if (ExternalMessageId.TryParse(externalId, out var validity, out var uid) && validity == uidValidity)
+                if (ExternalMessageId.TryParse(candidate.ExternalId, out var validity, out var uid) && validity == uidValidity)
                 {
                     uids.Add(uid);
+                    if (candidate.SourceReadState != SourceReadState.Gone
+                        && InternetMessageIdRule.Normalize(candidate.InternetMessageId) is { } messageId)
+                    {
+                        trashChecks[uid] = messageId;
+                    }
                 }
             }
 
-            return new MailReadStateRequest(uidValidity, uids);
+            return new MailReadStateRequest(uidValidity, uids, trashChecks);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -89,9 +96,9 @@ internal sealed class MailReadStatePass(IMailReadStateRepository repository, IDi
             if (changed > 0)
             {
                 logger.LogInformation(
-                    "Read state of source account {AccountId}: {Answered} answered, {Read} read, {Unread} unread, {Gone} gone, {Changed} changed",
+                    "Read state of source account {AccountId}: {Answered} answered, {Read} read, {Unread} unread, {Gone} gone, {Deleted} deleted, {Changed} changed",
                     account.Id, states.Count, CountOf(states, SourceReadState.Read), CountOf(states, SourceReadState.Unread),
-                    CountOf(states, SourceReadState.Gone), changed);
+                    CountOf(states, SourceReadState.Gone), CountOf(states, SourceReadState.Deleted), changed);
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

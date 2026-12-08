@@ -15,13 +15,14 @@ internal static class MailReadStateSeed
     private const int NoteLifetimeDays = 90;
     private const int Importance = 3;
 
-    internal static async Task NoteAsync(Guid accountId, string externalId, DateTime receivedUtc, Action<MessageNote>? facts = null)
+    internal static async Task NoteAsync(
+        Guid accountId, string externalId, DateTime receivedUtc, Action<MessageNote>? facts = null, string? internetMessageId = null)
     {
         var reference = new MessageRef
         {
             Id = Guid.NewGuid(), SourceAccountId = accountId, ExternalId = externalId, Platform = MessagePlatform.Mail,
             SenderName = "Anna", SenderAddress = "anna@example.org", Subject = "Subject", ReceivedUtc = receivedUtc,
-            State = ProcessingState.Distilled, CreatedUtc = receivedUtc,
+            State = ProcessingState.Distilled, CreatedUtc = receivedUtc, InternetMessageId = internetMessageId,
         };
         var note = new MessageNote
         {

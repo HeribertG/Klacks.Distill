@@ -2,7 +2,7 @@
 
 /**
  * HTTP client of the notes:
- * - the list (GET /api/notes) in a state tab, sent as the state SteppedBack while the filter "read or moved" applies;
+ * - the list (GET /api/notes) in a state tab, sent as the state SteppedBack while the filter "read, moved or deleted" applies;
  * - the counts of the tabs with their list time (GET /api/notes/counts);
  * - the owner's two facts per note (PUT/DELETE …/done and …/kept-open), which answer 204 without a state; "reopen" with undo
  *   (the undo of a "done" just set) sends ?undo=true, which only clears "done", instead of the explicit reopen;

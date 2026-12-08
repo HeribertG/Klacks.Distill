@@ -7,7 +7,7 @@ namespace Klacks.Distill.Tests.Domain;
 
 /// <summary>
 /// Every combination of the note-state facts: done, kept open, read state, expected action (null, a text and three kinds of white
-/// space), deadline and the account switch. 2 × 2 × 4 × 5 × 2 × 2 = 320.
+/// space), deadline and the account switch. 2 × 2 × 5 × 5 × 2 × 2 = 400.
 /// </summary>
 internal static class NoteStateCombinations
 {

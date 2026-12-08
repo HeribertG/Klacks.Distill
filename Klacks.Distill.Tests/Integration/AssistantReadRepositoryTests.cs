@@ -505,7 +505,7 @@ public class AssistantReadRepositoryTests
                     note.DoneUtc = done ? Start : null;
                     note.KeptOpenUtc = keptOpen ? Start : null;
                     note.SourceReadState = readState;
-                    note.SourceReadUtc = readState is SourceReadState.Read or SourceReadState.Gone ? Start : null;
+                    note.SourceReadUtc = readState is SourceReadState.Read or SourceReadState.Gone or SourceReadState.Deleted ? Start : null;
                     note.ExpectedAction = action ? "Reply" : null;
                     note.Deadline = deadline ? new DateOnly(2026, 12, 1) : null;
                 });

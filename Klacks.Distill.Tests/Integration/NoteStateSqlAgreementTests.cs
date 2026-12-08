@@ -13,12 +13,12 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
-/// The SQL predicates of <c>NoteRowQuery</c> and <see cref="NoteStateRule"/> agree on every one of the 320 fact combinations: each
+/// The SQL predicates of <c>NoteRowQuery</c> and <see cref="NoteStateRule"/> agree on every one of the 400 fact combinations: each
 /// combination is stored once and must be listed under exactly the state filters whose states hold the one the domain rule computes,
 /// with the state and reason of the rule: Open holds Open, SteppedBack holds SteppedBack, and Done holds Done and SteppedBack (owner
 /// decision of 2026-12-08: the tab «Erledigt» also shows the notes Distill took out of Open itself). The filter sizes are the literal
 /// row counts of the plan's state table, so a change of either rule shows here. The All tab is checked
-/// against that table itself (rows T1 to T8, written out here, exactly one fits each combination) and its literal reason counts, not
+/// against that table itself (rows T1 to T9, written out here, exactly one fits each combination) and its literal reason counts, not
 /// against <see cref="NoteStateRule"/>, so a slip in the C# rule's reason shows as well. A pending reference
 /// and a mail skipped after failed passes (both without a note) are stored next to them and must be in no tab. The generated SQL
 /// shows that the state filter is a <c>WHERE</c> on the fact columns, so the list and its count are narrowed in the database.
@@ -27,9 +27,9 @@ namespace Klacks.Distill.Tests.Integration;
 public class NoteStateSqlAgreementTests
 {
     private const int PageSize = 100;
-    private const int OpenCombinations = 158;
-    private const int SteppedBackCombinations = 2;
-    private const int DoneCombinations = 160;
+    private const int OpenCombinations = 188;
+    private const int SteppedBackCombinations = 12;
+    private const int DoneCombinations = 200;
     private const int DoneTabCombinations = DoneCombinations + SteppedBackCombinations;
     private const string WhereKeyword = "WHERE";
 
@@ -47,13 +47,14 @@ public class NoteStateSqlAgreementTests
     ];
 
     private const string NoReason = "none";
-    private const int DoneByYouRows = 160;
-    private const int KeptOpenByYouRows = 80;
-    private const int NoReasonRows = 60;
+    private const int DoneByYouRows = 200;
+    private const int KeptOpenByYouRows = 100;
+    private const int NoReasonRows = 70;
     private const int HeldByActionRows = 16;
     private const int HeldByDeadlineRows = 2;
     private const int ReadInSourceRows = 1;
     private const int GoneFromInboxRows = 1;
+    private const int DeletedInSourceRows = 10;
 
     private static readonly SourceReadState[] ReadThere = [SourceReadState.Read, SourceReadState.Gone];
 
@@ -63,7 +64,7 @@ public class NoteStateSqlAgreementTests
         ("T2", facts => facts.DoneUtc == null && facts.KeptOpenUtc != null, NoteState.Open, NoteStateReason.KeptOpenByYou),
         ("T3", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && !facts.StepBackWhenRead, NoteState.Open, null),
         ("T4", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
-            && !ReadThere.Contains(facts.SourceReadState), NoteState.Open, null),
+            && !ReadThere.Contains(facts.SourceReadState) && facts.SourceReadState != SourceReadState.Deleted, NoteState.Open, null),
         ("T5", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
             && facts.SourceReadState == SourceReadState.Read && facts.ExpectedAction == null && facts.Deadline == null,
             NoteState.SteppedBack, NoteStateReason.ReadInSource),
@@ -76,6 +77,8 @@ public class NoteStateSqlAgreementTests
         ("T8", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
             && ReadThere.Contains(facts.SourceReadState) && facts.ExpectedAction != null,
             NoteState.Open, NoteStateReason.HeldByAction),
+        ("T9", facts => facts.DoneUtc == null && facts.KeptOpenUtc == null && facts.StepBackWhenRead
+            && facts.SourceReadState == SourceReadState.Deleted, NoteState.SteppedBack, NoteStateReason.DeletedInSource),
     ];
 
     private static readonly Dictionary<string, int> ReasonCounts = new(StringComparer.Ordinal)
@@ -87,6 +90,7 @@ public class NoteStateSqlAgreementTests
         [nameof(NoteStateReason.HeldByDeadline)] = HeldByDeadlineRows,
         [nameof(NoteStateReason.ReadInSource)] = ReadInSourceRows,
         [nameof(NoteStateReason.GoneFromInbox)] = GoneFromInboxRows,
+        [nameof(NoteStateReason.DeletedInSource)] = DeletedInSourceRows,
     };
 
     private Dictionary<string, NoteStateFacts> _seeded = null!;
@@ -184,7 +188,7 @@ public class NoteStateSqlAgreementTests
         note.DoneUtc = facts.DoneUtc;
         note.KeptOpenUtc = facts.KeptOpenUtc;
         note.SourceReadState = facts.SourceReadState;
-        note.SourceReadUtc = facts.SourceReadState is SourceReadState.Read or SourceReadState.Gone ? ReadSeen : null;
+        note.SourceReadUtc = facts.SourceReadState is SourceReadState.Read or SourceReadState.Gone or SourceReadState.Deleted ? ReadSeen : null;
         note.ExpectedAction = facts.ExpectedAction;
         note.Deadline = facts.Deadline;
     }

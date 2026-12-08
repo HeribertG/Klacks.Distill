@@ -62,7 +62,9 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
                     .SetProperty(note => note.DoneUtc, (DateTime?)null)
                     .SetProperty(
                         note => note.KeptOpenUtc,
-                        note => note.SourceReadState == SourceReadState.Read || note.SourceReadState == SourceReadState.Gone
+                        note => note.SourceReadState == SourceReadState.Read
+                                || note.SourceReadState == SourceReadState.Gone
+                                || note.SourceReadState == SourceReadState.Deleted
                             ? note.KeptOpenUtc ?? keptOpenAt
                             : note.KeptOpenUtc),
                 cancellationToken);

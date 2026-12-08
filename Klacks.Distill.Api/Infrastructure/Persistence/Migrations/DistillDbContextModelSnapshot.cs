@@ -798,7 +798,7 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_message_note_gist_kind_matches_ai", "(without_ai = false AND gist_kind = 0) OR (without_ai = true AND gist_kind <> 0)");
 
-                            t.HasCheckConstraint("ck_message_note_source_read_utc_matches_state", "(source_read_state IN (2, 3)) = (source_read_utc IS NOT NULL)");
+                            t.HasCheckConstraint("ck_message_note_source_read_utc_matches_state", "(source_read_state IN (2, 3, 4)) = (source_read_utc IS NOT NULL)");
                         });
                 });
 

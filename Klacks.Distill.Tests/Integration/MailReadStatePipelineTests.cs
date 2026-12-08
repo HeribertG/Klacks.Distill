@@ -11,7 +11,8 @@ namespace Klacks.Distill.Tests.Integration;
 /// <summary>
 /// The read state a mailbox reports reaches the notes through real passes: read, unread again, gone, an old UID validity, the
 /// switch, a failed flags read, and the owner's rule that reading is not doing (decision of 2026-12-07: a note with an expected
-/// action or a deadline stays open, read or gone).
+/// action or a deadline stays open, read or gone), revised for deletion only (decision of 2026-12-08: a mail found in the trash
+/// steps its note back as deleted, also with an expected action or a deadline).
 /// </summary>
 [TestFixture]
 public class MailReadStatePipelineTests
@@ -96,6 +97,45 @@ public class MailReadStatePipelineTests
 
         (await NoteAsync(10)).SourceReadState.ShouldBe(reported);
         (await VerdictAsync(10)).ShouldBe(new NoteStateVerdict(NoteState.Open, NoteStateReason.HeldByDeadline));
+    }
+
+    [Test]
+    public async Task A_mail_deleted_into_the_trash_steps_back_as_deleted_even_with_an_expected_action_and_stays_deleted()
+    {
+        _rig.Distiller.NoteFactory = _ => new DistilledNote("Topic", "Gist", "Reply to Anna", Deadline, 3, "Reason", "en", NoteKind.Request);
+        await FirstPassAsync(SourceReadState.Read, 10);
+
+        _rig.Reader.ReadStates.Remove(10);
+        _rig.Reader.TrashedMessageIds.Add(MailReadStatePipelineRig.MessageIdOf(10));
+        await SecondPassAsync();
+
+        _rig.Reader.ReceivedReadStateRequests[1]!.TrashCheckMessageIds
+            .ShouldBe(new Dictionary<long, string> { [10] = MailReadStatePipelineRig.MessageIdOf(10) });
+        var note = await NoteAsync(10);
+        note.SourceReadState.ShouldBe(SourceReadState.Deleted);
+        note.SourceReadUtc.ShouldBe(Later);
+        (await VerdictAsync(10)).ShouldBe(new NoteStateVerdict(NoteState.SteppedBack, NoteStateReason.DeletedInSource));
+
+        _rig.Reader.TrashedMessageIds.Clear();
+        await _rig.RunAsync();
+
+        _rig.Reader.ReceivedReadStateRequests[2]!.CheckUids.ShouldBeEmpty();
+        (await NoteAsync(10)).SourceReadState.ShouldBe(SourceReadState.Deleted);
+    }
+
+    [Test]
+    public async Task A_note_already_gone_is_not_looked_up_in_the_trash_again()
+    {
+        await FirstPassAsync(SourceReadState.Unread, 10);
+        _rig.Reader.ReadStates.Remove(10);
+        await SecondPassAsync();
+
+        _rig.Reader.TrashedMessageIds.Add(MailReadStatePipelineRig.MessageIdOf(10));
+        await _rig.RunAsync();
+
+        _rig.Reader.ReceivedReadStateRequests[2]!.CheckUids.ShouldBe([10L]);
+        _rig.Reader.ReceivedReadStateRequests[2]!.TrashCheckMessageIds.ShouldBeEmpty();
+        (await NoteAsync(10)).SourceReadState.ShouldBe(SourceReadState.Gone);
     }
 
     [Test]

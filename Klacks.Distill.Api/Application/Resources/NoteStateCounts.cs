@@ -9,7 +9,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <paramref name="Done"/>.
 /// </summary>
 /// <param name="Open">Open notes</param>
-/// <param name="SteppedBack">Notes Distill took out of Open itself: read or moved in their source and not held (the filter "read or moved")</param>
+/// <param name="SteppedBack">Notes Distill took out of Open itself: read or moved in their source and not held, or deleted there (the filter "read, moved or deleted")</param>
 /// <param name="Done">The Done tab: notes the owner marked done, together with the stepped-back notes</param>
 /// <param name="ListedAtUtc">The list time (UTC, whole milliseconds), taken before the snapshot; "mark all shown done" sends it back</param>
 /// <param name="OpenDigest">Digest of the ids of the counted Open notes (32 lowercase hex digits); sent back with a bulk on Open</param>

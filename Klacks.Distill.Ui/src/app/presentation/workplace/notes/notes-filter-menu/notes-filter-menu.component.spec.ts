@@ -134,13 +134,13 @@ describe('NotesFilterMenuComponent', () => {
     expect(getComputedStyle(toggle).backgroundImage).toBe('none');
   });
 
-  it('offers "read or moved" under Done and All, emits it, and names it in the summary', async () => {
+  it('offers "read, moved or deleted" under Done and All, emits it, and names it in the summary', async () => {
     await create({ state: 'Done', readOrMoved: true }, [ACCOUNT], 'de');
     const changes: NoteFilterChange[] = [];
     fixture.componentInstance.changed.subscribe((change) => changes.push(change));
     const toggle = host.querySelector('#notes-filter-read-or-moved') as HTMLInputElement;
 
-    expect(summary()).toBe('Gelesen oder verschoben');
+    expect(summary()).toBe('Gelesen, verschoben oder gelöscht');
     expect(toggle.disabled).toBe(false);
     expect(toggle.checked).toBe(true);
     toggle.checked = false;

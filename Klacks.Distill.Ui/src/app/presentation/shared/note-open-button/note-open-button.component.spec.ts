@@ -285,7 +285,7 @@ describe('NoteOpenButtonComponent', () => {
 
     it.each([
       [404, null, 'This note has no link (any more). Reload the list.'],
-      [409, { kind: 'Ambiguous' }, 'Your mailbox holds more than one mail with this identifier. Distill does not guess; find the mail in Outlook by sender and subject.'],
+      [409, { kind: 'Ambiguous' }, 'This mail is in your mailbox more than once. Find it in Outlook by sender and subject.'],
       [410, { kind: 'MessageGone' }, 'Microsoft no longer finds this mail in your mailbox. It may have been deleted.'],
       [412, { kind: 'OpenLinksNotSetUp' }, '"Open in Outlook" is not set up for this mailbox yet. Set it up under "Settings", section "Accounts", at the mailbox with the icon "Set up opening in Outlook".'],
       [412, { kind: 'OpenLinksNeedRenewal' }, '"Open in Outlook" needs to be set up again for this mailbox. Do it under "Settings", section "Accounts", at the mailbox with the icon "Set up opening in Outlook again".'],

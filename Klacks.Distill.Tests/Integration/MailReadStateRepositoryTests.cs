@@ -12,6 +12,7 @@ public class MailReadStateRepositoryTests
 {
     private const long Validity = 7;
     private const int Plenty = 500;
+    private const string MessageId = "<one@example.org>";
 
     private static readonly DateTime Now = new(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Earlier = Now.AddDays(-1);
@@ -175,6 +176,55 @@ public class MailReadStateRepositoryTests
         candidates.ShouldBe(["7:1"]);
     }
 
+    [Test]
+    public async Task A_candidate_carries_its_stored_read_state_and_message_id_and_a_deleted_note_is_none()
+    {
+        await MailReadStateSeed.NoteAsync(_account, "7:1", Now.AddHours(-1), Read, MessageId);
+        await MailReadStateSeed.NoteAsync(_account, "7:2", Now.AddHours(-2));
+        await MailReadStateSeed.NoteAsync(_account, "7:3", Now.AddHours(-3), Deleted, MessageId);
+
+        var candidates = await ListCandidatesAsync(Plenty);
+
+        candidates.ShouldBe(
+        [
+            new MailReadStateCandidate("7:1", SourceReadState.Read, MessageId),
+            new MailReadStateCandidate("7:2", SourceReadState.Unknown, null),
+        ]);
+    }
+
+    [Test]
+    public async Task Deleted_is_stored_with_a_read_time()
+    {
+        await MailReadStateSeed.NoteAsync(_account, "7:1", Earlier, Read);
+
+        var changed = await Repository().SaveReadStateAsync(_account, ["7:1"], SourceReadState.Deleted, Now, CancellationToken.None);
+
+        changed.ShouldBe(1);
+        var deleted = await MailReadStateSeed.ReadAsync(_account, "7:1");
+        deleted.SourceReadState.ShouldBe(SourceReadState.Deleted);
+        deleted.SourceReadUtc.ShouldBe(Now);
+    }
+
+    [Test]
+    public async Task A_new_uid_validity_keeps_a_note_deleted_in_its_source()
+    {
+        await MailReadStateSeed.NoteAsync(_account, "6:1", Earlier, Deleted);
+
+        var forgotten = await Repository().ForgetOtherUidValidityAsync(_account, Validity, Now, CancellationToken.None);
+
+        forgotten.ShouldBe(0);
+        var kept = await MailReadStateSeed.ReadAsync(_account, "6:1");
+        kept.SourceReadState.ShouldBe(SourceReadState.Deleted);
+        kept.SourceReadUtc.ShouldBe(Earlier);
+    }
+
+    private static void Deleted(MessageNote note)
+    {
+        note.SourceReadState = SourceReadState.Deleted;
+        note.SourceReadUtc = Earlier;
+        note.SourceCheckedUtc = Earlier;
+    }
+
     private static void Read(MessageNote note)
     {
         note.SourceReadState = SourceReadState.Read;
@@ -191,6 +241,9 @@ public class MailReadStateRepositoryTests
 
     private static MailReadStateRepository Repository() => new(TestDatabase.CreateContext());
 
-    private Task<IReadOnlyList<string>> ListAsync(int take) =>
+    private async Task<IReadOnlyList<string>> ListAsync(int take) =>
+        (await ListCandidatesAsync(take)).Select(candidate => candidate.ExternalId).ToList();
+
+    private Task<IReadOnlyList<MailReadStateCandidate>> ListCandidatesAsync(int take) =>
         Repository().ListCheckCandidatesAsync(_account, Validity, Since, Now, take, CancellationToken.None);
 }

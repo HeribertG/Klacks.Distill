@@ -9,7 +9,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Sets or clears "done" or "kept open" on the note of a message reference. Clearing "done" reopens the note: when its message was
-/// read or moved in its source, it is also kept open, so it really goes back to Open (owner decision of 2026-12-08). The undo of a
+/// read, moved or deleted in its source, it is also kept open, so it really goes back to Open (owner decision of 2026-12-08). The undo of a
 /// "done" just set clears only "done" and so restores the exact earlier state. The time comes from <see cref="TimeProvider"/> (UTC),
 /// not from the configured time zone, so the route keeps working when that is invalid.
 /// </summary>

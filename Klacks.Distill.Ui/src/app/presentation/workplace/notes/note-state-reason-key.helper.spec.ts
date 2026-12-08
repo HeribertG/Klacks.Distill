@@ -22,6 +22,7 @@ describe('noteStateReasonKey', () => {
     ['HeldByDeadline', 'Read', 'notes.state.reason.held-by-deadline'],
     ['GoneFromInbox', 'Gone', 'notes.state.reason.moved'],
     ['KeptOpenByYou', 'Gone', 'notes.state.reason.kept-open-by-you'],
+    ['DeletedInSource', 'Deleted', 'notes.state.reason.deleted'],
   ])('gives for %s of a mail whose read state is %s the key %s', (stateReason, sourceReadState, key) => {
     expect(noteStateReasonKey({ stateReason, sourceReadState })).toBe(key);
   });

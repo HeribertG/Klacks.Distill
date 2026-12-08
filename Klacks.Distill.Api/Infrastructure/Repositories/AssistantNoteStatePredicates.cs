@@ -8,7 +8,7 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <summary>
 /// The state filters of a note as database predicates on <see cref="AssistantNoteRow"/>, the SQL mirror of
 /// <see cref="Domain.Services.NoteStateRule"/>: Open, Done (done by the owner, together with the stepped-back notes that Distill took
-/// out of Open because they were read or moved in their source), SteppedBack (only those) and All. Each is written out on its own;
+/// out of Open because they were read, moved or deleted in their source), SteppedBack (only those) and All. Each is written out on its own;
 /// <c>AssistantReadRepositoryTests</c> checks them against the rule on every combination of the facts. Kept apart from <c>NoteRowQuery</c>, which belongs to the owner's own list.
 /// </summary>
 internal static class AssistantNoteStatePredicates
@@ -17,25 +17,28 @@ internal static class AssistantNoteStatePredicates
         row.Note.DoneUtc != null
         || (row.Note.KeptOpenUtc == null
             && row.Account.StepBackWhenRead
-            && (row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
-            && row.Note.ExpectedAction == null
-            && row.Note.Deadline == null);
+            && (row.Note.SourceReadState == SourceReadState.Deleted
+                || ((row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
+                    && row.Note.ExpectedAction == null
+                    && row.Note.Deadline == null)));
 
     internal static readonly Expression<Func<AssistantNoteRow, bool>> IsSteppedBack = row =>
         row.Note.DoneUtc == null
         && row.Note.KeptOpenUtc == null
         && row.Account.StepBackWhenRead
-        && (row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
-        && row.Note.ExpectedAction == null
-        && row.Note.Deadline == null;
+        && (row.Note.SourceReadState == SourceReadState.Deleted
+            || ((row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
+                && row.Note.ExpectedAction == null
+                && row.Note.Deadline == null));
 
     internal static readonly Expression<Func<AssistantNoteRow, bool>> IsOpen = row =>
         row.Note.DoneUtc == null
         && (row.Note.KeptOpenUtc != null
             || !row.Account.StepBackWhenRead
-            || (row.Note.SourceReadState != SourceReadState.Read && row.Note.SourceReadState != SourceReadState.Gone)
-            || row.Note.ExpectedAction != null
-            || row.Note.Deadline != null);
+            || (row.Note.SourceReadState != SourceReadState.Deleted
+                && ((row.Note.SourceReadState != SourceReadState.Read && row.Note.SourceReadState != SourceReadState.Gone)
+                    || row.Note.ExpectedAction != null
+                    || row.Note.Deadline != null)));
 
     internal static IQueryable<AssistantNoteRow> InState(IQueryable<AssistantNoteRow> rows, NoteStateFilter state) => state switch
     {

@@ -7,8 +7,8 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// The Graph client may send exactly one read request on one fixed host, select only id and webLink, follow no redirect and log no
-/// address; only the two constants files name the Graph host, and only the client and its setup use the named HTTP client
+/// The Graph client may send only two fixed read requests on one fixed host (the message lookup selecting only id, webLink,
+/// parentFolderId and receivedDateTime, and the id of the well-known folder Inbox or Deleted Items), follow no redirect and log no address; only the two constants files name the Graph host, and only the client and its setup use the named HTTP client
 /// (decision D14). Like the Slack method allow-list, this fails on the first write path anyone adds.
 /// </summary>
 [TestFixture]
@@ -21,17 +21,20 @@ public partial class GraphRequestAllowListGuardTests
     private const string IdentityConstantsFile = "MicrosoftIdentityConstants.cs";
 
     [Test]
-    public void The_client_asks_exactly_one_fixed_read_request()
+    public void The_client_asks_only_the_two_fixed_read_requests()
     {
         GraphApiConstants.BaseAddress.ShouldBe("https://graph.microsoft.com/v1.0/");
         GraphApiConstants.MessagesPath.ShouldBe("me/messages");
-        GraphApiConstants.MaxMatches.ShouldBe(2);
+        GraphApiConstants.MaxMatches.ShouldBe(10);
+        GraphApiConstants.MailFoldersPath.ShouldBe("me/mailFolders/");
+        new[] { GraphApiConstants.InboxFolder, GraphApiConstants.DeletedItemsFolder }.ShouldBe(["inbox", "deleteditems"]);
     }
 
     [Test]
     public void No_body_or_content_field_is_ever_selected()
     {
-        GraphApiConstants.SelectedFields.Split(',').ShouldBe(["id", "webLink"]);
+        GraphApiConstants.SelectedFields.Split(',').ShouldBe(["id", "webLink", "parentFolderId", "receivedDateTime"]);
+        GraphApiConstants.FolderSelectedFields.ShouldBe("id");
     }
 
     [Test]

@@ -7,8 +7,8 @@
  * its name too, between icon and count; the name is always in the DOM and only the style shows it. The accessible name of a tab
  * is the same in both states ("Open, 82"; just the name where there is no count), so the visible name and count are hidden from
  * assistive technology. The name is a tooltip only while it is not shown as text; the tooltip also shows on keyboard focus. The
- * tab row never wraps. Done holds the notes the owner marked done and the ones Distill took out of Open itself (read or moved in
- * their source); while the filter "read or moved" applies, its count is the count of only those. The
+ * tab row never wraps. Done holds the notes the owner marked done and the ones Distill took out of Open itself (read, moved or deleted in
+ * their source); while the filter "read, moved or deleted" applies, its count is the count of only those. The
  * arrow keys, Home and End work over the tabs. They are real tabs: a tablist with a name, three tabs with aria-selected, aria-controls on the
  * list panel of the page and a roving tabindex (the chosen tab is in the Tab order, the others are reached with the arrow keys).
  * Left and Right choose the neighbour tab (swapped in a right-to-left page, with wrap-around), Home and End the first and the
@@ -16,7 +16,7 @@
  * with Ctrl, Alt, Meta or Shift are left alone. The counts are approximate (a separate read from the list).
  * @param state - The tab that is shown
  * @param counts - The counts of the tabs; null while they are not there (no numbers are shown then)
- * @param readOrMoved - True while the filter "read or moved" applies (Done then counts only those notes)
+ * @param readOrMoved - True while the filter "read, moved or deleted" applies (Done then counts only those notes)
  * @param chosen - Emits the tab that is clicked or reached by a key
  */
 import {

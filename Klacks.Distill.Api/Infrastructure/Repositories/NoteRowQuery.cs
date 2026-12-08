@@ -13,8 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// The one query of notes for the UI. <see cref="All"/> joins every note with its message reference and account. <see cref="Filtered"/>
 /// narrows it by the list filters, <see cref="CreatedUpTo"/> by the list time of the counts (the note's creation on the server,
 /// inclusive), <see cref="InState"/> by the state tab: Open, Done (the notes done by the owner and the stepped-back ones, which
-/// Distill took out of Open itself because they were read or moved in their source), SteppedBack (only those, the filter "read or
-/// moved") or All. <see cref="NotExpiredAt"/> leaves out the notes whose 90 days are over at the
+/// Distill took out of Open itself because they were read, moved or deleted in their source), SteppedBack (only those, the filter
+/// "read, moved or deleted") or All. <see cref="NotExpiredAt"/> leaves out the notes whose 90 days are over at the
 /// given time (<see cref="NoteExpiry.NotExpiredAt"/>, the exact complement of the purge's predicate, applied to the row's note), applied while the retention purge is
 /// switched on. The predicates of the four state filters (Open, SteppedBack, Done = done or stepped back) are the SQL mirror of
 /// <see cref="Domain.Services.NoteStateRule"/>; each is written out on its own, so that a slip in one is not hidden by the others,
@@ -29,25 +29,28 @@ internal static class NoteRowQuery
         row.Note.DoneUtc == null
         && row.Note.KeptOpenUtc == null
         && row.Account.StepBackWhenRead
-        && (row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
-        && row.Note.ExpectedAction == null
-        && row.Note.Deadline == null;
+        && (row.Note.SourceReadState == SourceReadState.Deleted
+            || ((row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
+                && row.Note.ExpectedAction == null
+                && row.Note.Deadline == null));
 
     private static readonly Expression<Func<NoteRow, bool>> IsDoneOrSteppedBack = row =>
         row.Note.DoneUtc != null
         || (row.Note.KeptOpenUtc == null
             && row.Account.StepBackWhenRead
-            && (row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
-            && row.Note.ExpectedAction == null
-            && row.Note.Deadline == null);
+            && (row.Note.SourceReadState == SourceReadState.Deleted
+                || ((row.Note.SourceReadState == SourceReadState.Read || row.Note.SourceReadState == SourceReadState.Gone)
+                    && row.Note.ExpectedAction == null
+                    && row.Note.Deadline == null)));
 
     private static readonly Expression<Func<NoteRow, bool>> IsOpen = row =>
         row.Note.DoneUtc == null
         && (row.Note.KeptOpenUtc != null
             || !row.Account.StepBackWhenRead
-            || (row.Note.SourceReadState != SourceReadState.Read && row.Note.SourceReadState != SourceReadState.Gone)
-            || row.Note.ExpectedAction != null
-            || row.Note.Deadline != null);
+            || (row.Note.SourceReadState != SourceReadState.Deleted
+                && ((row.Note.SourceReadState != SourceReadState.Read && row.Note.SourceReadState != SourceReadState.Gone)
+                    || row.Note.ExpectedAction != null
+                    || row.Note.Deadline != null)));
 
     internal static IQueryable<NoteRow> All(DistillDbContext context) =>
         from note in context.MessageNotes.AsNoTracking()

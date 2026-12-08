@@ -38,11 +38,15 @@ public partial class ImapReadOnlyGuardTests
         ["CollectAsync"] = "Distill's own helper that calls GetMessageAsync",
         ["FindAsync"] = "Distill's own helper that calls SearchAsync and GetMessageAsync",
         ["ReadAsync"] = "Distill's own helper that calls FetchAsync",
+        ["GetSubfoldersAsync"] = "LIST of the top-level folders of the personal namespace, reads folder names and attributes only",
+        ["OpenTrashReadOnlyAsync"] = "Distill's own wrapper that opens the SPECIAL-USE trash folder with FolderAccess.ReadOnly (EXAMINE)",
+        ["ResolveAsync"] = "Distill's own helper (ImapTrashLookup) that opens the trash read-only and calls SearchAsync",
     };
 
     private static readonly Dictionary<string, string> AllowedSyncMembers = new(StringComparer.Ordinal)
     {
         ["Dispose"] = "drops the connection without a command (ImapClient.Dispose)",
+        ["GetFolder"] = "returns a folder object MailKit already knows (the SPECIAL-USE trash listed at sign-in, or the personal namespace root); sends no command",
     };
 
     private static readonly Type[] MailKitWorkTypes = [typeof(IMailFolder), typeof(IMailStore), typeof(IMailService)];
