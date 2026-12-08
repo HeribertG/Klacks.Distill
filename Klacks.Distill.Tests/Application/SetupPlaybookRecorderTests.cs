@@ -11,7 +11,8 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// What the dialogs report to the run: the address proposal chooses the mail playbook and goes to the place after the address, a
 /// saved account, a shown code, a finished sign-in and a green connection test end their steps, and every failure is counted with its
-/// error code. Without a run nothing is recorded; an account of another kind than the run's does not move it.
+/// error code. Without a run nothing is recorded; an account of another kind than the run's does not move it, and a connection test
+/// moves and counts only in a mail run (no other playbook has a step or a stumble for it).
 /// </summary>
 [TestFixture]
 public class SetupPlaybookRecorderTests
@@ -48,6 +49,23 @@ public class SetupPlaybookRecorderTests
         _recorder.LinkPolled(Guid.NewGuid(), LinkPhase.Done, null);
 
         Key().ShouldBeNull();
+    }
+
+    [TestCase(SourceKind.WhatsApp)]
+    [TestCase(SourceKind.Signal)]
+    [TestCase(SourceKind.Slack)]
+    public void A_connection_test_moves_and_counts_only_in_a_mail_run(SourceKind kind)
+    {
+        _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(kind)));
+        _recorder.LinkStarted(StartLinkResult.Started);
+        var step = StepId();
+
+        _recorder.ConnectionTested(Guid.NewGuid(), SourceConnectionTestResult.ConnectedWithoutCount());
+        _recorder.ConnectionTested(Guid.NewGuid(), SourceConnectionTestResult.Failure(SourceConnectionTestKind.AuthenticationFailed));
+
+        StepId().ShouldBe(step);
+        _store.Read(run => run!.Finished).ShouldBeFalse();
+        _store.Read(run => run!.RecentErrorCodes.Count).ShouldBe(0);
     }
 
     [Test]

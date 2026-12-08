@@ -51,19 +51,22 @@ public sealed class SetupPlaybookController(
     [HttpPost("run/provider")]
     public IActionResult Pick([FromBody] PickSetupProviderInput input)
     {
-        var kind = store.Read(run => run?.Playbook.Kind);
-        if (kind is null)
+        var status = store.Decide(run =>
         {
-            return Conflict();
-        }
+            if (run is null)
+            {
+                return StatusCodes.Status409Conflict;
+            }
 
-        var picked = catalogue.PickableOf(kind.Value).FirstOrDefault(playbook => playbook.Key == input.Key);
-        if (picked is null)
-        {
-            return BadRequest();
-        }
+            var picked = catalogue.PickableOf(run.Playbook.Kind).FirstOrDefault(playbook => playbook.Key == input.Key);
+            if (picked is null)
+            {
+                return StatusCodes.Status400BadRequest;
+            }
 
-        store.Change(run => run.SwitchTo(picked));
-        return NoContent();
+            run.SwitchTo(picked);
+            return StatusCodes.Status204NoContent;
+        });
+        return StatusCode(status);
     }
 }

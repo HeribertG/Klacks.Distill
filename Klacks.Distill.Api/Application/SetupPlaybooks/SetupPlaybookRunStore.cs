@@ -4,7 +4,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 
 /// <summary>
 /// Holds the one run of a setup playbook, in memory: Distill has one owner, and a restart forgets the run as it forgets the open
-/// dialog. Every read and change happens under one lock, so the run itself needs none.
+/// dialog. Every read and change happens under one lock, so the run itself needs none. <see cref="Decide{TResult}"/> checks and
+/// changes in one step, for a caller whose change depends on what the run is right now.
 /// </summary>
 public sealed class SetupPlaybookRunStore
 {
@@ -32,6 +33,14 @@ public sealed class SetupPlaybookRunStore
         lock (_gate)
         {
             return read(_run);
+        }
+    }
+
+    public TResult Decide<TResult>(Func<SetupPlaybookRun?, TResult> decide)
+    {
+        lock (_gate)
+        {
+            return decide(_run);
         }
     }
 

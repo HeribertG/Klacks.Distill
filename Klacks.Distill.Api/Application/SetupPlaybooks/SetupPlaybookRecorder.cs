@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// Turns the answers of the add dialogs into signals and failures of the run. An address proposal chooses the mail playbook (a picked
 /// playbook stays while the address names no provider) and goes to the place after the address; a Microsoft sign-in switches a mail
 /// run to the Microsoft playbook; a link is recorded once when it ended, however often it is polled. A saved account, a proposal, a
-/// Microsoft sign-in and a link move only a run of their own kind. <see cref="Failed"/> is the single place a failure enters the run.
+/// Microsoft sign-in and a link move only a run of their own kind, and a connection test moves and counts only in a mail run (no
+/// other playbook has a step or a stumble for it; the test does not say which kind of account it tested). <see cref="Failed"/> is the single place a failure enters the run.
 /// </summary>
 /// <param name="store">Holds the run</param>
 /// <param name="chooser">Chooses the mail playbook for a proposal</param>
@@ -46,13 +47,21 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
 
     public void ConnectionTested(Guid accountId, SourceConnectionTestResult result)
     {
-        if (result.Kind == SourceConnectionTestKind.Connected)
+        store.Change(run =>
         {
-            store.Change(run => run.Signal(SetupSignalKind.ConnectionVerified));
-            return;
-        }
+            if (run.Playbook.Kind != SourceKind.Imap)
+            {
+                return;
+            }
 
-        Failed(SetupErrorCodes.Of(result.Kind));
+            if (result.Kind == SourceConnectionTestKind.Connected)
+            {
+                run.Signal(SetupSignalKind.ConnectionVerified);
+                return;
+            }
+
+            Failed(run, SetupErrorCodes.Of(result.Kind));
+        });
     }
 
     public void MicrosoftStarted(StartMicrosoftSignInResult result) => store.Change(run =>
@@ -69,7 +78,7 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
             return;
         }
 
-        run.Fail(SetupErrorCodes.Of(result));
+        Failed(run, SetupErrorCodes.Of(result));
     });
 
     public void MicrosoftCompleted(CompleteMicrosoftSignInResult result) => store.Change(run =>
@@ -87,7 +96,7 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
                 run.Signal(SetupSignalKind.SignInCompleted);
                 return;
             default:
-                run.Fail(SetupErrorCodes.Of(result));
+                Failed(run, SetupErrorCodes.Of(result));
                 return;
         }
     });
@@ -105,7 +114,7 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
             return;
         }
 
-        run.Fail(SetupErrorCodes.Of(result));
+        Failed(run, SetupErrorCodes.Of(result));
     });
 
     public void LinkPolled(Guid linkId, LinkPhase phase, LinkFailureReason? reason) => store.Change(run =>
@@ -124,8 +133,8 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
             return;
         }
 
-        run.Fail(reason is { } known ? SetupErrorCodes.Of(known) : SetupErrorCodes.Of(LinkFailureReason.HelperFailed));
+        Failed(run, reason is { } known ? SetupErrorCodes.Of(known) : SetupErrorCodes.Of(LinkFailureReason.HelperFailed));
     });
 
-    private void Failed(string code) => store.Change(run => run.Fail(code));
+    private static void Failed(SetupPlaybookRun run, string code) => run.Fail(code);
 }
