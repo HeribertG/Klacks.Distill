@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { answerLinkedDeviceReads } from '../../../testing/linked-devices.testing';
 import { answerMcpReads } from '../../../testing/mcp.testing';
+import { answerVaultReads } from '../../../testing/vault.testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -55,6 +56,7 @@ describe('SettingsComponent', () => {
     http.expectOne(NOTIFICATION_SETTINGS).flush(ownerNotificationSettingsOf());
     http.expectOne(MICROSOFT_SETTINGS).flush({ ready: true, ownClientId: null });
     answerMcpReads(http);
+    answerVaultReads(http);
   };
 
   const open = async (url = '/settings', answerNow = true): Promise<void> => {
@@ -106,7 +108,7 @@ describe('SettingsComponent', () => {
     }
   });
 
-  it('has the headline "Settings" and five sections in this order: the AI, the accounts, the speech, the notifications and the external AI tools', async () => {
+  it('has the headline "Settings" and six sections in this order: the AI, the accounts, the speech, the notifications, the external AI tools and the channel vault', async () => {
     await open();
 
     expect(textOf(host.querySelector('h1'))).toBe('Settings');
@@ -116,6 +118,7 @@ describe('SettingsComponent', () => {
       'Speech',
       'Notifications',
       'External AI tools (MCP)',
+      'Channel vault',
     ]);
     expect(body('settings-section-ai').querySelector('app-ai-settings')).not.toBeNull();
     expect(body('settings-section-accounts').querySelector('app-accounts-card')).not.toBeNull();
@@ -123,6 +126,7 @@ describe('SettingsComponent', () => {
     expect(body('settings-section-speech').querySelector('app-speech-microphone-test-card')).not.toBeNull();
     expect(body('settings-section-notifications').querySelector('app-owner-notification-settings-card')).not.toBeNull();
     expect(body('settings-section-mcp').querySelector('app-mcp-settings-card')).not.toBeNull();
+    expect(body('settings-section-vault').querySelector('app-vault-settings-card')).not.toBeNull();
   });
 
   it('holds the closed block "Advanced" for an own Microsoft application id below the accounts card', async () => {
@@ -292,6 +296,30 @@ describe('SettingsComponent', () => {
       header(4).click();
       await settle(harness.fixture);
       expect(body('settings-section-mcp').hidden).toBe(false);
+    });
+  });
+
+  describe('the channel vault section', () => {
+    it('is the last section, open when the page opens, and its card loads on its own without a scroll', async () => {
+      await open();
+
+      expect(header(5).getAttribute('aria-expanded')).toBe('true');
+      expect(header(5).getAttribute('aria-controls')).toBe('settings-section-vault');
+      expect(textOf(body('settings-section-vault').querySelector('h3'))).toBe('Channel vault');
+      expect(scrolled).toEqual([]);
+    });
+
+    it('closes and opens with its header and stays in the page while closed', async () => {
+      await open();
+
+      header(5).click();
+      await settle(harness.fixture);
+      expect(body('settings-section-vault').hidden).toBe(true);
+      expect(body('settings-section-vault').querySelector('app-vault-settings-card')).not.toBeNull();
+
+      header(5).click();
+      await settle(harness.fixture);
+      expect(body('settings-section-vault').hidden).toBe(false);
     });
   });
 

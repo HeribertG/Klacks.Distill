@@ -1,0 +1,128 @@
+<section class="card" aria-labelledby="vault-title">
+  <div class="card-head">
+    <h3 class="container-header" id="vault-title">{{ 'vault.title' | translate }}</h3>
+    <div class="head-commands">
+      <button
+        appIconCommand
+        type="button"
+        id="vault-pairing-create"
+        [tone]="pairTone()"
+        [label]="'vault.pairing.create' | translate"
+        [disabled]="busy()"
+        (click)="createCode()"
+      >
+        <fa-icon [icon]="icons.pair" aria-hidden="true" />
+      </button>
+      @if (page.overview()?.initialized) {
+        <button
+          appIconCommand
+          type="button"
+          id="vault-delete"
+          tone="danger"
+          [label]="'vault.delete.button' | translate"
+          [disabled]="busy()"
+          (click)="deleteVault()"
+        >
+          <fa-icon [icon]="icons.delete" aria-hidden="true" />
+        </button>
+      }
+    </div>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <app-explanation
+      explanationId="vault-intro"
+      [title]="'vault.intro-title' | translate"
+      [text]="'vault.intro' | translate"
+    />
+    <app-explanation
+      explanationId="vault-extension"
+      [title]="'vault.extension-title' | translate"
+      [text]="'vault.extension' | translate: extensionParams"
+    />
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.loading() && !page.answered()) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="vault-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button appIconCommand type="button" id="vault-reload" [label]="'vault.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.overview(); as overview) {
+      <p class="status" id="vault-status">
+        @if (overview.initialized) {
+          {{ 'vault.status.ready' | translate: { count: overview.entryCount } }}
+        } @else {
+          {{ 'vault.status.empty' | translate }}
+        }
+      </p>
+    }
+
+    @if (pairing(); as code) {
+      <div class="pairing" id="vault-pairing" role="status">
+        <p class="pairing-label">{{ 'vault.pairing.code-label' | translate }}</p>
+        <code class="pairing-code" id="vault-pairing-code">{{ code.code }}</code>
+        <p class="pairing-label">{{ 'vault.pairing.address-label' | translate }}</p>
+        <code class="pairing-address" id="vault-pairing-address">{{ address }}</code>
+        <p class="pairing-expires" id="vault-pairing-expires">{{ 'vault.pairing.expires' | translate: { time: expiresAt(code) } }}</p>
+        <p class="pairing-hint" id="vault-pairing-hint">{{ 'vault.pairing.hint' | translate }}</p>
+      </div>
+    }
+
+    @if (page.overview(); as overview) {
+      <h4 class="part-title" id="vault-devices-title">{{ 'vault.devices.title' | translate }}</h4>
+      @if (overview.devices.length === 0) {
+        <p class="empty" id="vault-devices-empty">{{ 'vault.devices.empty' | translate }}</p>
+      } @else {
+        <ul class="devices" id="vault-devices" aria-labelledby="vault-devices-title">
+          @for (device of overview.devices; track device.id) {
+            <li class="device" [class.inactive]="device.revokedUtc !== null">
+              <div class="device-text">
+                <span class="name">{{ device.name }}</span>
+                <span class="meta created">{{ 'vault.devices.created' | translate: { time: time(device.createdUtc) } }}</span>
+                <span class="meta last-used">
+                  @if (device.lastUsedUtc !== null) {
+                    {{ 'vault.devices.last-used' | translate: { time: time(device.lastUsedUtc) } }}
+                  } @else {
+                    {{ 'vault.devices.never-used' | translate }}
+                  }
+                </span>
+                @if (device.revokedUtc !== null) {
+                  <span class="meta revoked">{{ 'vault.devices.revoked' | translate: { time: time(device.revokedUtc) } }}</span>
+                }
+              </div>
+              @if (device.revokedUtc === null) {
+                <button
+                  appIconCommand
+                  type="button"
+                  class="revoke"
+                  tone="danger"
+                  [label]="'vault.devices.revoke' | translate: { name: device.name }"
+                  [disabled]="busyDeviceId() !== null"
+                  (click)="revoke(device)"
+                >
+                  <fa-icon [icon]="icons.revoke" aria-hidden="true" />
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    <div class="field-error" id="vault-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>

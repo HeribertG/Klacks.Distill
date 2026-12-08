@@ -79,5 +79,17 @@
         <app-mcp-settings-card class="container-setting-double border-right-card border-bottom-card" />
       </div>
     </div>
+
+    <app-settings-section-header
+      titleKey="settings.section.vault"
+      controls="settings-section-vault"
+      [expanded]="isOpen('vault')"
+      (toggled)="toggle('vault')"
+    />
+    <div id="settings-section-vault" [hidden]="!isOpen('vault')">
+      <div class="container-profilline">
+        <app-vault-settings-card class="container-profile border-right-card border-bottom-card" />
+      </div>
+    </div>
   </div>
 </div>

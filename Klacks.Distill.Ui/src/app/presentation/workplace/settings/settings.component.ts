@@ -2,8 +2,8 @@
 
 /**
  * The page "Einstellungen": the AI (providers, models, general), the accounts (mailboxes, Slack, Telegram), the speech
- * recognition, the voice and the test of the microphone and the speech recognition, the notifications and the external AI tools (MCP; a card of its own that loads on its own and takes
- * no part in the scrolling), each in a section with a header that opens and closes it (all open when the page opens; a closed section stays in the page, only hidden, so its
+ * recognition, the voice and the test of the microphone and the speech recognition, the notifications, the external AI tools (MCP; a card of its own that loads on its own and takes
+ * no part in the scrolling) and the channel vault (the last section; its card loads on its own as well), each in a section with a header that opens and closes it (all open when the page opens; a closed section stays in the page, only hidden, so its
  * data and open dialogs are not lost). A link to the page with the fragment "accounts" (the old accounts page, the dashboard)
  * opens the accounts section and scrolls to its card, and scrolls once more when the AI and the accounts section have their first
  * answer (the cards above grow then and push the accounts card down). The same holds for the fragment "speech" and the speech
@@ -39,6 +39,7 @@ import { OwnerNotificationSettingsCardComponent } from '../owner-notifications/o
 import { SpeechMicrophoneTestCardComponent } from '../speech/speech-microphone-test-card.component';
 import { SpeechSettingsCardComponent } from '../speech/speech-settings-card.component';
 import { SpeechVoiceCardComponent } from '../speech/speech-voice-card.component';
+import { VaultSettingsCardComponent } from '../vault/vault-settings-card.component';
 import {
   SETTINGS_GUIDE_CARD_SELECTOR,
   SETTINGS_GUIDE_FALLBACK_TABINDEX,
@@ -69,6 +70,7 @@ const LOADING_SECTION_COUNT = 2;
     SpeechMicrophoneTestCardComponent,
     OwnerNotificationSettingsCardComponent,
     McpSettingsCardComponent,
+    VaultSettingsCardComponent,
   ],
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.scss',
@@ -91,7 +93,7 @@ export class SettingsComponent implements OnInit {
   private guideTarget: string | null = null;
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
-  protected readonly open = signal<Readonly<Record<SettingsSection, boolean>>>({ ai: true, accounts: true, speech: true, notifications: true, mcp: true });
+  protected readonly open = signal<Readonly<Record<SettingsSection, boolean>>>({ ai: true, accounts: true, speech: true, notifications: true, mcp: true, vault: true });
 
   constructor() {
     effect(() => {

@@ -85,6 +85,8 @@ export const ApiRoutes = {
   CHANNEL_SETUP_FINISH: '/api/channel-setup/finish',
   SETUP_PLAYBOOK_RUN: '/api/setup-playbook/run',
   SETUP_PLAYBOOK_PROVIDER: '/api/setup-playbook/run/provider',
+  VAULT: '/api/vault',
+  VAULT_PAIRING_CODE: '/api/vault/pairing-code',
 } as const;
 
 export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [
@@ -145,3 +147,4 @@ export const llmModelUrl = (modelId: string): string => `${ApiRoutes.LLM_MODELS}
 export const llmModelDefaultUrl = (modelId: string): string => `${llmModelUrl(modelId)}/default`;
 export const llmModelEnabledUrl = (modelId: string): string => `${llmModelUrl(modelId)}/enabled`;
 export const channelSetupSkipUrl = (kind: string): string => `${ApiRoutes.CHANNEL_SETUP}/skip/${segment(kind)}`;
+export const vaultDeviceUrl = (id: string): string => `${ApiRoutes.VAULT}/devices/${segment(id)}`;

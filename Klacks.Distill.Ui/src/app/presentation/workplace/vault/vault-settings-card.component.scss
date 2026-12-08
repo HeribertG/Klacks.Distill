@@ -1,0 +1,129 @@
+@use "../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.head-commands {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.status {
+  margin: 0 0 12px;
+  color: var(--colorLabel);
+}
+
+.part-title {
+  margin: 16px 0 8px;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
+}
+
+.load-state {
+  min-height: 1.5em;
+  color: var(--colorInactive);
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.pairing {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 8px;
+}
+
+.pairing-label {
+  margin: 0 0 2px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.pairing-code {
+  display: block;
+  margin: 0 0 12px;
+  font-size: 1.75rem;
+  letter-spacing: 0.15em;
+  color: var(--colorHeadline);
+  user-select: all;
+}
+
+.pairing-address {
+  display: block;
+  margin: 0 0 12px;
+  word-break: break-all;
+}
+
+.pairing-expires,
+.pairing-hint {
+  margin: 0 0 4px;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.devices {
+  @include page.settings-list;
+}
+
+.device {
+  @include page.settings-list-row;
+  justify-content: space-between;
+}
+
+.device-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.inactive {
+  color: var(--colorInactive);
+
+  .meta {
+    color: var(--colorInactive);
+  }
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}
+
+.icon-command {
+  @include page.icon-command;
+}
