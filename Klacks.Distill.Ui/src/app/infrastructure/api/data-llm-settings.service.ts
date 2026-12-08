@@ -7,7 +7,7 @@
  * catalog; with webSearch it sends { webSearch: true } and the API also runs one web search, which can take up to a minute; an
  * answer without candidates is an empty list), list the models, add a model, choose the default model, delete a model, switch a model on or off by hand, run the
  * model update (one POST without a body and without a retry; it answers when the update is done, which can take minutes) and
- * read the log of the model update.
+ * read the log of the model update, and read whether the IT locked the providers.
  */
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
@@ -24,6 +24,7 @@ import { normalizeProvider } from '../../domain/helpers/normalize-provider.helpe
 import { normalizeProviderDiscovery } from '../../domain/helpers/normalize-provider-discovery.helper';
 import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
 import { AddLlmProviderRequest } from '../../domain/models/llm/add-llm-provider-request.interface';
+import { LlmAdministration } from '../../domain/models/llm/llm-administration.interface';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
 import { ModelSyncLogEntry } from '../../domain/models/llm/model-sync-log-entry.interface';
@@ -41,6 +42,10 @@ export class DataLlmSettingsService {
 
   providers(): Observable<readonly LlmProvider[]> {
     return this.http.get<readonly LlmProviderWire[]>(ApiRoutes.LLM_PROVIDERS).pipe(map((list) => list.map(normalizeProvider)));
+  }
+
+  administration(): Observable<LlmAdministration> {
+    return this.http.get<LlmAdministration>(ApiRoutes.LLM_ADMINISTRATION);
   }
 
   addProvider(body: AddLlmProviderRequest): Observable<void> {

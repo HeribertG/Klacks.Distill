@@ -215,6 +215,7 @@
   "ai-settings.provider.key-show": "Show key",
   "ai-settings.provider.key-stored": "stored",
   "ai-settings.provider.key-switches-on": "Saving a new key switches the provider on, and Distill fetches and tests its models at once.",
+  "ai-settings.provider.locked": "Your company's IT has set the AI providers. You can see them here but not change them. You can still update and choose models.",
   "ai-settings.provider.privacy": "A provider in the cloud receives the text of your mails and, for Slack accounts in the mode \"Summarise with AI\", the chat messages with up to three earlier messages of the conversation and the names of their senders, for Mastodon accounts in that mode the text of the post (only the warning line when it has a content warning) with the display name of its sender, for Telegram accounts in that mode the text of the message with up to five earlier messages of a direct chat (also your own) or the message a reply answers, with the names of the senders, for Hacker News accounts in that mode the text of the reply with the user name of its sender, for Discourse accounts in that mode the text of the post with the user name of its sender and the title of the topic, for Misskey accounts in that mode the text of the note or chat message (direct ones too) with the name of its sender, so that it can write the notes; only a provider on your own computer (for example Ollama) keeps the texts with you.",
   "ai-settings.provider.privacy-title": "What goes to the providers",
   "ai-settings.provider.state-off": "Provider switched off",

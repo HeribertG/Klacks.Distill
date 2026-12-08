@@ -12,6 +12,7 @@ import { englishTranslation, useEnglish } from '../../../testing/translation.tes
 import { AiSettingsComponent } from './ai-settings.component';
 
 const SYNC_LOG = '/api/llm/models/sync-log?limit=20';
+const LLM_ADMINISTRATION = '/api/llm/administration';
 
 describe('AiSettingsComponent', () => {
   let fixture: ComponentFixture<AiSettingsComponent>;
@@ -54,7 +55,15 @@ describe('AiSettingsComponent', () => {
 
   afterEach(() => {
     TestBed.inject(NgbModal).dismissAll();
+    for (const request of http.match(LLM_ADMINISTRATION).filter((entry) => !entry.cancelled)) request.flush({ providerSettingsLocked: false });
     http.verify();
+  });
+
+  it('asks once, when it opens, whether the IT locked the AI providers', async () => {
+    await create();
+    await answer();
+
+    expect(http.match(LLM_ADMINISTRATION).length).toBe(1);
   });
 
   it('tells that the chosen provider receives the text of the mails, and has no page title of its own', async () => {

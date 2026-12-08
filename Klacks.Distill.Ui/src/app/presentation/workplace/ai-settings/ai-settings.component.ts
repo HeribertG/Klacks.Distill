@@ -46,5 +46,6 @@ export class AiSettingsComponent implements OnInit {
   ngOnInit(): void {
     this.page.load();
     this.page.loadSyncLog();
+    this.page.loadAdministration();
   }
 }

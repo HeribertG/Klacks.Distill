@@ -2,7 +2,8 @@
 
 /**
  * Data flow of the section "KI" of the settings page: the providers, the models and the general settings. Each list loads on its
- * own, so one failing list does not hide the others. Every write returns null when it worked, else the i18n key of the
+ * own, so one failing list does not hide the others. A provider change the IT lock refused (403 "providerSettingsLocked") gives
+ * the text of the lock. Every write returns null when it worked, else the i18n key of the
  * error text; it reloads what it changed (a 404 or 409 also reloads, because the list the owner saw is out of date). Saving
  * or adding a provider returns an outcome instead: saved, or the i18n key, or neither when the session ended (401, the
  * sign-in page takes over and says nothing). Adding or deleting a provider reloads the providers and the models, because the
@@ -21,7 +22,8 @@
  * way and shares the one-at-a-time rule, but while an update runs it gives the text "an update already runs" instead of nothing,
  * so the owner learns why the models of the new key did not come.
  * A failure gives the i18n key. The log of the updates loads on its own, when the page asks for it, and its failure does not
- * count as a failure of the three lists.
+ * count as a failure of the three lists. Whether the IT locked the AI providers (a company server) loads on its own as well, when
+ * the page asks for it; a failed load counts as not locked in the UI only (the API still refuses every provider change).
  * The API key typed for a provider only passes through saveProvider and addProvider into the request body; it is never
  * stored here.
  * Provided by the page component, so everything ends with the page.
@@ -33,6 +35,8 @@
  * @param syncLogErrorKey - i18n key of the error text of the last load of the log; null when it worked
  * @param syncLogAnswered - True once the log was loaded successfully
  * @param modelSyncRunning - True while a model update runs
+ * @param providerSettingsLocked - True when the IT locked the AI providers: they can be read but not added, discovered, changed
+ * or deleted
  * @param loading - True while any of the three lists loads
  * @param loadErrorKey - i18n key of the first list that failed to load; null when none failed
  * @param defaultModelProblem - Why the default model cannot write notes; null when it can or while providers or models are
@@ -47,10 +51,12 @@ import { defaultModelProblem } from '../../domain/helpers/default-model-readines
 import { providerAddRequest } from '../../domain/helpers/provider-add-request.helper';
 import { providerCandidateRequest } from '../../domain/helpers/provider-candidate-request.helper';
 import { providerFieldErrorKey } from '../../domain/helpers/provider-field-error-key.helper';
+import { providerLockErrorKey } from '../../domain/helpers/provider-lock-error-key.helper';
 import { providerUpdateRequest } from '../../domain/helpers/provider-update-request.helper';
 import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../shared/http-status.helper';
 import { AddLlmModelRequest } from '../../domain/models/llm/add-llm-model-request.interface';
+import { LlmAdministration } from '../../domain/models/llm/llm-administration.interface';
 import { LlmModel } from '../../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../../domain/models/llm/llm-provider.interface';
 import { ModelSyncLogEntry } from '../../domain/models/llm/model-sync-log-entry.interface';
@@ -98,6 +104,9 @@ const importResultOf = (candidate: ProviderCandidate, status: CandidateImportSta
   apiUnreachable: false,
 });
 
+const lockErrorKey = (error: unknown, status: number): string | null =>
+  providerLockErrorKey(status, error instanceof HttpErrorResponse ? error.error : null);
+
 @Injectable()
 export class AiSettingsPageService {
   private readonly llm = inject(DataLlmSettingsService);
@@ -112,6 +121,11 @@ export class AiSettingsPageService {
     [],
     this.destroyRef,
   );
+  private readonly administrationValue = new LoadedResource<LlmAdministration | null>(
+    () => this.llm.administration(),
+    null,
+    this.destroyRef,
+  );
   private readonly syncRunning = signal(false);
 
   readonly providers = this.providerList.value;
@@ -122,6 +136,7 @@ export class AiSettingsPageService {
   readonly syncLogErrorKey = this.syncLogList.errorKey;
   readonly syncLogAnswered = this.syncLogList.answered;
   readonly modelSyncRunning = this.syncRunning.asReadonly();
+  readonly providerSettingsLocked = computed(() => this.administrationValue.value()?.providerSettingsLocked === true);
   readonly loading = computed(() => this.providerList.loading() || this.modelList.loading() || this.settingsValue.loading());
   readonly loadErrorKey = computed(
     () => this.providerList.errorKey() ?? this.modelList.errorKey() ?? this.settingsValue.errorKey(),
@@ -140,6 +155,10 @@ export class AiSettingsPageService {
 
   loadSyncLog(): void {
     this.syncLogList.load();
+  }
+
+  loadAdministration(): void {
+    this.administrationValue.load();
   }
 
   saveProvider(provider: LlmProvider, form: ProviderForm): Observable<ProviderSaveOutcome> {
@@ -167,7 +186,7 @@ export class AiSettingsPageService {
         return of<ProviderDiscoveryOutcome>({
           candidates: [],
           webSearch: NO_WEB_SEARCH,
-          errorKey: sessionEnded ? null : errorKeyFor(status, PROVIDER_DISCOVER_ERROR_KEYS),
+          errorKey: sessionEnded ? null : (lockErrorKey(error, status) ?? errorKeyFor(status, PROVIDER_DISCOVER_ERROR_KEYS)),
           sessionEnded,
         });
       }),
@@ -278,7 +297,7 @@ export class AiSettingsPageService {
 
   private refinedErrorKey(error: unknown, status: number, errorKeys: Readonly<Partial<Record<number, string>>>): string {
     const field = status === HttpStatus.BAD_REQUEST && error instanceof HttpErrorResponse ? providerFieldErrorKey(error.error) : null;
-    return field ?? errorKeyFor(status, errorKeys);
+    return field ?? lockErrorKey(error, status) ?? errorKeyFor(status, errorKeys);
   }
 
   private write(
@@ -294,7 +313,7 @@ export class AiSettingsPageService {
     errorKeys: Readonly<Partial<Record<number, string>>>,
     reload: () => void,
   ): Observable<WriteResult> {
-    return this.attemptWith(call, reload, (_error, status) => errorKeyFor(status, errorKeys));
+    return this.attemptWith(call, reload, (error, status) => lockErrorKey(error, status) ?? errorKeyFor(status, errorKeys));
   }
 
   private attemptRefined(

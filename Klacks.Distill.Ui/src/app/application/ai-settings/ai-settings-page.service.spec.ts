@@ -1119,4 +1119,46 @@ describe('AiSettingsPageService', () => {
     expect('set' in service.syncLog).toBe(false);
     expect('set' in service.modelSyncRunning).toBe(false);
   });
+  describe('the IT lock of a company server', () => {
+    const LOCKED = { status: 403, statusText: 'Forbidden' };
+    const LOCKED_BODY = { status: 403, title: 'providerSettingsLocked' };
+    const LOCKED_KEY = 'ai-settings.provider.locked';
+
+    it('is off until the answer says otherwise, and on when the IT locked the providers', () => {
+      expect(service.providerSettingsLocked()).toBe(false);
+
+      service.loadAdministration();
+      one('GET', '/api/llm/administration').flush({ providerSettingsLocked: true });
+
+      expect(service.providerSettingsLocked()).toBe(true);
+    });
+
+    it('counts a failed read as not locked (the API still refuses every change)', () => {
+      service.loadAdministration();
+      one('GET', '/api/llm/administration').flush(null, { status: 500, statusText: 'x' });
+
+      expect(service.providerSettingsLocked()).toBe(false);
+    });
+
+    it('names the lock for a refused save, add, delete and discover', () => {
+      const save = outcomeOf(service.saveProvider(provider(), form()));
+      one('PUT', '/api/llm/providers/deepseek').flush(LOCKED_BODY, LOCKED);
+      const add = outcomeOf(service.addProvider(addForm()));
+      one('POST', '/api/llm/providers').flush(LOCKED_BODY, LOCKED);
+      const remove = result(service.deleteProvider('deepseek'));
+      one('DELETE', '/api/llm/providers/deepseek').flush(LOCKED_BODY, LOCKED);
+      let discoverKey: string | null | undefined;
+      service.discoverProviders().subscribe((value) => (discoverKey = value.errorKey));
+      one('POST', '/api/llm/providers/discover').flush(LOCKED_BODY, LOCKED);
+
+      expect([save.key, add.key, remove.key, discoverKey]).toEqual([LOCKED_KEY, LOCKED_KEY, LOCKED_KEY, LOCKED_KEY]);
+    });
+
+    it('keeps the general text for a 403 that is not the lock', () => {
+      const remove = result(service.deleteProvider('deepseek'));
+      one('DELETE', '/api/llm/providers/deepseek').flush(null, LOCKED);
+
+      expect(remove.key).toBe('errors.generic');
+    });
+  });
 });

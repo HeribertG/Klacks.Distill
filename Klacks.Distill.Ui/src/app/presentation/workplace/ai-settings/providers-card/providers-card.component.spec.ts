@@ -492,6 +492,49 @@ describe('ProvidersCardComponent', () => {
       expect(trashOf(rows()[1]).disabled).toBe(false);
     });
   });
+
+  describe('the IT lock of a company server', () => {
+    const lockAnswer = async (providerSettingsLocked: boolean): Promise<void> => {
+      TestBed.inject(AiSettingsPageService).loadAdministration();
+      http.expectOne('/api/llm/administration').flush({ providerSettingsLocked });
+      await settle(fixture);
+    };
+
+    it('hides add, discover, edit and delete and shows the IT note when the provider settings are locked', async () => {
+      await open([providerOf()]);
+      await lockAnswer(true);
+
+      expect(host.querySelector('.add-provider')).toBeNull();
+      expect(host.querySelector('.discover-providers')).toBeNull();
+      expect(host.querySelector('.edit-button')).toBeNull();
+      expect(host.querySelector('.delete-button')).toBeNull();
+      expect(rows().length).toBe(1);
+      expect(textOf(host.querySelector('.locked-note'))).toBe(
+        "Your company's IT has set the AI providers. You can see them here but not change them. You can still update and choose models.",
+      );
+    });
+
+    it('keeps every command when nothing is locked', async () => {
+      await open([providerOf()]);
+      await lockAnswer(false);
+
+      expect(host.querySelector('.add-provider')).not.toBeNull();
+      expect(host.querySelector('.discover-providers')).not.toBeNull();
+      expect(host.querySelector('.edit-button')).not.toBeNull();
+      expect(host.querySelector('.delete-button')).not.toBeNull();
+      expect(host.querySelector('.locked-note')).toBeNull();
+    });
+
+    it('keeps every command when the lock cannot be read (the API still refuses)', async () => {
+      await open([providerOf()]);
+      TestBed.inject(AiSettingsPageService).loadAdministration();
+      http.expectOne('/api/llm/administration').flush(null, { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+
+      expect(host.querySelector('.add-provider')).not.toBeNull();
+      expect(host.querySelector('.locked-note')).toBeNull();
+    });
+  });
 });
 
 describe('ProvidersCardComponent with the real edit dialog', () => {

@@ -19,6 +19,7 @@ import { SettingsComponent } from './settings.component';
 
 const ACCOUNTS = '/api/source-accounts';
 const SYNC_LOG = '/api/llm/models/sync-log?limit=20';
+const LLM_ADMINISTRATION = '/api/llm/administration';
 const POLLING = '/api/settings/polling';
 const PIPELINE_STATUS = '/api/pipeline/status';
 const SPEECH_SETTINGS = '/api/speech/settings';
@@ -98,6 +99,7 @@ describe('SettingsComponent', () => {
     try {
       TestBed.inject(NgbModal).dismissAll();
       answerLinkedDeviceReads(http);
+      for (const request of http.match(LLM_ADMINISTRATION).filter((entry) => !entry.cancelled)) request.flush({ providerSettingsLocked: false });
       http.verify();
     } finally {
       TestBed.resetTestingModule();
