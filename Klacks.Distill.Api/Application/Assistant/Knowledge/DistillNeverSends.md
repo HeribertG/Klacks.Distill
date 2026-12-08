@@ -10,6 +10,6 @@ The assistant sends nothing, not even a notification. Its actions (see "assistan
 
 Distill answers the requests of a connected external AI tool (see "external AI tools"), but it never sends anything through the owner's accounts for it either: such a tool can only read.
 
-Open links in a note take the owner to the original message in his own application; Distill does not open or send anything on its own.
+Open links in a note take the owner to the original message in his own application; for a mail Distill verified as really from a known service (GitHub, Instagram and so on) the link opens the service's entry page, and the envelope icon "Mail öffnen" opens the mail. Distill does not open or send anything on its own; with the browser extension of the channel vault (see "channel vault") only the owner's click on that link opens the service, and a login is filled but never submitted.
 
 Do not promise features that do not exist yet. If the owner asks whether Distill will draft replies or answer messages for him, say that this is not part of this version.

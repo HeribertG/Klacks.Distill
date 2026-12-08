@@ -37,4 +37,5 @@ public enum DistillKnowledgeTopic
     MicrosoftMailbox,
     SignalHelperInstall,
     SetupPlaybooks,
+    ChannelVault,
 }

@@ -1,0 +1,19 @@
+# Channel vault (web logins in a browser extension)
+
+What it is: a small vault for the web logins (user name and password) of the services whose messages Distill shows: GitHub, Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest, Tumblr, Teams, Slack, Mastodon, Misskey, Hacker News and Discourse. It lives in the extension "Distill Kanal-Tresor" for Chrome or Edge on the PC. It is not a general password manager: no generator, no sharing, no import, no phone, and it never holds one-time codes. The owner types a password only into the extension, never into Distill, and never to the assistant.
+
+Getting the extension: there is no store listing. It is built from the Distill source (folder Klacks.Distill.Extension: "npm ci", "npm run build"), then in chrome://extensions (edge://extensions) the developer mode is switched on, "Entpackte Erweiterung laden" is chosen and the folder dist is taken.
+
+Set-up: Einstellungen, "Kanal-Tresor", "Kopplungscode erzeugen" (needs a fresh sign-in; a session opened with a recovery code cannot do it). The code is valid for 10 minutes and works once; a new code replaces the waiting one; five wrong attempts burn it. In the options of the extension the owner types the Distill address, the code and a name for the browser, then "Verbinden" (the browser asks for access to the Distill address). Then the owner sets a vault password of at least 12 characters, separate from the Distill sign-in, and adds the logins: service, login address, user name, password (the browser asks once per service host). Limits: one login per service (a second Mastodon instance or Slack workspace cannot have its own), up to 100 logins, up to 10 paired browsers.
+
+Distill stores only encrypted data and the service name; it cannot read a login, and the key never leaves the browser. Forgotten vault password = the vault is lost, nobody can recover it: the owner deletes the vault in the settings ("Tresor löschen", fresh sign-in), sets a new password and adds the logins again; each service has its own password reset. Deleting keeps the paired browsers.
+
+One button, no extra icon: the "Öffnen" link of a note carries the vault. On a click, if the vault is unlocked, a login for that service exists and the link's address is one of the sites stored with it, the extension opens the page in a new tab itself and fills user name and password once (within 60 seconds, only on the stored login address, two-step logins step by step). The owner presses "Anmelden" himself; Distill never does. It never fills on page load, in embedded frames, on another address (also not after a redirect to another site) or a second time. With no login, another address or a locked vault, the link opens as usual, unfilled; if the vault is locked and a login exists, the extension icon shows "!". Fallback: the extension icon ("Diesen Tab ausfüllen") or Alt+Shift+L fills the open tab. If a service logs in on another page than the stored login address, "Öffnen" does not fill.
+
+Service mails: when Distill verified a mail as really from the service, "Öffnen" opens the service's fixed entry page (not the mail) and the small envelope icon "Mail öffnen" next to it opens the mail. An unconfirmed or forged service mail opens the mail as before and never uses the vault.
+
+Locking: after 15 minutes without use, when the computer locks or idles, or by hand in the extension. Five wrong vault passwords in a row start a pause (one minute, doubling, at most one hour).
+
+Lost or old PC: disconnect that browser in the settings card (needs an unrestricted session); it can no longer load logins from the next request on.
+
+Risks: a malicious Distill server could hand back an older vault state, and a compromised browser or service page is out of reach of any password manager. The assistant only explains this; it cannot pair, read, fill or change anything in the vault.

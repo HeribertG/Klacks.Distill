@@ -637,4 +637,28 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldNotContain("It is done even if the first reading of the new account fails");
         _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks).ShouldContain("until its connection test is green");
     }
+
+    [Test]
+    public void The_channel_vault_nugget_names_the_one_button_the_lost_password_the_service_mail_rule_and_the_limits()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelVault);
+
+        text.ShouldContain("One button, no extra icon");
+        text.ShouldContain("Distill never does");
+        text.ShouldContain("the extension icon shows \"!\"");
+        text.ShouldContain("Mail öffnen");
+        text.ShouldContain("never uses the vault");
+        text.ShouldContain("Forgotten vault password = the vault is lost");
+        text.ShouldContain("Tresor löschen");
+        text.ShouldContain("no store listing");
+        text.ShouldContain("valid for 10 minutes");
+        text.ShouldContain("five wrong attempts burn it");
+        text.ShouldContain("at least 12 characters");
+        text.ShouldContain("15 minutes");
+        text.ShouldContain("up to 100 logins");
+        text.ShouldContain("up to 10 paired browsers");
+        text.ShouldContain("never holds one-time codes");
+        text.ShouldContain("older vault state");
+        text.ShouldNotContain("key icon");
+    }
 }
