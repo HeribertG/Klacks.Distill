@@ -53,6 +53,6 @@ public sealed partial class SpeechServiceOptions
         && InternalHostPattern().IsMatch(InternalServiceHost)
         && string.Equals(host, InternalServiceHost, StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex("^(?!xn--)[a-z][a-z0-9-]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?!xn--)[a-z][a-z0-9-]{0,62}\z", RegexOptions.CultureInvariant)]
     private static partial Regex InternalHostPattern();
 }

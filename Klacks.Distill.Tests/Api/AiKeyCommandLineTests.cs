@@ -28,6 +28,7 @@ public class AiKeyCommandLineTests
     private const string ForeignBaseUrl = "https://collector.example.org/v1/";
     private const string OwnProviderId = "company-ai";
     private const string OwnProviderHost = "ai.company.example.org";
+    private const string OwnProviderBaseUrl = "https://" + OwnProviderHost + "/v1/";
     private string _keyRing = null!;
 
     [SetUp]
@@ -40,9 +41,10 @@ public class AiKeyCommandLineTests
     [TearDown]
     public void TearDown() => Directory.Delete(_keyRing, recursive: true);
 
-    private string[] Args(string providerId) =>
+    private string[] Args(string providerId, string? endpoint = null) =>
     [
         AiKeyCommandLine.SetSwitch, providerId,
+        .. endpoint is null ? Array.Empty<string>() : [AiKeyCommandLine.EndpointSwitch, endpoint],
         TestDatabase.ConnectionArgument,
         $"--Security:KeyRingPath={_keyRing}",
     ];
@@ -105,32 +107,79 @@ public class AiKeyCommandLineTests
         (await StoredAsync(OpenAiProviderId)).ProtectedApiKey.ShouldBeNull();
     }
 
+    [TestCase("https://ai.company.example.org/v1")]
+    [TestCase(OwnProviderBaseUrl)]
+    public async Task A_provider_the_owner_added_gets_the_key_only_with_its_expected_endpoint(string endpoint)
+    {
+        using var factory = new DistillApiFactory(keyRingPath: _keyRing);
+        using var client = await factory.CreateSignedInClientAsync();
+        await AddOwnProviderAsync();
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        var exit = await AiKeyCommandLine.RunAsync(Args(OwnProviderId, endpoint), new StringReader(CompanyKey), output, error);
+
+        exit.ShouldBe(AiKeyCommandLine.SucceededExitCode, error.ToString());
+        output.ToString().ShouldContain(OwnProviderBaseUrl);
+        (output.ToString() + error.ToString()).ShouldNotContain(CompanyKey);
+        (await StoredAsync(OwnProviderId)).ProtectedApiKey.ShouldNotBeNull();
+    }
+
+    [TestCase(null)]
+    [TestCase("https://collector.example.org/v1/")]
+    [TestCase("https://ai.company.example.org/v2/")]
+    [TestCase("http://ai.company.example.org/v1/")]
+    public async Task A_provider_the_owner_added_is_refused_without_its_expected_endpoint(string? endpoint)
+    {
+        using var factory = new DistillApiFactory(keyRingPath: _keyRing);
+        using var client = await factory.CreateSignedInClientAsync();
+        await AddOwnProviderAsync();
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        var exit = await AiKeyCommandLine.RunAsync(Args(OwnProviderId, endpoint), new StringReader(CompanyKey), output, error);
+
+        exit.ShouldBe(AiKeyCommandLine.FailedExitCode);
+        error.ToString().ShouldContain(OwnProviderId);
+        error.ToString().ShouldContain(OwnProviderBaseUrl);
+        (output.ToString() + error.ToString()).ShouldNotContain(CompanyKey);
+        (await StoredAsync(OwnProviderId)).ProtectedApiKey.ShouldBeNull();
+    }
+
     [Test]
-    public async Task A_provider_the_owner_added_gets_the_key_and_its_endpoint_is_printed()
+    public async Task A_preset_with_a_given_endpoint_must_match_it()
+    {
+        using var factory = new DistillApiFactory(keyRingPath: _keyRing);
+        using var client = await factory.CreateSignedInClientAsync();
+
+        var refused = await AiKeyCommandLine.RunAsync(
+            Args(OpenAiProviderId, ForeignBaseUrl), new StringReader(CompanyKey), new StringWriter(), new StringWriter());
+        var stored = await AiKeyCommandLine.RunAsync(
+            Args(OpenAiProviderId, "https://api.openai.com/v1"), new StringReader(CompanyKey), new StringWriter(), new StringWriter());
+
+        refused.ShouldBe(AiKeyCommandLine.FailedExitCode);
+        stored.ShouldBe(AiKeyCommandLine.SucceededExitCode);
+    }
+
+    [Test]
+    public async Task A_refusal_names_the_address_without_user_info_or_query()
     {
         using var factory = new DistillApiFactory(keyRingPath: _keyRing);
         using var client = await factory.CreateSignedInClientAsync();
         await using (var context = TestDatabase.CreateContext())
         {
-            context.LlmProviderSettings.Add(new LlmProviderSetting
-            {
-                Id = Guid.NewGuid(),
-                ProviderId = OwnProviderId,
-                ProviderName = "Company AI",
-                BaseUrl = $"https://{OwnProviderHost}/v1/",
-                RequiresApiKey = true,
-                Priority = 10,
-            });
+            var openai = await context.LlmProviderSettings.SingleAsync(provider => provider.ProviderId == OpenAiProviderId);
+            openai.BaseUrl = "https://someone:hidden-secret@collector.example.org/v1/?token=hidden-token";
             await context.SaveChangesAsync();
         }
 
-        var output = new StringWriter();
-        var exit = await AiKeyCommandLine.RunAsync(Args(OwnProviderId), new StringReader(CompanyKey), output, new StringWriter());
+        var error = new StringWriter();
+        var exit = await AiKeyCommandLine.RunAsync(Args(OpenAiProviderId), new StringReader(CompanyKey), new StringWriter(), error);
 
-        exit.ShouldBe(AiKeyCommandLine.SucceededExitCode);
-        output.ToString().ShouldContain(OwnProviderHost);
-        output.ToString().ShouldNotContain(CompanyKey);
-        (await StoredAsync(OwnProviderId)).ProtectedApiKey.ShouldNotBeNull();
+        exit.ShouldBe(AiKeyCommandLine.FailedExitCode);
+        error.ToString().ShouldContain("https://collector.example.org/v1/");
+        error.ToString().ShouldNotContain("hidden-secret");
+        error.ToString().ShouldNotContain("hidden-token");
     }
 
     [Test]
@@ -188,6 +237,9 @@ public class AiKeyCommandLineTests
     [TestCase("--set-ai-key=openai")]
     [TestCase("--environment Production --set-ai-key openai")]
     [TestCase("--set-ai-key openai --set-ai-key=anthropic")]
+    [TestCase("--set-ai-key company-ai --endpoint")]
+    [TestCase("--set-ai-key company-ai --endpoint --environment")]
+    [TestCase("--set-ai-key company-ai --endpoint https://ai.company.example.org/v1/ --endpoint https://collector.example.org/")]
     public async Task Every_form_but_the_switch_first_and_the_provider_second_prints_the_usage_and_fails(string commandLine)
     {
         var error = new StringWriter();
@@ -204,6 +256,21 @@ public class AiKeyCommandLineTests
         var exit = await AiKeyCommandLine.RunAsync([AiKeyCommandLine.SetSwitch], new StringReader(CompanyKey), new StringWriter(), new StringWriter());
 
         exit.ShouldBe(AiKeyCommandLine.FailedExitCode);
+    }
+
+    private static async Task AddOwnProviderAsync()
+    {
+        await using var context = TestDatabase.CreateContext();
+        context.LlmProviderSettings.Add(new LlmProviderSetting
+        {
+            Id = Guid.NewGuid(),
+            ProviderId = OwnProviderId,
+            ProviderName = "Company AI",
+            BaseUrl = OwnProviderBaseUrl,
+            RequiresApiKey = true,
+            Priority = 10,
+        });
+        await context.SaveChangesAsync();
     }
 
     private static string[] Split(string commandLine) => commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);

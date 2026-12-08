@@ -52,6 +52,7 @@ public class SpeechServiceOptionsTests
     [TestCase("http://distill-stt:8000/?a=1", "distill-stt", "k")]
     [TestCase("http://distill-stt:8000", "", "k")]
     [TestCase("http://distill-stt.:8000", "distill-stt", "k")]
+    [TestCase("http://distill-stt:8000", "distill-stt\n", "k")]
     [TestCase("http://Distill-Stt:8000", "Distill-Stt", "k")]
     [TestCase("http://distill-stt:8000", "Distill-Stt", "k")]
     [TestCase("http://xn--stt-5qa:8000", "xn--stt-5qa", "k")]
