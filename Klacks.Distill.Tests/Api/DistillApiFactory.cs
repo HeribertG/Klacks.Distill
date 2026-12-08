@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Infrastructure.Graph;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.HackerNews;
+using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Klacks.Distill.Api.Infrastructure.Misskey;
 using Klacks.Distill.Api.Infrastructure.OwnerNotifications;
@@ -80,6 +81,8 @@ internal sealed class DistillApiFactory(
     private const string HelpersFolderName = "helpers";
     private const string HelperDataPathKey = "Helpers:DataPath";
     private const string HelperSupervisorEnabledKey = "Helpers:SupervisorEnabled";
+    private const string MicrosoftClientIdKey = "MicrosoftSignIn:ClientId";
+    private const string MicrosoftUnreachableInTests = "The Microsoft sign-in is not reachable in tests.";
 
     private readonly string _keyRingPath = keyRingPath ?? Path.Combine(Path.GetTempPath(), $"distill-api-tests-{Guid.NewGuid():N}");
     private readonly bool _ownsKeyRing = keyRingPath is null;
@@ -184,6 +187,7 @@ internal sealed class DistillApiFactory(
         builder.UseSetting("Distill:PollingEnabled", "false");
         builder.UseSetting(WebHostDefaults.ServerUrlsKey, LoopbackAnyPortUrl);
         builder.UseSetting("Security:KeyRingPath", _keyRingPath);
+        builder.UseSetting(MicrosoftClientIdKey, string.Empty);
         builder.UseSetting(UiHosting.RootPathKey, uiRootPath ?? Path.Combine(Path.GetTempPath(), $"distill-no-ui-{Guid.NewGuid():N}"));
         builder.UseSetting(HelperDataPathKey, HelperDataPath);
         builder.UseSetting(SpeechServiceUrlKey, speechServiceUrl);
@@ -230,6 +234,8 @@ internal sealed class DistillApiFactory(
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(MisskeyUnreachableInTests)));
             services.AddHttpClient(GraphApiConstants.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(GraphUnreachableInTests)));
+            services.AddHttpClient(MicrosoftIdentityConstants.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(MicrosoftUnreachableInTests)));
             services.AddHttpClient(LlmModelEndpointClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(LlmUnreachableInTests)));
             if (!realWebSearchClient)
