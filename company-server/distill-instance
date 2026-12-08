@@ -8,7 +8,8 @@
 #   list                                                      instances, addresses, AI lock, state, version
 #   setup-link <name>                                         the one-time setup link while the setup is open
 #   reset-owner <name> [--confirm [--clear-recipient]]        reset every way into an instance (then a new setup link)
-#   set-ai-key <provider> (--all | <name>...)                 store the company's AI key (asked, never an argument)
+#   set-ai-key <provider> [--endpoint <url>] (--all | <name>...)  the company's AI key (asked, never an argument); --endpoint
+#                                                             names the address of a provider that is no preset
 #   lock-ai <name> on|off                                     lock or unlock the AI provider settings of an instance
 #   allow (<address/prefix>... | --nobody | --everyone)       who reaches Distill at all (until gate L7: --nobody or the company's ranges)
 #   backup (<name> | --all) [nightly|manual|pre-remove]       encrypted dump + key ring of an instance (age, public key only)
@@ -211,7 +212,11 @@ read_secret() {
   printf '%s' "$value"
 }
 
-set_key_in() { compose exec -T "distill-$1" dotnet /app/Klacks.Distill.Api.dll --set-ai-key "$2"; }
+set_key_in() {
+  local -a expected=()
+  [[ -z "${3:-}" ]] || expected=(--endpoint "$3")
+  compose exec -T "distill-$1" dotnet /app/Klacks.Distill.Api.dll --set-ai-key "$2" "${expected[@]}"
+}
 
 show_setup_link() {
   local host session code
@@ -275,7 +280,107 @@ cmd_create() {
   show_setup_link "$name"
 }
 
-usage() { sed -n '4,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+readonly cidr_shape='^(([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])|[0-9a-fA-F:]+:[0-9a-fA-F:]*/([0-9]{1,2}|1[01][0-9]|12[0-8]))$'
+readonly endpoint_shape='^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$'
+
+cmd_list() {
+  need_root
+  local name state
+  printf '%-20s %-45s %-8s %s\n' NAME ADDRESS AI-LOCK STATE
+  for name in $(instance_names); do
+    state="$(compose ps --format '{{.State}}' "distill-$name" 2>/dev/null || true)"
+    printf '%-20s %-45s %-8s %s\n' "$name" "https://$(setting "$(instance_env "$name")" HOST)" \
+      "$(setting "$(instance_env "$name")" LOCKED)" "${state:-unknown}"
+  done
+  echo "Version: $(setting "$etc_dir/server.env" DISTILL_VERSION)"
+}
+
+cmd_reset_owner() {
+  need_root
+  local name="${1:-}"
+  known "$name"
+  shift
+  case "${1:-} ${2:-}" in
+    " "|"--confirm "|"--confirm --clear-recipient") ;;
+    *) die "Usage: distill-instance reset-owner <name> [--confirm [--clear-recipient]]" ;;
+  esac
+  (( $# <= 2 )) || die "Usage: distill-instance reset-owner <name> [--confirm [--clear-recipient]]"
+  compose exec -T "distill-$name" dotnet /app/Klacks.Distill.Api.dll --reset-owner "$@"
+  if [[ "${1:-}" == "--confirm" ]]; then
+    compose restart "distill-$name" > /dev/null
+    healthy "$name" || die "distill-$name does not answer after the restart (distill-instance logs $name)."
+    show_setup_link "$name"
+  fi
+}
+
+cmd_set_ai_key() {
+  need_root
+  local provider="${1:-}" endpoint="" key name
+  local -a targets=() failed=()
+  local usage_text="Usage: distill-instance set-ai-key <provider> [--endpoint <url>] (--all | <name>...)"
+  [[ "$provider" =~ $provider_shape ]] || die "$usage_text"
+  shift
+  if [[ "${1:-}" == "--endpoint" ]]; then
+    (( $# >= 2 )) || die "$usage_text"
+    [[ "$2" =~ $endpoint_shape ]] || die "'$2' is not an address (https://llm.firma.ch/v1)."
+    endpoint="$2"
+    shift 2
+  fi
+  if [[ "${1:-}" == "--all" ]]; then
+    (( $# == 1 )) || die "$usage_text"
+    mapfile -t targets < <(instance_names)
+  else
+    targets=("$@")
+  fi
+  (( ${#targets[@]} > 0 )) || die "Name the instances or --all."
+  for name in "${targets[@]}"; do known "$name"; done
+  key="$(read_secret "AI key of $provider (input hidden): ")"
+  for name in "${targets[@]}"; do
+    printf '%s\n' "$key" | set_key_in "$name" "$provider" "$endpoint" > /dev/null || failed+=("$name")
+  done
+  unset key
+  (( ${#failed[@]} == 0 )) || die "The key could not be stored in: ${failed[*]} (is the instance running? is $provider a provider there? a provider that is no preset needs --endpoint <url>)."
+  echo "The key of $provider is stored in ${#targets[@]} instance(s); each keeps its own daily budget."
+}
+
+cmd_lock_ai() {
+  need_root
+  local name="${1:-}" value
+  known "$name"
+  case "${2:-}" in on) value="true" ;; off) value="false" ;; *) die "Usage: distill-instance lock-ai <name> on|off" ;; esac
+  sed -i "s/^LOCKED=.*/LOCKED=$value/" "$(instance_env "$name")"
+  render_instance "$name"
+  compose up -d "distill-$name" > /dev/null
+  healthy "$name" || die "distill-$name does not answer after the change (distill-instance logs $name)."
+  echo "AI provider settings of $name: $([[ "$value" == "true" ]] && echo locked || echo unlocked)."
+}
+
+cmd_allow() {
+  need_root
+  local file="$etc_dir/caddy/conf/allowlist.caddy" matcher entry
+  case "${1:-}" in
+    --nobody) matcher="@allowed not remote_ip 0.0.0.0/0 ::/0" ;;
+    --everyone)
+      echo "Warning: every address of the internet reaches the sign-in pages now. Only after the release of the internet mode (gate L7)." >&2
+      matcher="@allowed remote_ip 0.0.0.0/0 ::/0" ;;
+    "") die "Usage: distill-instance allow (<address/prefix>... | --nobody | --everyone)" ;;
+    *)
+      for entry in "$@"; do [[ "$entry" =~ $cidr_shape ]] || die "'$entry' is not an address with a prefix (203.0.113.0/24, 2001:db8::/48)."; done
+      matcher="@allowed remote_ip $*" ;;
+  esac
+  [[ ! -f "$file" ]] || cp -p "$file" "$file.previous"
+  printf '# Generated by distill-instance allow; do not edit.\n%s\n' "$matcher" > "$file.partial"
+  chmod 0644 "$file.partial"
+  mv -f "$file.partial" "$file"
+  if ! reload_caddy; then
+    if [[ -f "$file.previous" ]]; then mv -f "$file.previous" "$file"; reload_caddy || true; fi
+    die "Caddy refused the list; the previous list is in force again."
+  fi
+  rm -f "$file.previous"
+  echo "Allowed: ${matcher#@allowed }"
+}
+
+usage() { sed -n '4,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 main() {
   local command="${1:-}"
@@ -283,6 +388,16 @@ main() {
   case "$command" in
     create) cmd_create "$@" ;;
     setup-link) need_root; known "${1:-}"; show_setup_link "$1" ;;
+    list) cmd_list ;;
+    reset-owner) cmd_reset_owner "$@" ;;
+    set-ai-key) cmd_set_ai_key "$@" ;;
+    lock-ai) cmd_lock_ai "$@" ;;
+    allow) cmd_allow "$@" ;;
+    logs) need_root; known "${1:-}"; compose logs --tail 200 "distill-$1" ;;
+    restart)
+      need_root; known "${1:-}"; compose restart "distill-$1" > /dev/null
+      healthy "$1" || die "distill-$1 does not answer after the restart (distill-instance logs $1)."
+      echo "distill-$1 runs." ;;
     *) usage; [[ -z "$command" ]] || exit 2 ;;
   esac
 }
