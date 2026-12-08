@@ -6,11 +6,13 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
-/// One note of the note list as the API returns it. The string form shows every member except <see cref="OpenUrl"/>: a Gmail search
-/// URL carries the mailbox address and the Message-ID. <see cref="ServiceKey"/>, <see cref="ServiceName"/> and
-/// <see cref="ServiceAuthenticity"/> are the service verdict stored at capture (null for an ordinary mail); a client shows the service
-/// as a label only for Verified and shows the warning for Failed. <see cref="Notice"/> is the stored notice of a linked-device note
-/// (None otherwise).
+/// One note of the note list as the API returns it. The string form shows every member except <see cref="OpenUrl"/> and
+/// <see cref="ServiceEntryUrl"/>, which are URLs: a Gmail search URL carries the mailbox address and the Message-ID.
+/// <see cref="ServiceKey"/>, <see cref="ServiceName"/> and <see cref="ServiceAuthenticity"/> are the service verdict stored at capture
+/// (null for an ordinary mail); a client shows the service as a label only for Verified and shows the warning for Failed.
+/// <see cref="ServiceEntryUrl"/> is the fixed https entry page of the service, given only for Verified (like the name): a verified
+/// service mail opens the service there, while <see cref="OpenUrl"/> stays the link to the mail. <see cref="Notice"/> is the stored
+/// notice of a linked-device note (None otherwise).
 /// </summary>
 public sealed record NoteListItem(
     Guid MessageRefId,
@@ -44,7 +46,8 @@ public sealed record NoteListItem(
     string? ServiceKey = null,
     string? ServiceName = null,
     ServiceAuthenticity? ServiceAuthenticity = null,
-    NoteNotice Notice = NoteNotice.None)
+    NoteNotice Notice = NoteNotice.None,
+    string? ServiceEntryUrl = null)
 {
     private const string MemberSeparator = ", ";
     private const string Assignment = " = ";

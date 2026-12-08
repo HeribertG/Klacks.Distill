@@ -112,6 +112,7 @@ public class ForgedServiceMailApiTests
 
         item.GetProperty("serviceKey").GetString().ShouldBe(KnownServices.GitHubKey);
         item.GetProperty("serviceName").ValueKind.ShouldBe(JsonValueKind.Null);
+        item.GetProperty("serviceEntryUrl").ValueKind.ShouldBe(JsonValueKind.Null);
         item.GetProperty("serviceAuthenticity").GetString().ShouldBe("Failed");
     }
 
@@ -141,6 +142,7 @@ public class ForgedServiceMailApiTests
 
         item.GetProperty("serviceKey").GetString().ShouldBe(KnownServices.LinkedInKey);
         item.GetProperty("serviceName").GetString().ShouldBe("LinkedIn");
+        item.GetProperty("serviceEntryUrl").GetString().ShouldBe(KnownServices.LinkedInEntryUrl);
         item.GetProperty("serviceAuthenticity").GetString().ShouldBe("Verified");
     }
 

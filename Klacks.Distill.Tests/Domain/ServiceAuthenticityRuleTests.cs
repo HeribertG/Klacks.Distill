@@ -130,7 +130,7 @@ public class ServiceAuthenticityRuleTests
 
         foreach (var policies in new[] { new[] { parent, child }, new[] { child, parent } })
         {
-            var service = new KnownService("test", "Test", ["example.org"], policies, [], "test", reviewedOn);
+            var service = new KnownService("test", "Test", ["example.org"], policies, [], "test", reviewedOn, "https://example.org/");
 
             ServiceAuthenticityRule.PolicyFor(service, "e.example.org")!.Domain.ShouldBe("e.example.org");
             ServiceAuthenticityRule.PolicyFor(service, "x.e.example.org")!.Domain.ShouldBe("e.example.org");

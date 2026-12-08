@@ -98,6 +98,27 @@ public class KnownServicesGuardTests
     }
 
     [Test]
+    public void Every_entry_url_is_an_absolute_https_page_without_userinfo_query_or_fragment()
+    {
+        foreach (var service in KnownServices.All)
+        {
+            Uri.TryCreate(service.EntryUrl, UriKind.Absolute, out var uri).ShouldBeTrue($"{service.Key}: {service.EntryUrl}");
+            uri!.Scheme.ShouldBe(Uri.UriSchemeHttps, service.Key);
+            uri.UserInfo.ShouldBeEmpty(service.Key);
+            uri.Query.ShouldBeEmpty(service.Key);
+            uri.Fragment.ShouldBeEmpty(service.Key);
+            uri.IsDefaultPort.ShouldBeTrue(service.Key);
+            uri.Host.ShouldNotBeNullOrWhiteSpace(service.Key);
+        }
+    }
+
+    [Test]
+    public void The_entry_urls_differ_from_service_to_service()
+    {
+        KnownServices.All.Select(service => service.EntryUrl).ShouldBeUnique();
+    }
+
+    [Test]
     public void Keys_are_short_lower_case_ascii_and_unique()
     {
         KnownServices.All.Select(service => service.Key).ShouldBeUnique();
