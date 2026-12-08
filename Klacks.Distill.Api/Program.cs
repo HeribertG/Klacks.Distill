@@ -49,6 +49,7 @@ if (OwnerResetCommandLine.IsRequested(args))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddDistillSecretFiles();
 builder.AddDistillDeployment();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>

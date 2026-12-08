@@ -54,6 +54,7 @@ public static class OwnerResetCommandLine
     public static async Task<int> RunAsync(string[] args)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = ConfigurationArguments(args) });
+        builder.Configuration.AddDistillSecretFiles();
         builder.Logging.AddFilter(EntityFrameworkCategory, LogLevel.Warning);
         builder.Services.AddDistillDatabase(builder.Configuration);
         builder.Services.AddScoped<OwnerReset>();
