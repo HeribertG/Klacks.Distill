@@ -34,4 +34,5 @@ public enum DistillKnowledgeTopic
     RecoveryWay,
     AiProvidersAndModels,
     ChannelSetupGuide,
+    MicrosoftMailbox,
 }

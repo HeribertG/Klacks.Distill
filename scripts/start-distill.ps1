@@ -5,13 +5,14 @@
 # Distill:PollingEnabled of the Api project when an older version of this script stored it (that secret switched the automatic
 # reading off for good, as an operator kill switch; without it the automatic reading is on, and the owner sets its interval or
 # switches it off in the settings of the web UI) and, unless they exist, stores the user secrets
-# Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written; only the fallback, a language chosen in the web UI wins). If the Microsoft
-# application id (MicrosoftSignIn:ClientId, not a secret but a local setting) is handled only on request: without a parameter the
-# script never asks for it and, if none is stored, prints one info line. With -MicrosoftEinrichten it asks for the id (Enter skips
-# it); if one is already stored, it first asks whether to replace it (Enter = keep). The API reads the setting only at its start,
-# so a new id needs this restart. `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only
-# environment that loads user secrets.
-# -MicrosoftEinrichten: ask for (or replace) the Microsoft application id.
+# Distill:TimeZoneId = Europe/Zurich and Distill:NoteLanguage = de (the language in which every note is written; only the fallback, a language chosen in the web UI wins). The Microsoft
+# sign-in is built in (the application id ships as the default in appsettings.json). An own application id (MicrosoftSignIn:ClientId,
+# not a secret but a local setting) is handled only on request: without a parameter the script never asks for it; it prints a hint
+# only when the stored id is empty, because an empty id switches the Microsoft sign-in off. With -MicrosoftEinrichten it asks for an
+# own id (Enter skips it); if one is already stored, it first asks whether to replace it (Enter = keep). The API reads this setting
+# only at its start, so a new id needs this restart (an id entered in the web UI applies at once and wins).
+# `dotnet run --launch-profile http` sets ASPNETCORE_ENVIRONMENT=Development, the only environment that loads user secrets.
+# -MicrosoftEinrichten: ask for (or replace) an own Microsoft application id.
 # Before the start it builds the web UI (Klacks.Distill.Ui) into the API's wwwroot when the build is missing or older than its sources
 # (needs Node.js, and Internet for the first build) and opens the browser at the UI once the API answers; a missing Node.js or a
 # failed build only prints a hint, the API starts anyway and an existing older build stays in place (see DistillUi.ps1).
@@ -58,14 +59,18 @@ if ($probe.StatusCode -gt 0) {
     exit 1
 }
 
-function Get-StoredSecretKeys {
+function Get-StoredSecrets {
     $lines = & dotnet user-secrets list --json --project $projectPath 2>$null
     if ($LASTEXITCODE -ne 0) {
         Stop-DistillScript 'Die gespeicherten Einstellungen (User Secrets) des Api-Projekts konnten nicht gelesen werden.'
     }
     $json = (($lines | Where-Object { $_ -notmatch '^\s*//' }) -join "`n").Trim()
-    if (-not $json.StartsWith('{')) { return @() }
-    return @((ConvertFrom-Json -InputObject $json).PSObject.Properties.Name)
+    $stored = @{}
+    if (-not $json.StartsWith('{')) { return $stored }
+    foreach ($property in (ConvertFrom-Json -InputObject $json).PSObject.Properties) {
+        $stored[$property.Name] = $property.Value
+    }
+    return $stored
 }
 
 function Set-StoredSecret {
@@ -100,7 +105,8 @@ function Read-MicrosoftClientId {
     }
 }
 
-$storedKeys = Get-StoredSecretKeys
+$storedSecrets = Get-StoredSecrets
+$storedKeys = @($storedSecrets.Keys)
 if ($storedKeys -contains $pollingKey) {
     Remove-StoredSecret -Key $pollingKey
     Write-Host "Die alte Einstellung $pollingKey = false wurde entfernt: Der automatische Abruf ist damit nicht mehr durch dieses Skript ausgeschaltet (Standard: ein, alle 15 Minuten). Takt und Schalter stellst du in der Weboberfläche ein (Einstellungen, Karte «Automatisch abrufen»)."
@@ -124,12 +130,13 @@ else {
 }
 
 $clientIdStored = $storedKeys -contains $microsoftClientIdKey
+$clientIdEmptied = $clientIdStored -and [string]::IsNullOrWhiteSpace([string]$storedSecrets[$microsoftClientIdKey])
 if (-not $MicrosoftEinrichten) {
-    if ($clientIdStored) {
-        Write-Host "Microsoft-Anmeldung: Anwendungs-ID schon eingestellt ($microsoftClientIdKey), bleibt unverändert."
+    if ($clientIdEmptied) {
+        Write-Host "Die Anmeldung bei Microsoft ist ausgeschaltet (leere Anwendungs-ID in den gespeicherten Einstellungen, $microsoftClientIdKey). Einschalten: eine eigene Anwendungs-ID in der Weboberfläche unter Einstellungen, Konten, «Erweitert» eintragen oder dieses Skript einmal mit -MicrosoftEinrichten starten." -ForegroundColor Yellow
     }
-    else {
-        Write-Host 'Microsoft-Postfächer sind noch nicht eingerichtet; Postfächer mit Passwort gehen auch ohne. Zum späteren Einrichten startest du dieses Skript einmal mit -MicrosoftEinrichten (Anleitung: docs\microsoft-app-registration.md).'
+    elseif ($clientIdStored) {
+        Write-Host "Microsoft-Anmeldung: eigene Anwendungs-ID eingestellt ($microsoftClientIdKey), bleibt unverändert."
     }
 }
 else {
@@ -144,8 +151,8 @@ else {
     }
     if ($askForClientId) {
         Write-Host ''
-        Write-Host 'Für Microsoft-Postfächer (Outlook.com, Hotmail, Microsoft 365) braucht Distill einmalig eine Anwendungs-ID, die du bei Microsoft anlegst. Postfächer mit Passwort gehen auch ohne.'
-        Write-Host "Hast du die ID noch nicht, drücke einfach Enter. Die Anleitung dazu steht in $guidePath; du brauchst dafür ein Verzeichnis bei Microsoft, nicht zwingend ein Azure-Abonnement."
+        Write-Host 'Die Anmeldung bei Microsoft (Outlook.com, Hotmail, Microsoft 365) ist in Distill eingebaut. Eine eigene Anwendungs-ID brauchst du nur, wenn du bei Microsoft eine eigene Anwendung registriert hast.'
+        Write-Host "Hast du keine eigene ID, drücke einfach Enter. Die Anleitung zur eigenen Registrierung steht in $guidePath; du brauchst dafür ein Verzeichnis bei Microsoft, nicht zwingend ein Azure-Abonnement."
         $clientIdPrompt = if ($clientIdStored) { 'Neue Anwendungs-ID von Microsoft (Enter = alte behalten)' } else { 'Anwendungs-ID von Microsoft (Enter = später)' }
         $clientId = Read-MicrosoftClientId -Prompt $clientIdPrompt
         if ($clientId) {
@@ -156,7 +163,7 @@ else {
             Write-Host 'Die gespeicherte Anwendungs-ID bleibt unverändert.'
         }
         else {
-            Write-Host 'Keine Anwendungs-ID eingetragen: Microsoft-Postfächer lassen sich noch nicht anmelden. Zum Einrichten startest du dieses Skript später noch einmal mit -MicrosoftEinrichten.'
+            Write-Host 'Keine eigene Anwendungs-ID eingetragen: Es gilt der Standard von Distill.'
         }
     }
 }

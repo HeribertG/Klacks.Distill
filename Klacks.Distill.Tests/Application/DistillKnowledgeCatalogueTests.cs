@@ -571,4 +571,21 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("types his data there himself");
         text.ShouldContain("channel setup guide");
     }
+
+    [Test]
+    public void The_microsoft_nugget_says_the_sign_in_is_built_in_and_an_own_id_goes_under_advanced()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.MicrosoftMailbox);
+
+        text.ShouldContain("built in");
+        text.ShouldContain("never types the Microsoft password into Distill");
+        text.ShouldContain("Erweitert");
+        text.ShouldContain("sign in again");
+    }
+
+    [Test]
+    public void The_sources_nugget_points_to_the_built_in_microsoft_sign_in()
+    {
+        _knowledge.Read(DistillKnowledgeTopic.Sources).ShouldContain("the Microsoft sign-in that is built into Distill");
+    }
 }

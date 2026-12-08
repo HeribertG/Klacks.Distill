@@ -33,6 +33,8 @@ internal static class RepositoryPaths
     internal static string UiI18nFile(string language) =>
         Path.Combine(Path.GetDirectoryName(ApiRoot())!, UiProjectFolder, "src", "assets", "i18n", language + ".json");
 
+    internal static string ShippedSettingsFile() => Path.Combine(ApiRoot(), "appsettings.json");
+
     private static IEnumerable<string> SourceFiles(string root) =>
         Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path

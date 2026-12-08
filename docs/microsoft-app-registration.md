@@ -283,12 +283,18 @@ stehen, wo sie gesehen wurden, auf Deutsch in Anführungszeichen; die englischen
 
 ## Die Anwendungs-ID in Distill eintragen
 
-Die ID ist **kein Geheimnis**, aber die Einstellung ist **lokal**: Sie steht nur auf diesem Rechner, in den User Secrets des
-Api-Projekts, und nie in einer Datei im Repository (in `appsettings.json` steht nur ein leerer Platzhalter).
+**Seit 2026-12-08 ist die Anmeldung bei Microsoft in Distill eingebaut.** Die Kennung der Registrierung «Klacks Distill» steht als
+Standard in `appsettings.json`. Sie ist kein Geheimnis: Die Anwendung ist ein öffentlicher Client ohne Client-Secret. Eine eigene
+Registrierung braucht nur, wer Distill mit einer eigenen Kennung betreiben will. Alles Folgende in diesem Abschnitt gilt für diese
+eigene Kennung.
+
+Eine eigene Kennung trägt man im Browser ein: Einstellungen › Konten › «Erweitert» (nur der Owner, mit frischer Bestätigung der
+Anmeldung). «Standard verwenden» stellt dort die eingebaute Kennung wieder her. Auf der PC-Installation geht es auch über die
+User Secrets des Api-Projekts:
 
 Der einfache Weg: `scripts\start-distill.ps1 -MicrosoftEinrichten` starten. Das Skript fragt dann nach der ID ("Anwendungs-ID von Microsoft")
 und speichert sie so wie Zeitzone und Notizsprache. Enter überspringt die Frage (zum Beispiel solange du noch keine ID hast). Ohne den
-Schalter fragt das Skript nie nach der ID; fehlt sie, zeigt es nur einen Hinweis. Ist schon eine ID gespeichert, fragt es mit dem Schalter
+Schalter fragt das Skript nie nach der ID; fehlt sie, gilt der Standard von Distill. Ist schon eine ID gespeichert, fragt es mit dem Schalter
 zuerst, ob es sie ersetzen soll (Enter = behalten); ohne den Schalter fasst es sie nicht an.
 
 Von Hand geht es im Ordner des Repositorys (dort, wo `README.md` liegt) mit dem folgenden Befehl. Ersetze vorher
@@ -303,8 +309,11 @@ dotnet user-secrets set MicrosoftSignIn:ClientId "00000000-0000-0000-0000-000000
 
 Eine falsch eingetragene, aber formal gültige ID merkt Distill nicht selbst; erst Microsoft lehnt sie ab. Antwortet Microsoft dabei mit `invalid_client` oder `unauthorized_client`, meldet Distill, Microsoft habe die Anwendung abgelehnt, und verweist auf diese Anleitung (API: Status 412); bei jeder anderen Ablehnung meldet es nur, Microsoft habe die Anmeldung nicht gestartet. Welche Antwort Microsoft bei einer falschen ID wirklich gibt, ist **nicht geprüft**. Am einfachsten ersetzt du sie mit `start-distill.ps1 -MicrosoftEinrichten` (vorher die API mit Strg+C beenden): Das Skript fragt bei einer gespeicherten ID, ob es sie ersetzen soll. Der Befehl oben geht auch.
 
-Die API liest die Einstellung nur beim Start. Nach dem Eintragen die API also neu starten (Strg+C im Fenster der API, dann
-`start-distill.ps1`). Ohne ID lehnt Distill jede Microsoft-Anmeldung ab und fragt Microsoft gar nicht erst.
+Eine Kennung aus `distill.env` oder den User-Secrets liest die API beim Start. Nach dem Eintragen dort die API also neu starten
+(Strg+C im Fenster der API, dann `start-distill.ps1`). Eine Kennung, die im Browser unter Einstellungen › Konten › «Erweitert»
+eingetragen wird, gilt sofort und hat Vorrang. Reihenfolge: Browser («Erweitert») vor `distill.env`/User-Secrets/Umgebung vor dem
+Standard in `appsettings.json`. Nur wer die Kennung absichtlich leert (leerer Wert in `distill.env` oder den User-Secrets) schaltet
+die Anmeldung bei Microsoft aus; dann lehnt Distill jede Microsoft-Anmeldung ab und fragt Microsoft gar nicht erst.
 
 **Die ID oder den Tenant später ändern:** Das ist keine Kleinigkeit. Der gespeicherte Erneuerungs-Token gehört zur Anwendung, mit
 der er ausgestellt wurde. Wer die ID oder den Tenant wechselt, muss mit grosser Wahrscheinlichkeit jedes Microsoft-Postfach neu
@@ -406,9 +415,10 @@ Tenant-Adresse" oben. Erlaubt sind für den Tenant nur Buchstaben, Ziffern, Punk
 
 ## Für andere, die Distill selbst betreiben
 
-- Jede Installation braucht eine eigene Anwendungs-ID aus einer eigenen App-Registrierung (öffentlicher Client, kein Geheimnis,
-  Berechtigungen wie oben). Distill liefert keine eigene Anwendungs-ID mit.
-- Einstellungen (Konfigurationsschlüssel `MicrosoftSignIn`): `ClientId` (leer ausgeliefert) und `Tenant` (`common`). Möglich sind
+- Distill liefert die Anwendungs-ID der Registrierung «Klacks Distill» mit (seit 2026-12-08, Standard in `appsettings.json`). Eine
+  eigene Anwendungs-ID aus einer eigenen App-Registrierung (öffentlicher Client, kein Geheimnis, Berechtigungen wie oben) ist möglich,
+  aber nicht nötig; sie wird im Browser unter Einstellungen › Konten › «Erweitert» eingetragen oder über die Konfiguration gesetzt.
+- Einstellungen (Konfigurationsschlüssel `MicrosoftSignIn`): `ClientId` (ausgeliefert mit der Kennung von «Klacks Distill») und `Tenant` (`common`). Möglich sind
   User Secrets, Umgebungsvariablen (`MicrosoftSignIn__ClientId`) oder eine lokale, nicht eingecheckte Konfigurationsdatei. Achtung: User Secrets
   lädt .NET nur in der Umgebung `Development` (so startet `start-distill.ps1` die API). Wer die API anders startet, zum Beispiel als `Production`, muss
   die ID über eine Umgebungsvariable oder eine Konfigurationsdatei setzen; sonst wird sie ohne Warnung ignoriert, und Distill antwortet mit 409. Die ID gehört nie
