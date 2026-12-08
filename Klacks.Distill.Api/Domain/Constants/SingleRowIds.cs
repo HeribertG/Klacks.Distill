@@ -16,4 +16,5 @@ public static class SingleRowIds
     public const int OwnerNotificationSetting = 1;
     public const int McpSetting = 1;
     public const int ChannelSetupGuide = 1;
+    public const int MicrosoftSignInSetting = 1;
 }

@@ -932,6 +932,33 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.MicrosoftSignInSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_microsoft_sign_in_setting");
+
+                    b.ToTable("microsoft_sign_in_setting", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_microsoft_sign_in_setting_client_id", "char_length(client_id) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_microsoft_sign_in_setting_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.OwnerAccount", b =>
                 {
                     b.Property<int>("Id")

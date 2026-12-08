@@ -22,6 +22,12 @@ public sealed partial class MicrosoftSignInOptions
     /// </summary>
     public bool IsConfigured => ClientIdPattern().IsMatch(ClientId) && TenantPattern().IsMatch(Tenant);
 
+    /// <summary>
+    /// True when the candidate may be used as a client id: the same rule as <see cref="IsConfigured"/> applies to the id.
+    /// </summary>
+    /// <param name="candidate">The id to judge; null is never valid</param>
+    public static bool IsValidClientId(string? candidate) => candidate is not null && ClientIdPattern().IsMatch(candidate);
+
     [GeneratedRegex(@"\A[A-Za-z0-9-]{1,100}\z")]
     private static partial Regex ClientIdPattern();
 

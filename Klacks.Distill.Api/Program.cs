@@ -103,6 +103,9 @@ builder.Services.AddLlmSyncHttpClient();
 builder.Services.AddLlmWebSearchHttpClient();
 builder.Services.AddSingleton<IProviderConnectivityProbe, ProviderConnectivityProbe>();
 builder.Services.Configure<MicrosoftSignInOptions>(builder.Configuration.GetSection(MicrosoftSignInOptions.SectionName));
+builder.Services.AddSingleton<MicrosoftSignInOverride>();
+builder.Services.AddSingleton<EffectiveMicrosoftSignInOptions>();
+builder.Services.AddSingleton<IOptions<MicrosoftSignInOptions>>(provider => provider.GetRequiredService<EffectiveMicrosoftSignInOptions>());
 builder.Services.Configure<McpOptions>(builder.Configuration.GetSection(McpOptions.SectionName));
 builder.Services.AddMicrosoftLoginHttpClient();
 builder.Services.AddSlackHttpClient();
@@ -289,6 +292,7 @@ builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>(
 builder.Services.AddScoped<IMcpTokenRepository, McpTokenRepository>();
 builder.Services.AddScoped<IMcpSettingsRepository, McpSettingsRepository>();
 builder.Services.AddScoped<IMcpSettingsReader, McpSettingsRepository>();
+builder.Services.AddScoped<IMicrosoftSignInSettingRepository, MicrosoftSignInSettingRepository>();
 builder.Services.AddScoped<IChannelSetupRepository, ChannelSetupRepository>();
 builder.Services.AddScoped<IChannelAvailabilityReader, ChannelAvailabilityReader>();
 builder.Services.AddScoped<IChannelSetupOverviewReader, ChannelSetupOverviewReader>();
@@ -350,6 +354,8 @@ if (!EF.IsDesignTime)
 {
     await using var startupScope = app.Services.CreateAsyncScope();
     await startupScope.ServiceProvider.GetRequiredService<DistillDbContext>().Database.MigrateAsync();
+    app.Services.GetRequiredService<MicrosoftSignInOverride>().Set(
+        await startupScope.ServiceProvider.GetRequiredService<IMicrosoftSignInSettingRepository>().FindClientIdAsync(CancellationToken.None));
     await startupScope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
     await startupScope.ServiceProvider.GetRequiredService<InternetModeOwnerStartup>().RunAsync(CancellationToken.None);
 }

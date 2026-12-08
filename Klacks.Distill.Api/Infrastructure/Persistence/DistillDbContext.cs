@@ -66,6 +66,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<McpSetting> McpSettings => Set<McpSetting>();
 
+    public DbSet<MicrosoftSignInSetting> MicrosoftSignInSettings => Set<MicrosoftSignInSetting>();
+
     public DbSet<McpCallLogEntry> McpCallLog => Set<McpCallLogEntry>();
 
     public DbSet<ChannelSetupGuide> ChannelSetupGuides => Set<ChannelSetupGuide>();
@@ -408,6 +410,17 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 table.HasCheckConstraint(McpCheckConstraints.SettingSingleRowName, McpCheckConstraints.SettingSingleRow));
             entity.Property(setting => setting.Id).ValueGeneratedNever();
             entity.Property(setting => setting.Enabled).HasDefaultValue(false);
+        });
+
+        modelBuilder.Entity<MicrosoftSignInSetting>(entity =>
+        {
+            entity.ToTable(MicrosoftSignInCheckConstraints.TableSetting, table =>
+            {
+                table.HasCheckConstraint(MicrosoftSignInCheckConstraints.SettingSingleRowName, MicrosoftSignInCheckConstraints.SettingSingleRow);
+                table.HasCheckConstraint(MicrosoftSignInCheckConstraints.SettingClientIdName, MicrosoftSignInCheckConstraints.SettingClientId);
+            });
+            entity.Property(setting => setting.Id).ValueGeneratedNever();
+            entity.Property(setting => setting.ClientId).HasMaxLength(FieldLimits.MicrosoftClientIdLength);
         });
 
         modelBuilder.Entity<McpCallLogEntry>(entity =>

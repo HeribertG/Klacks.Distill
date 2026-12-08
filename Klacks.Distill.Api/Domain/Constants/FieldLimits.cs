@@ -40,4 +40,5 @@ public static class FieldLimits
     public const int McpDisplaySuffixLength = 4;
     public const int McpTokenHashLength = 64;
     public const int McpToolNameLength = 64;
+    public const int MicrosoftClientIdLength = 100;
 }
