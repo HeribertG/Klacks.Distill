@@ -10,7 +10,8 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// The IT lock on the AI provider settings: with it on, every provider write answers 403 with the problem title
-/// <c>providerSettingsLocked</c>, reading stays allowed and the UI learns about the lock; without the setting nothing is locked.
+/// <c>providerSettingsLocked</c> (a request without a session still gets 401 first), reading and the model update stay allowed and
+/// the UI learns about the lock; without the setting nothing is locked.
 /// </summary>
 [TestFixture]
 public class LlmProviderLockApiTests
@@ -60,6 +61,25 @@ public class LlmProviderLockApiTests
         (await _client.GetAsync(ProvidersPath)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var body = JsonDocument.Parse(await _client.GetStringAsync(AdministrationPath)).RootElement;
         body.GetProperty(LockedProperty).GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_request_without_a_session_gets_401_before_the_lock()
+    {
+        using var anonymous = _locked.CreateGuardedClient();
+
+        (await anonymous.PostAsJsonAsync($"{ProvidersPath}/discover", new { webSearch = false })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.DeleteAsync($"{ProvidersPath}/openai")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [TestCase("/api/llm/providers/openai/models/sync")]
+    [TestCase("/api/llm/models/sync")]
+    public async Task The_model_update_is_not_refused_by_the_lock(string path)
+    {
+        var response = await _client.PostAsync(path, null);
+
+        response.StatusCode.ShouldNotBe(HttpStatusCode.Forbidden);
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain(LockedTitle);
     }
 
     [Test]
