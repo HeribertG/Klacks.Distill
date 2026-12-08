@@ -17,6 +17,7 @@ import { BUILD_INFO_VALUE } from '../build-info';
 import { routes } from './app.routes';
 import { LanguageService } from './application/preferences/language.service';
 import { ThemeService } from './application/preferences/theme.service';
+import { setupPlaybookRefreshInterceptor } from './application/setup-playbook/setup-playbook-refresh.interceptor';
 import { SetupLinkCodeService } from './application/session/setup-link-code.service';
 import { sessionExpiredInterceptor } from './application/session/session-expired.interceptor';
 import { DistillTranslateLoader } from './infrastructure/i18n/distill-translate-loader';
@@ -29,7 +30,15 @@ const createTranslateLoader = (http: HttpClient): TranslateLoader => new Distill
 export const appConfig: ApplicationConfig = {
   providers: [
     provideRouter(routes, withComponentInputBinding()),
-    provideHttpClient(withInterceptors([distillRequestInterceptor, sessionExpiredInterceptor, freshSignInInterceptor, recoveryWayInterceptor])),
+    provideHttpClient(
+      withInterceptors([
+        distillRequestInterceptor,
+        sessionExpiredInterceptor,
+        freshSignInInterceptor,
+        recoveryWayInterceptor,
+        setupPlaybookRefreshInterceptor,
+      ]),
+    ),
     importProvidersFrom(
       TranslateModule.forRoot({
         loader: { provide: TranslateLoader, useFactory: createTranslateLoader, deps: [HttpClient] },

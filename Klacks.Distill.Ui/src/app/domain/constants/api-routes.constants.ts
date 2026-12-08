@@ -83,6 +83,8 @@ export const ApiRoutes = {
   CHANNEL_SETUP_CHOOSE: '/api/channel-setup/choose',
   CHANNEL_SETUP_POSTPONE: '/api/channel-setup/postpone',
   CHANNEL_SETUP_FINISH: '/api/channel-setup/finish',
+  SETUP_PLAYBOOK_RUN: '/api/setup-playbook/run',
+  SETUP_PLAYBOOK_PROVIDER: '/api/setup-playbook/run/provider',
 } as const;
 
 export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [
