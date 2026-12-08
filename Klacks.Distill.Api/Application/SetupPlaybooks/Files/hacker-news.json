@@ -1,0 +1,48 @@
+{
+  "key": "hacker-news",
+  "kind": "HackerNews",
+  "provider": null,
+  "providerNames": [],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "Hacker News",
+    "en": "Hacker News",
+    "fr": "Hacker News",
+    "it": "Hacker News"
+  },
+  "prepare": [
+    {
+      "de": "Nur deinen Benutzernamen, kein Passwort.",
+      "en": "Only your user name, no password.",
+      "fr": "Seulement votre nom d'utilisateur, sans mot de passe.",
+      "it": "Solo il tuo nome utente, nessuna password."
+    }
+  ],
+  "steps": [
+    {
+      "id": "connect",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Im Dialog verbinden",
+        "en": "Connect in the dialog",
+        "fr": "Connecter dans le dialogue",
+        "it": "Collega nel dialogo"
+      },
+      "text": {
+        "de": "Gib im Dialog deinen Benutzernamen ein. Distill liest nur, was Hacker News öffentlich zeigt. Dein Konto braucht mindestens einen Kommentar oder Beitrag.",
+        "en": "Enter your user name in the dialog. Distill reads only what Hacker News shows publicly. Your account needs at least one comment or story.",
+        "fr": "Saisissez votre nom d'utilisateur dans le dialogue. Distill lit seulement ce que Hacker News montre publiquement. Votre compte a besoin d'au moins un commentaire ou une contribution.",
+        "it": "Inserisci nel dialogo il tuo nome utente. Distill legge solo ciò che Hacker News mostra pubblicamente. Il tuo account ha bisogno di almeno un commento o un post."
+      },
+      "why": {
+        "de": "Der Dialog führt dich durch die Schritte dieses Dienstes. Zugangsdaten tippst nur du ein; der Assistent sieht sie nie.",
+        "en": "The dialog leads you through the steps of this service. Only you type credentials; the assistant never sees them.",
+        "fr": "Le dialogue vous guide à travers les étapes de ce service. Vous seul saisissez les identifiants, l'assistant ne les voit jamais.",
+        "it": "Il dialogo ti guida nei passaggi di questo servizio. Le credenziali le inserisci solo tu; l'assistente non le vede mai."
+      }
+    }
+  ],
+  "stumbles": [],
+  "facts": []
+}

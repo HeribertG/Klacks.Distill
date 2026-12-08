@@ -1,0 +1,48 @@
+{
+  "key": "misskey",
+  "kind": "Misskey",
+  "provider": null,
+  "providerNames": [],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "Misskey",
+    "en": "Misskey",
+    "fr": "Misskey",
+    "it": "Misskey"
+  },
+  "prepare": [
+    {
+      "de": "Die Adresse deines Misskey-Servers und eine Bestätigung dort.",
+      "en": "The address of your Misskey server and a confirmation there.",
+      "fr": "L'adresse de votre serveur Misskey et une confirmation sur celui-ci.",
+      "it": "L'indirizzo del tuo server Misskey e una conferma lì."
+    }
+  ],
+  "steps": [
+    {
+      "id": "connect",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Im Dialog verbinden",
+        "en": "Connect in the dialog",
+        "fr": "Connecter dans le dialogue",
+        "it": "Collega nel dialogo"
+      },
+      "text": {
+        "de": "Gib im Dialog die Adresse deines Misskey-Servers ein. Danach zeigt dir der Dialog einen Link, mit dem du selbst die Bestätigungsseite deines Servers öffnest und dort Distill das Lesen erlaubst. Komm danach zurück, der Dialog geht von selbst weiter.",
+        "en": "Enter the address of your Misskey server in the dialog. The dialog then shows a link with which you open the confirmation page of your server yourself and allow Distill to read there. Then come back, the dialog continues by itself.",
+        "fr": "Saisissez l'adresse de votre serveur Misskey dans le dialogue. Le dialogue affiche ensuite un lien avec lequel vous ouvrez vous-même la page de confirmation de votre serveur et y autorisez Distill à lire. Revenez ensuite, le dialogue continue tout seul.",
+        "it": "Inserisci nel dialogo l'indirizzo del tuo server Misskey. Il dialogo mostra poi un link con cui apri tu stesso la pagina di conferma del tuo server e lì permetti a Distill di leggere. Poi torna qui, il dialogo prosegue da solo."
+      },
+      "why": {
+        "de": "Der Dialog führt dich durch die Schritte dieses Dienstes. Zugangsdaten tippst nur du ein; der Assistent sieht sie nie.",
+        "en": "The dialog leads you through the steps of this service. Only you type credentials; the assistant never sees them.",
+        "fr": "Le dialogue vous guide à travers les étapes de ce service. Vous seul saisissez les identifiants, l'assistant ne les voit jamais.",
+        "it": "Il dialogo ti guida nei passaggi di questo servizio. Le credenziali le inserisci solo tu; l'assistente non le vede mai."
+      }
+    }
+  ],
+  "stumbles": [],
+  "facts": []
+}

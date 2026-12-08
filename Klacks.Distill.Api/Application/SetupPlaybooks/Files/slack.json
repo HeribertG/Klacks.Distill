@@ -1,0 +1,48 @@
+{
+  "key": "slack",
+  "kind": "Slack",
+  "provider": null,
+  "providerNames": [],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "Slack",
+    "en": "Slack",
+    "fr": "Slack",
+    "it": "Slack"
+  },
+  "prepare": [
+    {
+      "de": "Den «User OAuth Token» einer eigenen Slack-App.",
+      "en": "The \"User OAuth Token\" of your own Slack app.",
+      "fr": "Le User OAuth Token de votre propre application Slack.",
+      "it": "Lo «User OAuth Token» di una tua app Slack."
+    }
+  ],
+  "steps": [
+    {
+      "id": "connect",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Im Dialog verbinden",
+        "en": "Connect in the dialog",
+        "fr": "Connecter dans le dialogue",
+        "it": "Collega nel dialogo"
+      },
+      "text": {
+        "de": "Lege mit dem «Text für Slack» aus dem Dialog eine eigene Slack-App in deinem Arbeitsbereich an und installiere sie. Danach zeigt Slack dir in den Einstellungen der App den «User OAuth Token». Den fügst du im Dialog ein.",
+        "en": "Create your own Slack app in your workspace with the \"Text for Slack\" from the dialog and install it. Slack then shows you the \"User OAuth Token\" in the app's settings. Paste it in the dialog.",
+        "fr": "Créez votre propre application Slack dans votre espace de travail avec le Texte pour Slack du dialogue et installez-la. Slack vous montre ensuite le User OAuth Token dans les paramètres de l'application. Collez-le dans le dialogue.",
+        "it": "Crea una tua app Slack nel tuo spazio di lavoro con il «Testo per Slack» del dialogo e installala. Slack ti mostra poi lo «User OAuth Token» nelle impostazioni dell'app. Incollalo nel dialogo."
+      },
+      "why": {
+        "de": "Der Dialog führt dich durch die Schritte dieses Dienstes. Zugangsdaten tippst nur du ein; der Assistent sieht sie nie.",
+        "en": "The dialog leads you through the steps of this service. Only you type credentials; the assistant never sees them.",
+        "fr": "Le dialogue vous guide à travers les étapes de ce service. Vous seul saisissez les identifiants, l'assistant ne les voit jamais.",
+        "it": "Il dialogo ti guida nei passaggi di questo servizio. Le credenziali le inserisci solo tu; l'assistente non le vede mai."
+      }
+    }
+  ],
+  "stumbles": [],
+  "facts": []
+}

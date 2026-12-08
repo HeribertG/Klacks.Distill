@@ -1,0 +1,153 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
+using Klacks.Distill.Api.Domain.Enums;
+using Shouldly;
+
+namespace Klacks.Distill.Tests.Application;
+
+/// <summary>
+/// The setup playbooks as shipped data: one default playbook per source kind, every text in four languages, unique keys that are the
+/// file names, steps a run can follow, and facts that name their source and the day they were checked.
+/// </summary>
+[TestFixture]
+public partial class SetupPlaybookCatalogueGuardTests
+{
+    private const string IsoDate = "yyyy-MM-dd";
+    private const string FirstMailStep = "address";
+
+    private static readonly SetupPlaybookCatalogue Catalogue = new();
+
+    private static IEnumerable<SourceKind> Kinds() => Enum.GetValues<SourceKind>();
+
+    private static IEnumerable<TestCaseData> Playbooks() =>
+        Catalogue.All.Select(playbook => new TestCaseData(playbook).SetArgDisplayNames(playbook.Key));
+
+    private static IEnumerable<(string Where, SetupPlaybookText Text)> TextsOf(SetupPlaybook playbook)
+    {
+        yield return ("name", playbook.Name);
+        foreach (var (line, index) in playbook.Prepare.Select((line, index) => (line, index)))
+        {
+            yield return ($"prepare[{index}]", line);
+        }
+
+        foreach (var step in playbook.Steps)
+        {
+            yield return ($"step {step.Id} title", step.Title);
+            yield return ($"step {step.Id} text", step.Text);
+            yield return ($"step {step.Id} why", step.Why);
+        }
+
+        foreach (var stumble in playbook.Stumbles)
+        {
+            yield return ($"stumble {stumble.Error} explain", stumble.Explain);
+            yield return ($"stumble {stumble.Error} next", stumble.Next);
+        }
+    }
+
+    [TestCaseSource(nameof(Kinds))]
+    public void Every_source_kind_has_exactly_one_default_playbook(SourceKind kind)
+    {
+        Catalogue.All.Count(playbook => playbook.Kind == kind && playbook.Provider is null).ShouldBe(1);
+        Catalogue.DefaultOf(kind).Kind.ShouldBe(kind);
+    }
+
+    [Test]
+    public void The_default_mail_playbook_is_the_generic_one()
+    {
+        Catalogue.DefaultOf(SourceKind.Imap).Key.ShouldBe(SetupPlaybookKeys.MailGeneric);
+    }
+
+    [Test]
+    public void The_keys_are_unique_lower_case_and_the_file_name()
+    {
+        var keys = Catalogue.All.Select(playbook => playbook.Key).ToList();
+
+        keys.Distinct(StringComparer.Ordinal).Count().ShouldBe(keys.Count);
+        keys.ShouldAllBe(key => KeyRule().IsMatch(key));
+        keys.ShouldBe(Catalogue.ResourceKeys, ignoreOrder: true);
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void Every_text_is_there_in_four_languages(SetupPlaybook playbook)
+    {
+        foreach (var (where, text) in TextsOf(playbook))
+        {
+            foreach (var language in SetupPlaybookLanguages.All)
+            {
+                text.In(language).ShouldNotBeNullOrWhiteSpace($"{playbook.Key}: {where} in {language}");
+            }
+        }
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void No_text_holds_a_placeholder_or_a_sharp_s_in_german(SetupPlaybook playbook)
+    {
+        foreach (var (where, text) in TextsOf(playbook))
+        {
+            foreach (var language in SetupPlaybookLanguages.All)
+            {
+                Placeholder().IsMatch(text.In(language)).ShouldBeFalse($"{playbook.Key}: {where} in {language}");
+            }
+
+            text.De.ShouldNotContain("ß", Case.Sensitive, $"{playbook.Key}: {where}");
+        }
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void Every_playbook_has_steps_with_unique_ids(SetupPlaybook playbook)
+    {
+        playbook.Steps.ShouldNotBeEmpty();
+        playbook.Steps.Select(step => step.Id).Distinct(StringComparer.Ordinal).Count().ShouldBe(playbook.Steps.Count);
+        playbook.Steps.ShouldAllBe(step => KeyRule().IsMatch(step.Id));
+        playbook.Stumbles.Select(stumble => stumble.Error).Distinct(StringComparer.Ordinal).Count().ShouldBe(playbook.Stumbles.Count);
+        playbook.Stumbles.ShouldAllBe(stumble => ErrorRule().IsMatch(stumble.Error));
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void A_mail_playbook_starts_with_the_address(SetupPlaybook playbook)
+    {
+        if (playbook.Kind != SourceKind.Imap)
+        {
+            return;
+        }
+
+        playbook.Steps[0].Id.ShouldBe(FirstMailStep);
+        playbook.Steps[0].DoneOn.ShouldBe(SetupSignalKind.ProviderRecognised);
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void Every_fact_names_its_source_and_the_day_it_was_checked(SetupPlaybook playbook)
+    {
+        foreach (var fact in playbook.Facts)
+        {
+            fact.Claim.ShouldNotBeNullOrWhiteSpace(playbook.Key);
+            Uri.TryCreate(fact.Source, UriKind.Absolute, out var source).ShouldBeTrue($"{playbook.Key}: {fact.Claim}");
+            source!.Scheme.ShouldBe(Uri.UriSchemeHttps);
+            DateOnly.TryParseExact(fact.Checked, IsoDate, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                .ShouldBeTrue($"{playbook.Key}: {fact.Claim}");
+        }
+    }
+
+    [Test]
+    public void Only_mail_playbooks_can_be_picked_or_matched_by_name_or_domain()
+    {
+        foreach (var playbook in Catalogue.All.Where(playbook => playbook.Kind != SourceKind.Imap))
+        {
+            playbook.Pickable.ShouldBeFalse(playbook.Key);
+            playbook.ProviderNames.ShouldBeEmpty(playbook.Key);
+            playbook.Domains.ShouldBeEmpty(playbook.Key);
+        }
+    }
+
+    [GeneratedRegex(@"\A[a-z][a-z0-9-]{1,40}\z")]
+    private static partial Regex KeyRule();
+
+    [GeneratedRegex(@"\A[A-Za-z]+\.[A-Za-z]+\z")]
+    private static partial Regex ErrorRule();
+
+    [GeneratedRegex(@"\{\{|\}\}|TODO|TBD|\?\?\?")]
+    private static partial Regex Placeholder();
+}

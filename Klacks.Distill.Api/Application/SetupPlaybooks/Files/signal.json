@@ -1,0 +1,70 @@
+{
+  "key": "signal",
+  "kind": "Signal",
+  "provider": null,
+  "providerNames": [],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "Signal",
+    "en": "Signal",
+    "fr": "Signal",
+    "it": "Signal"
+  },
+  "prepare": [
+    {
+      "de": "Dein Handy mit Signal, zum Koppeln per QR-Code.",
+      "en": "Your phone with Signal, to link it with a QR code.",
+      "fr": "Votre téléphone avec Signal, pour l'associer par code QR.",
+      "it": "Il tuo telefono con Signal, da collegare con un codice QR."
+    }
+  ],
+  "steps": [
+    {
+      "id": "start",
+      "doneOn": "CodeShown",
+      "title": {
+        "de": "Verknüpfung starten",
+        "en": "Start the link",
+        "fr": "Démarrer la liaison",
+        "it": "Avvia il collegamento"
+      },
+      "text": {
+        "de": "Der Dialog zeigt einen QR-Code. Öffne Signal auf dem Handy › Einstellungen › Verknüpfte Geräte › Neues Gerät verknüpfen, und scanne ihn. Signal läuft immer ohne KI.",
+        "en": "The dialog shows a QR code. Open Signal on your phone › Settings › Linked devices › Link new device, and scan it. Signal always runs without AI.",
+        "fr": "Le dialogue affiche un code QR. Ouvrez Signal sur votre téléphone › Paramètres › Appareils reliés › Relier un nouvel appareil, et scannez-le. Signal fonctionne toujours sans IA.",
+        "it": "Il dialogo mostra un codice QR. Apri Signal sul telefono › Impostazioni › Dispositivi collegati › Collega nuovo dispositivo, e scansionalo. Signal funziona sempre senza IA."
+      },
+      "why": {
+        "de": "Distill wird als weiteres Gerät an dein Konto gehängt, so wie ein zweites Handy oder ein Computer.",
+        "en": "Distill is attached to your account as a further device, like a second phone or a computer.",
+        "fr": "Distill est rattaché à votre compte comme un appareil supplémentaire, comme un second téléphone ou un ordinateur.",
+        "it": "Distill viene collegato al tuo account come un ulteriore dispositivo, come un secondo telefono o un computer."
+      }
+    },
+    {
+      "id": "link",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Am Handy bestätigen",
+        "en": "Confirm on the phone",
+        "fr": "Confirmer sur le téléphone",
+        "it": "Conferma sul telefono"
+      },
+      "text": {
+        "de": "Öffne die App auf deinem Handy und bestätige dort die Verknüpfung, die Distill anzeigt. Distill wartet, bis das Handy geantwortet hat.",
+        "en": "Open the app on your phone and confirm there the link that Distill shows. Distill waits until the phone has answered.",
+        "fr": "Ouvrez l'application sur votre téléphone et confirmez-y la liaison affichée par Distill. Distill attend la réponse du téléphone.",
+        "it": "Apri l'app sul telefono e conferma lì il collegamento mostrato da Distill. Distill attende la risposta del telefono."
+      },
+      "why": {
+        "de": "Nur du kannst am Handy zustimmen. So hängt niemand anderes ein Gerät an dein Konto.",
+        "en": "Only you can agree on the phone. This way nobody else attaches a device to your account.",
+        "fr": "Vous seul pouvez accepter sur le téléphone. Ainsi, personne d'autre ne rattache un appareil à votre compte.",
+        "it": "Solo tu puoi acconsentire sul telefono. Così nessun altro collega un dispositivo al tuo account."
+      }
+    }
+  ],
+  "stumbles": [],
+  "facts": []
+}

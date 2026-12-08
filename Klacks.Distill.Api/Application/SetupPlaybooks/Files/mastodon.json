@@ -1,0 +1,48 @@
+{
+  "key": "mastodon",
+  "kind": "Mastodon",
+  "provider": null,
+  "providerNames": [],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "Mastodon",
+    "en": "Mastodon",
+    "fr": "Mastodon",
+    "it": "Mastodon"
+  },
+  "prepare": [
+    {
+      "de": "Die Adresse deiner Instanz und einen Zugangsschlüssel von dort.",
+      "en": "The address of your instance and an access token from it.",
+      "fr": "L'adresse de votre instance et un jeton d'accès de celle-ci.",
+      "it": "L'indirizzo della tua istanza e un token di accesso da lì."
+    }
+  ],
+  "steps": [
+    {
+      "id": "connect",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Im Dialog verbinden",
+        "en": "Connect in the dialog",
+        "fr": "Connecter dans le dialogue",
+        "it": "Collega nel dialogo"
+      },
+      "text": {
+        "de": "Lege in deiner Instanz unter «Einstellungen», «Entwicklung» eine eigene Anwendung an und kopiere ihren Zugangsschlüssel. Den gibst du im Dialog zusammen mit der Adresse deiner Instanz ein.",
+        "en": "In your instance, create your own application in the settings, section \"Development\", and copy its access token. Enter it in the dialog together with the address of your instance.",
+        "fr": "Dans votre instance, créez votre propre application dans les paramètres, section Développement, et copiez son jeton d'accès. Saisissez-le dans le dialogue avec l'adresse de votre instance.",
+        "it": "Nella tua istanza crea una tua applicazione nelle impostazioni, sezione «Sviluppo», e copia il suo token di accesso. Inseriscilo nel dialogo con l'indirizzo della tua istanza."
+      },
+      "why": {
+        "de": "Der Dialog führt dich durch die Schritte dieses Dienstes. Zugangsdaten tippst nur du ein; der Assistent sieht sie nie.",
+        "en": "The dialog leads you through the steps of this service. Only you type credentials; the assistant never sees them.",
+        "fr": "Le dialogue vous guide à travers les étapes de ce service. Vous seul saisissez les identifiants, l'assistant ne les voit jamais.",
+        "it": "Il dialogo ti guida nei passaggi di questo servizio. Le credenziali le inserisci solo tu; l'assistente non le vede mai."
+      }
+    }
+  ],
+  "stumbles": [],
+  "facts": []
+}

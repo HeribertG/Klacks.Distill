@@ -1,0 +1,48 @@
+{
+  "key": "discourse",
+  "kind": "Discourse",
+  "provider": null,
+  "providerNames": [],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "Discourse-Forum",
+    "en": "Discourse forum",
+    "fr": "Forum Discourse",
+    "it": "Forum Discourse"
+  },
+  "prepare": [
+    {
+      "de": "Die Adresse des Forums und eine Bestätigung mit Code dort.",
+      "en": "The address of the forum and a confirmation with a code there.",
+      "fr": "L'adresse du forum et une confirmation par code sur celui-ci.",
+      "it": "L'indirizzo del forum e una conferma con codice lì."
+    }
+  ],
+  "steps": [
+    {
+      "id": "connect",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Im Dialog verbinden",
+        "en": "Connect in the dialog",
+        "fr": "Connecter dans le dialogue",
+        "it": "Collega nel dialogo"
+      },
+      "text": {
+        "de": "Gib im Dialog die Adresse des Forums ein. Distill zeigt dir einen Code, den du im Forum bestätigst. Distill darf nur lesen.",
+        "en": "Enter the address of the forum in the dialog. Distill shows you a code that you confirm in the forum. Distill may only read.",
+        "fr": "Saisissez l'adresse du forum dans le dialogue. Distill vous montre un code que vous confirmez dans le forum. Distill peut seulement lire.",
+        "it": "Inserisci nel dialogo l'indirizzo del forum. Distill ti mostra un codice da confermare nel forum. Distill può solo leggere."
+      },
+      "why": {
+        "de": "Der Dialog führt dich durch die Schritte dieses Dienstes. Zugangsdaten tippst nur du ein; der Assistent sieht sie nie.",
+        "en": "The dialog leads you through the steps of this service. Only you type credentials; the assistant never sees them.",
+        "fr": "Le dialogue vous guide à travers les étapes de ce service. Vous seul saisissez les identifiants, l'assistant ne les voit jamais.",
+        "it": "Il dialogo ti guida nei passaggi di questo servizio. Le credenziali le inserisci solo tu; l'assistente non le vede mai."
+      }
+    }
+  ],
+  "stumbles": [],
+  "facts": []
+}
