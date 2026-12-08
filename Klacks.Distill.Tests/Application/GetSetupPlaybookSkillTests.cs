@@ -31,7 +31,7 @@ public class GetSetupPlaybookSkillTests
     [SetUp]
     public void SetUp()
     {
-        _store = new SetupPlaybookRunStore();
+        _store = new SetupPlaybookRunStore(TimeProvider.System);
         _microsoftSignIn = new MicrosoftSignInOptions { ClientId = OwnApplicationId };
         _skill = new GetSetupPlaybookSkill(new SetupPlaybookRunReader(_store, Catalogue, Options.Create(_microsoftSignIn)), Catalogue);
     }

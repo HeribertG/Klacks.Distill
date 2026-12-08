@@ -25,7 +25,7 @@ public class SetupPlaybookRecorderTests
     [SetUp]
     public void SetUp()
     {
-        _store = new SetupPlaybookRunStore();
+        _store = new SetupPlaybookRunStore(TimeProvider.System);
         _recorder = new SetupPlaybookRecorder(_store, new SetupPlaybookChooser(Catalogue), Catalogue);
     }
 
