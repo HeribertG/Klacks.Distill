@@ -97,6 +97,6 @@ public partial class CompanyServerComposeGuardTests
     [GeneratedRegex(@"^\s*-\s*""[^""]*:(?<container>\d+/(tcp|udp))""\s*$", RegexOptions.Multiline)]
     private static partial Regex PortLine();
 
-    [GeneratedRegex(@"(?i)(password|apikey|api_key|secret|token|ConnectionStrings)\s*[:=]")]
+    [GeneratedRegex(@"(?i)(password|apikey|api_key|secret|token|connectionstrings)\s*[:=]")]
     private static partial Regex SecretKey();
 }
