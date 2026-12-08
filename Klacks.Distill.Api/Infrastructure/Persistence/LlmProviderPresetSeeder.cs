@@ -27,6 +27,13 @@ public sealed class LlmProviderPresetSeeder(ILlmSettingsRepository repository)
         (LlmProviderIds.Ollama, "Ollama (local)", "http://localhost:11434/v1/", DefaultApiVersion, false),
     ];
 
+    /// <summary>The address a preset is seeded with; null when the id names no preset.</summary>
+    /// <param name="providerId">The id of a provider</param>
+    public static string? PresetBaseUrl(string providerId) =>
+        Presets.Where(preset => string.Equals(preset.ProviderId, providerId, StringComparison.Ordinal))
+            .Select(preset => preset.BaseUrl)
+            .FirstOrDefault();
+
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
         if ((await repository.ListProvidersAsync(cancellationToken)).Count > 0)
