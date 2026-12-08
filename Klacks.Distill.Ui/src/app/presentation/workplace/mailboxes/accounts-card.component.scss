@@ -46,15 +46,14 @@
 
 .rows {
   @include page.settings-list;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(560px, 100%), 1fr));
+  column-gap: 40px;
 }
 
 .account-row {
   padding: 10px 0;
   border-bottom: 1px solid var(--cardBorderColor);
-
-  &:last-child {
-    border-bottom: none;
-  }
 }
 
 .row-main {

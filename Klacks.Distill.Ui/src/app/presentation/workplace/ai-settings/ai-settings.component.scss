@@ -5,11 +5,8 @@
   display: block;
 }
 
-.ai-section {
-  max-width: 960px;
-}
-
 .intro {
+  max-width: 940px;
   margin: 8px 0 0;
   font-size: var(--fontSizeLabel);
   line-height: 1.5;
@@ -39,5 +36,5 @@
 
 .container-profile {
   display: block;
-  width: min(940px, 100%);
+  width: 100%;
 }
