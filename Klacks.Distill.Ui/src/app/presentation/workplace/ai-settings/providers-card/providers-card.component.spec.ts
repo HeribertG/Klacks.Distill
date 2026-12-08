@@ -514,6 +514,14 @@ describe('ProvidersCardComponent', () => {
       );
     });
 
+    it('shows only the IT note, not the empty text that points to the hidden plus, when the locked list is empty', async () => {
+      await open([]);
+      await lockAnswer(true);
+
+      expect(host.querySelector('.empty')).toBeNull();
+      expect(host.querySelector('.locked-note')).not.toBeNull();
+    });
+
     it('keeps every command when nothing is locked', async () => {
       await open([providerOf()]);
       await lockAnswer(false);

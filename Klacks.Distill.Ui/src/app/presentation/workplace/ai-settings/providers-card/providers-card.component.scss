@@ -28,6 +28,10 @@
   @include page.settings-card-note;
 }
 
+.locked-note {
+  @include page.settings-card-note;
+}
+
 .action-error:empty {
   display: none;
 }

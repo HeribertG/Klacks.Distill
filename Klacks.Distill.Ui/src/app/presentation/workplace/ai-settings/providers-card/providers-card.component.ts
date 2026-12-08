@@ -14,6 +14,8 @@
  * models card, for this provider only) and shows the answer in the result dialog of the model update; when an update already
  * runs or it fails, the reason is shown above the list instead. After the result dialog of an update that followed a saved key, the
  * channel setup guide may open itself (the server decides).
+ * While the IT locked the AI providers (a company server), the card shows only the list and a note: no plus, no magnifier,
+ * no pencil and no trash, and no empty text that points to the hidden plus.
  * @param busyProviderId - The provider whose delete is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last delete; null when it worked
  * @param defaultProviderIds - The ids of the providers that own the default model

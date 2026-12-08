@@ -32,7 +32,7 @@
     }
 
     @if (page.providers().length === 0) {
-      @if (!page.loading() && page.loadErrorKey() === null) {
+      @if (!page.loading() && page.loadErrorKey() === null && !page.providerSettingsLocked()) {
         <div class="empty">
           <p>{{ 'ai-settings.provider.empty' | translate }}</p>
         </div>
