@@ -105,21 +105,20 @@ describe('AiSettingsComponent', () => {
     expect(textOf(host.querySelector('app-models-card .rows'))).toContain('deepseek-chat');
   });
 
-  it('lays the four small cards out in one row that wraps with the width, and the log of the model update wide below them', async () => {
+  it('lays the five small cards out in one row that wraps with the width, the log of the model update last', async () => {
     await create();
     await answer();
 
     const rows = Array.from(host.querySelectorAll('.container-profilline'));
-    expect(rows.length).toBe(2);
+    expect(rows.length).toBe(1);
     expect(Array.from(rows[0].children).map((card) => card.tagName.toLowerCase())).toEqual([
       'app-providers-card',
       'app-models-card',
       'app-general-settings-card',
       'app-polling-settings-card',
+      'app-sync-log-card',
     ]);
     expect(Array.from(rows[0].children).every((card) => card.classList.contains('container-setting-small'))).toBe(true);
-    expect(Array.from(rows[1].children).map((card) => card.tagName.toLowerCase())).toEqual(['app-sync-log-card']);
-    expect(rows[1].children[0].classList.contains('container-profile')).toBe(true);
   });
 
   describe('the log of the model update', () => {
