@@ -160,6 +160,104 @@ describe('SetupPlaybookRunService', () => {
     expect(service.run()).toBeNull();
   });
 
+  it('shows no run of the old kind while the start for the next kind is open', () => {
+    arriveAt('Imap');
+    api.start.mockReturnValueOnce(new Subject<SetupPlaybookRun>());
+
+    guide.current.set('Slack');
+    TestBed.tick();
+
+    expect(service.run()).toBeNull();
+  });
+
+  it('does not show a run of another kind that a refresh answers', () => {
+    arriveAt('Imap');
+    api.run.mockReturnValue(of(setupPlaybookRunOf({ kind: 'Slack', playbookKey: 'slack' })));
+
+    service.refresh();
+
+    expect(service.run()).toBeNull();
+  });
+
+  it('starts again at the next refresh when no run is shown, instead of reading', () => {
+    api.start.mockReturnValueOnce(throwError(() => new Error('offline')));
+    arriveAt('Imap');
+    expect(service.run()).toBeNull();
+
+    service.refresh();
+
+    expect(api.start).toHaveBeenCalledTimes(2);
+    expect(api.run).not.toHaveBeenCalled();
+    expect(service.run()).toEqual(RUN);
+  });
+
+  it('starts again after the server lost the run', () => {
+    arriveAt('Imap');
+    api.run.mockReturnValue(of(null));
+    service.refresh();
+    expect(service.run()).toBeNull();
+
+    service.refresh();
+
+    expect(api.start).toHaveBeenCalledTimes(2);
+    expect(service.run()).toEqual(RUN);
+  });
+
+  it('does not start a second time while a start is open', () => {
+    api.start.mockReturnValueOnce(new Subject<SetupPlaybookRun>());
+    arriveAt('Imap');
+
+    service.refresh();
+
+    expect(api.start).toHaveBeenCalledTimes(1);
+    expect(api.run).not.toHaveBeenCalled();
+  });
+
+  it('reads the run once after the start answered when a refresh was asked for meanwhile', () => {
+    const opening = new Subject<SetupPlaybookRun>();
+    api.start.mockReturnValueOnce(opening);
+    arriveAt('Imap');
+    const moved = setupPlaybookRunOf({ kind: 'Imap', stepNumber: 2 });
+    api.run.mockReturnValue(of(moved));
+
+    service.refresh();
+    service.refresh();
+    opening.next(RUN);
+
+    expect(api.run).toHaveBeenCalledTimes(1);
+    expect(service.run()).toEqual(moved);
+  });
+
+  it('starts once and reads nothing when it is created while the guide stands at a kind', () => {
+    TestBed.resetTestingModule();
+    guide.view.set('channel');
+    guide.current.set('Imap');
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ChannelSetupGuideService, useValue: guide },
+        { provide: DataSetupPlaybookService, useValue: api },
+        { provide: LanguageService, useValue: { language } },
+      ],
+    });
+
+    service = TestBed.inject(SetupPlaybookRunService);
+    TestBed.tick();
+
+    expect(api.start).toHaveBeenCalledTimes(1);
+    expect(api.run).not.toHaveBeenCalled();
+    expect(service.run()).toEqual(RUN);
+  });
+
+  it('reads the run again in the new language when the owner switches the language', () => {
+    arriveAt('Imap');
+    expect(api.run).not.toHaveBeenCalled();
+
+    language.set('fr');
+    TestBed.tick();
+
+    expect(api.run).toHaveBeenCalledWith('fr');
+  });
+
   it('picks a provider and reads the run again', () => {
     arriveAt('Imap');
     api.run.mockReturnValue(of(setupPlaybookRunOf({ playbookKey: 'mail-hostpoint' })));
