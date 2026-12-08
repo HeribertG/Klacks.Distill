@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// Reads the run of a setup playbook as the guide's bubble shows it, in one language (English for an unknown one). The provider picks
 /// are offered only after the address step and only while the address chose no provider. While the Microsoft sign-in is switched off,
 /// the step that would show a code is replaced by the playbook's step for that case, read at every call, and no next step is named
-/// after it. The explanation of a failure stays empty here.
+/// after it. The explanation of a failure stays empty here. <see cref="Current"/> gives the assistant's read skill a copy of where the
+/// run stands, so the skill needs no access to the store.
 /// </summary>
 /// <param name="store">Holds the run</param>
 /// <param name="catalogue">The shipped playbooks</param>
@@ -20,12 +21,18 @@ public sealed class SetupPlaybookRunReader(
 {
     public SetupPlaybookRunView? Read(string? language) => store.Read(run => run is null ? null : View(run, language));
 
+    public SetupPlaybookRunState? Current() => store.Read(run => run is null
+        ? null
+        : new SetupPlaybookRunState(run.Playbook, run.Step is { } step ? StepShown(run.Playbook, step).Id : null, [.. run.RecentErrorCodes]));
+
+    public SetupPlaybookStep StepShown(SetupPlaybook playbook, SetupPlaybookStep step) =>
+        playbook.StepShown(step, microsoftSignIn.Value.IsConfigured);
+
     private SetupPlaybookRunView View(SetupPlaybookRun run, string? language)
     {
         var playbook = run.Playbook;
-        var signInOn = microsoftSignIn.Value.IsConfigured;
-        var shown = run.Step is { } current ? playbook.StepShown(current, signInOn) : null;
-        var next = ReferenceEquals(shown, run.Step) && run.Next is { } following ? playbook.StepShown(following, signInOn) : null;
+        var shown = run.Step is { } current ? StepShown(playbook, current) : null;
+        var next = ReferenceEquals(shown, run.Step) && run.Next is { } following ? StepShown(playbook, following) : null;
         var picks = playbook.Provider is null && run.StepIndex > 0
             ? catalogue.PickableOf(playbook.Kind).Select(pick => new SetupPlaybookPickView(pick.Key, pick.Name.In(language))).ToList()
             : [];

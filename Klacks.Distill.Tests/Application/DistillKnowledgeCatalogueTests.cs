@@ -354,8 +354,8 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("ChatGPT and claude.ai cannot reach Distill");
         text.ShouldContain("30 days");
         text.ShouldContain("24 hours");
-        text.ShouldContain("eleven of the assistant's thirteen read skills");
-        text.ShouldContain("the channel setup guide with its navigation skill are left out");
+        text.ShouldContain("eleven of the assistant's fourteen read skills");
+        text.ShouldContain("the channel setup guide with its navigation skill and the setup playbook are left out");
         text.ShouldContain("leaves such an account out");
         text.ShouldContain("marked as foreign data");
         text.ShouldContain("20 failed sign-ins");
@@ -587,5 +587,26 @@ public class DistillKnowledgeCatalogueTests
     public void The_sources_nugget_points_to_the_built_in_microsoft_sign_in()
     {
         _knowledge.Read(DistillKnowledgeTopic.Sources).ShouldContain("the Microsoft sign-in that is built into Distill");
+    }
+
+    [Test]
+    public void The_playbook_nugget_says_what_a_playbook_is_and_that_the_assistant_never_sees_credentials()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks);
+
+        text.ShouldContain("fixed");
+        text.ShouldContain("no model call");
+        text.ShouldContain("never sees a password, a code or a token");
+        text.ShouldContain(AssistantSkillNames.GetSetupPlaybook);
+        text.ShouldContain("not verified");
+        text.ShouldContain("Hostpoint");
+        text.ShouldContain("switched off");
+        text.ShouldContain("Erweitert");
+    }
+
+    [Test]
+    public void The_assistant_nugget_names_the_playbook_skill()
+    {
+        _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain(AssistantSkillNames.GetSetupPlaybook);
     }
 }

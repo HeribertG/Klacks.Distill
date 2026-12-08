@@ -287,6 +287,7 @@ builder.Services.AddScoped<IAssistantSkill, GetAssistantStateSkill>();
 builder.Services.AddScoped<IAssistantSkill, ListOwnerNotificationsSkill>();
 builder.Services.AddScoped<IAssistantSkill, GetChannelSetupSkill>();
 builder.Services.AddScoped<IAssistantSkill, OpenAddAccountSkill>();
+builder.Services.AddScoped<IAssistantSkill, GetSetupPlaybookSkill>();
 builder.Services.AddScoped<IAssistantSkill, StartFetchNowSkill>();
 builder.Services.AddScoped<IAssistantSkill, SetNotesDoneSkill>();
 builder.Services.AddScoped<IAssistantSkill, SetNotesKeptOpenSkill>();

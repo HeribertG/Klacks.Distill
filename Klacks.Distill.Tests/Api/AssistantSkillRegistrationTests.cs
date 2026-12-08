@@ -17,13 +17,13 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// The assistant's skills and its catalogue are registered in the real application: a scope resolves the catalogue with the fourteen
+/// The assistant's skills and its catalogue are registered in the real application: a scope resolves the catalogue with the fifteen
 /// read-only skills and the nine action skills (which say they are not read-only), the proposer, the one store of the open proposal and one navigation state per scope, which the navigation skill writes and the turn reads, and the read side of the usage is the same repository the pipeline writes through.
 /// </summary>
 [TestFixture]
 public class AssistantSkillRegistrationTests
 {
-    private const int ReadSkillCount = 14;
+    private const int ReadSkillCount = 15;
     private const int ActionSkillCount = 9;
 
     private DistillApiFactory _factory = null!;

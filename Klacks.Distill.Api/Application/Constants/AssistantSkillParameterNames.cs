@@ -11,6 +11,7 @@ public static class AssistantSkillParameterNames
     public const string State = "state";
     public const string MinImportance = "min_importance";
     public const string Kind = "kind";
+    public const string Playbook = "playbook";
     public const string AccountId = "account_id";
     public const string HasDeadline = "has_deadline";
     public const string ReceivedOn = "received_on";

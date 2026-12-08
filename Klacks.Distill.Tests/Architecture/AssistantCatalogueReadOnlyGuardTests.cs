@@ -11,6 +11,7 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Shouldly;
@@ -20,21 +21,21 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <summary>
 /// The assistant's skill catalogue only reads: every type of the API assembly that implements <see cref="IAssistantSkill"/> declares
 /// <c>IsReadOnly = true</c>, and takes nothing but the allowed read-side dependencies in a constructor, field or property: the model
-/// facing read repository, the usage reader, the settings provider, the clock, the availability reader of the channel kinds, the knowledge catalogue, the navigation state of the turn (it records one kind to open, never data) and the handler of a query
+/// facing read repository, the usage reader, the settings provider, the clock, the availability reader of the channel kinds, the knowledge catalogue, the navigation state of the turn (it records one kind to open, never data), the shipped setup playbooks and the reader of the playbook run (embedded files and a copy of in-memory state; the skill gets no access to the store that changes the run) and the handler of a query
 /// (a request type of <c>Application.Queries</c>, never of <c>Application.Commands</c>). Each allowed interface has reader-named
 /// methods only (List, Search, Find, Count, Get, and the single method ReadAsync of the availability reader), so a write method added later to one of them fails here. The count of skill types
-/// is pinned to the nine of delivery 1 plus count_notes and get_assistant_state (delivery 3) and list_owner_notifications (delivery 5) plus get_channel_setup and open_add_account (channel guide); another read skill is a conscious change of
+/// is pinned to the nine of delivery 1 plus count_notes and get_assistant_state (delivery 3) and list_owner_notifications (delivery 5) plus get_channel_setup and open_add_account (channel guide) plus get_setup_playbook (setup playbooks); another read skill is a conscious change of
 /// this test. The action skills (<see cref="IAssistantActionSkill"/>, delivery 3) say honestly that they are not read-only and take
 /// nothing but the proposer: never the executor, the mediator, a command handler or a write repository; a read skill may not take the
 /// proposer. Proven by bad samples (a skill that
 /// declares itself writable, one that takes the usage repository, one that takes the handler of a command). The catalogue itself
-/// refuses a writable skill (<c>AssistantSkillCatalogueTests</c>) and the application resolves fourteen read-only skills
+/// refuses a writable skill (<c>AssistantSkillCatalogueTests</c>) and the application resolves fifteen read-only skills
 /// (<c>AssistantSkillRegistrationTests</c>).
 /// </summary>
 [TestFixture]
 public class AssistantCatalogueReadOnlyGuardTests
 {
-    private const int ReadSkillCount = 14;
+    private const int ReadSkillCount = 15;
     private const int ActionSkillCount = 9;
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
@@ -48,7 +49,8 @@ public class AssistantCatalogueReadOnlyGuardTests
 
     private static readonly Type[] AllowedActionInterfaces = [typeof(IAssistantActionProposer)];
 
-    private static readonly Type[] AllowedClasses = [typeof(DistillKnowledgeCatalogue), typeof(AssistantNavigationTurnState)];
+    private static readonly Type[] AllowedClasses =
+        [typeof(DistillKnowledgeCatalogue), typeof(AssistantNavigationTurnState), typeof(SetupPlaybookRunReader), typeof(SetupPlaybookCatalogue)];
 
     [Test]
     public void Every_skill_type_declares_itself_read_only()

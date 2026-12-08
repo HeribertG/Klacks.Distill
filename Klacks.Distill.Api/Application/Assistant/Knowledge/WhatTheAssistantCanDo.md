@@ -10,6 +10,7 @@ It can:
 - report the state of the pipeline (does a pass run, whether automatic reading is on and how often, how the last pass ended, how many notes are open and done, and how many of the done ones Distill marked "read" or "moved" itself);
 - list the source accounts with their kind, mode, last sync and last error code;
 - tell where the channel setup guide stands (get_channel_setup): which kinds of channels Distill can read here, which the owner chose, connected, skipped or still has open (see "channel setup guide");
+- read a channel's setup playbook and the step the owner is in (get_setup_playbook, see "setting up a channel with a playbook");
 - list failed messages and bulk messages;
 - report today's token use against the daily token budget;
 - list and explain Distill's own notifications to the owner (list_owner_notifications: which situations are open, whether the Telegram channel works, whether it is quiet now and when the next message may go); it cannot send them;
