@@ -7,6 +7,7 @@ using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
 using Shouldly;
@@ -19,7 +20,7 @@ namespace Klacks.Distill.Tests.Api;
 /// header rule for writes stays. The exemption is exact: another letter case, a doubled slash, the owner's <c>/api/vault/devices</c> and
 /// a longer first word are refused as before. The exemption is safe only while every route below the prefix takes nothing but the
 /// device token (or is the anonymous pairing, which needs an extension origin); a route there that accepts the owner's cookie fails
-/// the last test. The owner routes of the vault keep the whole guard (their regression case comes with those routes).
+/// the last test. The owner routes of the vault keep the whole guard: the pairing code is refused cross-site like every other owner write.
 /// </summary>
 [TestFixture]
 public class VaultRequestGuardTests
@@ -29,6 +30,7 @@ public class VaultRequestGuardTests
     private const string UpperCasePath = "/API/vault/device/vault";
     private const string DoubledSlashPath = "//api/vault/device/vault";
     private const string OwnerDevicesPath = "/api/vault/devices";
+    private const string OwnerPairingCodePath = "/api/vault/pairing-code";
     private const string LongerWordPath = "/api/vaultx";
     private const string WrongGuardHeaderValue = "0";
     private const string GetMethod = "GET";
@@ -36,7 +38,8 @@ public class VaultRequestGuardTests
     private const string DevicePrefix = "/api/vault/device";
     private const string DevicePolicyName = "DistillVaultDevicePolicy";
     private const char PathSeparator = '/';
-    private const int DeviceRouteCount = 6;
+    private const string CatchAllTemplate = "api/vault/device/{**rest}";
+    private const int DeviceRouteCount = 7;
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -136,6 +139,21 @@ public class VaultRequestGuardTests
     }
 
     [Test]
+    public async Task The_exemption_does_not_reach_the_owners_pairing_code()
+    {
+        using var owner = await _factory.CreateSignedInClientAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, OwnerPairingCodePath);
+        request.Headers.Add(RequestGuardHeaders.FetchSiteHeaderName, RequestGuardHeaders.CrossSiteValue);
+
+        var response = await owner.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await response.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        await using var context = TestDatabase.CreateContext();
+        (await context.ChannelVaults.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
     public async Task A_device_write_without_the_guard_header_is_403_and_a_read_needs_none()
     {
         var plainKey = await VaultApiTestSupport.PairAsync(_client);
@@ -202,6 +220,7 @@ public class VaultRequestGuardTests
         exempt.Count.ShouldBe(DeviceRouteCount);
         var anonymous = exempt.Where(endpoint => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null).ToList();
         anonymous.Select(endpoint => PathSeparator + endpoint.RoutePattern.RawText!.TrimStart(PathSeparator)).ShouldBe([VaultApiTestSupport.PairPath]);
+        exempt.Select(endpoint => endpoint.RoutePattern.RawText!.TrimStart(PathSeparator)).ShouldContain(CatchAllTemplate);
         foreach (var endpoint in exempt.Except(anonymous))
         {
             var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(data => data.Policy).ToList();

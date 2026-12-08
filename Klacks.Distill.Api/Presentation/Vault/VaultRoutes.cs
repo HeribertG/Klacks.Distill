@@ -14,6 +14,8 @@ public static class VaultRoutes
 {
     public const string DevicePrefix = "/api/vault/device";
     public const string BearerScheme = "Bearer";
+    public const string CatchAllTemplate = "{**rest}";
+    public const int CatchAllOrder = 1000;
 
     /// <param name="path">The request path</param>
     public static bool IsDevicePath(PathString path) => path.StartsWithSegments(DevicePrefix, StringComparison.Ordinal);

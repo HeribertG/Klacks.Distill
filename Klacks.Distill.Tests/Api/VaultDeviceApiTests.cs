@@ -30,6 +30,9 @@ public class VaultDeviceApiTests
 {
     private const string NotesPath = "/api/notes";
     private const string McpTokensPath = "/api/mcp/tokens";
+    private const string VaultOverviewPath = "/api/vault";
+    private const string DevicePrefixPath = "/api/vault/device";
+    private const string NotAGuid = "not-a-guid";
     private const string Instagram = "instagram";
     private const string Discord = "discord";
     private const string UnofferedServiceKey = "telegram";
@@ -135,6 +138,7 @@ public class VaultDeviceApiTests
 
     [TestCase(NotesPath)]
     [TestCase(McpTokensPath)]
+    [TestCase(VaultOverviewPath)]
     public async Task The_device_token_does_not_open_an_owner_route(string ownerPath)
     {
         var plainKey = await VaultApiTestSupport.PairAsync(_client);
@@ -365,6 +369,59 @@ public class VaultDeviceApiTests
         response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
         response.Headers.WwwAuthenticate.ShouldBeEmpty();
         await failing.Received(1).FindActiveByHashAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestCase("GET", "/api/vault/device/unknown")]
+    [TestCase("GET", "/api/vault/device/vault/extra")]
+    [TestCase("GET", "/api/vault/device")]
+    [TestCase("GET", "/api/vault/device/")]
+    [TestCase("GET", "/api/vault/device/pair")]
+    [TestCase("PUT", "/api/vault/device/vault")]
+    [TestCase("POST", "/api/vault/device/vault/key")]
+    [TestCase("DELETE", "/api/vault/device/vault")]
+    [TestCase("GET", "/api/vault/device/entries")]
+    [TestCase("PUT", "/api/vault/device/entries")]
+    [TestCase("GET", "/api/vault/device/entries/00000000-0000-0000-0000-000000000001")]
+    [TestCase("POST", "/api/vault/device/entries/00000000-0000-0000-0000-000000000001")]
+    [TestCase("PUT", "/api/vault/device/entries/" + NotAGuid)]
+    [TestCase("DELETE", "/api/vault/device/entries/" + NotAGuid)]
+    [TestCase("PATCH", "/api/vault/device/entries/00000000-0000-0000-0000-000000000001")]
+    public async Task With_a_valid_token_an_unknown_path_a_wrong_verb_or_a_non_guid_id_is_404_and_the_pairing_stays_valid(string method, string path)
+    {
+        var plainKey = await VaultApiTestSupport.PairAsync(_client);
+
+        var response = await _client.SendAsync(VaultApiTestSupport.Request(new HttpMethod(method), path, plainKey, body: new { }));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound, $"{method} {path}");
+        response.Headers.WwwAuthenticate.ShouldBeEmpty();
+        response.Headers.Location.ShouldBeNull();
+        (await GetVaultResponseAsync(plainKey)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [TestCase("GET", "/api/vault/device/unknown")]
+    [TestCase("PUT", "/api/vault/device/vault")]
+    [TestCase("DELETE", "/api/vault/device/entries/" + NotAGuid)]
+    public async Task Without_a_token_or_with_an_unknown_one_an_unknown_device_path_is_401_with_a_bearer_challenge(string method, string path)
+    {
+        var plainKey = await VaultApiTestSupport.PairAsync(_client);
+        using var owner = await _factory.CreateSignedInClientAsync();
+
+        await ShouldBeUnauthorizedAsync(await _client.SendAsync(VaultApiTestSupport.Request(new HttpMethod(method), path)));
+        await ShouldBeUnauthorizedAsync(await _client.SendAsync(
+            VaultApiTestSupport.Request(new HttpMethod(method), path, VaultSecretGenerator.NewDeviceToken().PlainKey)));
+        await ShouldBeUnauthorizedAsync(await owner.SendAsync(new HttpRequestMessage(new HttpMethod(method), path)));
+        (await GetVaultResponseAsync(plainKey)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task A_longer_word_after_the_device_prefix_is_not_a_device_path()
+    {
+        var plainKey = await VaultApiTestSupport.PairAsync(_client);
+
+        var response = await _client.SendAsync(VaultApiTestSupport.Request(HttpMethod.Get, DevicePrefixPath + "s", plainKey));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ShouldBeEmpty();
     }
 
     private static string EntryPath(Guid id) => $"{VaultApiTestSupport.EntriesPath}/{id}";

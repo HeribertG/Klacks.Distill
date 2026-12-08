@@ -20,7 +20,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// key-derivation parameters and non-secret service keys; it never sees a password. A body over
 /// <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413. A refusal carries the name of the result and nothing else. The
 /// extension treats any 401 as the end of its pairing, so no action here answers 401: that status belongs to the token check alone.
-/// Only a 204 has an empty body, and no route redirects.
+/// Only a 204 has an empty body, and no route redirects. Every other path below the prefix, every other verb of a known path and an id that
+/// is no GUID end at the last action, which answers 404 to a valid device token and 401 (the same token check) to any other request, so a
+/// request the extension gets wrong never falls to the owner's cookie and never ends its pairing.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -104,6 +106,10 @@ public sealed class VaultDeviceController(IMediator mediator) : ControllerBase
     [HttpDelete("entries/{id:guid}")]
     public async Task<IActionResult> DeleteEntry(Guid id, CancellationToken cancellationToken) =>
         await mediator.Send(new DeleteVaultEntryCommand(id), cancellationToken) ? NoContent() : NotFound();
+
+    /// <response code="404">The path, the verb or the id is not one of the routes above.</response>
+    [Route(VaultRoutes.CatchAllTemplate, Order = VaultRoutes.CatchAllOrder)]
+    public IActionResult NotFoundBelowThePrefix() => NotFound();
 
     private static VaultRefusal Refusal<TResult>(TResult result) where TResult : struct, Enum => new(result.ToString());
 }
