@@ -1,0 +1,135 @@
+{
+  "key": "mail-webde",
+  "kind": "Imap",
+  "provider": "webde",
+  "providerNames": [
+    "WEB.DE"
+  ],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "WEB.DE",
+    "en": "WEB.DE",
+    "fr": "WEB.DE",
+    "it": "WEB.DE"
+  },
+  "prepare": [
+    {
+      "de": "Deine Mail-Adresse bei WEB.DE.",
+      "en": "Your mail address at WEB.DE.",
+      "fr": "Votre adresse e-mail chez WEB.DE.",
+      "it": "Il tuo indirizzo mail presso WEB.DE."
+    },
+    {
+      "de": "Das Passwort deines WEB.DE-Postfachs.",
+      "en": "The password of your WEB.DE mailbox.",
+      "fr": "Le mot de passe de votre boîte WEB.DE.",
+      "it": "La password della tua casella WEB.DE."
+    },
+    {
+      "de": "Der Abruf per IMAP muss in den Einstellungen von WEB.DE eingeschaltet sein.",
+      "en": "Retrieval by IMAP must be switched on in the settings of WEB.DE.",
+      "fr": "La consultation par IMAP doit être activée dans les réglages de WEB.DE.",
+      "it": "L'accesso tramite IMAP deve essere attivato nelle impostazioni di WEB.DE."
+    }
+  ],
+  "steps": [
+    {
+      "id": "address",
+      "doneOn": "ProviderRecognised",
+      "title": {
+        "de": "Adresse eingeben",
+        "en": "Enter the address",
+        "fr": "Saisir l'adresse",
+        "it": "Inserisci l'indirizzo"
+      },
+      "text": {
+        "de": "Gib deine Mail-Adresse ein. Distill erkennt daran den Anbieter und schlägt die Einstellungen vor.",
+        "en": "Type your mail address. Distill recognises the provider from it and proposes the settings.",
+        "fr": "Saisissez votre adresse e-mail. Distill reconnaît ainsi le fournisseur et propose les réglages.",
+        "it": "Inserisci il tuo indirizzo mail. Distill riconosce così il provider e propone le impostazioni."
+      },
+      "why": {
+        "de": "So musst du keine Server-Namen kennen.",
+        "en": "This way you do not need to know any server names.",
+        "fr": "Ainsi, vous n'avez pas besoin de connaître les noms de serveur.",
+        "it": "Così non devi conoscere i nomi dei server."
+      }
+    },
+    {
+      "id": "sign-in",
+      "doneOn": "AccountSaved",
+      "title": {
+        "de": "Passwort eingeben",
+        "en": "Enter the password",
+        "fr": "Saisir le mot de passe",
+        "it": "Inserisci la password"
+      },
+      "text": {
+        "de": "Distill kennt den Server von WEB.DE schon. Gib das unter «Bereithalten» genannte Passwort ein. Das Passwort tippst nur du ein; der Assistent sieht es nie.",
+        "en": "Distill already knows the server of WEB.DE. Enter the password named under \"Have ready\". Only you type the password; the assistant never sees it.",
+        "fr": "Distill connaît déjà le serveur de WEB.DE. Saisissez le mot de passe indiqué sous « À préparer ». Vous seul saisissez le mot de passe, l'assistant ne le voit jamais.",
+        "it": "Distill conosce già il server di WEB.DE. Inserisci la password indicata in «Da tenere pronto». La password la inserisci solo tu; l'assistente non la vede mai."
+      },
+      "why": {
+        "de": "Mit dem falschen Passwort lehnt der Anbieter ab, und nach mehreren Versuchen kann er das Konto für eine Weile sperren.",
+        "en": "With the wrong password the provider refuses, and after several tries it can lock the account for a while.",
+        "fr": "Avec le mauvais mot de passe, le fournisseur refuse, et après plusieurs essais il peut bloquer le compte un certain temps.",
+        "it": "Con la password sbagliata il provider rifiuta, e dopo più tentativi può bloccare l'account per un po'."
+      }
+    },
+    {
+      "id": "check",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Verbindung prüfen",
+        "en": "Check the connection",
+        "fr": "Vérifier la connexion",
+        "it": "Controlla la connessione"
+      },
+      "text": {
+        "de": "Distill meldet sich jetzt einmal beim Postfach an und prüft, ob es lesen kann.",
+        "en": "Distill now signs in to the mailbox once and checks that it can read.",
+        "fr": "Distill se connecte maintenant une fois à la boîte et vérifie qu'il peut la lire.",
+        "it": "Distill ora accede una volta alla casella e controlla di poterla leggere."
+      },
+      "why": {
+        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Lauf.",
+        "en": "This way you see at once whether everything is right, not only at the next run.",
+        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement au prochain passage.",
+        "it": "Così vedi subito se è tutto giusto, e non solo alla prossima esecuzione."
+      }
+    }
+  ],
+  "stumbles": [
+    {
+      "error": "SourceConnectionTestKind.AuthenticationFailed",
+      "explain": {
+        "de": "WEB.DE hat die Anmeldung abgelehnt. Meist wurde nicht das unter «Bereithalten» genannte Passwort eingegeben.",
+        "en": "WEB.DE rejected the sign-in. Usually the password named under \"Have ready\" was not the one entered.",
+        "fr": "WEB.DE a refusé la connexion. Le plus souvent, le mot de passe saisi n'était pas celui indiqué sous « À préparer ».",
+        "it": "WEB.DE ha rifiutato l'accesso. Di solito non è stata inserita la password indicata in «Da tenere pronto»."
+      },
+      "next": {
+        "de": "Lies «Bereithalten» noch einmal, besorg dir genau dieses Passwort beim Anbieter und gib es hier neu ein.",
+        "en": "Read \"Have ready\" once more, get exactly that password at the provider and enter it here again.",
+        "fr": "Relisez « À préparer », procurez-vous exactement ce mot de passe chez le fournisseur et saisissez-le de nouveau ici.",
+        "it": "Rileggi «Da tenere pronto», procurati esattamente quella password presso il provider e inseriscila di nuovo qui."
+      }
+    }
+  ],
+  "facts": [
+    {
+      "claim": "The IMAP host of WEB.DE is imap.web.de, port 993 with SSL.",
+      "source": "https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html",
+      "checked": "2026-12-08",
+      "verified": true
+    },
+    {
+      "claim": "IMAP must first be switched on in the WEB.DE settings.",
+      "source": "https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html",
+      "checked": "2026-12-08",
+      "verified": true
+    }
+  ]
+}

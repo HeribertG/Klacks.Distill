@@ -269,6 +269,7 @@ builder.Services.AddScoped<IAssistantHistoryRepository, AssistantHistoryReposito
 builder.Services.AddScoped<ILlmUsageReader>(provider => provider.GetRequiredService<ILlmUsageRepository>());
 builder.Services.AddSingleton<DistillKnowledgeCatalogue>();
 builder.Services.AddSingleton<SetupPlaybookCatalogue>();
+builder.Services.AddSingleton<SetupPlaybookChooser>();
 builder.Services.AddScoped<IAssistantSkill, ListNotesSkill>();
 builder.Services.AddScoped<IAssistantSkill, CountNotesSkill>();
 builder.Services.AddScoped<IAssistantSkill, SearchNotesSkill>();

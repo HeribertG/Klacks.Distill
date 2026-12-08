@@ -1,0 +1,148 @@
+{
+  "key": "mail-hostpoint",
+  "kind": "Imap",
+  "provider": "hostpoint",
+  "providerNames": [],
+  "domains": [],
+  "pickable": true,
+  "name": {
+    "de": "HostPoint",
+    "en": "HostPoint",
+    "fr": "HostPoint",
+    "it": "HostPoint"
+  },
+  "prepare": [
+    {
+      "de": "Deine vollständige Mail-Adresse; sie ist bei HostPoint nach bisherigem Stand zugleich der Benutzername.",
+      "en": "Your full mail address; at HostPoint it is, as far as known, also the user name.",
+      "fr": "Votre adresse e-mail complète. Chez HostPoint, elle sert aussi, en l'état des connaissances, de nom d'utilisateur.",
+      "it": "Il tuo indirizzo mail completo; presso HostPoint è, per quanto noto, anche il nome utente."
+    },
+    {
+      "de": "Das Passwort dieses Postfachs, so wie du es im Webmail von HostPoint verwendest.",
+      "en": "The password of this mailbox, as you use it in HostPoint's webmail.",
+      "fr": "Le mot de passe de cette boîte, tel que vous l'utilisez dans le webmail de HostPoint.",
+      "it": "La password di questa casella, come la usi nel webmail di HostPoint."
+    }
+  ],
+  "steps": [
+    {
+      "id": "address",
+      "doneOn": "ProviderRecognised",
+      "title": {
+        "de": "Adresse eingeben",
+        "en": "Enter the address",
+        "fr": "Saisir l'adresse",
+        "it": "Inserisci l'indirizzo"
+      },
+      "text": {
+        "de": "Gib deine Mail-Adresse ein. Distill erkennt daran den Anbieter und schlägt die Einstellungen vor.",
+        "en": "Type your mail address. Distill recognises the provider from it and proposes the settings.",
+        "fr": "Saisissez votre adresse e-mail. Distill reconnaît ainsi le fournisseur et propose les réglages.",
+        "it": "Inserisci il tuo indirizzo mail. Distill riconosce così il provider e propone le impostazioni."
+      },
+      "why": {
+        "de": "So musst du keine Server-Namen kennen.",
+        "en": "This way you do not need to know any server names.",
+        "fr": "Ainsi, vous n'avez pas besoin de connaître les noms de serveur.",
+        "it": "Così non devi conoscere i nomi dei server."
+      }
+    },
+    {
+      "id": "sign-in",
+      "doneOn": "AccountSaved",
+      "title": {
+        "de": "Server prüfen und Passwort eingeben",
+        "en": "Check the server and enter the password",
+        "fr": "Vérifier le serveur et saisir le mot de passe",
+        "it": "Controlla il server e inserisci la password"
+      },
+      "text": {
+        "de": "Postfächer bei HostPoint laufen über deine eigene Domain, darum erkennt Distill sie nicht an der Adresse. Trag als Server imap.mail.hostpoint.ch mit Port 993 ein und gib dann das Passwort ein. Das Passwort tippst nur du ein; der Assistent sieht es nie.",
+        "en": "Mailboxes at HostPoint run under your own domain, so Distill does not recognise them from the address. Enter imap.mail.hostpoint.ch with port 993 as the server, then enter the password. Only you type the password; the assistant never sees it.",
+        "fr": "Les boîtes chez HostPoint utilisent votre propre domaine, Distill ne les reconnaît donc pas à l'adresse. Saisissez imap.mail.hostpoint.ch avec le port 993 comme serveur, puis le mot de passe. Vous seul saisissez le mot de passe, l'assistant ne le voit jamais.",
+        "it": "Le caselle presso HostPoint usano il tuo dominio, perciò Distill non le riconosce dall'indirizzo. Inserisci imap.mail.hostpoint.ch con la porta 993 come server, poi la password. La password la inserisci solo tu; l'assistente non la vede mai."
+      },
+      "why": {
+        "de": "Ein falscher Server ist bei unbekannten Anbietern der häufigste Grund, warum es nicht klappt.",
+        "en": "With unknown providers a wrong server is the most frequent reason why it does not work.",
+        "fr": "Avec un fournisseur inconnu, un mauvais serveur est la cause la plus fréquente d'échec.",
+        "it": "Con i provider sconosciuti un server sbagliato è il motivo più frequente per cui non funziona."
+      }
+    },
+    {
+      "id": "check",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Verbindung prüfen",
+        "en": "Check the connection",
+        "fr": "Vérifier la connexion",
+        "it": "Controlla la connessione"
+      },
+      "text": {
+        "de": "Distill meldet sich jetzt einmal beim Postfach an und prüft, ob es lesen kann.",
+        "en": "Distill now signs in to the mailbox once and checks that it can read.",
+        "fr": "Distill se connecte maintenant une fois à la boîte et vérifie qu'il peut la lire.",
+        "it": "Distill ora accede una volta alla casella e controlla di poterla leggere."
+      },
+      "why": {
+        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Lauf.",
+        "en": "This way you see at once whether everything is right, not only at the next run.",
+        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement au prochain passage.",
+        "it": "Così vedi subito se è tutto giusto, e non solo alla prossima esecuzione."
+      }
+    }
+  ],
+  "stumbles": [
+    {
+      "error": "SourceConnectionTestKind.AuthenticationFailed",
+      "explain": {
+        "de": "HostPoint hat die Anmeldung abgelehnt. Meist wurde nicht das unter «Bereithalten» genannte Passwort eingegeben.",
+        "en": "HostPoint rejected the sign-in. Usually the password named under \"Have ready\" was not the one entered.",
+        "fr": "HostPoint a refusé la connexion. Le plus souvent, le mot de passe saisi n'était pas celui indiqué sous « À préparer ».",
+        "it": "HostPoint ha rifiutato l'accesso. Di solito non è stata inserita la password indicata in «Da tenere pronto»."
+      },
+      "next": {
+        "de": "Lies «Bereithalten» noch einmal, besorg dir genau dieses Passwort beim Anbieter und gib es hier neu ein.",
+        "en": "Read \"Have ready\" once more, get exactly that password at the provider and enter it here again.",
+        "fr": "Relisez « À préparer », procurez-vous exactement ce mot de passe chez le fournisseur et saisissez-le de nouveau ici.",
+        "it": "Rileggi «Da tenere pronto», procurati esattamente quella password presso il provider e inseriscila di nuovo qui."
+      }
+    },
+    {
+      "error": "SourceConnectionTestKind.ServerUnreachable",
+      "explain": {
+        "de": "Distill erreicht den Server nicht. Bei einem unbekannten Anbieter ist meist der abgeleitete Server-Name falsch.",
+        "en": "Distill cannot reach the server. With an unknown provider the derived server name is usually wrong.",
+        "fr": "Distill n'atteint pas le serveur. Avec un fournisseur inconnu, le nom de serveur déduit est le plus souvent faux.",
+        "it": "Distill non raggiunge il server. Con un provider sconosciuto il nome del server ricavato è di solito sbagliato."
+      },
+      "next": {
+        "de": "Prüf, ob als Server imap.mail.hostpoint.ch und als Port 993 eingetragen ist.",
+        "en": "Check that imap.mail.hostpoint.ch is entered as the server and 993 as the port.",
+        "fr": "Vérifiez que le serveur saisi est imap.mail.hostpoint.ch et le port 993.",
+        "it": "Controlla che come server sia inserito imap.mail.hostpoint.ch e come porta 993."
+      }
+    }
+  ],
+  "facts": [
+    {
+      "claim": "The IMAP host of HostPoint mailboxes is imap.mail.hostpoint.ch, port 993 with SSL/TLS.",
+      "source": "https://support.hostpoint.ch/en/technical/e-mail/e-mail-configuration/step-by-step-e-mail-configuration-for-android",
+      "checked": "2026-12-08",
+      "verified": true
+    },
+    {
+      "claim": "A mail program signs in with the password set for the e-mail address in the Hostpoint Control Panel.",
+      "source": "https://support.hostpoint.ch/en/technical/e-mail/e-mail-configuration/step-by-step-e-mail-configuration-for-android",
+      "checked": "2026-12-08",
+      "verified": true
+    },
+    {
+      "claim": "The user name of a HostPoint mailbox is the full e-mail address.",
+      "source": "https://support.hostpoint.ch/en/technical/e-mail/e-mail-configuration/step-by-step-e-mail-configuration-for-outlook-office-365",
+      "checked": "2026-12-08",
+      "verified": false
+    }
+  ]
+}

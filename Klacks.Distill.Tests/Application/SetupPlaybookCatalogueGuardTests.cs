@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Shouldly;
@@ -10,7 +11,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The setup playbooks as shipped data: one default playbook per source kind, every text in four languages, unique keys that are the
-/// file names, steps a run can follow, and facts that name their source and the day they were checked.
+/// file names, steps a run can follow, and facts that name their source and the day they were checked. For mail there is one playbook
+/// per provider of the specification and per provider the proposal service knows; only HostPoint is offered as a pick.
 /// </summary>
 [TestFixture]
 public partial class SetupPlaybookCatalogueGuardTests
@@ -19,6 +21,12 @@ public partial class SetupPlaybookCatalogueGuardTests
     private const string FirstMailStep = "address";
 
     private static readonly SetupPlaybookCatalogue Catalogue = new();
+
+    private static readonly string[] SpecProviders =
+    [
+        "mail-microsoft", "mail-gmail", "mail-yahoo", "mail-icloud", "mail-gmx", "mail-webde", "mail-bluewin",
+        "mail-telekom", "mail-posteo", "mail-mailboxorg", "mail-aol", "mail-hostpoint",
+    ];
 
     private static IEnumerable<SourceKind> Kinds() => Enum.GetValues<SourceKind>();
 
@@ -140,6 +148,54 @@ public partial class SetupPlaybookCatalogueGuardTests
             playbook.ProviderNames.ShouldBeEmpty(playbook.Key);
             playbook.Domains.ShouldBeEmpty(playbook.Key);
         }
+    }
+
+    [TestCaseSource(nameof(SpecProviders))]
+    public void Every_provider_of_the_spec_has_a_mail_playbook(string key)
+    {
+        var playbook = Catalogue.Find(key);
+
+        playbook.ShouldNotBeNull();
+        playbook.Kind.ShouldBe(SourceKind.Imap);
+        playbook.Provider.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Test]
+    public void Every_provider_the_proposal_service_knows_has_a_playbook()
+    {
+        var named = Catalogue.All.SelectMany(playbook => playbook.ProviderNames).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var provider in KnownMailProviders.All)
+        {
+            named.ShouldContain(provider.Name);
+        }
+    }
+
+    [Test]
+    public void No_provider_name_and_no_domain_belongs_to_two_playbooks()
+    {
+        var names = Catalogue.All.SelectMany(playbook => playbook.ProviderNames).ToList();
+        var domains = Catalogue.All.SelectMany(playbook => playbook.Domains).ToList();
+
+        names.Distinct(StringComparer.Ordinal).Count().ShouldBe(names.Count);
+        domains.Distinct(StringComparer.OrdinalIgnoreCase).Count().ShouldBe(domains.Count);
+    }
+
+    [TestCaseSource(nameof(SpecProviders))]
+    public void A_provider_playbook_with_a_password_carries_at_least_one_fact(string key)
+    {
+        if (key == SetupPlaybookKeys.MailMicrosoft)
+        {
+            return;
+        }
+
+        Catalogue.Get(key).Facts.ShouldNotBeEmpty();
+    }
+
+    [Test]
+    public void Only_hostpoint_is_offered_as_a_pick()
+    {
+        Catalogue.PickableOf(SourceKind.Imap).Select(playbook => playbook.Key).ShouldBe([SetupPlaybookKeys.MailHostPoint]);
     }
 
     [GeneratedRegex(@"\A[a-z][a-z0-9-]{1,40}\z")]

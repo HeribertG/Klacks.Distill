@@ -1,0 +1,121 @@
+{
+  "key": "mail-microsoft",
+  "kind": "Imap",
+  "provider": "microsoft",
+  "providerNames": [],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "Microsoft (Outlook.com, Hotmail, Live, Microsoft 365)",
+    "en": "Microsoft (Outlook.com, Hotmail, Live, Microsoft 365)",
+    "fr": "Microsoft (Outlook.com, Hotmail, Live, Microsoft 365)",
+    "it": "Microsoft (Outlook.com, Hotmail, Live, Microsoft 365)"
+  },
+  "prepare": [
+    {
+      "de": "Deine Mail-Adresse bei Microsoft. Ein Passwort brauchst du in Distill nicht.",
+      "en": "Your mail address at Microsoft. You need no password in Distill.",
+      "fr": "Votre adresse e-mail chez Microsoft. Aucun mot de passe n'est nécessaire dans Distill.",
+      "it": "Il tuo indirizzo mail presso Microsoft. In Distill non ti serve una password."
+    },
+    {
+      "de": "Ein Gerät mit Browser, auf dem du dich bei Microsoft anmelden kannst (dieses hier genügt).",
+      "en": "A device with a browser on which you can sign in at Microsoft (this one will do).",
+      "fr": "Un appareil avec un navigateur sur lequel vous pouvez vous connecter à Microsoft (celui-ci suffit).",
+      "it": "Un dispositivo con un browser su cui puoi accedere a Microsoft (questo va bene)."
+    }
+  ],
+  "steps": [
+    {
+      "id": "address",
+      "doneOn": "ProviderRecognised",
+      "title": {
+        "de": "Adresse eingeben",
+        "en": "Enter the address",
+        "fr": "Saisir l'adresse",
+        "it": "Inserisci l'indirizzo"
+      },
+      "text": {
+        "de": "Gib deine Mail-Adresse ein. Distill erkennt daran den Anbieter und schlägt die Einstellungen vor.",
+        "en": "Type your mail address. Distill recognises the provider from it and proposes the settings.",
+        "fr": "Saisissez votre adresse e-mail. Distill reconnaît ainsi le fournisseur et propose les réglages.",
+        "it": "Inserisci il tuo indirizzo mail. Distill riconosce così il provider e propone le impostazioni."
+      },
+      "why": {
+        "de": "So musst du keine Server-Namen kennen.",
+        "en": "This way you do not need to know any server names.",
+        "fr": "Ainsi, vous n'avez pas besoin de connaître les noms de serveur.",
+        "it": "Così non devi conoscere i nomi dei server."
+      }
+    },
+    {
+      "id": "code",
+      "doneOn": "CodeShown",
+      "title": {
+        "de": "Anmeldung starten",
+        "en": "Start the sign-in",
+        "fr": "Démarrer la connexion",
+        "it": "Avvia l'accesso"
+      },
+      "text": {
+        "de": "Distill fragt bei Microsoft-Postfächern kein Passwort ab. Bestätige im Dialog, dann zeigt Distill einen kurzen Code und einen Link zu Microsoft.",
+        "en": "Distill asks for no password with Microsoft mailboxes. Confirm in the dialog, then Distill shows a short code and a link to Microsoft.",
+        "fr": "Distill ne demande aucun mot de passe pour les boîtes Microsoft. Confirmez dans le dialogue, Distill affiche alors un code court et un lien vers Microsoft.",
+        "it": "Distill non chiede una password per le caselle Microsoft. Conferma nel dialogo, poi Distill mostra un codice breve e un link a Microsoft."
+      },
+      "why": {
+        "de": "Dein Microsoft-Passwort gibst du nur bei Microsoft selbst ein. Distill sieht es nie.",
+        "en": "You enter your Microsoft password only at Microsoft itself. Distill never sees it.",
+        "fr": "Vous ne saisissez votre mot de passe Microsoft que chez Microsoft. Distill ne le voit jamais.",
+        "it": "La password Microsoft la inserisci solo presso Microsoft. Distill non la vede mai."
+      }
+    },
+    {
+      "id": "confirm",
+      "doneOn": "SignInCompleted",
+      "title": {
+        "de": "Code bei Microsoft eingeben",
+        "en": "Enter the code at Microsoft",
+        "fr": "Saisir le code chez Microsoft",
+        "it": "Inserisci il codice presso Microsoft"
+      },
+      "text": {
+        "de": "Öffne den Link, gib den Code ein, melde dich bei Microsoft an und stimme zu. Distill wartet so lange und merkt selbst, wenn du fertig bist.",
+        "en": "Open the link, enter the code, sign in at Microsoft and agree. Distill waits meanwhile and notices by itself when you are done.",
+        "fr": "Ouvrez le lien, saisissez le code, connectez-vous à Microsoft et acceptez. Distill attend pendant ce temps et remarque de lui-même quand vous avez terminé.",
+        "it": "Apri il link, inserisci il codice, accedi a Microsoft e acconsenti. Distill intanto attende e si accorge da solo quando hai finito."
+      },
+      "why": {
+        "de": "Der Code verbindet deine Anmeldung bei Microsoft mit genau diesem Distill. Er gilt nur kurze Zeit.",
+        "en": "The code ties your sign-in at Microsoft to exactly this Distill. It is valid for a short time only.",
+        "fr": "Le code relie votre connexion à Microsoft à ce Distill précis. Il n'est valable que peu de temps.",
+        "it": "Il codice collega il tuo accesso a Microsoft proprio a questo Distill. Vale solo per poco tempo."
+      }
+    }
+  ],
+  "stumbles": [
+    {
+      "error": "CompleteMicrosoftSignInResult.Declined",
+      "explain": {
+        "de": "Bei Microsoft wurde die Zustimmung abgelehnt oder das Fenster geschlossen. Bei Firmen- oder Schulkonten erlaubt manche Organisation fremde Anwendungen erst, wenn ihre Verwaltung zugestimmt hat.",
+        "en": "At Microsoft the consent was declined or the window was closed. With company or school accounts some organisations allow outside applications only after their administration agreed.",
+        "fr": "Chez Microsoft, l'accord a été refusé ou la fenêtre a été fermée. Pour les comptes d'entreprise ou d'école, certaines organisations n'autorisent les applications externes qu'après l'accord de leur administration.",
+        "it": "Presso Microsoft il consenso è stato rifiutato o la finestra è stata chiusa. Per gli account aziendali o scolastici alcune organizzazioni consentono applicazioni esterne solo dopo l'approvazione della loro amministrazione."
+      },
+      "next": {
+        "de": "Starte die Anmeldung neu und stimme bei Microsoft zu. Sagt Microsoft, dass eine Verwaltung zustimmen muss, kann nur sie das freigeben.",
+        "en": "Start the sign-in again and agree at Microsoft. If Microsoft says that an administration has to agree, only it can release this.",
+        "fr": "Relancez la connexion et acceptez chez Microsoft. Si Microsoft indique qu'une administration doit donner son accord, elle seule peut le faire.",
+        "it": "Avvia di nuovo l'accesso e acconsenti presso Microsoft. Se Microsoft dice che deve approvare un'amministrazione, solo lei può farlo."
+      }
+    }
+  ],
+  "facts": [
+    {
+      "claim": "By default users of an organisation may consent to applications for permissions that need no administrator consent; the administrators of an organisation can restrict or disable this user consent.",
+      "source": "https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-user-consent",
+      "checked": "2026-12-08",
+      "verified": true
+    }
+  ]
+}

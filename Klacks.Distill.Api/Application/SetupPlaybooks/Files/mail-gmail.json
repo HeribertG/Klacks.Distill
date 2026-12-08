@@ -1,0 +1,129 @@
+{
+  "key": "mail-gmail",
+  "kind": "Imap",
+  "provider": "gmail",
+  "providerNames": [
+    "Gmail"
+  ],
+  "domains": [],
+  "pickable": false,
+  "name": {
+    "de": "Gmail",
+    "en": "Gmail",
+    "fr": "Gmail",
+    "it": "Gmail"
+  },
+  "prepare": [
+    {
+      "de": "Deine Mail-Adresse bei Gmail.",
+      "en": "Your mail address at Gmail.",
+      "fr": "Votre adresse e-mail chez Gmail.",
+      "it": "Il tuo indirizzo mail presso Gmail."
+    },
+    {
+      "de": "Ein App-Passwort von Google, nicht dein normales Google-Passwort. Google gibt App-Passwörter in der Regel nur aus, wenn die Bestätigung in zwei Schritten eingeschaltet ist.",
+      "en": "An app password from Google, not your normal Google password. As a rule Google issues app passwords only when 2-Step Verification is switched on.",
+      "fr": "Un mot de passe d'application de Google, pas votre mot de passe Google habituel. En règle générale, Google ne délivre des mots de passe d'application que si la validation en deux étapes est activée.",
+      "it": "Una password per le app di Google, non la tua normale password Google. Di regola Google rilascia password per le app solo se la verifica in due passaggi è attiva."
+    }
+  ],
+  "steps": [
+    {
+      "id": "address",
+      "doneOn": "ProviderRecognised",
+      "title": {
+        "de": "Adresse eingeben",
+        "en": "Enter the address",
+        "fr": "Saisir l'adresse",
+        "it": "Inserisci l'indirizzo"
+      },
+      "text": {
+        "de": "Gib deine Mail-Adresse ein. Distill erkennt daran den Anbieter und schlägt die Einstellungen vor.",
+        "en": "Type your mail address. Distill recognises the provider from it and proposes the settings.",
+        "fr": "Saisissez votre adresse e-mail. Distill reconnaît ainsi le fournisseur et propose les réglages.",
+        "it": "Inserisci il tuo indirizzo mail. Distill riconosce così il provider e propone le impostazioni."
+      },
+      "why": {
+        "de": "So musst du keine Server-Namen kennen.",
+        "en": "This way you do not need to know any server names.",
+        "fr": "Ainsi, vous n'avez pas besoin de connaître les noms de serveur.",
+        "it": "Così non devi conoscere i nomi dei server."
+      }
+    },
+    {
+      "id": "sign-in",
+      "doneOn": "AccountSaved",
+      "title": {
+        "de": "Passwort eingeben",
+        "en": "Enter the password",
+        "fr": "Saisir le mot de passe",
+        "it": "Inserisci la password"
+      },
+      "text": {
+        "de": "Distill kennt den Server von Gmail schon. Gib das unter «Bereithalten» genannte Passwort ein. Das Passwort tippst nur du ein; der Assistent sieht es nie.",
+        "en": "Distill already knows the server of Gmail. Enter the password named under \"Have ready\". Only you type the password; the assistant never sees it.",
+        "fr": "Distill connaît déjà le serveur de Gmail. Saisissez le mot de passe indiqué sous « À préparer ». Vous seul saisissez le mot de passe, l'assistant ne le voit jamais.",
+        "it": "Distill conosce già il server di Gmail. Inserisci la password indicata in «Da tenere pronto». La password la inserisci solo tu; l'assistente non la vede mai."
+      },
+      "why": {
+        "de": "Mit dem falschen Passwort lehnt der Anbieter ab, und nach mehreren Versuchen kann er das Konto für eine Weile sperren.",
+        "en": "With the wrong password the provider refuses, and after several tries it can lock the account for a while.",
+        "fr": "Avec le mauvais mot de passe, le fournisseur refuse, et après plusieurs essais il peut bloquer le compte un certain temps.",
+        "it": "Con la password sbagliata il provider rifiuta, e dopo più tentativi può bloccare l'account per un po'."
+      }
+    },
+    {
+      "id": "check",
+      "doneOn": "ConnectionVerified",
+      "title": {
+        "de": "Verbindung prüfen",
+        "en": "Check the connection",
+        "fr": "Vérifier la connexion",
+        "it": "Controlla la connessione"
+      },
+      "text": {
+        "de": "Distill meldet sich jetzt einmal beim Postfach an und prüft, ob es lesen kann.",
+        "en": "Distill now signs in to the mailbox once and checks that it can read.",
+        "fr": "Distill se connecte maintenant une fois à la boîte et vérifie qu'il peut la lire.",
+        "it": "Distill ora accede una volta alla casella e controlla di poterla leggere."
+      },
+      "why": {
+        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Lauf.",
+        "en": "This way you see at once whether everything is right, not only at the next run.",
+        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement au prochain passage.",
+        "it": "Così vedi subito se è tutto giusto, e non solo alla prossima esecuzione."
+      }
+    }
+  ],
+  "stumbles": [
+    {
+      "error": "SourceConnectionTestKind.AuthenticationFailed",
+      "explain": {
+        "de": "Gmail hat die Anmeldung abgelehnt. Meist wurde nicht das unter «Bereithalten» genannte Passwort eingegeben.",
+        "en": "Gmail rejected the sign-in. Usually the password named under \"Have ready\" was not the one entered.",
+        "fr": "Gmail a refusé la connexion. Le plus souvent, le mot de passe saisi n'était pas celui indiqué sous « À préparer ».",
+        "it": "Gmail ha rifiutato l'accesso. Di solito non è stata inserita la password indicata in «Da tenere pronto»."
+      },
+      "next": {
+        "de": "Lies «Bereithalten» noch einmal, besorg dir genau dieses Passwort beim Anbieter und gib es hier neu ein.",
+        "en": "Read \"Have ready\" once more, get exactly that password at the provider and enter it here again.",
+        "fr": "Relisez « À préparer », procurez-vous exactement ce mot de passe chez le fournisseur et saisissez-le de nouveau ici.",
+        "it": "Rileggi «Da tenere pronto», procurati esattamente quella password presso il provider e inseriscila di nuovo qui."
+      }
+    }
+  ],
+  "facts": [
+    {
+      "claim": "The IMAP host of Gmail is imap.gmail.com, port 993 with implicit TLS.",
+      "source": "https://developers.google.com/workspace/gmail/imap/imap-smtp",
+      "checked": "2026-12-08",
+      "verified": true
+    },
+    {
+      "claim": "An app password gives a less secure app or device access to the Google Account; app passwords can only be used with accounts that have 2-Step Verification turned on.",
+      "source": "https://support.google.com/accounts/answer/185833",
+      "checked": "2026-12-08",
+      "verified": true
+    }
+  ]
+}
