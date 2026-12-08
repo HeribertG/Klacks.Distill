@@ -6,7 +6,7 @@
  * says why; a kind whose helper the server can install itself (Signal) offers «Hilfsprogramm einspielen» (or «Neue Version einspielen»)
  * with progress and result (the result stays under Signal after a success and is forgotten when the guide closes) and reads the guide
  * again after a success, so the kind becomes selectable; a limitation is shown under its kind; the services that come by mail are named under the list; "Los" sends the picked
- * kinds, "Später" postpones. Channel: the progress, the help text of the current kind and the word buttons "Dialog öffnen",
+ * kinds, "Später" postpones. Channel: the progress, the help text of the current kind, the setup playbook of that kind (its own panel) and the word buttons "Dialog öffnen",
  * "Überspringen" and "Später". Finished: what is connected and what was skipped, and a close button. A failed call the owner started
  * is shown also while the guide is closed, with a close button. All texts are fixed translations; a key from the server is used only
  * through channelTextKey; an unknown reason shows the fallback text. The bubble sits in a status region that is always there, so a screen reader announces a change.
@@ -28,13 +28,14 @@ import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-g
 import { ChannelSetupEntry } from '../../../domain/models/channel-setup/channel-setup-entry.interface';
 import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
+import { SetupPlaybookPanelComponent } from './setup-playbook-panel/setup-playbook-panel.component';
 
 const CHANNEL_SETUP_NONE_KEY = 'channel-setup.none';
 const CLOSED_VIEW: ChannelGuideView = 'closed';
 
 @Component({
   selector: 'app-channel-setup-bubble',
-  imports: [TranslateModule],
+  imports: [TranslateModule, SetupPlaybookPanelComponent],
   templateUrl: './channel-setup-bubble.component.html',
   styleUrl: './channel-setup-bubble.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -5,13 +5,16 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { SignalHelperInstallService } from '../../../application/linked-devices/signal-helper-install.service';
+import { SetupPlaybookRunService } from '../../../application/setup-playbook/setup-playbook-run.service';
 import { ChannelGuideProgress } from '../../../domain/models/channel-setup/channel-guide-progress.interface';
 import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
 import { ChannelSetupOverview } from '../../../domain/models/channel-setup/channel-setup-overview.interface';
 import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
+import { SetupPlaybookRun } from '../../../domain/models/setup-playbook/setup-playbook-run.interface';
 import { channelSetupEntryOf, channelSetupOverviewOf } from '../../../testing/channel-setup.testing';
 import { settle, textOf } from '../../../testing/dom.testing';
+import { setupPlaybookRunOf } from '../../../testing/setup-playbook.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { ChannelSetupBubbleComponent } from './channel-setup-bubble.component';
 
@@ -38,6 +41,7 @@ describe('ChannelSetupBubbleComponent', () => {
   let install: ReturnType<typeof vi.fn>;
   let installs: WritableSignal<number>;
   let reset: ReturnType<typeof vi.fn>;
+  let playbookRun: WritableSignal<SetupPlaybookRun | null>;
 
   const render = async (): Promise<void> => {
     TestBed.configureTestingModule({
@@ -46,6 +50,7 @@ describe('ChannelSetupBubbleComponent', () => {
         englishTranslation(),
         { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, ...guide } },
         { provide: SignalHelperInstallService, useValue: { installing, resultKey, succeeded, installs, install, reset } },
+        { provide: SetupPlaybookRunService, useValue: { run: playbookRun, pick: vi.fn() } },
       ],
     });
     useEnglish();
@@ -71,6 +76,7 @@ describe('ChannelSetupBubbleComponent', () => {
     installs = signal(0);
     install = vi.fn(() => installs.update((count) => count + 1));
     reset = vi.fn();
+    playbookRun = signal<SetupPlaybookRun | null>(null);
   });
 
   afterEach(() => TestBed.resetTestingModule());
@@ -235,6 +241,25 @@ describe('ChannelSetupBubbleComponent', () => {
     expect(guide['reopenCurrent']).toHaveBeenCalledTimes(1);
     expect(guide['skipCurrent']).toHaveBeenCalledTimes(1);
     expect(guide['postpone']).toHaveBeenCalledTimes(1);
+  });
+
+  it('the channel view shows the setup playbook between the help text and the buttons, and no other view shows it', async () => {
+    overview.set(channelSetupOverviewOf());
+    playbookRun.set(setupPlaybookRunOf({ step: { id: 'address', title: 'Enter the address', text: 'x', why: 'w' } }));
+    view.set('channel');
+    current.set('Telegram');
+    await render();
+
+    const panel = host.querySelector('app-setup-playbook-panel') as HTMLElement;
+    expect(textOf(panel.querySelector('[data-testid="setup-playbook-step-title"]'))).toBe('Enter the address');
+    expect(host.querySelector('.channel-help')?.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(panel.compareDocumentPosition(host.querySelector('.channel-buttons') as HTMLElement)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    for (const other of ['selection', 'finished', 'closed'] as const) {
+      view.set(other);
+      await settle(fixture);
+      expect(host.querySelector('app-setup-playbook-panel')).toBeNull();
+    }
   });
 
   it('the finished view names connected and skipped kinds and closes', async () => {

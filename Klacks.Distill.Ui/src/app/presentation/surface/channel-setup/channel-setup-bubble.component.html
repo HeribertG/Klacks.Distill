@@ -66,6 +66,7 @@
           @if (currentEntry(); as entry) {
             <p class="channel-help">{{ textKey(entry.helpKey) | translate }}</p>
           }
+          <app-setup-playbook-panel />
           <div class="channel-buttons">
             <button type="button" class="btn btn-sm btn-primary channel-open" [disabled]="guide.busy()" (click)="guide.reopenCurrent()">
               {{ 'channel-setup.open-dialog' | translate }}

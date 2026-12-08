@@ -1,0 +1,42 @@
+:host {
+  display: block;
+}
+
+.playbook {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--cardBorderColor);
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.heading,
+.step-title,
+.label {
+  font-weight: 600;
+}
+
+.prepare {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.progress,
+.next,
+.details {
+  color: var(--colorInactive);
+  font-size: var(--fontSizeSmall);
+}
+
+.done {
+  color: var(--bs-success);
+}
+
+.pick {
+  align-self: flex-start;
+}

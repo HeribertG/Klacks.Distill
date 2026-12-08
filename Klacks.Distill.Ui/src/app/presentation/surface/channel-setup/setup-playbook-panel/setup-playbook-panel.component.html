@@ -1,0 +1,40 @@
+@if (run(); as current) {
+  <section class="playbook" data-testid="setup-playbook" [attr.aria-label]="current.name">
+    @if (current.prepare.length > 0) {
+      <p class="heading" data-testid="setup-playbook-prepare-heading">{{ 'setup-playbook.prepare' | translate }}</p>
+      <ul class="prepare">
+        @for (line of current.prepare; track $index) {
+          <li data-testid="setup-playbook-prepare-line">{{ line }}</li>
+        }
+      </ul>
+    }
+    @if (current.finished) {
+      <p class="done" data-testid="setup-playbook-done">{{ 'setup-playbook.done' | translate }}</p>
+    } @else if (current.step; as step) {
+      <p class="progress" data-testid="setup-playbook-progress">
+        {{ 'setup-playbook.step' | translate: { number: current.stepNumber, count: current.stepCount } }}
+      </p>
+      <p class="step-title" data-testid="setup-playbook-step-title">{{ step.title }}</p>
+      <p class="step-text" data-testid="setup-playbook-step-text">{{ step.text }}</p>
+      <p class="step-why" data-testid="setup-playbook-step-why">
+        <span class="label">{{ 'setup-playbook.why' | translate }}</span> {{ step.why }}
+      </p>
+      @if (current.nextTitle; as next) {
+        <p class="next" data-testid="setup-playbook-next">
+          <span class="label">{{ 'setup-playbook.next' | translate }}</span> {{ next }}
+        </p>
+      }
+    }
+    @for (provider of current.picks; track provider.key) {
+      <button type="button" class="btn btn-sm normal-btn pick" data-testid="setup-playbook-pick" (click)="pick(provider.key)">
+        {{ 'setup-playbook.pick' | translate: { name: provider.name } }}
+      </button>
+    }
+    @if (current.failure; as failure) {
+      <details class="details" data-testid="setup-playbook-details">
+        <summary>{{ 'setup-playbook.details' | translate }}</summary>
+        <p>{{ 'setup-playbook.details-code' | translate: { code: failure.error, count: failure.count } }}</p>
+      </details>
+    }
+  </section>
+}
