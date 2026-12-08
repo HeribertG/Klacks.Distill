@@ -1,8 +1,233 @@
 # Kanal-Tresor
 
-Der Kanal-Tresor ist eine Browser-Erweiterung (Chrome/Edge, Manifest V3), die deine Web-Anmeldungen für die Dienste speichert, deren
-Nachrichten Distill zeigt. Dieses Dokument wird mit dem Bau vervollständigt. Der erste Abschnitt hält fest, was vor dem Bau ohne
-Browser geprüft wurde.
+Der Kanal-Tresor bewahrt die Web-Anmeldungen (Benutzername und Passwort) der Dienste auf, deren Nachrichten Distill zeigt: GitHub,
+Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest, Tumblr, Teams, Slack, Mastodon, Misskey, Hacker
+News und Discourse. Er besteht aus der Browser-Erweiterung «Distill Kanal-Tresor» (Chrome oder Edge am PC, Manifest V3, ab Chrome 120)
+und einem verschlüsselten Speicher in Distill. Distill sieht nur Verschlüsseltes und kann keine Anmeldung lesen.
+
+Dieses Dokument ist für dich als Owner geschrieben. Die technischen Teile (der Vertrag zwischen der Distill-Seite und der Erweiterung,
+die vor dem Bau geprüften Fakten) stehen weiter unten; die Sicht der Erweiterung steht in `Klacks.Distill.Extension/README.md`, die
+Routen in `docs/api.md`.
+
+## Was er ist und was nicht
+
+- **Ist:** ein kleiner Tresor nur für die Web-Anmeldungen deiner Kanäle. Ein Klick auf «Öffnen» in einer Notiz öffnet den Dienst, und
+  ist die Sitzung dort abgelaufen, ist das Anmeldeformular schon ausgefüllt. Auf «Anmelden» klickst du selbst.
+- **Ist nicht:** ein allgemeiner Passwortmanager. Es gibt keinen Passwort-Generator, kein Teilen, keinen Import aus anderen
+  Programmen, keine Version fürs Handy, keine Einmalcodes (TOTP) und keine Passkeys. Distill drückt nie selbst auf «Anmelden» und
+  füllt nie beim Laden einer Seite aus. Ein Passwort tippst du nie in Distill, nur in die Erweiterung.
+
+## Die Erweiterung beschaffen
+
+Es gibt keinen Eintrag in einem Store. Die Erweiterung gehört zum Quellcode von Distill (Ordner `Klacks.Distill.Extension`) und wird
+von dir gebaut:
+
+1. Node.js muss installiert sein (Version 22.22.3 oder neuer in der 22er-Reihe, oder 24.15.0 oder neuer).
+2. Im Ordner `Klacks.Distill.Extension`: `npm ci`, dann `npm run build`. Es entsteht der Ordner `dist`.
+3. In Chrome die Seite `chrome://extensions` öffnen (Edge: `edge://extensions`), oben den **Entwicklermodus** einschalten,
+   «Entpackte Erweiterung laden» wählen und den Ordner `dist` nehmen. Es soll kein Fehler erscheinen, und das Symbol der Erweiterung
+   steht in der Symbolleiste (über das Puzzle-Symbol anheften).
+
+Nach einem Update von Distill baust du den Ordner neu und lädst die Erweiterung auf der Seite `chrome://extensions` neu.
+
+## Einrichten
+
+1. **Kopplungscode erzeugen.** In Distill: Einstellungen, Abschnitt «Kanal-Tresor», «Kopplungscode erzeugen». Verlangt Distill eine
+   frische Anmeldung, meldest du dich noch einmal an. Eine Sitzung, die mit einem Wiederherstellungscode geöffnet wurde, darf keinen
+   Code erzeugen. Der Code besteht aus zwei Vierergruppen, gilt **10 Minuten** und nur **einmal**. Ein neuer Code ersetzt den
+   wartenden. Nach **fünf falschen Eingaben** ist der wartende Code verbraucht, auch wenn danach der richtige eingegeben wird.
+2. **Verbinden.** In der Erweiterung die Optionen öffnen (Rechtsklick auf das Symbol, «Optionen», oder im Fenster des Symbols der
+   Knopf «Verbindung, Tresor-Passwort und Anmeldungen verwalten»). Dort die Adresse von Distill (`https`; auf demselben PC auch
+   `http://localhost`), den Code und einen Namen für diesen Browser eintragen und «Verbinden» wählen. Der Browser fragt, ob die
+   Erweiterung auf die Distill-Adresse zugreifen darf: erlauben. In den Einstellungen von Distill erscheint der Browser danach in der
+   Liste «Gekoppelte Browser».
+3. **Tresor-Passwort festlegen.** Mindestens 12 Zeichen, eigenes Passwort, nicht das Passwort von Distill. Es wird nie gesendet und nie
+   gespeichert; mit ihm entschlüsselt die Erweiterung den Tresor. Das Entsperren kann einen Moment dauern (die Ableitung
+   des Schlüssels ist absichtlich rechenintensiv; die Abnahme misst die Dauer).
+4. **Anmeldungen anlegen.** Dienst wählen, Login-Adresse (`https`; für Instagram, Discord, Hacker News und GitHub schlägt die
+   Erweiterung eine vor, bei den anderen tippst du sie), Benutzername und Passwort. Freiwillig: weitere Adressen des Dienstes, eine
+   pro Zeile (höchstens acht mit der Login-Adresse). Der Browser fragt je Dienst einmal nach der Freigabe für die Login-Adresse:
+   erlauben. Die Erweiterung zeigt die Passwörter nie wieder an; beim Ändern lässt du das Passwortfeld leer, wenn es bleiben soll.
+
+Grenzen: **eine Anmeldung je Dienst** (ein zweiter Mastodon-Server oder ein zweiter Slack-Workspace kann in dieser Version keine eigene
+haben), höchstens **100 Anmeldungen** und **10 gekoppelte Browser**. Benutzername bis 256, Passwort bis 1024 Zeichen.
+
+## Täglich benutzen
+
+- **Ein Knopf.** Es gibt kein eigenes Symbol: Der vorhandene «Öffnen»-Link einer Notiz trägt den Tresor. Klickst du ihn, ist der
+  Tresor entsperrt, gibt es für den Dienst eine Anmeldung und gehört die Adresse des Links zu den gespeicherten Seiten dieses
+  Eintrags, dann öffnet die Erweiterung den Link in einem neuen Tab und füllt Benutzername und Passwort **einmal** ein. Das geschieht
+  nur auf der gespeicherten Login-Adresse, innerhalb von 60 Sekunden, nur im obersten Fenster der Seite. Bei einer zweistufigen
+  Anmeldung (erst der Benutzername, dann das Passwort) füllt sie Schritt für Schritt. Danach zeigt das Symbol der Erweiterung
+  ein Häkchen; du prüfst und klickst selbst auf «Anmelden». Bestätigungscodes und Captchas bleiben bei dir.
+- **Gibt es keine Anmeldung, die Adresse ist eine andere oder der Tresor ist gesperrt:** der Link öffnet wie immer, ungefüllt. Ist
+  der Tresor gesperrt und gibt es eine Anmeldung für den Dienst, zeigt das Symbol der Erweiterung ein «!»; du entsperrst im Fenster
+  des Symbols und klickst erneut.
+- **Dienst-Mails.** Hat Distill eine Mail als wirklich von GitHub, Instagram usw. bestätigt, öffnet «Öffnen» die feste Einstiegsseite
+  des Dienstes, nicht die Mail. Daneben steht ein kleines Briefumschlag-Symbol «Mail öffnen», das die Mail öffnet (wie bisher). Eine
+  unbestätigte oder als Fälschung erkannte Dienst-Mail öffnet weiter die Mail und benutzt den Tresor nie.
+- **Anderer Weg zum Ausfüllen.** Auf der Login-Seite des Dienstes: Symbol der Erweiterung, «Diesen Tab ausfüllen» (oder
+  Alt+Umschalt+L). Das füllt den offenen Tab einmal, wenn dessen Adresse genau zu einer Anmeldung passt. Das ist auch der Weg, wenn ein
+  Dienst seine Anmeldung auf einer anderen Seite zeigt als gespeichert: «Öffnen» füllt dann nicht aus.
+- **Was nie geschieht:** Ausfüllen ohne deinen Klick, auf einer anderen Adresse als der gespeicherten (auch nicht nach einer
+  Weiterleitung), in eingebetteten Rahmen, ein zweites Mal, Absenden des Formulars, Anzeige eines Passworts in Distill.
+
+## Sperren
+
+Der Tresor sperrt sich nach **15 Minuten ohne Benutzung**, wenn der Computer sich sperrt oder 15 Minuten ruht, und von Hand («Sperren»
+im Fenster des Symbols). Ein geöffneter Tresor, der benutzt wird (ein Klick auf «Öffnen», der ausfüllt), verlängert die Zeit. Der
+Browser-Neustart sperrt ebenfalls. Fünf falsche Tresor-Passwörter in Folge lösen eine Pause aus: eine Minute, mit jedem weiteren
+falschen Passwort doppelt so lang, höchstens eine Stunde; nur das richtige Passwort setzt den Zähler zurück.
+
+## Passwort vergessen, PC verloren, «Tresor löschen»
+
+- **Tresor-Passwort vergessen = Tresor verloren.** Niemand, auch nicht Distill, kann ihn wiederherstellen. Du löschst ihn in den
+  Einstellungen von Distill («Tresor löschen», frische Anmeldung nötig), legst in der Erweiterung ein neues Tresor-Passwort fest und
+  legst die Anmeldungen neu an. Die Passwörter der Dienste selbst setzt du beim jeweiligen Dienst zurück, falls du sie nicht mehr
+  weisst. «Tresor löschen» löscht alle gespeicherten Anmeldungen; die gekoppelten Browser bleiben gekoppelt, sehen einen neuen, leeren
+  Tresor und verlangen ein neues Tresor-Passwort.
+- **PC verloren oder nicht mehr benutzt:** in den Einstellungen von Distill beim Browser das Trennen wählen. Ab der nächsten Anfrage
+  kann dieser Browser keine Anmeldungen mehr laden; die Erweiterung dort meldet «Die Verbindung zu Distill gilt nicht mehr». Das
+  «Verbindung trennen» in der Erweiterung selbst vergisst die Kopplung nur im Browser und widerruft sie in Distill nicht; bei einem
+  verlorenen PC trennst du also immer in Distill. Wer den PC hat, bekommt von Distill nie Klartext, aber Verschlüsseltes; hast du ein
+  schwaches Tresor-Passwort gewählt, ändere zusätzlich die Passwörter der wichtigen Dienste.
+- **Tresor-Passwort ändern:** in der Erweiterung; nur der Schlüssel wird neu eingepackt, die Anmeldungen bleiben.
+- **Eine Anmeldung löschen:** in der Erweiterung, bei der Anmeldung (zweimal klicken zum Bestätigen).
+
+## Angenommene Risiken in einfachen Worten
+
+- Ein **bösartiger Distill-Server** (oder wer ihn übernimmt) kann Klartext nicht lesen, aber er kann einen **älteren Stand** des Tresors
+  zurückgeben (ein altes Passwort oder eine alte Login-Adresse). Das wird bewusst hingenommen (Entscheid im Design). Wer das Geräte-Token
+  hat, kann den Tresor zerstören und das Tresor-Passwort offline raten; deshalb ist ein langes Tresor-Passwort wichtig.
+- Eine **verseuchte Login-Seite eines Dienstes**, ein **übernommener Browser oder Browser-Profil** oder ein Schadprogramm auf deinem
+  PC liegen ausserhalb dessen, was ein Passwortmanager schützen kann. Das gilt für jeden Passwortmanager.
+- Eine **manipulierte Distill-Seite** (zum Beispiel nach einem Fehler, der fremdes Skript einschleust) könnte dich bei einem Klick auf
+  eine Seite des Dienstes leiten und dort einmal ausfüllen lassen, aber nur auf der gespeicherten Login-Adresse, und sie liest das
+  Ausgefüllte nicht (Einzelheiten im technischen Teil unten).
+- Host-Freigaben des Browsers bleiben nach dem Trennen und nach dem Löschen einer Anmeldung bestehen; du entziehst sie in den
+  Einstellungen der Erweiterung.
+- Der Tresor hat **noch keinen Blick von aussen** erhalten. Vor wirklich wichtigen Passwörtern ist eine externe Prüfung offen (Owner-Entscheid
+  noch nicht gefallen).
+
+## Abnahme
+
+Die Abnahme im echten Browser (Laden, Koppeln, PBKDF2-Dauer, Ausfüllen, gesperrter Klick, Trennen) hat noch nicht stattgefunden. Ihre
+Ergebnisse trägt eine spätere Sitzung hier unter «Abnahme <Datum>» ein, aus deinen Notizen. Bis dahin gilt der Abschnitt «Offen für
+die Abnahme» am Ende dieses Dokuments.
+
+## Technischer Vertrag: ein Knopf zwischen Distill-Seite und Erweiterung (Owner-Entscheid 2026-12-07)
+
+Es gibt keinen eigenen Schlüssel-Knopf. Der vorhandene "Öffnen"-Link einer Notiz trägt zusätzlich das Attribut
+`data-distill-vault-service="<Dienstschlüssel>"` (einer der 17 Schlüssel aus `vault-service-keys.ts`). Mehr braucht die Seite nicht:
+die Adresse nimmt die Erweiterung aus dem `href` des Links.
+
+| Schritt | Wer | Was |
+|---|---|---|
+| 1 | Seite | `<a href="https://…" target="_blank" rel="noopener noreferrer" data-distill-vault-service="instagram">` |
+| 2 | Content-Script | Nur echter Klick (`isTrusted`), linke Taste, ohne Zusatztaste, nur `<a>` mit `https://`-Adresse: Klick anhalten, `{ type: 'open-entry', serviceKey, url }` senden |
+| 3 | Service Worker | Öffnet den Link nur selbst, wenn alles gilt: Tresor entsperrt, Eintrag für den Dienst entschlüsselt, Ursprung der Adresse steht genau in den Seiten des Eintrags (`siteOrigins`), Host-Freigabe für den Login-Host vorhanden, Entscheid innert 1,5 s |
+| 4 | Service Worker | Antwort `{ handled: true }`: neuer Tab, wartendes Ausfüllen für 60 s. Sonst `{ handled: false }` |
+| 5 | Content-Script | Bei allem ausser `handled: true` (auch ohne Antwort nach 3,5 s): den angehaltenen Klick einmal nachholen, der Link öffnet wie bisher |
+
+Regeln beim Ausfüllen im geöffneten Tab:
+
+- Nur das oberste Fenster, nur der genaue Login-Ursprung des Eintrags, an das Dokument gebunden (`documentId`).
+- Das erste Ausfüllen geschieht nur auf dem genauen Pfad der gespeicherten Login-Adresse (zum Beispiel `/accounts/login/`; Abfrage
+  und Anker zählen nicht). Der geöffnete Link stammt aus einer Notiz, sein Pfad gilt deshalb nie als Anmeldeseite: Auf jeder anderen
+  Seite des Login-Ursprungs wird gar nichts eingeschleust, auch kein Probelauf. Leitet der Dienst selbst auf seine Anmeldeseite
+  weiter, wird dort ausgefüllt.
+- Zuerst ein Probelauf ohne Geheimnis; erst wenn er ein Login-Formular findet, wird der Eintrag entschlüsselt und einmal eingesetzt.
+  Sperre und Frist werden unmittelbar vor dem Einsetzen noch einmal geprüft.
+- Nur der Passwort-Schritt nach einem Benutzernamen-Schritt (zweistufige Anmeldung) darf auf einem anderen Pfad des Login-Ursprungs
+  liegen. "Diesen Tab ausfüllen" (Symbol oder Alt+Umschalt+L) ist an keinen Pfad gebunden: Dort entscheidet die Person selbst.
+- Meldet sich ein Dienst auf einem anderen Pfad an als gespeichert, füllt der Öffnen-Knopf nicht aus. Dann hilft "Diesen Tab
+  ausfüllen" oder die genaue Login-Adresse im Eintrag.
+- Navigiert das oberste Fenster zu einem Ursprung ausserhalb der Seiten des Eintrags, endet das Ausfüllen still.
+- Nach dem Ausfüllen passiert nichts mehr, auch nicht nach der Rückleitung des Dienstes.
+- Gesperrter Tresor: Der Link öffnet wie bisher. Gibt es für den Dienst einen Eintrag, zeigt das Symbol der Erweiterung "!".
+
+Die Seiten eines Eintrags (`siteOrigins`) stehen verschlüsselt im Eintrag, neben der Login-Adresse: genaue `https`-Ursprünge, höchstens
+acht, der Login-Ursprung ist immer dabei. Vorgabe ist nur der Login-Ursprung; weitere trägt die Owner-Person in der Erweiterung ein.
+
+Was die Seite damit kann und was nicht: Sie schlägt eine Adresse vor, mehr nicht. Wo ausgefüllt wird (Ursprung und Pfad), bestimmt
+allein der entschlüsselte Eintrag. Die Adresse eines Notiz-Links baut der Distill-Server aus der Nachricht, und die Oberfläche prüft
+sie pro Dienst gegen eine Host-Liste (`note-open-link.helper.ts`). Die Erweiterung verlässt sich darauf nicht: Die Adresse entscheidet
+nur, welche Seite sich öffnet.
+
+Stand der Oberfläche: Der Öffnen-Knopf hat drei Formen. Nur der direkte `https`-Link (`<a target="_blank">`) trägt das Attribut und
+erreicht den Tresor; der Programm-Link (`tg://`) und der Knopf, der die Adresse erst auf Anfrage holt (`<button>`, Outlook), tun es
+nicht. Bei einer bestätigten Dienst-Mail (`serviceAuthenticity` `Verified`) ist der Hauptlink die feste Einstiegsseite des Dienstes
+(`serviceEntryUrl` der Notiz, nur `https`; die Oberfläche prüft sie zusätzlich pro Dienst gegen eine Host-Liste) und trägt das Attribut
+mit dem Dienstschlüssel. Der Weg zur Mail wird zu einem kleinen Briefumschlag-Symbol «Mail öffnen» daneben; es trägt das Attribut nie
+(sein Ziel liegt nie in den Seiten des Eintrags). Eine unbestätigte oder als Fälschung erkannte Dienst-Mail öffnet wie bisher die
+Mail und trägt das Attribut nie. Bei Chat-Notizen trägt der direkte Link den Schlüssel der Plattform (`slack`, `mastodon`, `misskey`,
+`hackernews`, `discourse`).
+
+Ehrlich zu den Grenzen ("echter Klick"):
+
+- "Echt" heisst für den Browser: irgendein Klick oder die Eingabetaste auf irgendeinem Link mit dem Attribut. Eine manipulierte
+  Distill-Seite (zum Beispiel nach einem Fehler, der fremdes Skript einschleust) kann einen unsichtbaren Link über die Seite legen.
+  Jeder Klick der Person kann dann eine von der Seite gewählte Adresse auf einer Seite des Dienstes öffnen und das wartende
+  Ausfüllen starten. Das erste Ausfüllen geschieht trotzdem nur auf der gespeicherten Login-Adresse (der Passwort-Schritt einer
+  zweistufigen Anmeldung auf dem Login-Ursprung, siehe oben); die Seite liest das Ausgefüllte nicht und wählt weder Ursprung noch
+  Pfad.
+- Die Seite erfährt pro Klick ein Bit und die Dauer: ob die Erweiterung den Link selbst geöffnet hat. Daraus lässt sich ablesen, ob
+  der Tresor offen ist und ob es für (Dienst, Ursprung) einen Eintrag gibt.
+- Ein Klick, den die Erweiterung übernimmt, zählt als Benutzung und verlängert die Zeit bis zur automatischen Sperre.
+- Bei gesperrtem Tresor fragt die Erweiterung pro Klick einmal bei Distill nach, ob es für den Dienst einen Eintrag gibt (für das "!").
+
+Automatische Sperre: Neben dem Wecker (Alarm) steht beim Schlüssel ein Ablaufzeitpunkt. Er wird bei jedem Lesen geprüft, der
+Schlüssel wird also auch dann nicht mehr benutzt, wenn der Wecker ausbleibt. Lässt sich der Wecker nicht stellen, bleibt der Tresor
+gesperrt. Nach dem Lesen des Tresors, nach dem Reservieren eines Eintrags und vor jedem aufgelisteten Eintrag wird der Schlüssel
+neu gelesen; ist er inzwischen weg oder ein anderer, wird nichts entschlüsselt, gespeichert oder aufgelistet. (Nach einem
+Passwortwechsel wird bewusst mit dem neuen Schlüssel wieder entsperrt.) Jede Anfrage an Distill endet nach 15 Sekunden.
+
+Weitere Regeln seit der Sicherheitsprüfung:
+
+- Falsches Tresor-Passwort: Versuche laufen einzeln nacheinander. Ab dem fünften falschen Passwort in Folge ist das Entsperren
+  gesperrt, zuerst eine Minute, mit jedem weiteren falschen Passwort doppelt so lange, höchstens eine Stunde. Nur das richtige
+  Passwort setzt den Zähler zurück. Der Zähler liegt im lokalen Speicher der Erweiterung (eine Sperre oder ein Neustart des
+  Browsers leert den Sitzungsspeicher und würde ihn sonst zurücksetzen). Wer den lokalen Speicher der Erweiterung schreiben kann,
+  kann den Zähler löschen; ein Server, der den gewickelten Schlüssel tauscht, kann die Person über die Bremse bis zu einer Stunde
+  aussperren.
+- Ein gespeichertes Passwort bleibt bei seiner Login-Adresse und seinen Seiten: Wer eines von beiden ändert, gibt das Passwort neu
+  ein. Ein leeres Passwortfeld behält das gespeicherte nur, wenn beides gleich bleibt.
+- Ein Formular, dessen eigene Adresse (`action`) oder dessen Absende-Knopf (`formaction`) auf einen anderen Ursprung zeigt, wird nicht
+  ausgefüllt, auch nicht im Probelauf. Eine `javascript:`-Adresse zählt als anderer Ursprung. Nicht erfasst: Seiten, die das
+  Formular per Skript an einen anderen Ort senden; Ziele auf demselben Ursprung, die Eingaben veröffentlichen (etwa ein Such- oder
+  Kommentar-Endpunkt); ein Passwortfeld ganz ohne Formular (ohne Skript sendet es nichts ab). Nebenwirkung: Ein echtes
+  Login-Formular, das an einen anderen Ursprung desselben Dienstes sendet, wird nicht ausgefüllt, und das wartende Ausfüllen endet
+  still.
+- Längen sind fest: Salt 16, Nonce 12, gewickelter Schlüssel 48 Bytes, Chiffrat eines Eintrags 17 bis 4096 Bytes. Ein Tresor mit
+  anderen Schlüssel-Längen gilt als Server-Fehler. Ein Eintrag mit anderen Längen bleibt sichtbar ("nicht lesbar") und lässt sich
+  ersetzen oder löschen. Gesendet wird nie etwas mit anderen Längen. Eine Anmeldung, die zu gross für einen Eintrag ist, wird
+  abgelehnt, bevor bei Distill ein Platz reserviert wird. Nicht begrenzt: Anzahl der Einträge und Gesamtgrösse einer Antwort.
+- Liegen für einen Dienst zwei Einträge vor, wird nicht gespeichert, bis einer gelöscht ist. Gelesen wird weiter der erste.
+
+Was die Erweiterung dem Server glauben muss (angenommene Risiken):
+
+- Einen älteren Stand erkennt sie nicht. Liefert der Server einen früheren Eintrag (altes Passwort, alte Login-Adresse, alte Seiten)
+  oder zwei Einträge für denselben Dienst, entschlüsseln beide gültig; es gilt der erste. Das Design nimmt den Rückfall auf einen
+  älteren Gesamtstand hin; für einzelne Einträge gilt dasselbe.
+- Das Geräte-Token darf nicht nur lesen, sondern auch den gewickelten Schlüssel und Einträge überschreiben und löschen. Es liegt in
+  `chrome.storage.local`; dieser Speicher ist laut Chrome-Dokumentation standardmässig auch für Content-Scripts der Erweiterung
+  sichtbar. Die Erweiterung schliesst ihn deshalb bei jedem Start des Service Workers für alles ausser ihren eigenen Seiten
+  (`setAccessLevel` mit `TRUSTED_CONTEXTS`); ob das im Browser greift, zeigt die Abnahme. Wer das Token hat, bekommt nur
+  Verschlüsseltes, kann den Tresor aber zerstören und das Tresor-Passwort offline raten.
+- Host-Freigaben bleiben nach "Verbindung trennen" und nach dem Löschen einer Anmeldung bestehen; die Person entzieht sie in den
+  Einstellungen der Erweiterung. Eine Freigabe gilt für alle Ports des Hosts.
+- Lokaler Betrieb über `http://localhost` oder `http://127.0.0.1`: Übernimmt ein anderes Programm auf diesem Computer den Port von
+  Distill, erhält es das Geräte-Token und gilt für die Erweiterung als Distill-Seite. Es bekommt damit Verschlüsseltes und kann Links
+  vorschlagen, aber keine Anmeldung lesen.
+
+Für die Abnahme (E3) zusätzlich offen:
+
+- Der nachgeholte Klick ist nicht vertrauenswürdig (`isTrusted` ist falsch). Ob Chrome und Edge den Link dann noch in einem neuen Tab
+  öffnen, hängt an der Nutzeraktivierung des echten Klicks (rund fünf Sekunden) und wurde ohne Browser nicht geprüft.
+- Ob `scripting.executeScript` sofort endet, wenn das Dokument während des Probelaufs wegnavigiert. Sonst wartet das nächste
+  Dokument bis zu acht Sekunden auf sein Ausfüllen.
+- Anmeldeformulare, die eine Seite ohne Navigation einblendet (nur Verlaufseintrag), löst kein neues Dokument aus. Dort greift nur
+  "Diesen Tab ausfüllen" (Symbol oder Alt+Umschalt+L).
 
 ## Geprüfte Fakten (Stand 2026-12-07)
 
@@ -94,113 +319,3 @@ Quelltext ist kein laufender Browser. Diese Punkte zeigt erst die Abnahme:
 - Die Registrierung des Content-Scripts mit einer zur Laufzeit erteilten Host-Freigabe (Prüfung 2).
 - Die Dauer von PBKDF2 mit 1 000 000 Runden in Chrome (Prüfung 1).
 - JavaScript-Weiterleitungen der Login-Seiten (Prüfung 4).
-
-## Ein Knopf: Vertrag zwischen Distill-Seite und Erweiterung (Owner-Entscheid 2026-12-07)
-
-Es gibt keinen eigenen Schlüssel-Knopf. Der vorhandene "Öffnen"-Link einer Notiz trägt zusätzlich das Attribut
-`data-distill-vault-service="<Dienstschlüssel>"` (einer der 17 Schlüssel aus `vault-service-keys.ts`). Mehr braucht die Seite nicht:
-die Adresse nimmt die Erweiterung aus dem `href` des Links.
-
-| Schritt | Wer | Was |
-|---|---|---|
-| 1 | Seite | `<a href="https://…" target="_blank" rel="noopener noreferrer" data-distill-vault-service="instagram">` |
-| 2 | Content-Script | Nur echter Klick (`isTrusted`), linke Taste, ohne Zusatztaste, nur `<a>` mit `https://`-Adresse: Klick anhalten, `{ type: 'open-entry', serviceKey, url }` senden |
-| 3 | Service Worker | Öffnet den Link nur selbst, wenn alles gilt: Tresor entsperrt, Eintrag für den Dienst entschlüsselt, Ursprung der Adresse steht genau in den Seiten des Eintrags (`siteOrigins`), Host-Freigabe für den Login-Host vorhanden, Entscheid innert 1,5 s |
-| 4 | Service Worker | Antwort `{ handled: true }`: neuer Tab, wartendes Ausfüllen für 60 s. Sonst `{ handled: false }` |
-| 5 | Content-Script | Bei allem ausser `handled: true` (auch ohne Antwort nach 3,5 s): den angehaltenen Klick einmal nachholen, der Link öffnet wie bisher |
-
-Regeln beim Ausfüllen im geöffneten Tab:
-
-- Nur das oberste Fenster, nur der genaue Login-Ursprung des Eintrags, an das Dokument gebunden (`documentId`).
-- Das erste Ausfüllen geschieht nur auf dem genauen Pfad der gespeicherten Login-Adresse (zum Beispiel `/accounts/login/`; Abfrage
-  und Anker zählen nicht). Der geöffnete Link stammt aus einer Notiz, sein Pfad gilt deshalb nie als Anmeldeseite: Auf jeder anderen
-  Seite des Login-Ursprungs wird gar nichts eingeschleust, auch kein Probelauf. Leitet der Dienst selbst auf seine Anmeldeseite
-  weiter, wird dort ausgefüllt.
-- Zuerst ein Probelauf ohne Geheimnis; erst wenn er ein Login-Formular findet, wird der Eintrag entschlüsselt und einmal eingesetzt.
-  Sperre und Frist werden unmittelbar vor dem Einsetzen noch einmal geprüft.
-- Nur der Passwort-Schritt nach einem Benutzernamen-Schritt (zweistufige Anmeldung) darf auf einem anderen Pfad des Login-Ursprungs
-  liegen. "Diesen Tab ausfüllen" (Symbol oder Alt+Umschalt+L) ist an keinen Pfad gebunden: Dort entscheidet die Person selbst.
-- Meldet sich ein Dienst auf einem anderen Pfad an als gespeichert, füllt der Öffnen-Knopf nicht aus. Dann hilft "Diesen Tab
-  ausfüllen" oder die genaue Login-Adresse im Eintrag.
-- Navigiert das oberste Fenster zu einem Ursprung ausserhalb der Seiten des Eintrags, endet das Ausfüllen still.
-- Nach dem Ausfüllen passiert nichts mehr, auch nicht nach der Rückleitung des Dienstes.
-- Gesperrter Tresor: Der Link öffnet wie bisher. Gibt es für den Dienst einen Eintrag, zeigt das Symbol der Erweiterung "!".
-
-Die Seiten eines Eintrags (`siteOrigins`) stehen verschlüsselt im Eintrag, neben der Login-Adresse: genaue `https`-Ursprünge, höchstens
-acht, der Login-Ursprung ist immer dabei. Vorgabe ist nur der Login-Ursprung; weitere trägt die Owner-Person in der Erweiterung ein.
-
-Was die Seite damit kann und was nicht: Sie schlägt eine Adresse vor, mehr nicht. Wo ausgefüllt wird (Ursprung und Pfad), bestimmt
-allein der entschlüsselte Eintrag. Die Adresse eines Notiz-Links baut der Distill-Server aus der Nachricht, und die Oberfläche prüft
-sie pro Dienst gegen eine Host-Liste (`note-open-link.helper.ts`). Die Erweiterung verlässt sich darauf nicht: Die Adresse entscheidet
-nur, welche Seite sich öffnet.
-
-Stand der Oberfläche am 2026-12-07 (für Gruppe A): Der Öffnen-Knopf hat drei Formen. Nur der direkte `https`-Link (`<a target="_blank">`)
-erreicht den Tresor. Der Programm-Link (`tg://`) und der Knopf, der die Adresse erst auf Anfrage holt (`<button>`, Outlook), tun es
-nicht. Bei Mail-Benachrichtigungen eines Dienstes führt der heutige Link ins Postfach (Gmail), nicht zum Dienst; ein solcher Link
-liegt nie in den Seiten des Eintrags und wird deshalb nie vom Tresor geöffnet.
-
-Ehrlich zu den Grenzen ("echter Klick"):
-
-- "Echt" heisst für den Browser: irgendein Klick oder die Eingabetaste auf irgendeinem Link mit dem Attribut. Eine manipulierte
-  Distill-Seite (zum Beispiel nach einem Fehler, der fremdes Skript einschleust) kann einen unsichtbaren Link über die Seite legen.
-  Jeder Klick der Person kann dann eine von der Seite gewählte Adresse auf einer Seite des Dienstes öffnen und das wartende
-  Ausfüllen starten. Das erste Ausfüllen geschieht trotzdem nur auf der gespeicherten Login-Adresse (der Passwort-Schritt einer
-  zweistufigen Anmeldung auf dem Login-Ursprung, siehe oben); die Seite liest das Ausgefüllte nicht und wählt weder Ursprung noch
-  Pfad.
-- Die Seite erfährt pro Klick ein Bit und die Dauer: ob die Erweiterung den Link selbst geöffnet hat. Daraus lässt sich ablesen, ob
-  der Tresor offen ist und ob es für (Dienst, Ursprung) einen Eintrag gibt.
-- Ein Klick, den die Erweiterung übernimmt, zählt als Benutzung und verlängert die Zeit bis zur automatischen Sperre.
-- Bei gesperrtem Tresor fragt die Erweiterung pro Klick einmal bei Distill nach, ob es für den Dienst einen Eintrag gibt (für das "!").
-
-Automatische Sperre: Neben dem Wecker (Alarm) steht beim Schlüssel ein Ablaufzeitpunkt. Er wird bei jedem Lesen geprüft, der
-Schlüssel wird also auch dann nicht mehr benutzt, wenn der Wecker ausbleibt. Lässt sich der Wecker nicht stellen, bleibt der Tresor
-gesperrt. Nach dem Lesen des Tresors, nach dem Reservieren eines Eintrags und vor jedem aufgelisteten Eintrag wird der Schlüssel
-neu gelesen; ist er inzwischen weg oder ein anderer, wird nichts entschlüsselt, gespeichert oder aufgelistet. (Nach einem
-Passwortwechsel wird bewusst mit dem neuen Schlüssel wieder entsperrt.) Jede Anfrage an Distill endet nach 15 Sekunden.
-
-Weitere Regeln seit der Sicherheitsprüfung:
-
-- Falsches Tresor-Passwort: Versuche laufen einzeln nacheinander. Ab dem fünften falschen Passwort in Folge ist das Entsperren
-  gesperrt, zuerst eine Minute, mit jedem weiteren falschen Passwort doppelt so lange, höchstens eine Stunde. Nur das richtige
-  Passwort setzt den Zähler zurück. Der Zähler liegt im lokalen Speicher der Erweiterung (eine Sperre oder ein Neustart des
-  Browsers leert den Sitzungsspeicher und würde ihn sonst zurücksetzen). Wer den lokalen Speicher der Erweiterung schreiben kann,
-  kann den Zähler löschen; ein Server, der den gewickelten Schlüssel tauscht, kann die Person über die Bremse bis zu einer Stunde
-  aussperren.
-- Ein gespeichertes Passwort bleibt bei seiner Login-Adresse und seinen Seiten: Wer eines von beiden ändert, gibt das Passwort neu
-  ein. Ein leeres Passwortfeld behält das gespeicherte nur, wenn beides gleich bleibt.
-- Ein Formular, dessen eigene Adresse (`action`) oder dessen Absende-Knopf (`formaction`) auf einen anderen Ursprung zeigt, wird nicht
-  ausgefüllt, auch nicht im Probelauf. Eine `javascript:`-Adresse zählt als anderer Ursprung. Nicht erfasst: Seiten, die das
-  Formular per Skript an einen anderen Ort senden; Ziele auf demselben Ursprung, die Eingaben veröffentlichen (etwa ein Such- oder
-  Kommentar-Endpunkt); ein Passwortfeld ganz ohne Formular (ohne Skript sendet es nichts ab). Nebenwirkung: Ein echtes
-  Login-Formular, das an einen anderen Ursprung desselben Dienstes sendet, wird nicht ausgefüllt, und das wartende Ausfüllen endet
-  still.
-- Längen sind fest: Salt 16, Nonce 12, gewickelter Schlüssel 48 Bytes, Chiffrat eines Eintrags 17 bis 4096 Bytes. Ein Tresor mit
-  anderen Schlüssel-Längen gilt als Server-Fehler. Ein Eintrag mit anderen Längen bleibt sichtbar ("nicht lesbar") und lässt sich
-  ersetzen oder löschen. Gesendet wird nie etwas mit anderen Längen. Eine Anmeldung, die zu gross für einen Eintrag ist, wird
-  abgelehnt, bevor bei Distill ein Platz reserviert wird. Nicht begrenzt: Anzahl der Einträge und Gesamtgrösse einer Antwort.
-- Liegen für einen Dienst zwei Einträge vor, wird nicht gespeichert, bis einer gelöscht ist. Gelesen wird weiter der erste.
-
-Was die Erweiterung dem Server glauben muss (angenommene Risiken):
-
-- Einen älteren Stand erkennt sie nicht. Liefert der Server einen früheren Eintrag (altes Passwort, alte Login-Adresse, alte Seiten)
-  oder zwei Einträge für denselben Dienst, entschlüsseln beide gültig; es gilt der erste. Das Design nimmt den Rückfall auf einen
-  älteren Gesamtstand hin; für einzelne Einträge gilt dasselbe.
-- Das Geräte-Token darf nicht nur lesen, sondern auch den gewickelten Schlüssel und Einträge überschreiben und löschen. Es liegt in
-  `chrome.storage.local`; dieser Speicher ist laut Chrome-Dokumentation standardmässig auch für Content-Scripts der Erweiterung
-  sichtbar. Die Erweiterung schliesst ihn deshalb bei jedem Start des Service Workers für alles ausser ihren eigenen Seiten
-  (`setAccessLevel` mit `TRUSTED_CONTEXTS`); ob das im Browser greift, zeigt die Abnahme. Wer das Token hat, bekommt nur
-  Verschlüsseltes, kann den Tresor aber zerstören und das Tresor-Passwort offline raten.
-- Host-Freigaben bleiben nach "Verbindung trennen" und nach dem Löschen einer Anmeldung bestehen; die Person entzieht sie in den
-  Einstellungen der Erweiterung. Eine Freigabe gilt für alle Ports des Hosts.
-- Lokaler Betrieb über `http://localhost` oder `http://127.0.0.1`: Übernimmt ein anderes Programm auf diesem Computer den Port von
-  Distill, erhält es das Geräte-Token und gilt für die Erweiterung als Distill-Seite. Es bekommt damit Verschlüsseltes und kann Links
-  vorschlagen, aber keine Anmeldung lesen.
-
-Für die Abnahme (E3) zusätzlich offen:
-
-- Der nachgeholte Klick ist nicht vertrauenswürdig (`isTrusted` ist falsch). Ob Chrome und Edge den Link dann noch in einem neuen Tab
-  öffnen, hängt an der Nutzeraktivierung des echten Klicks (rund fünf Sekunden) und wurde ohne Browser nicht geprüft.
-- Ob `scripting.executeScript` sofort endet, wenn das Dokument während des Probelaufs wegnavigiert. Sonst wartet das nächste
-  Dokument bis zu acht Sekunden auf sein Ausfüllen.
-- Anmeldeformulare, die eine Seite ohne Navigation einblendet (nur Verlaufseintrag), löst kein neues Dokument aus. Dort greift nur
-  "Diesen Tab ausfüllen" (Symbol oder Alt+Umschalt+L).

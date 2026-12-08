@@ -52,6 +52,7 @@ Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.
 
 - **Slack, Telegram:** öffnet die Nachricht in der App im Web. Bei Telegram nur für Nachrichten in einer Supergruppe.
 - **Microsoft (Outlook.com, Hotmail, Microsoft 365):** öffnet genau die Mail in Outlook im Web, sobald du beim Postfach (Seite «Einstellungen», Bereich «Konten») das Symbol «Öffnen in Outlook einrichten» benutzt hast; dort steht auch, ob es schon eingerichtet ist, und «neu einrichten», wenn Microsoft die Erlaubnis zurückgezogen hat. Der Dialog zeigt wie bei der Microsoft-Anmeldung einen Code und eine Adresse; zeigt Microsoft beim ersten Durchgang «invalid_request» und «redirect_uri», gibst du denselben Code noch einmal ein. Dafür erteilst du einmal die zusätzliche Erlaubnis «Read user basic mail» (`Mail.ReadBasic`): Sie erlaubt das Lesen der Angaben deiner Mails, nicht des Textes, der Vorschau und der Anhänge; Distill fragt damit nur beim Klick die Web-Adresse dieser einen Mail ab. Outlook markiert die Mail dort als gelesen.
+- **Bestätigte Dienst-Mails (GitHub, Instagram usw., siehe «Erkannte Dienste in Mails»):** das Symbol öffnet die feste Einstiegsseite des Dienstes, nicht die Mail; daneben steht ein kleines Briefumschlag-Symbol «Mail öffnen», das die Mail öffnet, wie es für den jeweiligen Anbieter in dieser Liste steht. Eine unbestätigte oder als Fälschung erkannte Dienst-Mail öffnet weiter die Mail.
 - **Gmail:** öffnet eine Gmail-Suche, deren Ergebnis die Mail ist (ein Klick mehr).
 - **GMX, WEB.DE, iCloud:** öffnet nur die Startseite des Postfachs, nicht die Mail.
 - **Andere Anbieter (auch Hostpoint, Bluewin):** kein Symbol.
@@ -259,6 +260,16 @@ Distill keine Mail: Mails der elf Dienste mit erkannter Absenderadresse sind nor
 tragen Kennzeichen einer Massenmail (zum Beispiel einen Abmeldelink), dann entscheidet die Vorprüfung auf Massenmail. Wie viele
 Mails einen dieser Dienste nennen, steht in den Zählern des Laufs (`serviceUnverified`); die Weboberfläche zeigt diese Zahl noch
 nicht.
+
+## Kanal-Tresor (Browser-Erweiterung)
+
+Der Kanal-Tresor bewahrt die Web-Anmeldungen der Dienste auf, deren Nachrichten Distill zeigt (GitHub, Instagram, Slack und weitere),
+verschlüsselt mit einem eigenen Tresor-Passwort in der Browser-Erweiterung «Distill Kanal-Tresor» (Chrome oder Edge am PC). Ein Klick auf
+«Öffnen» in einer Notiz öffnet den Dienst und füllt das Anmeldeformular einmal aus; auf «Anmelden» klickst du selbst. Distill speichert
+nur Verschlüsseltes und kann keine Anmeldung lesen; vergisst du das Tresor-Passwort, ist der Tresor verloren. Die Erweiterung gehört zum
+Quellcode (Ordner `Klacks.Distill.Extension`, ohne Store). Einrichtung, Alltag, Grenzen und Risiken:
+[`docs/channel-vault.md`](docs/channel-vault.md); Bau und Aufbau der Erweiterung:
+[`Klacks.Distill.Extension/README.md`](Klacks.Distill.Extension/README.md); die Routen stehen in [`docs/api.md`](docs/api.md).
 
 ## Passwort vergessen
 
