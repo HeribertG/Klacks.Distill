@@ -13,9 +13,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// </summary>
 internal static class ProviderBaseUrlRule
 {
-    internal const char PathSeparator = '/';
-    internal const char QueryStart = '?';
-    internal const char FragmentStart = '#';
+    private const char PathSeparator = '/';
+    private const char QueryStart = '?';
+    private const char FragmentStart = '#';
 
     /// <param name="baseUrl">The endpoint as sent</param>
     /// <param name="requiresApiKey">Whether the provider will need a key</param>
@@ -33,6 +33,35 @@ internal static class ProviderBaseUrlRule
             return null;
         }
 
+        return WithTrailingSlash(uri);
+    }
+
+    /// <summary>
+    /// The rule for the one host of a container network that may be reached over plain http (the speech service of a company server):
+    /// plain http only, no user info, no query, no fragment, and the host must be the internal host; the result must fit the column.
+    /// </summary>
+    /// <param name="url">The address as configured</param>
+    /// <param name="isInternalHost">Tells whether a host is the configured internal host</param>
+    /// <returns>The normalised address, or null when it is refused</returns>
+    internal static string? NormalizeInternalHttp(string? url, Func<string, bool> isInternalHost)
+    {
+        var trimmed = url?.Trim();
+        if (string.IsNullOrEmpty(trimmed)
+            || trimmed.Contains(QueryStart)
+            || trimmed.Contains(FragmentStart)
+            || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttp
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !isInternalHost(uri.DnsSafeHost))
+        {
+            return null;
+        }
+
+        return WithTrailingSlash(uri);
+    }
+
+    private static string? WithTrailingSlash(Uri uri)
+    {
         var normalized = uri.AbsoluteUri.EndsWith(PathSeparator) ? uri.AbsoluteUri : uri.AbsoluteUri + PathSeparator;
         return normalized.Length <= FieldLimits.UrlLength ? normalized : null;
     }

@@ -52,4 +52,24 @@ public class ProviderBaseUrlRuleTests
         ProviderBaseUrlRule.Normalize(exactlyFitting, true, true).ShouldBe(exactlyFitting + "/");
         ProviderBaseUrlRule.Normalize(tooLongOnceSlashed, true, true).ShouldBeNull();
     }
+
+    [TestCase("http://distill-stt:8000", "http://distill-stt:8000/")]
+    [TestCase(" http://distill-stt:8000/base ", "http://distill-stt:8000/base/")]
+    public void An_internal_http_address_of_the_internal_host_is_normalised(string url, string expected) =>
+        ProviderBaseUrlRule.NormalizeInternalHttp(url, host => host == "distill-stt").ShouldBe(expected);
+
+    [TestCase("http://other:8000")]
+    [TestCase("https://distill-stt:8000")]
+    [TestCase("http://user:pw@distill-stt:8000")]
+    [TestCase("http://distill-stt:8000/?a=1")]
+    [TestCase("http://distill-stt:8000/#x")]
+    [TestCase("")]
+    [TestCase(null)]
+    public void An_internal_http_address_that_breaks_the_rule_is_refused(string? url) =>
+        ProviderBaseUrlRule.NormalizeInternalHttp(url, host => host == "distill-stt").ShouldBeNull();
+
+    [Test]
+    public void An_internal_http_address_longer_than_the_column_is_refused() =>
+        ProviderBaseUrlRule.NormalizeInternalHttp("http://distill-stt:8000/" + new string('a', FieldLimits.UrlLength), _ => true)
+            .ShouldBeNull();
 }

@@ -32,8 +32,8 @@ public sealed partial class SpeechServiceOptions
     public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
 
     /// <summary>
-    /// The one host of a container network that may be reached over plain http (for example <c>distill-stt</c>): a single DNS label,
-    /// only together with <see cref="ApiKey"/>. Empty: only https or this machine.
+    /// The one host of a container network that may be reached over plain http (for example <c>distill-stt</c>): a single DNS label in
+    /// lower case, not punycode, only together with <see cref="ApiKey"/>. Empty: only https or this machine.
     /// </summary>
     public string? InternalServiceHost { get; set; }
 
@@ -42,7 +42,8 @@ public sealed partial class SpeechServiceOptions
     /// service host.
     /// </summary>
     public string? NormalizedLocalSttUrl =>
-        ProviderBaseUrlRule.Normalize(LocalSttUrl, requiresApiKey: true, hasApiKey: false) ?? NormalizedInternalUrl();
+        ProviderBaseUrlRule.Normalize(LocalSttUrl, requiresApiKey: true, hasApiKey: false)
+        ?? ProviderBaseUrlRule.NormalizeInternalHttp(LocalSttUrl, IsInternalServiceHost);
 
     /// <summary>True when the host is the configured internal service host and a key is set.</summary>
     /// <param name="host">The host of a speech address</param>
@@ -52,25 +53,6 @@ public sealed partial class SpeechServiceOptions
         && InternalHostPattern().IsMatch(InternalServiceHost)
         && string.Equals(host, InternalServiceHost, StringComparison.OrdinalIgnoreCase);
 
-    private string? NormalizedInternalUrl()
-    {
-        var trimmed = LocalSttUrl?.Trim();
-        if (string.IsNullOrEmpty(trimmed)
-            || trimmed.Contains(ProviderBaseUrlRule.QueryStart)
-            || trimmed.Contains(ProviderBaseUrlRule.FragmentStart)
-            || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
-            || uri.Scheme != Uri.UriSchemeHttp
-            || !string.IsNullOrEmpty(uri.UserInfo)
-            || !IsInternalServiceHost(uri.DnsSafeHost))
-        {
-            return null;
-        }
-
-        return uri.AbsoluteUri.EndsWith(ProviderBaseUrlRule.PathSeparator)
-            ? uri.AbsoluteUri
-            : uri.AbsoluteUri + ProviderBaseUrlRule.PathSeparator;
-    }
-
-    [GeneratedRegex("^[a-z][a-z0-9-]{0,62}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^(?!xn--)[a-z][a-z0-9-]{0,62}$", RegexOptions.CultureInvariant)]
     private static partial Regex InternalHostPattern();
 }

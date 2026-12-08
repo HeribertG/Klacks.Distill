@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Domain.Constants;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Application;
@@ -50,6 +51,18 @@ public class SpeechServiceOptionsTests
     [TestCase("http://user:pw@distill-stt:8000", "distill-stt", "k")]
     [TestCase("http://distill-stt:8000/?a=1", "distill-stt", "k")]
     [TestCase("http://distill-stt:8000", "", "k")]
+    [TestCase("http://distill-stt.:8000", "distill-stt", "k")]
+    [TestCase("http://Distill-Stt:8000", "Distill-Stt", "k")]
+    [TestCase("http://distill-stt:8000", "Distill-Stt", "k")]
+    [TestCase("http://xn--stt-5qa:8000", "xn--stt-5qa", "k")]
+    [TestCase("http://distill-stt:8000/#x", "distill-stt", "k")]
     public void Anything_else_stays_refused(string url, string host, string? key) =>
         new SpeechServiceOptions { LocalSttUrl = url, InternalServiceHost = host, ApiKey = key }.NormalizedLocalSttUrl.ShouldBeNull();
+
+    [Test]
+    public void An_internal_address_longer_than_the_column_is_refused() =>
+        new SpeechServiceOptions
+        {
+            LocalSttUrl = "http://distill-stt:8000/" + new string('a', FieldLimits.UrlLength), InternalServiceHost = "distill-stt", ApiKey = "k",
+        }.NormalizedLocalSttUrl.ShouldBeNull();
 }
