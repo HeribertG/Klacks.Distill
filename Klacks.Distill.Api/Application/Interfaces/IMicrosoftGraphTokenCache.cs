@@ -24,4 +24,9 @@ public interface IMicrosoftGraphTokenCache
     void Store(Guid accountId, string accessToken, int? expiresInSeconds, string usedProtectedSecret);
 
     void Forget(Guid accountId);
+
+    /// <summary>
+    /// Drops the tokens of all accounts: the application id they were issued for no longer applies.
+    /// </summary>
+    void Clear();
 }

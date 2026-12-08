@@ -357,6 +357,13 @@ describe('AccountsCardComponent', () => {
       expect(textOf(cells(rows()[0])[4])).toBe('Microsoft could not be reached at the last pass');
     });
 
+    it('points to "Advanced" when Microsoft rejected the application id at the last pass', async () => {
+      await open([account({ lastError: 'MicrosoftSignInAppRejected' })]);
+
+      expect(textOf(cells(rows()[0])[4])).toBe('Microsoft rejects the application id, see "Advanced"');
+      expect(cells(rows()[0])[4].querySelector('.state.attention')).not.toBeNull();
+    });
+
     it('says plainly that something went wrong for an unknown last error and keeps the type name as small print', async () => {
       await open([account({ lastError: 'ImapProtocolException' })]);
 
@@ -433,6 +440,7 @@ describe('AccountsCardComponent', () => {
       ['SignInRequired', 'The Microsoft sign-in of this mailbox has expired.'],
       ['SignInNotConfigured', 'The Microsoft sign-in is switched off on this installation'],
       ['SignInServiceUnreachable', "Microsoft's sign-in service cannot be reached right now."],
+      ['SignInAppRejected', 'If your own application id is entered under Settings › Accounts › "Advanced", check it there'],
     ])('puts %s in plain words and marks it as not working', async (kind, text) => {
       await open();
 

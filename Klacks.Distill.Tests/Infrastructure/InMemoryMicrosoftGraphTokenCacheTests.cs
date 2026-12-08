@@ -32,6 +32,21 @@ public class InMemoryMicrosoftGraphTokenCacheTests
     }
 
     [Test]
+    public void Clear_drops_the_graph_tokens_of_all_accounts()
+    {
+        var graph = new InMemoryMicrosoftGraphTokenCache(new AdjustableTimeProvider(Now));
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        graph.Store(first, "graph-token", 3600, "source-secret");
+        graph.Store(second, "other-graph-token", 3600, "other-secret");
+
+        graph.Clear();
+
+        graph.TryGet(first).ShouldBeNull();
+        graph.TryGet(second).ShouldBeNull();
+    }
+
+    [Test]
     public void A_graph_token_inside_the_safety_margin_is_not_given_out()
     {
         var time = new AdjustableTimeProvider(Now);

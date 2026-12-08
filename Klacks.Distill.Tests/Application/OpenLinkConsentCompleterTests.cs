@@ -116,6 +116,7 @@ public class OpenLinkConsentCompleterTests
 
     [TestCase(MicrosoftTokenRefreshKind.Rejected)]
     [TestCase(MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(MicrosoftTokenRefreshKind.ClientRejected)]
     public async Task A_refresh_token_that_gives_no_imap_token_keeps_the_old_secret(MicrosoftTokenRefreshKind kind)
     {
         var account = await AddAsync();

@@ -28,6 +28,11 @@ public interface IMicrosoftAccessTokenCache
     void Forget(Guid accountId);
 
     /// <summary>
+    /// Drops the tokens of all accounts: the application id they were issued for no longer applies. The locks are not affected.
+    /// </summary>
+    void Clear();
+
+    /// <summary>
     /// Waits until no other caller holds the lock of this account and returns a lease that releases it when disposed (disposing
     /// twice is harmless). Different accounts never wait for each other. A cancelled wait throws and leaves nothing behind.
     /// </summary>

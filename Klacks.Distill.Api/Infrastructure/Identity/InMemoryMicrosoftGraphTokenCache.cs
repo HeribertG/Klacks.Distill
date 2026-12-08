@@ -67,6 +67,14 @@ public sealed class InMemoryMicrosoftGraphTokenCache(TimeProvider timeProvider) 
         }
     }
 
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _tokens.Clear();
+        }
+    }
+
     private sealed class CachedGraphToken(string accessToken, string usedProtectedSecret, DateTimeOffset usableUntil)
     {
         internal string AccessToken { get; } = accessToken;

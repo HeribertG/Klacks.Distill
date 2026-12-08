@@ -4,6 +4,7 @@ export const KNOWN_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   SignInRequired: 'last-error.sign-in-required',
   MicrosoftSignInNotConfigured: 'last-error.sign-in-not-configured',
   MicrosoftSignInUnreachable: 'last-error.sign-in-unreachable',
+  MicrosoftSignInAppRejected: 'last-error.sign-in-app-rejected',
   SocketException: 'last-error.server-unreachable',
   TimeoutException: 'last-error.server-unreachable',
   IOException: 'last-error.server-unreachable',

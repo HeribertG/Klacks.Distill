@@ -18,8 +18,8 @@ namespace Klacks.Distill.Api.Infrastructure.Identity;
 /// the settings, and redirects are not followed. Only 200, 400 and 401 answers are read (OAuth errors come as 400, an error of the
 /// application itself may come as 401); every other status, a network failure, a timeout or an unreadable answer is a failure (a poll
 /// reports it as unavailable, not as final). <c>invalid_client</c> and <c>unauthorized_client</c> (400 or 401) mean Microsoft rejected
-/// the configured application: start and poll report it as client rejected (final), a refresh as a failure that does not ask for a new
-/// sign-in. Any other 401 is no usable answer. The scope is one of two fixed constants (the Outlook IMAP scope or the Graph
+/// the configured application: start and poll report it as client rejected (final), a refresh as client rejected too, which does not
+/// ask for a new sign-in. Any other 401 is no usable answer. The scope is one of two fixed constants (the Outlook IMAP scope or the Graph
 /// <c>Mail.ReadBasic</c> scope), never free text. For the Graph refresh only, <c>consent_required</c> also counts as rejected (the
 /// optional consent is missing or withdrawn); the mailbox refresh keeps its mapping. Log lines carry the operation, the HTTP status,
 /// the exception type or the result kind;
@@ -193,7 +193,12 @@ public sealed class MicrosoftTokenClient(
                 : MicrosoftTokenRefreshResult.Refreshed(tokens);
         }
 
-        if (reply.StatusCode == HttpStatusCode.Unauthorized || IsClientRejected(reply))
+        if (IsClientRejected(reply))
+        {
+            return MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.ClientRejected);
+        }
+
+        if (reply.StatusCode == HttpStatusCode.Unauthorized)
         {
             return MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed);
         }

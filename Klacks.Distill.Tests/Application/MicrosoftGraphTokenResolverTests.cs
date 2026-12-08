@@ -130,11 +130,12 @@ public class MicrosoftGraphTokenResolverTests
         await _tokenClient.DidNotReceiveWithAnyArgs().RefreshForGraphAsync(default!, default);
     }
 
-    [Test]
-    public async Task A_failed_refresh_is_unavailable_and_changes_nothing()
+    [TestCase(MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(MicrosoftTokenRefreshKind.ClientRejected)]
+    public async Task A_failed_refresh_is_unavailable_and_changes_nothing(MicrosoftTokenRefreshKind kind)
     {
         var account = await AddAsync(MailOpenLinkState.Enabled);
-        GraphRefreshAnswers(MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.Failed));
+        GraphRefreshAnswers(MicrosoftTokenRefreshResult.Of(kind));
 
         (await _resolver.ResolveAsync(account, CancellationToken.None)).Status.ShouldBe(GraphTokenStatus.Unavailable);
         _repository.Read(account.Id).MailOpenLinkState.ShouldBe(MailOpenLinkState.Enabled);

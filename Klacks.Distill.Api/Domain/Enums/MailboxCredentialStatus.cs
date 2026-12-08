@@ -3,7 +3,8 @@
 namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
-/// Whether the credential of an account could be produced, and if not, why.
+/// Whether the credential of an account could be produced, and if not, why. <see cref="SignInAppRejected"/>: Microsoft rejected the
+/// application id at a refresh; the stored sign-in is kept, the id has to be corrected.
 /// </summary>
 public enum MailboxCredentialStatus
 {
@@ -12,4 +13,5 @@ public enum MailboxCredentialStatus
     SignInRequired = 2,
     SignInNotConfigured = 3,
     SignInServiceUnreachable = 4,
+    SignInAppRejected = 5,
 }

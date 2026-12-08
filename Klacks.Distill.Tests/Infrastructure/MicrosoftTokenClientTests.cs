@@ -224,10 +224,10 @@ public class MicrosoftTokenClientTests
 
     [TestCase(HttpStatusCode.BadRequest, "invalid_grant", MicrosoftTokenRefreshKind.Rejected)]
     [TestCase(HttpStatusCode.BadRequest, "interaction_required", MicrosoftTokenRefreshKind.Rejected)]
-    [TestCase(HttpStatusCode.BadRequest, "invalid_client", MicrosoftTokenRefreshKind.Failed)]
-    [TestCase(HttpStatusCode.Unauthorized, "invalid_client", MicrosoftTokenRefreshKind.Failed)]
-    [TestCase(HttpStatusCode.BadRequest, "unauthorized_client", MicrosoftTokenRefreshKind.Failed)]
-    [TestCase(HttpStatusCode.Unauthorized, "unauthorized_client", MicrosoftTokenRefreshKind.Failed)]
+    [TestCase(HttpStatusCode.BadRequest, "invalid_client", MicrosoftTokenRefreshKind.ClientRejected)]
+    [TestCase(HttpStatusCode.Unauthorized, "invalid_client", MicrosoftTokenRefreshKind.ClientRejected)]
+    [TestCase(HttpStatusCode.BadRequest, "unauthorized_client", MicrosoftTokenRefreshKind.ClientRejected)]
+    [TestCase(HttpStatusCode.Unauthorized, "unauthorized_client", MicrosoftTokenRefreshKind.ClientRejected)]
     [TestCase(HttpStatusCode.Unauthorized, "invalid_grant", MicrosoftTokenRefreshKind.Failed)]
     [TestCase(HttpStatusCode.InternalServerError, "server_error", MicrosoftTokenRefreshKind.Failed)]
     [TestCase(HttpStatusCode.Found, "redirect", MicrosoftTokenRefreshKind.Failed)]
@@ -283,6 +283,21 @@ public class MicrosoftTokenClientTests
         var handler = new RecordingHttpMessageHandler(HttpStatusCode.BadRequest, ErrorAnswer(error));
 
         (await CreateClient(handler).RefreshForGraphAsync(RefreshToken, CancellationToken.None)).Kind.ShouldBe(MicrosoftTokenRefreshKind.Rejected);
+        LogShowsNoSecret();
+    }
+
+    [TestCase(HttpStatusCode.BadRequest, "invalid_client")]
+    [TestCase(HttpStatusCode.BadRequest, "unauthorized_client")]
+    [TestCase(HttpStatusCode.Unauthorized, "invalid_client")]
+    [TestCase(HttpStatusCode.Unauthorized, "unauthorized_client")]
+    public async Task A_graph_refresh_whose_application_microsoft_rejects_is_a_client_rejection(HttpStatusCode statusCode, string error)
+    {
+        var handler = new RecordingHttpMessageHandler(statusCode, ErrorAnswer(error));
+
+        var result = await CreateClient(handler).RefreshForGraphAsync(RefreshToken, CancellationToken.None);
+
+        result.Kind.ShouldBe(MicrosoftTokenRefreshKind.ClientRejected);
+        result.Tokens.ShouldBeNull();
         LogShowsNoSecret();
     }
 

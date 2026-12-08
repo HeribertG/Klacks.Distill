@@ -171,6 +171,23 @@ public class MailboxCredentialResolverTests
     }
 
     [Test]
+    public async Task A_refresh_whose_application_microsoft_rejects_reports_the_rejected_application_and_asks_for_no_new_sign_in()
+    {
+        var account = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken));
+        RefreshAnswers(RefreshToken, MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.ClientRejected));
+
+        var resolution = await CreateResolver().ResolveAsync(account, CancellationToken.None);
+
+        resolution.Status.ShouldBe(MailboxCredentialStatus.SignInAppRejected);
+        resolution.Credential.ShouldBeNull();
+        _cache.TokenCount.ShouldBe(0);
+        _cache.LockCount.ShouldBe(0);
+        await _accounts.DidNotReceiveWithAnyArgs().MarkNeedsSignInAsync(default, default!, default);
+        await _accounts.DidNotReceiveWithAnyArgs().SaveRotatedSecretAsync(default, default!, default!, default);
+        LogShowsNoSecret();
+    }
+
+    [Test]
     public async Task A_rotated_refresh_token_is_saved_only_against_the_secret_the_refresh_used_and_a_superseded_account_gets_no_token()
     {
         var account = NewAccount(SourceAuthKind.MicrosoftOAuth, _protector.Protect(RefreshToken));

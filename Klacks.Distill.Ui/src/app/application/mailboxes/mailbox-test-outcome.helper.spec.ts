@@ -34,6 +34,7 @@ describe('toOutcome', () => {
     ['SignInRequired', 'connection-test.kind.sign-in-required'],
     ['SignInNotConfigured', 'connection-test.kind.sign-in-not-configured'],
     ['SignInServiceUnreachable', 'connection-test.kind.sign-in-service-unreachable'],
+    ['SignInAppRejected', 'connection-test.kind.sign-in-app-rejected'],
   ])('gives %s its own sentence and marks it as not working', (kind, key) => {
     expect(toOutcome(answer(kind))).toEqual({ key, ok: false, messageCount: null });
   });

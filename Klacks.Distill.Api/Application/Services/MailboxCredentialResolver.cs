@@ -19,7 +19,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// writes are conditional on the stored secret the refresh used: when a new sign-in replaced it meanwhile (or the account is gone),
 /// nothing is written, nothing is cached and the call reports a transient failure, so the next pass starts from the new secret.
 /// When Microsoft rejects the refresh token, the cached token is dropped and the account is marked as needing a new sign-in; it is
-/// not refreshed again until then. A refresh token that can no longer be decrypted (lost key ring) also asks for a new sign-in, but
+/// not refreshed again until then. When Microsoft rejects the application id itself, the account reports that and keeps its sign-in:
+/// nothing is marked, and the next call refreshes again. A refresh token that can no longer be decrypted (lost key ring) also asks for a new sign-in, but
 /// without setting the flag, because Microsoft did not reject anything. An account deleted meanwhile is reported as unreadable. Log
 /// lines carry the account id only.
 /// A Slack account gets its decrypted user token (no cache, no refresh, no Microsoft configuration needed); while it needs a new token,
@@ -149,6 +150,12 @@ public sealed class MailboxCredentialResolver(
 
             logger.LogWarning("Source account {AccountId} needs a new Microsoft sign-in", accountId);
             return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInRequired);
+        }
+
+        if (refreshed.Kind == MicrosoftTokenRefreshKind.ClientRejected)
+        {
+            logger.LogWarning("Microsoft rejected the application id at the refresh of source account {AccountId}", accountId);
+            return MailboxCredentialResolution.Unresolved(MailboxCredentialStatus.SignInAppRejected);
         }
 
         if (refreshed.Kind != MicrosoftTokenRefreshKind.Refreshed || refreshed.Tokens is not { } tokens)

@@ -204,7 +204,7 @@ damit eine fremde Webseite Distill nicht über einen anderen Namen ansprechen ka
 `/api` und für jeden Schreibaufruf, damit sich die Oberfläche auch über einen Link aus einer Mail öffnen lässt. Der Ordner `wwwroot` ist nicht im Git.
 Die API kennt dafür zwei Aufrufe mehr: `POST /api/source-accounts/{id}/test` (Antwort: `ok`, `kind` und `messageCount`; `kind` ist
 `Connected`, `AuthenticationFailed`, `ServerUnreachable`, `TlsFailed`, `FolderNotFound`, `Failed`, `SignInRequired`,
-`SignInNotConfigured`, `SignInServiceUnreachable`, `SlackMissingScope`, `SlackRateLimited`, `TelegramFloodWait` oder `TelegramUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei
+`SignInNotConfigured`, `SignInServiceUnreachable`, `SignInAppRejected`, `SlackMissingScope`, `SlackRateLimited`, `TelegramFloodWait` oder `TelegramUnreachable`, nie ein Text vom Server) und `DELETE /api/source-accounts/{id}` (204, oder 404 bei
 unbekannter Id; bei einem Telegram-Konto bittet es Telegram vorher einmal, seine eigene Anmeldung zu beenden, und meldet im Header `X-Distill-Remote-Logout`, ob das geklappt hat). Aufzählungen erscheinen in der API als Text, nicht als Zahl.
 `POST /api/mailbox-settings/proposal` schlägt zu einer Mail-Adresse den Weg vor: Microsoft-Anmeldung (Outlook.com, Hotmail, Live, MSN), einen bekannten Anbieter aus einer eingebauten Liste (`docs/mailbox-providers.md`, mit Quelle und Datum je Eintrag) oder geraten `imap.<domain>` auf Port 993. Distill fragt dafür niemanden im Internet; ob ein Firmenpostfach bei Microsoft 365 liegt, sieht man der Adresse nicht an.
 `POST /api/source-accounts` legt kein zweites Passwort-Postfach für denselben Server und denselben Benutzernamen an (Gross- und Kleinschreibung und

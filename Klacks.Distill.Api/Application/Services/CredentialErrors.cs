@@ -16,6 +16,7 @@ internal static class CredentialErrors
         MailboxCredentialStatus.SignInRequired => SourceAccountErrors.SignInRequired,
         MailboxCredentialStatus.SignInNotConfigured => SourceAccountErrors.SignInNotConfigured,
         MailboxCredentialStatus.SignInServiceUnreachable => SourceAccountErrors.SignInServiceUnreachable,
+        MailboxCredentialStatus.SignInAppRejected => SourceAccountErrors.SignInAppRejected,
         _ => nameof(CryptographicException),
     };
 }

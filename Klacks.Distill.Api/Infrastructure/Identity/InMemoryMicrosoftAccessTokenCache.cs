@@ -89,6 +89,14 @@ public sealed class InMemoryMicrosoftAccessTokenCache(TimeProvider timeProvider)
         }
     }
 
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _tokens.Clear();
+        }
+    }
+
     public async Task<IDisposable> LockAsync(Guid accountId, CancellationToken cancellationToken)
     {
         AccountLock accountLock;

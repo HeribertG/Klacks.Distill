@@ -65,6 +65,23 @@ public class InMemoryMicrosoftAccessTokenCacheTests
     }
 
     [Test]
+    public async Task Clear_drops_the_tokens_of_all_accounts_and_leaves_a_held_lock_alone()
+    {
+        _cache.Store(AccountA, AccessToken, LifetimeSeconds);
+        _cache.Store(AccountB, AccessToken, LifetimeSeconds);
+        var lease = await _cache.LockAsync(AccountA, CancellationToken.None);
+
+        _cache.Clear();
+
+        _cache.TryGet(AccountA).ShouldBeNull();
+        _cache.TryGet(AccountB).ShouldBeNull();
+        _cache.TokenCount.ShouldBe(0);
+        _cache.LockCount.ShouldBe(1);
+        lease.Dispose();
+        _cache.LockCount.ShouldBe(0);
+    }
+
+    [Test]
     public async Task The_lock_of_one_account_lets_one_caller_in_at_a_time_and_is_removed_after_the_last_one()
     {
         var first = await _cache.LockAsync(AccountA, CancellationToken.None);

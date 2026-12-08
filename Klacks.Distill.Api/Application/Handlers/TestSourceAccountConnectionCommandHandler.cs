@@ -261,6 +261,7 @@ public sealed class TestSourceAccountConnectionCommandHandler(
             MailboxCredentialStatus.SignInRequired => SourceConnectionTestKind.SignInRequired,
             MailboxCredentialStatus.SignInNotConfigured => SourceConnectionTestKind.SignInNotConfigured,
             MailboxCredentialStatus.SignInServiceUnreachable => SourceConnectionTestKind.SignInServiceUnreachable,
+            MailboxCredentialStatus.SignInAppRejected => SourceConnectionTestKind.SignInAppRejected,
             _ => SourceConnectionTestKind.Failed,
         });
 }

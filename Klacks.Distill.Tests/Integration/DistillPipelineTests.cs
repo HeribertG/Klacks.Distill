@@ -1281,6 +1281,24 @@ public class DistillPipelineTests
     }
 
     [Test]
+    public async Task An_application_microsoft_rejects_is_recorded_as_such_without_asking_for_a_new_sign_in()
+    {
+        _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));
+        await _context.SaveChangesAsync();
+        _tokenClient.RefreshAsync(RefreshToken, Arg.Any<CancellationToken>())
+            .Returns(MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.ClientRejected));
+
+        await _pipeline.RunOnceAsync(CancellationToken.None);
+
+        _reader.ReadAccountIds.ShouldBe([AccountA]);
+        await using var check = TestDatabase.CreateContext();
+        var b = await check.SourceAccounts.SingleAsync(account => account.Id == AccountB);
+        b.NeedsSignIn.ShouldBeFalse();
+        b.LastError.ShouldBe(SourceAccountErrors.SignInAppRejected);
+        _protector.Unprotect(b.ProtectedSecret).ShouldBe(RefreshToken);
+    }
+
+    [Test]
     public async Task A_microsoft_account_without_a_configured_sign_in_is_recorded_and_microsoft_is_not_asked()
     {
         _context.SourceAccounts.Add(MicrosoftAccount(AccountB, "B", _protector.Protect(RefreshToken)));

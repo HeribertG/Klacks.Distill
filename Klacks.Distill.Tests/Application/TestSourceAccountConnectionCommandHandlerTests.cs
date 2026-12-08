@@ -150,6 +150,7 @@ public class TestSourceAccountConnectionCommandHandlerTests
     [TestCase(MailboxCredentialStatus.SignInRequired, SourceConnectionTestKind.SignInRequired)]
     [TestCase(MailboxCredentialStatus.SignInNotConfigured, SourceConnectionTestKind.SignInNotConfigured)]
     [TestCase(MailboxCredentialStatus.SignInServiceUnreachable, SourceConnectionTestKind.SignInServiceUnreachable)]
+    [TestCase(MailboxCredentialStatus.SignInAppRejected, SourceConnectionTestKind.SignInAppRejected)]
     public async Task A_credential_that_cannot_be_resolved_gives_its_own_kind_and_no_mailbox_is_contacted(
         MailboxCredentialStatus status, SourceConnectionTestKind expected)
     {

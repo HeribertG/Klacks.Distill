@@ -4,7 +4,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
 /// Values a pass writes to <c>LastError</c> of an account that was not read because its credential could not be produced. The
-/// owner scripts show a hint for each. An unreadable stored password keeps the earlier value, the type name
+/// owner scripts show a hint for each. <c>MicrosoftSignInAppRejected</c>: Microsoft rejected the application id when the stored
+/// sign-in of a Microsoft mailbox was renewed; the sign-in is kept. An unreadable stored password keeps the earlier value, the type name
 /// <c>CryptographicException</c>. For Slack accounts a pass also writes <c>SlackRateLimited</c> and <c>SlackSearchUnavailable</c>
 /// (warnings: the next pass tries again), <c>SlackMissingScope</c> and <c>SlackUnavailable</c>. For Telegram accounts a pass also
 /// writes <c>TelegramFloodWait</c> and <c>TelegramTimeLimit</c> (warnings: the next pass tries again), <c>TelegramUnreachable</c>, and
@@ -39,6 +40,7 @@ public static class SourceAccountErrors
     public const string SignInRequired = "SignInRequired";
     public const string SignInNotConfigured = "MicrosoftSignInNotConfigured";
     public const string SignInServiceUnreachable = "MicrosoftSignInUnreachable";
+    public const string SignInAppRejected = "MicrosoftSignInAppRejected";
     public const string SlackRateLimited = "SlackRateLimited";
     public const string SlackMissingScope = "SlackMissingScope";
     public const string SlackSearchUnavailable = "SlackSearchUnavailable";

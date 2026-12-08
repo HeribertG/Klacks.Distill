@@ -21,6 +21,7 @@ public class ChatReadErrorsTests
         [SourceAccountErrors.SignInRequired] = false,
         [SourceAccountErrors.SignInNotConfigured] = false,
         [SourceAccountErrors.SignInServiceUnreachable] = false,
+        [SourceAccountErrors.SignInAppRejected] = false,
         [SourceAccountErrors.SlackRateLimited] = false,
         [SourceAccountErrors.SlackMissingScope] = true,
         [SourceAccountErrors.SlackSearchUnavailable] = true,

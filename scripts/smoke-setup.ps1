@@ -157,6 +157,7 @@ function Get-ConnectionResultText {
         }
         'SignInRequired' { return 'Für dieses Postfach ist eine neue Anmeldung bei Microsoft nötig: Microsoft nimmt die gespeicherte Anmeldung nicht mehr an (zum Beispiel weil du den Zugriff in deinem Microsoft-Konto zurückgezogen hast oder sie abgelaufen ist), oder sie lässt sich nach einem Wechsel des Schlüsselspeichers nicht mehr lesen. Wähle in diesem Skript das Postfach und dann «a» (neu bei Microsoft anmelden). Notizen und Lesestand bleiben erhalten.' }
         'SignInNotConfigured' { return $microsoftNotConfiguredText }
+        'SignInAppRejected' { return 'Microsoft hat die Anwendungs-ID abgelehnt, mit der Distill die gespeicherte Anmeldung erneuert. Die Anmeldung selbst bleibt gültig. Meist ist eine eigene Anwendungs-ID falsch: Prüfe sie im Browser unter Einstellungen › Konten › «Erweitert» oder nimm dort «Standard verwenden».' }
         'SignInServiceUnreachable' { return 'Der Anmeldedienst von Microsoft war nicht erreichbar. Prüfe deine Internetverbindung und versuche es später noch einmal. Die gespeicherte Anmeldung bleibt gültig.' }
         default { return 'Der Verbindungstest hat eine Antwort geliefert, die dieses Skript nicht kennt. Vermutlich passen API und Skript nicht zusammen.' }
     }

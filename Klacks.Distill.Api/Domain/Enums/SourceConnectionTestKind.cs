@@ -6,7 +6,8 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// Outcome of a source connection test. Carries only the kind of failure, never a server reply. <see cref="SignInRequired"/> means
 /// the stored secret must be renewed: a new Microsoft sign-in, or a new Slack or Mastodon token. <see cref="SignInNotConfigured"/> and
 /// <see cref="SignInServiceUnreachable"/> concern Microsoft accounts only: the Microsoft sign-in is not configured, or Microsoft's
-/// sign-in service could not be reached. The two Slack kinds: the token lacks a scope of the manifest, or Slack rate-limited the check.
+/// sign-in service could not be reached. <see cref="SignInAppRejected"/> concerns them too: Microsoft rejected the application id
+/// when the stored sign-in was renewed (an own id under "Erweitert" is usually wrong); no new sign-in is asked for. The two Slack kinds: the token lacks a scope of the manifest, or Slack rate-limited the check.
 /// The two Mastodon kinds: the token lacks a scope Distill needs (<c>profile</c> or <c>read:notifications</c>), or the instance
 /// rate-limited the check. <see cref="DiscourseRateLimited"/>: the forum rate-limited the check. The two Misskey kinds:
 /// <see cref="MisskeyRateLimited"/>: the server rate-limited the check; <see cref="MisskeyChatUnavailable"/>: the notification part
@@ -43,4 +44,5 @@ public enum SourceConnectionTestKind
     DiscourseRateLimited = 23,
     MisskeyRateLimited = 24,
     MisskeyChatUnavailable = 25,
+    SignInAppRejected = 27,
 }

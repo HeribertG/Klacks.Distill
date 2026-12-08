@@ -52,6 +52,7 @@ describe('mailboxState', () => {
     ['SignInRequired', 'last-error.sign-in-required'],
     ['MicrosoftSignInNotConfigured', 'last-error.sign-in-not-configured'],
     ['MicrosoftSignInUnreachable', 'last-error.sign-in-unreachable'],
+    ['MicrosoftSignInAppRejected', 'last-error.sign-in-app-rejected'],
   ])('translates the known error value %s without any technical detail', (lastError, key) => {
     expect(mailboxState(account({ lastError }))).toEqual({ key, detail: null, needsAttention: true });
   });

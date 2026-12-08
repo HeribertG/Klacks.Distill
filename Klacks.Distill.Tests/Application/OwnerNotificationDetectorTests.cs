@@ -541,6 +541,7 @@ public class OwnerNotificationDetectorTests
         [SourceAccountErrors.SignInRequired] = Classification.SignInLost,
         [SourceAccountErrors.SignInNotConfigured] = Classification.FetchFailing,
         [SourceAccountErrors.SignInServiceUnreachable] = Classification.FetchFailing,
+        [SourceAccountErrors.SignInAppRejected] = Classification.FetchFailing,
         [SourceAccountErrors.SlackRateLimited] = Classification.Ignored,
         [SourceAccountErrors.SlackMissingScope] = Classification.Ignored,
         [SourceAccountErrors.SlackSearchUnavailable] = Classification.Ignored,
@@ -609,6 +610,7 @@ public class OwnerNotificationDetectorTests
             [MailboxCredentialStatus.SignInRequired] = Classification.SignInLost,
             [MailboxCredentialStatus.SignInNotConfigured] = Classification.FetchFailing,
             [MailboxCredentialStatus.SignInServiceUnreachable] = Classification.FetchFailing,
+            [MailboxCredentialStatus.SignInAppRejected] = Classification.FetchFailing,
         };
         Enum.GetValues<MailboxCredentialStatus>()
             .Where(status => status != MailboxCredentialStatus.Resolved)

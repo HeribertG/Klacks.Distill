@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Net.Http.Json;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Infrastructure.Identity;
@@ -21,6 +22,10 @@ public class MicrosoftSignInSettingsApiTests
     private const string OwnId = "22222222-2222-2222-2222-222222222222";
     private const string StartPath = "/api/microsoft-sign-ins";
     private const string ClientIdFieldFormat = "client_id={0}";
+    private const string CachedAccessToken = "cached-access-token-marker-9d1c";
+    private const string CachedGraphToken = "cached-graph-token-marker-4b7a";
+    private const string CachedSecret = "cached-secret-marker-2e6f";
+    private const int CachedLifetimeSeconds = 3600;
     private const string DeviceCodeAnswer =
         """{"device_code":"device-code-marker-7c2e","user_code":"USERCODE7","verification_uri":"https://microsoft.com/devicelogin","expires_in":900,"interval":5}""";
 
@@ -48,6 +53,18 @@ public class MicrosoftSignInSettingsApiTests
 
     private static MicrosoftSignInOptions Effective(DistillApiFactory factory) =>
         factory.Services.GetRequiredService<IOptions<MicrosoftSignInOptions>>().Value;
+
+    private IMicrosoftAccessTokenCache MailboxTokens() => _factory.Services.GetRequiredService<IMicrosoftAccessTokenCache>();
+
+    private IMicrosoftGraphTokenCache GraphTokens() => _factory.Services.GetRequiredService<IMicrosoftGraphTokenCache>();
+
+    private Guid CacheTokens()
+    {
+        var accountId = Guid.NewGuid();
+        MailboxTokens().Store(accountId, CachedAccessToken, CachedLifetimeSeconds);
+        GraphTokens().Store(accountId, CachedGraphToken, CachedLifetimeSeconds, CachedSecret);
+        return accountId;
+    }
 
     [Test]
     public async Task Without_a_session_the_settings_are_401()
@@ -97,14 +114,41 @@ public class MicrosoftSignInSettingsApiTests
         Effective(_factory).ClientId.ShouldBe(ConfiguredId);
     }
 
+    [Test]
+    public async Task An_own_id_drops_the_access_tokens_issued_for_the_earlier_id()
+    {
+        var accountId = CacheTokens();
+
+        (await _client.PutAsJsonAsync(Path, new { clientId = OwnId })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        MailboxTokens().TryGet(accountId).ShouldBeNull();
+        GraphTokens().TryGet(accountId).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Going_back_to_the_standard_drops_the_access_tokens_issued_for_the_own_id()
+    {
+        await _client.PutAsJsonAsync(Path, new { clientId = OwnId });
+        var accountId = CacheTokens();
+
+        (await _client.DeleteAsync(Path)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        MailboxTokens().TryGet(accountId).ShouldBeNull();
+        GraphTokens().TryGet(accountId).ShouldBeNull();
+    }
+
     [TestCase("")]
     [TestCase("has space")]
     [TestCase("semi;colon")]
     public async Task A_malformed_id_is_refused_and_nothing_changes(string malformed)
     {
+        var accountId = CacheTokens();
+
         (await _client.PutAsJsonAsync(Path, new { clientId = malformed })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         Effective(_factory).ClientId.ShouldBe(ConfiguredId);
+        MailboxTokens().TryGet(accountId).ShouldBe(CachedAccessToken);
+        GraphTokens().TryGet(accountId).ShouldNotBeNull().AccessToken.ShouldBe(CachedGraphToken);
     }
 
     [Test]
