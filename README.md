@@ -21,7 +21,7 @@ Lizenz: AGPL-3.0-only. Tests: `dotnet test` im Repository-Ordner.
 
 ## Weboberfläche
 
-Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.ps1` und `smoke-run.ps1` können: Passwort festlegen, Postfächer hinzufügen, Notizen lesen, KI einstellen, einen Abruf starten. Du brauchst dafür nur ein Skript: `start-distill.ps1` baut die Oberfläche (Ordner `Klacks.Distill.Ui`) selbst, wenn sie fehlt oder älter ist als ihr Quellcode, startet die API und öffnet danach den Browser.
+Mit der Weboberfläche machst du im Browser alles, was die Skripte `smoke-setup.ps1` und `smoke-run.ps1` können: Passwort festlegen, Postfächer hinzufügen, Notizen lesen, KI einstellen, einen Abruf starten. Du brauchst dafür nur ein Skript: `start-distill.ps1` baut die Oberfläche (Ordner `Klacks.Distill.Ui`) selbst, wenn sie fehlt oder älter ist als ihr Quellcode, startet die API und öffnet danach den Browser. Hast du nur die Oberfläche aktualisiert, genügt `update-distill-ui.ps1`: es baut nur die Oberfläche neu, während die API weiterläuft; danach lädst du die Seite im Browser neu (F5). Bringt ein Update auch Änderungen an der API, startest du `start-distill.ps1` neu.
 
 **Was du dafür brauchst**
 
