@@ -22,6 +22,7 @@ public sealed class UnrestrictedRouteGuardTests
         + "renew an existing account only when the guarded renewal start began them";
     private const string BudgetRaiseRefused =
         "the note language may change; a higher daily token budget is refused to a restricted session in the action (403, same mark)";
+    private const string DeviceToken = "device token only (vault extension); no session of any kind reaches it";
     private const string OpenPoint = "not on the owner's list of 2026-12-06; open point for the owner";
 
     private static readonly Dictionary<string, string> AllowList = new(StringComparer.Ordinal)
@@ -59,6 +60,11 @@ public sealed class UnrestrictedRouteGuardTests
         ["POST api/assistant/actions/{pendingId:guid}/confirm"] = NormalWork,
         ["DELETE api/assistant/actions/{pendingId:guid}"] = NormalWork,
         ["POST api/assistant/actions/log/{logId:guid}/undo"] = NormalWork,
+        ["POST api/vault/device/pair"] = Anonymous,
+        ["PUT api/vault/device/vault/key"] = DeviceToken,
+        ["POST api/vault/device/entries"] = DeviceToken,
+        ["PUT api/vault/device/entries/{id:guid}"] = DeviceToken,
+        ["DELETE api/vault/device/entries/{id:guid}"] = DeviceToken,
         ["POST api/channel-setup/auto-open"] = NormalWork,
         ["POST api/channel-setup/choose"] = NormalWork,
         ["POST api/channel-setup/skip/{kind}"] = NormalWork,

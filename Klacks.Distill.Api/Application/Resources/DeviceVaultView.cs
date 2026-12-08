@@ -7,8 +7,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <summary>
 /// The whole vault as the extension reads it: the vault id (present from the first read on), whether a vault password was set, the key
 /// version, the key-derivation parameters with the wrapped vault key (all null until a password was set, all present afterwards) and
-/// every entry, oldest first. The string form of this record shows the vault id, the state, the key version and the number of entries,
-/// never the bytes.
+/// every entry, oldest first. The string form of this record shows the vault id, the state and the key version, never the bytes and
+/// no entry.
 /// </summary>
 /// <param name="VaultId">The id the extension binds into every encryption</param>
 /// <param name="Initialized">True once a vault password was set</param>
@@ -34,8 +34,7 @@ public sealed record DeviceVaultView(
     {
         builder.Append(nameof(VaultId)).Append(" = ").Append(VaultId)
             .Append(", ").Append(nameof(Initialized)).Append(" = ").Append(Initialized)
-            .Append(", ").Append(nameof(KeyVersion)).Append(" = ").Append(KeyVersion)
-            .Append(", ").Append(nameof(Entries)).Append(" = ").Append(Entries.Count);
+            .Append(", ").Append(nameof(KeyVersion)).Append(" = ").Append(KeyVersion);
         return true;
     }
 }

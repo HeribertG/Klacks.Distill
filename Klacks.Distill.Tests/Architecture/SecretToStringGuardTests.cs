@@ -16,7 +16,7 @@ namespace Klacks.Distill.Tests.Architecture;
 /// Discourse (read and authorisation) or Misskey infrastructure prints a secret: for every record
 /// with a public string or <c>byte[]</c> member (property or field, settable, init-only or get-only with a backing field) whose name
 /// ends in Password, Token, Secret, ApiKey, Code, ApiHash, Session, SessionBase64, PhoneNumber, PhoneCodeHash, StoreKey, IdKey,
-/// StoreKeyBase64, LinkData, PairingCode, Phone, ProtectedKey, Nonce or PlainKey (directly, or on a class or
+/// StoreKeyBase64, LinkData, PairingCode, Phone, ProtectedKey, Nonce, PlainKey, Iv, Ciphertext, Salt or WrappedKey (directly, or on a class or
 /// record it holds), the generated <c>ToString()</c> must not contain a string member's value, and must not print a <c>byte[]</c>
 /// member at all (a record prints an array only by its type name, so the bytes themselves can never be matched; any printed form of
 /// the member is refused). A record that carries a secret overrides <c>PrintMembers</c> and leaves the secret out.
@@ -28,11 +28,17 @@ public class SecretToStringGuardTests
     private const string CloneMethodName = "<Clone>$";
     private const string BackingFieldFormat = "<{0}>k__BackingField";
     private const string PrintedMemberFormat = "{0} = ";
+    private const string VaultServiceName = "instagram";
+    private const string VaultKdfName = "PBKDF2-SHA256";
+    private const int VaultEntryVersion = 2;
+    private const int VaultKeyVersion = 3;
+    private const int VaultKdfIterations = 1_000_000;
 
     private static readonly string[] SecretSuffixes =
     [
         "Password", "Token", "Secret", "ApiKey", "Code", "ApiHash", "Session", "SessionBase64", "PhoneNumber", "PhoneCodeHash", "StoreKey",
-        "IdKey", "StoreKeyBase64", "LinkData", "PairingCode", "Phone", "ProtectedKey", "Nonce", "PlainKey",
+        "IdKey", "StoreKeyBase64", "LinkData", "PairingCode", "Phone", "ProtectedKey", "Nonce", "PlainKey", "Iv", "Ciphertext", "Salt",
+        "WrappedKey",
     ];
 
     private static readonly string[] ScannedNamespaces =
@@ -96,6 +102,35 @@ public class SecretToStringGuardTests
     }
 
     [Test]
+    public void The_guard_sees_the_vault_resources_that_carry_bytes()
+    {
+        SecretMembers(typeof(DeviceVaultView)).Select(member => member.Name).ShouldBe(["KdfSalt", "WrapIv", "WrappedKey"], ignoreOrder: true);
+        SecretMembers(typeof(DeviceVaultEntry)).Select(member => member.Name).ShouldBe(["Iv", "Ciphertext"], ignoreOrder: true);
+        SecretMembers(typeof(VaultOverview)).ShouldBeEmpty();
+        SecretMembers(typeof(VaultDeviceSummary)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void The_string_form_of_the_vault_view_and_its_entries_prints_no_nonce_salt_ciphertext_or_wrapped_key()
+    {
+        var bytes = Encoding.UTF8.GetBytes(Marker);
+        var entry = new DeviceVaultEntry(Guid.NewGuid(), VaultServiceName, VaultEntryVersion, bytes, bytes, DateTime.UtcNow);
+        var view = new DeviceVaultView(Guid.NewGuid(), true, VaultKeyVersion, VaultKdfName, VaultKdfIterations, bytes, bytes, bytes, [entry]);
+
+        foreach (var text in new[] { entry.ToString(), view.ToString() })
+        {
+            text.ShouldNotContain(Marker);
+            foreach (var member in new[] { "Iv", "Ciphertext", "KdfSalt", "WrapIv", "WrappedKey" })
+            {
+                text.ShouldNotContain(string.Format(PrintedMemberFormat, member));
+            }
+        }
+
+        entry.ToString().ShouldContain(VaultServiceName);
+        view.ToString().ShouldContain(nameof(DeviceVaultView.KeyVersion));
+    }
+
+    [Test]
     public void The_string_form_of_an_mcp_token_leaves_out_hash_suffix_and_label()
     {
         var token = new McpAccessToken { Label = Marker + "-label", TokenHash = Marker + "-hash", DisplaySuffix = Marker + "-suffix" };
@@ -108,6 +143,10 @@ public class SecretToStringGuardTests
     [TestCase(typeof(PrintedDeviceCode), true)]
     [TestCase(typeof(PrintedNonce), true)]
     [TestCase(typeof(PrintedProtectedKey), true)]
+    [TestCase(typeof(PrintedCiphertext), true)]
+    [TestCase(typeof(PrintedWrapIv), true)]
+    [TestCase(typeof(PrintedKdfSalt), true)]
+    [TestCase(typeof(HiddenWrappedKey), false)]
     [TestCase(typeof(HiddenDeviceCode), false)]
     [TestCase(typeof(PrintedByteSession), true)]
     [TestCase(typeof(PrintedByteSessionField), true)]
@@ -192,6 +231,17 @@ public class SecretToStringGuardTests
     private sealed record PrintedNonce(string Nonce);
 
     private sealed record PrintedProtectedKey(string ProtectedKey);
+
+    private sealed record PrintedCiphertext(byte[] Ciphertext);
+
+    private sealed record PrintedWrapIv(byte[] WrapIv);
+
+    private sealed record PrintedKdfSalt(byte[]? KdfSalt);
+
+    private sealed record HiddenWrappedKey(byte[]? WrappedKey)
+    {
+        private bool PrintMembers(StringBuilder builder) => false;
+    }
 
     private sealed record HiddenDeviceCode(string DeviceCode)
     {

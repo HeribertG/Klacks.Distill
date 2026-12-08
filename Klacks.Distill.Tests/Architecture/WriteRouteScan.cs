@@ -3,6 +3,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Presentation.Security;
+using Klacks.Distill.Api.Presentation.Vault;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -13,7 +14,8 @@ namespace Klacks.Distill.Tests.Architecture;
 /// <summary>
 /// Finds every write route (POST, PUT, DELETE, PATCH) of the controllers by reflection and resolves its policies with the real
 /// registration of the session (<see cref="SessionAuthenticationSetup.AddDistillSession"/>), so a route counts as guarded only when a
-/// policy really contains <see cref="UnrestrictedSessionRequirement"/>, whatever its name. What it does not see (re-review 2026-12-06):
+/// policy really contains <see cref="UnrestrictedSessionRequirement"/>, whatever its name. The vault's device policy is registered too, so
+/// a device route resolves; it never counts as unrestricted. What it does not see (re-review 2026-12-06):
 /// verbs given by <c>[AcceptVerbs]</c> or a <c>[Route]</c> on an action without an HTTP method attribute, actions a controller inherits
 /// (only <c>DeclaredOnly</c> methods are read), GET routes with a side effect, and endpoints outside the controllers (<c>MapMcp</c>
 /// and any other <c>Map*</c> call). A new route of such a form needs its own check.
@@ -30,7 +32,7 @@ public static partial class WriteRouteScan
 
     private static List<WriteRoute> Scan()
     {
-        using var services = new ServiceCollection().AddLogging().AddDistillSession().BuildServiceProvider();
+        using var services = new ServiceCollection().AddLogging().AddDistillSession().AddDistillVaultDeviceAuth().BuildServiceProvider();
         var policies = services.GetRequiredService<IAuthorizationPolicyProvider>();
         var routes = new List<WriteRoute>();
         foreach (var controller in typeof(SessionAuthenticationSetup).Assembly.GetTypes()

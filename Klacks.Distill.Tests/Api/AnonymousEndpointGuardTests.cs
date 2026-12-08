@@ -19,7 +19,8 @@ namespace Klacks.Distill.Tests.Api;
 /// (the only anonymous endpoint outside the session routes) and the protected <c>api/{**path}</c> fallback are part of the sweep. The
 /// MCP endpoint (exactly one, marked with <see cref="DistillMcpEndpointMetadata"/>) is not anonymous but needs its own token instead of
 /// the session and answers 404 while MCP is off, so the 401 sweep counts and skips it; <see cref="McpEndpointAuthTests"/> and
-/// <see cref="McpApplicationWiringTests"/> cover it.
+/// <see cref="McpApplicationWiringTests"/> cover it. The vault's device routes need a device token instead of the session; without any
+/// credential they answer 401 like every other route, so the sweep covers them unchanged; only the pairing is anonymous.
 /// </summary>
 [TestFixture]
 public partial class AnonymousEndpointGuardTests
@@ -39,6 +40,7 @@ public partial class AnonymousEndpointGuardTests
         "POST api/session/passkey/options",
         "POST api/session/passkey",
         "POST api/session/pending-changes/cancel",
+        "POST api/vault/device/pair",
         "GET {*path:nonfile}",
         "HEAD {*path:nonfile}",
     ];
