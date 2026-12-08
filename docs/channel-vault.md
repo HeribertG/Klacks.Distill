@@ -154,14 +154,17 @@ allein der entschlüsselte Eintrag. Die Adresse eines Notiz-Links baut der Disti
 sie pro Dienst gegen eine Host-Liste (`note-open-link.helper.ts`). Die Erweiterung verlässt sich darauf nicht: Die Adresse entscheidet
 nur, welche Seite sich öffnet.
 
-Stand der Oberfläche: Der Öffnen-Knopf hat drei Formen. Nur der direkte `https`-Link (`<a target="_blank">`) trägt das Attribut und
-erreicht den Tresor; der Programm-Link (`tg://`) und der Knopf, der die Adresse erst auf Anfrage holt (`<button>`, Outlook), tun es
-nicht. Bei einer bestätigten Dienst-Mail (`serviceAuthenticity` `Verified`) ist der Hauptlink die feste Einstiegsseite des Dienstes
-(`serviceEntryUrl` der Notiz, nur `https`; die Oberfläche prüft sie zusätzlich pro Dienst gegen eine Host-Liste) und trägt das Attribut
-mit dem Dienstschlüssel. Der Weg zur Mail wird zu einem kleinen Briefumschlag-Symbol «Mail öffnen» daneben; es trägt das Attribut nie
-(sein Ziel liegt nie in den Seiten des Eintrags). Eine unbestätigte oder als Fälschung erkannte Dienst-Mail öffnet wie bisher die
-Mail und trägt das Attribut nie. Bei Chat-Notizen trägt der direkte Link den Schlüssel der Plattform (`slack`, `mastodon`, `misskey`,
-`hackernews`, `discourse`).
+Stand der Oberfläche am 2026-12-08: Der Öffnen-Knopf hat drei Formen. Das Attribut `data-distill-vault-service` trägt nur der
+direkte `https`-Link (`<a target="_blank">`) und erreicht so den Tresor. Nie tragen es der Programm-Link (`tg://`), der Knopf, der die
+Adresse erst auf Anfrage holt (`<button>`, Outlook, samt seinem Ersatzlink), und das Briefumschlag-Symbol der Mail. Bei einer
+bestätigten Dienst-Mail (`serviceAuthenticity` `Verified`) ist der Hauptlink die feste Einstiegsseite des Dienstes (`serviceEntryUrl`
+der Notiz, nur `https`; die Oberfläche prüft den Host zusätzlich pro Dienst gegen `SERVICE_ENTRY_HOSTS`) und trägt das Attribut mit
+dem Dienstschlüssel. Sein Text sagt es ehrlich: «{Dienst} öffnen (die Seite des Dienstes, nicht die Mail)». Die Mail selbst öffnet
+das kleine Briefumschlag-Symbol daneben, mit dem Text, den die Mail sonst hat («Im Original öffnen (Outlook markiert die Mail dann als
+gelesen)», «In Gmail suchen (Gmail zeigt die Mail als Suchtreffer)» oder «Postfach öffnen (nur die Startseite, nicht die Mail)»).
+Eine unbestätigte oder als Fälschung erkannte Dienst-Mail öffnet wie bisher die Mail und trägt das Attribut nie. Bei Chat-Notizen
+trägt der direkte Link den Schlüssel der Plattform (`slack`, `mastodon`, `misskey`, `hackernews`, `discourse`). Dass Server,
+Erweiterung und Oberfläche dieselben Schlüssel, Zahlen und Hosts führen, sichern die Spiegel-Tests `VaultMirrorTests`.
 
 Ehrlich zu den Grenzen ("echter Klick"):
 
