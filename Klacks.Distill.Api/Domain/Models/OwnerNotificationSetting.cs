@@ -8,8 +8,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 
 /// <summary>
 /// The single row of <c>owner_notification_setting</c> (<see cref="SingleRowIds.OwnerNotificationSetting"/>): whether the owner wants
-/// the Telegram channel, the encrypted bot token and bot name, the paired chat, the message language, the link base, the channel
-/// state and the two dispatch times. No row means the defaults. The string form names the type and the channel state only, so a log
+/// the Telegram channel, the encrypted bot token and bot name, the paired chat, the message language, the channel
+/// state and the two dispatch times. <c>LinkBaseUrl</c> is a leftover column that is neither read nor written any more (the address of
+/// a link comes from the deployment). No row means the defaults. The string form names the type and the channel state only, so a log
 /// line or an exception that prints it never shows the token or the chat id.
 /// </summary>
 public class OwnerNotificationSetting

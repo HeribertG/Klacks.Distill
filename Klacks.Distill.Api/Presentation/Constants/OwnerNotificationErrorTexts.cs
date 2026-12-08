@@ -10,11 +10,9 @@ namespace Klacks.Distill.Api.Presentation.Constants;
 public static class OwnerNotificationErrorTexts
 {
     public const string LanguageKey = "Language";
-    public const string LinkBaseUrlKey = "LinkBaseUrl";
     public const string BotTokenKey = "BotToken";
 
     public const string LanguageNotAllowed = "The field Language is not an allowed language.";
-    public const string LinkBaseUrlNotAllowed = "The field LinkBaseUrl is not an allowed address.";
     public const string BotTokenNotAccepted = "The field BotToken is not a bot token the bot service accepts.";
 
     public const string BotUnreachable = "BotUnreachable";

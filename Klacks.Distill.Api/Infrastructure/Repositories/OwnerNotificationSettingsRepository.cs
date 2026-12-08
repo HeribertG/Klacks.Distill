@@ -24,12 +24,11 @@ public sealed class OwnerNotificationSettingsRepository(DistillDbContext context
             .FirstOrDefaultAsync(setting => setting.Id == SingleRowIds.OwnerNotificationSetting, cancellationToken)
         ?? new OwnerNotificationSetting { Id = SingleRowIds.OwnerNotificationSetting };
 
-    public Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, string? linkBaseUrl, CancellationToken cancellationToken) =>
+    public Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, CancellationToken cancellationToken) =>
         WriteAsync(
             now => setters => setters
                 .SetProperty(setting => setting.TelegramEnabled, telegramEnabled)
                 .SetProperty(setting => setting.Language, language)
-                .SetProperty(setting => setting.LinkBaseUrl, linkBaseUrl)
                 .SetProperty(setting => setting.UpdatedUtc, now),
             cancellationToken);
 

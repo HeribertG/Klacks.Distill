@@ -11,7 +11,7 @@ import { OwnerNotificationOverviewService } from './owner-notification-overview.
 import { OwnerNotificationSettingsPageService } from './owner-notification-settings-page.service';
 
 const BASE = '/api/owner-notifications';
-const REQUEST = { telegramEnabled: true, language: 'de', linkBaseUrl: null, botToken: null };
+const REQUEST = { telegramEnabled: true, language: 'de', botToken: null };
 
 describe('OwnerNotificationSettingsPageService', () => {
   let http: HttpTestingController;

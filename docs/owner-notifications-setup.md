@@ -71,16 +71,16 @@ verbinden**. Mit **Verbindung trennen** löst du den Chat wieder, den Bot behäl
 1. Schalte **Über Telegram benachrichtigen** ein. Solange der Schalter aus ist, geht nichts raus («Bereit, aber ausgeschaltet»).
 2. Die Benachrichtigungen kommen in der Sprache deines Profils (Deutsch, English, Français, Italiano). Wechselst du sie im Profil,
    folgen die Benachrichtigungen; eine eigene Auswahl dafür gibt es nicht.
-3. Optional trägst du bei **Adresse von Distill für den Link** eine Adresse ein, zum Beispiel `https://distill.example` (ohne Pfad und
-   ohne Zugangsdaten). Die Nachricht enthält dann einen Link auf diese Adresse. Leer lassen heisst: kein Link, nur der Satz «Details
-   findest du in Distill.»
+3. Die Adresse für den Link in der Nachricht musst du nicht eintragen: Distill nimmt seine eigene Adresse auf diesem Computer
+   (`http://127.0.0.1:5080`, im Internet-Betrieb die öffentliche Adresse des Servers). Die Nachricht enthält einen Link dorthin. Eine
+   andere Adresse lässt sich nicht einstellen.
 4. Klicke auf **Testnachricht senden**. Sie kommt auch in der Ruhezeit und ausserhalb der Zwei-Stunden-Grenze, höchstens einmal pro
    Minute. Kommt sie an, ist alles in Ordnung. Antwortet Distill «Die Testnachricht wurde abgeschickt, ob sie angekommen ist, ist
    unklar», schau in Telegram nach.
 
 **Der Link funktioniert nur dort, wo du Distill erreichen kannst.** Distill lauscht nur auf `127.0.0.1`, also auf diesem Computer.
 Vom Handy aus öffnet sich der Link nur, wenn du Distill selbst von dort erreichbar gemacht hast (zum Beispiel über einen Reverse-Proxy,
-den du selbst betreibst). Sonst lass die Adresse leer oder nimm sie zum Öffnen am Computer.
+den du selbst betreibst). Sonst öffnest du den Link am Computer.
 
 ## 6. Was gesendet wird und was nie
 
@@ -94,8 +94,8 @@ Distill meldet vier dringende Lagen:
 | Abrufe, die seit Stunden scheitern | erst nach der **Drei-Stunden-Regel**: ein Abruf muss mindestens 3 Stunden scheitern (ist dein Abrufintervall länger als 90 Minuten: mindestens doppelt so lange wie das Intervall), sonst bleibt es still. Kurze Ausfälle und Ratenbegrenzungen erledigen sich von selbst. |
 
 **Die Nachricht enthält nur Zahlen.** Zum Beispiel «Notizen mit Frist heute oder morgen: 2». Nie ein Name, ein Absender, ein Betreff,
-ein Konto oder ein Notiztext, und nie etwas aus deinen Mails oder Chats. Dazu kommt, wenn du eine Adresse gesetzt hast, der Link auf
-Distill. Eine Linkvorschau schaltet Distill ab.
+ein Konto oder ein Notiztext, und nie etwas aus deinen Mails oder Chats. Dazu kommt der Link auf
+Distill (seine eigene Adresse, automatisch). Eine Linkvorschau schaltet Distill ab.
 
 **Wann Nachrichten kommen:**
 

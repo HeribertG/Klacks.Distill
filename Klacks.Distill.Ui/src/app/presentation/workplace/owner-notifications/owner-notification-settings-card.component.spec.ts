@@ -14,6 +14,7 @@ import { settle, textOf } from '../../../testing/dom.testing';
 import { ManualWait } from '../../../testing/manual-wait.testing';
 import { noBotSettings, ownerNotificationSettingsOf } from '../../../testing/owner-notifications.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
+import { expectPasswordManagerOptOut } from '../../../testing/username-hint.testing';
 import { OwnerNotificationSettingsCardComponent } from './owner-notification-settings-card.component';
 
 const BASE = '/api/owner-notifications';
@@ -94,12 +95,12 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       expect(host.querySelector('form, button[type="submit"]')).toBeNull();
     });
 
-    it('shows the switch, the stored address, the quiet hours and the state, and no choice of a language', async () => {
+    it('shows the switch, the quiet hours and the state, and no choice of a language and no field for the link address', async () => {
       await create(ownerNotificationSettingsOf({ language: 'fr', lastSentUtc: null }));
 
       expect(field<HTMLInputElement>('notifications-enabled').checked).toBe(true);
       expect(host.querySelector('select')).toBeNull();
-      expect(field<HTMLInputElement>('notifications-link').value).toBe('http://127.0.0.1:5080');
+      expect(field('notifications-link')).toBeNull();
       expect(textOf(field('notifications-quiet'))).toBe(
         'Quiet hours 22:00-07:00 (time zone: Europe/Zurich): what comes up at night arrives in one message in the morning.',
       );
@@ -119,12 +120,13 @@ describe('OwnerNotificationSettingsCardComponent', () => {
   });
 
   describe('the token', () => {
-    it('is a password field that does not autofill and is never shown again', async () => {
+    it('is a password field that no password manager fills and is never shown again', async () => {
       await create(noBotSettings());
 
       const input = field<HTMLInputElement>('notifications-token');
       expect(input.type).toBe('password');
-      expect(input.getAttribute('autocomplete')).toBe('off');
+      expect(input.getAttribute('autocomplete')).toBe('new-password');
+      expectPasswordManagerOptOut(host, true);
       expect(field('notifications-token-stored')).toBeNull();
     });
 
@@ -136,36 +138,13 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       field('notifications-token-save').click();
       const request = put();
 
-      expect(request.request.body).toEqual({
-        telegramEnabled: false,
-        language: pageLanguage(),
-        linkBaseUrl: window.location.origin,
-        botToken: TOKEN,
-      });
+      expect(request.request.body).toEqual({ telegramEnabled: false, language: pageLanguage(), botToken: TOKEN });
       expect(input.value).toBe('');
       expect(JSON.stringify(request.request.urlWithParams)).not.toContain(TOKEN);
       await answerSave(request, ownerNotificationSettingsOf({ paired: false, chatIdEnding: null, pairedUtc: null, channelState: 'NotConfigured' }));
       expect(host.innerHTML).not.toContain(TOKEN);
       expect(textOf(field('notifications-token-stored'))).toBe('A bot token is stored (bot @my_distill_bot).');
       expect(input.value).toBe('');
-    });
-
-    it('proposes the address the page is opened at before a bot is stored', async () => {
-      await create(noBotSettings());
-
-      expect(field<HTMLInputElement>('notifications-link').value).toBe(window.location.origin);
-    });
-
-    it('keeps an address cleared before a bot is stored through the reload', async () => {
-      await create(noBotSettings());
-      const link = field<HTMLInputElement>('notifications-link');
-
-      link.value = '';
-      link.dispatchEvent(new Event('input', { bubbles: true }));
-      link.dispatchEvent(new Event('blur'));
-      await answerSave(put(), noBotSettings());
-
-      expect(field<HTMLInputElement>('notifications-link').value).toBe('');
     });
 
     it('sends nothing for an empty field', async () => {
@@ -206,7 +185,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       field('notifications-bot-remove').click();
       const request = put();
 
-      expect(request.request.body).toEqual({ telegramEnabled: true, language: pageLanguage(), linkBaseUrl: 'http://127.0.0.1:5080', botToken: '' });
+      expect(request.request.body).toEqual({ telegramEnabled: true, language: pageLanguage(), botToken: '' });
       await answerSave(request, noBotSettings());
       expect(field('notifications-bot-remove')).toBeNull();
     });
@@ -221,7 +200,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
       const request = put();
 
-      expect(request.request.body).toEqual({ telegramEnabled: true, language: pageLanguage(), linkBaseUrl: 'http://127.0.0.1:5080', botToken: null });
+      expect(request.request.body).toEqual({ telegramEnabled: true, language: pageLanguage(), botToken: null });
       await answerSave(request, ownerNotificationSettingsOf({ telegramEnabled: true }));
     });
 
@@ -251,57 +230,7 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       await answerSave(request, ownerNotificationSettingsOf({ telegramEnabled: true, language: pageLanguage() }));
     });
 
-    it('saves the address when the field is left, but only after it was edited', async () => {
-      await create();
-      const link = field<HTMLInputElement>('notifications-link');
 
-      link.dispatchEvent(new Event('blur'));
-      await settle(fixture);
-      http.expectNone(`${BASE}/settings`);
-
-      link.value = ' https://distill.example ';
-      link.dispatchEvent(new Event('input', { bubbles: true }));
-      link.dispatchEvent(new Event('blur'));
-      const request = put();
-
-      expect(request.request.body).toEqual({ telegramEnabled: true, language: pageLanguage(), linkBaseUrl: 'https://distill.example', botToken: null });
-      await answerSave(request, ownerNotificationSettingsOf({ linkBaseUrl: 'https://distill.example' }));
-    });
-
-    it('shows the fixed public address read-only in the internet mode and never saves it', async () => {
-      await create(ownerNotificationSettingsOf({ linkBaseUrl: 'https://distill.example', linkBaseUrlFixed: true }));
-      const link = field<HTMLInputElement>('notifications-link');
-
-      expect(link.value).toBe('https://distill.example');
-      expect(link.readOnly).toBe(true);
-      expect(field<HTMLElement>('notifications-link-hint').textContent?.trim()).toBe(
-        'In the internet mode the link always points to the public address of Distill; it is set on the server and cannot be changed here.',
-      );
-      link.value = 'https://evil.example';
-      link.dispatchEvent(new Event('input', { bubbles: true }));
-      link.dispatchEvent(new Event('blur'));
-      await settle(fixture);
-      http.expectNone(`${BASE}/settings`);
-    });
-
-    it('sends an emptied address as no address and shows the refusal of a wrong one', async () => {
-      await create();
-      const link = field<HTMLInputElement>('notifications-link');
-
-      link.value = 'ftp://x';
-      link.dispatchEvent(new Event('input', { bubbles: true }));
-      link.dispatchEvent(new Event('blur'));
-      put().flush({ errors: { LinkBaseUrl: ['x'] } }, { status: 400, statusText: 'Bad Request' });
-      await settle(fixture);
-
-      expect(textOf(field('notifications-error'))).toContain('This address is not allowed.');
-      expect(link.value).toBe('ftp://x');
-
-      link.value = '';
-      link.dispatchEvent(new Event('input', { bubbles: true }));
-      link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      expect(put().request.body.linkBaseUrl).toBeNull();
-    });
   });
 
   describe('the line about the channel', () => {

@@ -46,6 +46,7 @@ public static class DeploymentSetup
             options.IsInternet && InternetModeStartupCheck.TrustsUnixSocketProxy(options.TrustedProxyNetwork, listeners),
             listeners.UnixSocketPaths);
         builder.Services.Configure<DeploymentOptions>(section);
+        builder.Services.PostConfigure<DeploymentOptions>(configured => configured.ListeningUrls = listeners.Urls);
         builder.Services.AddSingleton(trust);
         if (!options.IsInternet)
         {

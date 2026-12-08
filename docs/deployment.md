@@ -169,7 +169,7 @@ setting stay**, also those a stranger who was signed in may have changed. After 
 (Settings, "Notifications"; a stranger's bot would receive every later alert, so after a takeover use `--clear-recipient`, which
 removes it before the reset is logged, and pair your own again), the AI providers and their addresses (Settings, "AI"; an address
 of a stranger receives the notes), the accounts and the MCP settings. In the internet mode the link address of the messages is
-always the public origin and cannot be changed in the web UI.
+always the public origin; in the local mode it is the address Distill listens on; the web UI has no field for it.
 
 A sign-in with a recovery code is restricted (see "Recovery restriction" in `docs/api.md`): it can add a passkey, but it can change
 the password, the authenticator, the recovery codes or remove a passkey only 48 hours after announcing it, and it cannot touch the

@@ -43,6 +43,7 @@ internal static class OwnerNotificationTestKit
         services.RemoveAll<IDistillClock>();
         services.AddSingleton<IDistillClock>(clock);
         services.AddHttpClient(TelegramBotApiContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => bot);
+        services.PostConfigure<DeploymentOptions>(options => options.ListeningUrls = LinkBase);
         services.Configure<DistillOptions>(options =>
         {
             options.PollingEnabled = true;
@@ -63,12 +64,12 @@ internal static class OwnerNotificationTestKit
     };
 
     internal static async Task SeedReadyChannelAsync(
-        IServiceProvider services, DateTime pairedUtc, string language = "en", string? linkBase = LinkBase, string token = Token, long chatId = ChatId)
+        IServiceProvider services, DateTime pairedUtc, string language = "en", string token = Token, long chatId = ChatId)
     {
         using var scope = services.CreateScope();
         var settings = scope.ServiceProvider.GetRequiredService<IOwnerNotificationSettingsRepository>();
         var protector = scope.ServiceProvider.GetRequiredService<ISecretProtector>();
-        await settings.SaveOwnerChoicesAsync(true, language, linkBase, CancellationToken.None);
+        await settings.SaveOwnerChoicesAsync(true, language, CancellationToken.None);
         await settings.SaveBotAsync(protector.Protect(token), BotName, CancellationToken.None);
         await settings.SavePairedChatAsync(chatId, pairedUtc, CancellationToken.None);
     }

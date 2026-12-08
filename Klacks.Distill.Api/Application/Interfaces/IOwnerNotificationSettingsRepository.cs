@@ -9,7 +9,7 @@ public interface IOwnerNotificationSettingsRepository
 {
     Task<OwnerNotificationSetting> GetAsync(CancellationToken cancellationToken);
 
-    Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, string? linkBaseUrl, CancellationToken cancellationToken);
+    Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, CancellationToken cancellationToken);
 
     Task SaveLanguageAsync(string language, CancellationToken cancellationToken);
 

@@ -7,8 +7,6 @@ const refusal = (field: string): unknown => ({ errors: { [field]: ['x'] } });
 describe('ownerNotificationSaveErrorKey', () => {
   it.each([
     ['Language', 'notifications.error.language'],
-    ['$.linkBaseUrl', 'notifications.error.link'],
-    ['LinkBaseUrl', 'notifications.error.link'],
     ['BotToken', 'notifications.error.token'],
     ['Other', 'notifications.error.invalid'],
   ])('names the field %s of a 400', (field, key) => {

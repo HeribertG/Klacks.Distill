@@ -44,7 +44,7 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// the sign-in log is resolved even without a recipient. Right before the recipient changes, <see cref="WarnBeforeRecipientChangeAsync"/>
 /// sends the change and every open alert apart from the limits and the due time.
 /// </summary>
-/// <param name="settings">The owner's notification settings: switch, token, chat, language, link, channel state, dispatch times</param>
+/// <param name="settings">The owner's notification settings: switch, token, chat, language, channel state, dispatch times</param>
 /// <param name="events">The event ledger with the reservation and its revert</param>
 /// <param name="alerts">The claim, release and count of the security alerts</param>
 /// <param name="signIns">The rows of the sign-in log a security alert names</param>
@@ -101,7 +101,7 @@ public sealed class OwnerNotificationDispatcher(
             return;
         }
 
-        var text = OwnerNotificationTemplates.Render(CountsByKind(due), setting.Language, EffectiveLinkBaseUrl.Of(setting.LinkBaseUrl, deployment.Value));
+        var text = OwnerNotificationTemplates.Render(CountsByKind(due), setting.Language, EffectiveLinkBaseUrl.Of(deployment.Value));
         var reservation = await events.ReserveDueAsync(nowUtc, OwnerNotificationRules.MinHoursBetweenMessages, cancellationToken);
         if (reservation.Rows.Count == 0)
         {
@@ -132,7 +132,7 @@ public sealed class OwnerNotificationDispatcher(
             return new SendTestNotificationResult(SendTestNotificationState.Cooldown, null, Math.Max(wait, 1));
         }
 
-        var delivery = await channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(setting.Language, EffectiveLinkBaseUrl.Of(setting.LinkBaseUrl, deployment.Value)), cancellationToken);
+        var delivery = await channel.DeliverAsync(OwnerNotificationTemplates.RenderTest(setting.Language, EffectiveLinkBaseUrl.Of(deployment.Value)), cancellationToken);
         logger.LogInformation("Owner notification test message ended ({Outcome})", delivery.Outcome);
         await SaveStateIfRejectedAsync(delivery.Outcome, setting.ProtectedBotToken!, setting.ChatId!.Value);
         return new SendTestNotificationResult(SendTestNotificationState.Sent, delivery.Outcome, null);

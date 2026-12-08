@@ -45,8 +45,6 @@ public sealed class OwnerNotificationsController(IMediator mediator) : Controlle
             UpdateOwnerNotificationSettingsResult.Updated => NoContent(),
             UpdateOwnerNotificationSettingsResult.LanguageRefused =>
                 Refused(OwnerNotificationErrorTexts.LanguageKey, OwnerNotificationErrorTexts.LanguageNotAllowed),
-            UpdateOwnerNotificationSettingsResult.LinkBaseUrlRefused =>
-                Refused(OwnerNotificationErrorTexts.LinkBaseUrlKey, OwnerNotificationErrorTexts.LinkBaseUrlNotAllowed),
             UpdateOwnerNotificationSettingsResult.BotTokenRefused =>
                 Refused(OwnerNotificationErrorTexts.BotTokenKey, OwnerNotificationErrorTexts.BotTokenNotAccepted),
             _ => StatusCode(StatusCodes.Status424FailedDependency, new OwnerNotificationFailure(OwnerNotificationErrorTexts.BotUnreachable)),

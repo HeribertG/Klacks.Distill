@@ -3,7 +3,6 @@
 export const OwnerNotificationErrorKeys = {
   INVALID: 'notifications.error.invalid',
   LANGUAGE: 'notifications.error.language',
-  LINK: 'notifications.error.link',
   TOKEN: 'notifications.error.token',
   TOO_LARGE: 'notifications.error.too-large',
   BOT_UNREACHABLE: 'notifications.error.bot-unreachable',

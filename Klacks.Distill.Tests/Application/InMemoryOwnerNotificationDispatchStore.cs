@@ -51,7 +51,6 @@ internal sealed class InMemoryOwnerNotificationDispatchStore
             ChatId = Setting.ChatId,
             PairedUtc = Setting.PairedUtc,
             Language = Setting.Language,
-            LinkBaseUrl = Setting.LinkBaseUrl,
             ChannelState = Setting.ChannelState,
             LastSentUtc = Setting.LastSentUtc,
             NextAttemptUtc = Setting.NextAttemptUtc,
@@ -188,7 +187,7 @@ internal sealed class InMemoryOwnerNotificationDispatchStore
         return Task.CompletedTask;
     }
 
-    public Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, string? linkBaseUrl, CancellationToken cancellationToken) =>
+    public Task SaveOwnerChoicesAsync(bool telegramEnabled, string language, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
     public Task SaveLanguageAsync(string language, CancellationToken cancellationToken) => throw new NotSupportedException();

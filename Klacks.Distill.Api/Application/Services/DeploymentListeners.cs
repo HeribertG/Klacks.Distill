@@ -2,6 +2,7 @@
 
 using System.Net;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.OwnerNotifications;
 
 namespace Klacks.Distill.Api.Application.Services;
 
@@ -70,6 +71,21 @@ public sealed record DeploymentListeners(string? Urls, string? HttpPorts, string
         var pathEnd = path.IndexOf(DeploymentDefaults.UnixSocketPathEnd);
         var socketPath = pathEnd < 0 ? path : path[..pathEnd];
         return socketPath.Length > 1 ? socketPath : null;
+    }
+
+    /// <summary>The first binding URL that is a plain address (<see cref="LinkBaseUrlRule"/>) on this computer, null when there is none.</summary>
+    /// <param name="urls">The binding URLs separated by semicolons</param>
+    public static string? FirstLoopbackAddress(string? urls)
+    {
+        foreach (var url in Split(urls))
+        {
+            if (IsLoopbackUrl(url) && !IsUnixSocketUrl(url) && LinkBaseUrlRule.TryNormalize(url, out var address) && address is not null)
+            {
+                return address;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>True when the URL is absolute and its host is this computer.</summary>

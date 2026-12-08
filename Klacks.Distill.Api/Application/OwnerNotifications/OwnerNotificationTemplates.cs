@@ -14,7 +14,7 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <summary>
 /// The only place that builds a notification message. A message is the fixed header, one fixed line per kind that has a count (in
 /// the order sign-in lost, fetch failing, budget used up, deadline soon), and one closing line: the link into Distill when a valid
-/// link base is set, else a fixed "details are in Distill". Counts are numbers; the link is the owner's own validated address; nothing
+/// link base is set, else a fixed "details are in Distill". Counts are numbers; the link is Distill's own validated address; nothing
 /// else flows into the text. An unknown language falls back to German.
 /// A security alert (delivery L10) is one fixed title per kind of the sign-in log, then the sign-in method (for a sign-in and the setup
 /// only), the device in the closed vocabulary, the client address only when it parses as an address (printed in its canonical form,
@@ -25,7 +25,7 @@ public static class OwnerNotificationTemplates
 {
     /// <param name="dueCounts">How many due situations each kind has; a kind without a positive count gets no line</param>
     /// <param name="language">One of the four template languages</param>
-    /// <param name="linkBaseUrl">The owner's saved link base, or null</param>
+    /// <param name="linkBaseUrl">The validated address Distill links to, or null</param>
     public static OwnerNotificationText Render(IReadOnlyDictionary<OwnerNotificationKind, int> dueCounts, string language, string? linkBaseUrl)
     {
         var set = SetFor(language);
@@ -39,7 +39,7 @@ public static class OwnerNotificationTemplates
     }
 
     /// <param name="language">One of the four template languages</param>
-    /// <param name="linkBaseUrl">The owner's saved link base, or null</param>
+    /// <param name="linkBaseUrl">The validated address Distill links to, or null</param>
     public static OwnerNotificationText RenderTest(string language, string? linkBaseUrl)
     {
         var set = SetFor(language);

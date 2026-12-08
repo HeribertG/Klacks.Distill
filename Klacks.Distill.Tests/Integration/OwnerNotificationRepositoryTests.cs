@@ -74,7 +74,6 @@ public class OwnerNotificationRepositoryTests
         found.BotUserName.ShouldBeNull();
         found.ChatId.ShouldBeNull();
         found.PairedUtc.ShouldBeNull();
-        found.LinkBaseUrl.ShouldBeNull();
         found.LastSentUtc.ShouldBeNull();
         found.NextAttemptUtc.ShouldBeNull();
     }
@@ -130,7 +129,7 @@ public class OwnerNotificationRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await Settings(context).SaveOwnerChoicesAsync(true, "de", "https://distill.example.org", CancellationToken.None);
+            await Settings(context).SaveOwnerChoicesAsync(true, "de", CancellationToken.None);
         }
 
         await using (var context = TestDatabase.CreateContext())
@@ -143,7 +142,6 @@ public class OwnerNotificationRepositoryTests
         var found = await Settings(check).GetAsync(CancellationToken.None);
         found.Language.ShouldBe("en");
         found.TelegramEnabled.ShouldBeTrue();
-        found.LinkBaseUrl.ShouldBe("https://distill.example.org");
     }
 
     [Test]
@@ -151,12 +149,12 @@ public class OwnerNotificationRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await Settings(context).SaveOwnerChoicesAsync(true, "fr", "https://distill.example.org", CancellationToken.None);
+            await Settings(context).SaveOwnerChoicesAsync(true, "fr", CancellationToken.None);
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await Settings(context).SaveOwnerChoicesAsync(false, "it", null, CancellationToken.None);
+            await Settings(context).SaveOwnerChoicesAsync(false, "it", CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -164,7 +162,6 @@ public class OwnerNotificationRepositoryTests
         var found = await Settings(check).GetAsync(CancellationToken.None);
         found.TelegramEnabled.ShouldBeFalse();
         found.Language.ShouldBe("it");
-        found.LinkBaseUrl.ShouldBeNull();
         found.UpdatedUtc.ShouldBe(Now);
     }
 
@@ -178,7 +175,7 @@ public class OwnerNotificationRepositoryTests
             await using var secondContext = TestDatabase.CreateContext();
 
             await Task.WhenAll(
-                Settings(firstContext).SaveOwnerChoicesAsync(true, "en", null, CancellationToken.None),
+                Settings(firstContext).SaveOwnerChoicesAsync(true, "en", CancellationToken.None),
                 Settings(secondContext).SaveBotAsync(ProtectedToken, BotName, CancellationToken.None));
 
             await using var check = TestDatabase.CreateContext();

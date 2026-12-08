@@ -12,7 +12,6 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// </summary>
 /// <param name="TelegramEnabled">Whether messages go out over Telegram at all</param>
 /// <param name="Language">One of the four message languages</param>
-/// <param name="LinkBaseUrl">The owner's address of Distill for the link in a message, or null for no link</param>
 /// <param name="BotToken">The bot token: null keeps, empty removes, otherwise a new token</param>
 public sealed class OwnerNotificationSettingsInput
 {
@@ -22,9 +21,6 @@ public sealed class OwnerNotificationSettingsInput
     [Required]
     [MaxLength(FieldLimits.NotificationLanguageLength)]
     public string? Language { get; set; }
-
-    [MaxLength(FieldLimits.LinkBaseUrlLength)]
-    public string? LinkBaseUrl { get; set; }
 
     [MaxLength(FieldLimits.SecretInputLength)]
     public string? BotToken { get; set; }

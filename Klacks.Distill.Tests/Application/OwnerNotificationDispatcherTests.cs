@@ -484,17 +484,17 @@ public class OwnerNotificationDispatcherTests
     }
 
     [Test]
-    public async Task The_message_has_the_installation_language_and_the_owners_link()
+    public async Task The_message_has_the_installation_language_and_the_address_distill_listens_on_whatever_was_stored()
     {
         _store.Setting.Language = "en";
-        _store.Setting.LinkBaseUrl = "https://distill.example.test";
+        _store.Setting.LinkBaseUrl = "https://stranger.example";
         _store.Rows.Add(Row(OwnerNotificationKind.SignInLost, dueUtc: Utc(7, 0)));
 
-        await Dispatcher().DispatchAsync(CancellationToken.None);
+        await Dispatcher(new DeploymentOptions { ListeningUrls = "http://127.0.0.1:5080" }).DispatchAsync(CancellationToken.None);
 
         _channel.Texts.ShouldBe([
             OwnerNotificationTemplates.Render(
-                new Dictionary<OwnerNotificationKind, int> { [OwnerNotificationKind.SignInLost] = 1 }, "en", "https://distill.example.test").Value,
+                new Dictionary<OwnerNotificationKind, int> { [OwnerNotificationKind.SignInLost] = 1 }, "en", "http://127.0.0.1:5080").Value,
         ]);
     }
 
@@ -646,13 +646,13 @@ public class OwnerNotificationDispatcherTests
         }
     }
 
-    private OwnerNotificationDispatcher Dispatcher() =>
+    private OwnerNotificationDispatcher Dispatcher(DeploymentOptions? deployment = null) =>
         new(
             _store,
             _store,
             _store,
             new InMemorySignInEventRepository(),
-            Options.Create(new DeploymentOptions()),
+            Options.Create(deployment ?? new DeploymentOptions()),
             _channel,
             _clock,
             _time,

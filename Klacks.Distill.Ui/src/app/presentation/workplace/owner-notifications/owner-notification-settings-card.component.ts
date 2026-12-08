@@ -2,13 +2,11 @@
 
 /**
  * Card "Benachrichtigungen" of the settings page: the switch for the messages over Telegram, the token of the owner's own bot, the
- * pairing with the owner's chat (the child component), the address of Distill for the link in a message, the quiet hours
- * (read-only), where the channel stands and the test message. The messages are written in the profile language: every save sends
- * the language of the page, there is no own choice. A change of the switch is saved at once; the address when the field is left or
- * Enter is pressed and only when it was edited; the token with its own icon command, because it is sent once: the field is cleared
- * as soon as the save is sent and the token is never kept in a signal. Before a bot is stored the form proposes the address the page
- * is opened at; a proposal the owner changed or cleared stays that way while no bot is stored, and the shown value is saved with the
- * token. A save sends the stored values of the fields it does not change. While no bot is set up, an icon command asks the assistant
+ * pairing with the owner's chat (the child component), the quiet hours (read-only), where the channel stands and the test message.
+ * The address a message links to is not set here: Distill finds it itself. The messages are written in the profile language: every
+ * save sends the language of the page, there is no own choice. A change of the switch is saved at once; the token with its own icon
+ * command, because it is sent once: the field is cleared as soon as the save is sent and the token is never kept in a signal. A save
+ * sends the stored values of the fields it does not change. While no bot is set up, an icon command asks the assistant
  * how to set one up (a fixed question that names no token) and opens its transcript; it is disabled while a turn runs. The card
  * provides the page services, so the data ends with it.
  * @param busy - A save is running
@@ -16,9 +14,8 @@
  * @param errorKey - i18n key of the refusal of the last action; null when there is none
  * @param testKey - i18n key of how the last test message ended; null before one was sent
  * @param testSeconds - The seconds a refused test message names to wait; null when none
- * @param linkText - The raw text of the address field (kept as typed)
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, inject, linkedSignal, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -37,6 +34,7 @@ import { isChannelProblem, ownerNotificationChannelStatusKey } from '../../../do
 import { OwnerNotificationSettings } from '../../../domain/models/owner-notifications/owner-notification-settings.interface';
 import { UpdateOwnerNotificationSettingsRequest } from '../../../domain/models/owner-notifications/update-owner-notification-settings-request.interface';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { NoAutofillDirective } from '../../shared/no-autofill/no-autofill.directive';
 import { ToastService } from '../../toast/toast.service';
 import { OWNER_NOTIFICATION_ICONS } from './owner-notification-icons.constants';
 import { OwnerNotificationPairingComponent } from './owner-notification-pairing.component';
@@ -44,7 +42,7 @@ import { ExplanationComponent } from '../../shared/explanation/explanation.compo
 
 @Component({
   selector: 'app-owner-notification-settings-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, OwnerNotificationPairingComponent, ExplanationComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, NoAutofillDirective, OwnerNotificationPairingComponent, ExplanationComponent],
   providers: [OwnerNotificationSettingsPageService, OwnerNotificationPairingService],
   templateUrl: './owner-notification-settings-card.component.html',
   styleUrl: './owner-notification-settings-card.component.scss',
@@ -57,7 +55,6 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly uiLanguage = inject(LanguageService).language;
   protected readonly turns = inject(AssistantTurnService);
-  private readonly origin = inject(DOCUMENT).location.origin;
 
   protected readonly icons = OWNER_NOTIFICATION_ICONS;
   protected readonly switchHintParams = { hours: OWNER_NOTIFICATION_MIN_HOURS_BETWEEN_MESSAGES };
@@ -67,17 +64,6 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
   protected readonly errorKey = signal<string | null>(null);
   protected readonly testKey = signal<string | null>(null);
   protected readonly testSeconds = signal<number | null>(null);
-  private readonly linkEdited = signal(false);
-
-  protected readonly linkText = linkedSignal<OwnerNotificationSettings | null, string>({
-    source: () => this.page.settings(),
-    computation: (stored, previous) => {
-      if (stored === null) return '';
-      if (stored.linkBaseUrl !== null) return stored.linkBaseUrl;
-      if (stored.hasBotToken) return '';
-      return previous === undefined || previous.source === null ? this.origin : previous.value;
-    },
-  });
 
   protected readonly statusKey = computed(() => {
     const stored = this.page.settings();
@@ -108,24 +94,8 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
       return;
     }
     this.save(
-      { telegramEnabled: input.checked, language: this.uiLanguage(), linkBaseUrl: stored.linkBaseUrl, botToken: null },
+      { telegramEnabled: input.checked, language: this.uiLanguage(), botToken: null },
       () => (input.checked = stored.telegramEnabled),
-    );
-  }
-
-  protected onLinkInput(value: string): void {
-    this.linkText.set(value);
-    this.linkEdited.set(true);
-    this.errorKey.set(null);
-  }
-
-  protected commitLink(): void {
-    const stored = this.page.settings();
-    if (stored === null || stored.linkBaseUrlFixed || this.busy() || !this.linkEdited()) return;
-    this.save(
-      { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), linkBaseUrl: this.linkText().trim() || null, botToken: null },
-      () => undefined,
-      () => this.linkEdited.set(false),
     );
   }
 
@@ -135,9 +105,8 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
     if (stored === null || this.busy() || token === '') return;
     input.value = '';
     this.save(
-      { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), linkBaseUrl: this.linkText().trim() || null, botToken: token },
+      { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), botToken: token },
       () => undefined,
-      () => this.linkEdited.set(false),
     );
   }
 
@@ -145,7 +114,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
     const stored = this.page.settings();
     if (stored === null || this.busy()) return;
     this.save(
-      { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), linkBaseUrl: stored.linkBaseUrl, botToken: '' },
+      { telegramEnabled: stored.telegramEnabled, language: this.uiLanguage(), botToken: '' },
       () => undefined,
     );
   }
@@ -176,14 +145,14 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
     return { name: stored.botUserName ?? '', zone: stored.timeZoneId, hours: stored.quietHours };
   }
 
-  private save(request: UpdateOwnerNotificationSettingsRequest, onRefused: () => void, onSaved: () => void = () => undefined): void {
+  private save(request: UpdateOwnerNotificationSettingsRequest, onRefused: () => void): void {
     this.busy.set(true);
     this.errorKey.set(null);
     this.testKey.set(null);
-    this.watch(this.page.save(request), onRefused, onSaved);
+    this.watch(this.page.save(request), onRefused);
   }
 
-  private watch(save: Observable<WriteResult>, onRefused: () => void, onSaved: () => void): void {
+  private watch(save: Observable<WriteResult>, onRefused: () => void): void {
     save
       .pipe(
         finalize(() => this.busy.set(false)),
@@ -196,7 +165,6 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
           onRefused();
           return;
         }
-        onSaved();
         this.toast.showSuccess(this.translate.instant(COMMON_SAVED_KEY));
       });
   }

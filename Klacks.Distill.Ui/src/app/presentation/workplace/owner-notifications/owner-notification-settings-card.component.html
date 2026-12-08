@@ -77,7 +77,7 @@
             type="password"
             id="notifications-token"
             name="notifications-token"
-            autocomplete="off"
+            appNoAutofill
             autocapitalize="off"
             spellcheck="false"
             aria-describedby="notifications-token-hint notifications-error"
@@ -103,29 +103,6 @@
       </div>
 
       <app-owner-notification-pairing [settings]="stored" />
-
-      <div class="field">
-        <label class="form-label" for="notifications-link">{{ 'notifications.link.label' | translate }}</label>
-        <input
-          #linkInput
-          class="form-control link-input"
-          type="url"
-          id="notifications-link"
-          name="notifications-link"
-          autocomplete="off"
-          spellcheck="false"
-          aria-describedby="notifications-link-hint notifications-error"
-          [value]="linkText()"
-          [readOnly]="busy() || stored.linkBaseUrlFixed"
-          [attr.aria-busy]="busy()"
-          (input)="onLinkInput(linkInput.value)"
-          (keydown.enter)="commitLink()"
-          (blur)="commitLink()"
-        />
-        <div class="form-text" id="notifications-link-hint">
-          {{ (stored.linkBaseUrlFixed ? 'notifications.link.fixed-hint' : 'notifications.link.hint') | translate }}
-        </div>
-      </div>
 
       <p class="quiet-line" id="notifications-quiet">{{ 'notifications.quiet' | translate: statusParams(stored) }}</p>
 

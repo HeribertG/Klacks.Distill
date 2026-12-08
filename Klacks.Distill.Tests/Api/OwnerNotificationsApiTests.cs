@@ -210,12 +210,23 @@ public partial class OwnerNotificationsApiTests
     }
 
     [Test]
-    public async Task A_language_or_link_that_breaks_a_rule_is_400_with_the_field_key_and_nothing_stored()
+    public async Task A_language_that_breaks_the_rule_is_400_with_the_field_key_and_nothing_stored()
     {
         await ShouldBeRefusedWithAsync(await PutAsync(new { telegramEnabled = true, language = "xx" }), "Language");
-        await ShouldBeRefusedWithAsync(
-            await PutAsync(new { telegramEnabled = true, language = "de", linkBaseUrl = "https://user@evil.test" }), "LinkBaseUrl");
         await ShouldBeNothingStoredAsync();
+    }
+
+    [Test]
+    public async Task A_link_address_in_the_body_of_an_old_client_is_ignored_and_never_stored_or_returned()
+    {
+        (await PutAsync(new { telegramEnabled = true, language = "de", linkBaseUrl = "https://user@evil.test" })).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+
+        await using var context = TestDatabase.CreateContext();
+        (await context.OwnerNotificationSettings.AsNoTracking().SingleAsync()).LinkBaseUrl.ShouldBeNull();
+        var summary = await GetJsonAsync(SettingsPath);
+        summary.TryGetProperty("linkBaseUrl", out _).ShouldBeFalse();
+        summary.TryGetProperty("linkBaseUrlFixed", out _).ShouldBeFalse();
     }
 
     [Test]
@@ -409,7 +420,7 @@ public partial class OwnerNotificationsApiTests
     public async Task The_language_route_changes_the_language_alone()
     {
         await PairAsync();
-        await PutAsync(new { telegramEnabled = true, language = "de", linkBaseUrl = "https://distill.example", botToken = (string?)null });
+        await PutAsync(new { telegramEnabled = true, language = "de", botToken = (string?)null });
 
         var put = await _client.PutAsJsonAsync(LanguagePath, new { language = "it" });
 
@@ -419,7 +430,6 @@ public partial class OwnerNotificationsApiTests
         summary.GetProperty("telegramEnabled").GetBoolean().ShouldBeTrue();
         summary.GetProperty("hasBotToken").GetBoolean().ShouldBeTrue();
         summary.GetProperty("paired").GetBoolean().ShouldBeTrue();
-        summary.GetProperty("linkBaseUrl").GetString().ShouldBe("https://distill.example");
     }
 
     [Test]

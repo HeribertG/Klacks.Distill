@@ -6,11 +6,11 @@ using Klacks.Distill.Api.Domain.Constants;
 namespace Klacks.Distill.Api.Application.OwnerNotifications;
 
 /// <summary>
-/// The one rule for the address the owner sets so that a message can link into Distill: an absolute http or https address with a
+/// The one rule for the address a message links into Distill with (the address Distill listens on): an absolute http or https address with a
 /// host and an optional port and nothing else (no user information, no query, no fragment, no path, no backslash, no <c>@</c>, no
 /// character outside printable ASCII, which also refuses white space, control, zero-width and full-width characters), at most
 /// <see cref="FieldLimits.LinkBaseUrlLength"/> characters. Blank means "no link". The address is never taken from a request, only
-/// from what the owner saved.
+/// from the listening addresses of the configuration.
 /// </summary>
 public static class LinkBaseUrlRule
 {
@@ -18,7 +18,7 @@ public static class LinkBaseUrlRule
     private const char FirstPrintableAscii = '!';
     private const char LastPrintableAscii = '~';
 
-    /// <param name="raw">What the owner typed; null or blank means no link</param>
+    /// <param name="raw">A listening address; null or blank means no link</param>
     /// <param name="normalized">The address in canonical form without a trailing slash, null for "no link" and when refused</param>
     /// <returns>True when the value is blank or a plain address, false when it is refused</returns>
     public static bool TryNormalize(string? raw, out string? normalized)

@@ -2,7 +2,7 @@
 
 /**
  * The i18n key of the text for a refused save of the notification settings. A 400 is told apart by the field the API names in the
- * "errors" of its problem details (Language, LinkBaseUrl, BotToken; only the field name is read, never a text); 424 says the bot
+ * "errors" of its problem details (Language, BotToken; only the field name is read, never a text); 424 says the bot
  * service could not be asked; 413 is too large; status 0 gives the "does not answer" text, any other status the generic text; null
  * for 401, because the session interceptor opens the sign-in page.
  * @param status - HTTP status, 0 when the API was not reachable
@@ -16,8 +16,6 @@ import { hasProblemDetailsKey } from './problem-details-key.helper';
 const FIELD_KEYS: readonly (readonly [string, string])[] = [
   ['Language', OwnerNotificationErrorKeys.LANGUAGE],
   ['$.language', OwnerNotificationErrorKeys.LANGUAGE],
-  ['LinkBaseUrl', OwnerNotificationErrorKeys.LINK],
-  ['$.linkBaseUrl', OwnerNotificationErrorKeys.LINK],
   ['BotToken', OwnerNotificationErrorKeys.TOKEN],
   ['$.botToken', OwnerNotificationErrorKeys.TOKEN],
 ];

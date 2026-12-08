@@ -15,8 +15,6 @@ export const ownerNotificationSettingsOf = (change: Partial<OwnerNotificationSet
   pairedUtc: '2026-12-03T09:00:00Z',
   chatIdEnding: '4711',
   language: 'de',
-  linkBaseUrl: 'http://127.0.0.1:5080',
-  linkBaseUrlFixed: false,
   channelState: 'Ready',
   lastSentUtc: null,
   quietHours: '22:00-07:00',
@@ -33,7 +31,6 @@ export const noBotSettings = (change: Partial<OwnerNotificationSettings> = {}): 
     pairedUtc: null,
     chatIdEnding: null,
     language: 'de',
-    linkBaseUrl: null,
     channelState: 'NotConfigured',
     ...change,
   });

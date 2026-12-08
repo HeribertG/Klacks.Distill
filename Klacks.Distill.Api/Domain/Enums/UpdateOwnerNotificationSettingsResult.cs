@@ -6,7 +6,6 @@ public enum UpdateOwnerNotificationSettingsResult
 {
     Updated = 0,
     LanguageRefused = 1,
-    LinkBaseUrlRefused = 2,
     BotTokenRefused = 3,
     BotUnreachable = 4,
 }
