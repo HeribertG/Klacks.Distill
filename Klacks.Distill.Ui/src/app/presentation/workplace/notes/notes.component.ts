@@ -26,11 +26,13 @@
  * the open link, below them importance, kind, "without AI" and the deadline. The "App" badge stands next to the sender. A WhatsApp or
  * Signal note may carry a notice of the API (the sender restricted the preview, a disappearing or view-once message, or the sender
  * deleted it for everyone), shown as one plain sentence below the gist; "None" and a value this UI does not know show nothing.
- * The state of a note (Open, Stepped back, Done) has toggle tabs above the list with their counts (NoteStateTabsComponent; the
+ * The state of a note has three tabs above the list (Open, Done, All; Done also holds the notes Distill took out of Open itself,
+ * marked "read" or "moved"), with their counts (NoteStateTabsComponent; the
  * tab lives in the address as "state" and is not a filter, so "reset filters" keeps it), a reason badge among the badges of
  * the header and the state commands as icons in the top right of the header (NoteStateActionsComponent). "Erledigt" hides
  * the card at once, moves the focus to the next card (else the previous one, else the page title) and offers "Rückgängig"
- * for 8 seconds; only the newest undo stays. An action that leaves the card in its tab gives the focus to that card. E (also
+ * for 8 seconds (the undo only clears "done" and restores the exact earlier state without a confirmation toast, an explicit "reopen" also keeps a note read
+ * or moved in its source open); only the newest undo stays. An action that leaves the card in its tab gives the focus to that card. E (also
  * with Shift or Caps Lock) on a card that has focus is "Erledigt", never while typing in a field, while composing, on a
  * repeated key or with Ctrl, Alt or Meta. A failed action puts the card back and says so; a note that is gone says so;
  * every answer reads the list and the counts again; an answer that comes after the page ended says nothing. The empty text
@@ -43,7 +45,7 @@
  * The title, the state tabs and the mark-all command stay at the top of the scrolling main area (a sticky block with the colour of
  * the workplace, so the cards do not shine through; the tabs themselves are transparent). Its height is measured and written as
  * the variable --notes-sticky-height on the page, so a card brought into view by the keyboard stops below the block, not under it.
- * "Mark all shown done" is an icon (two check marks) at the end of the tab row, only in the Open and Stepped back tabs.
+ * "Mark all shown done" is an icon (two check marks) at the end of the tab row, only in the Open tab.
  * Its tooltip and accessible name carry the count; it is disabled while the page service offers no target (counts or list
  * loading, a write pending) or a question is open. A click asks for confirmation with the count of exactly that target and,
  * on confirm, sends exactly that target with the filter it was computed for; when the filter changed while the question was
@@ -78,7 +80,7 @@ import { NotesPageService } from '../../../application/notes/notes-page.service'
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
-import { BULK_DONE_STATES, NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN, NOTE_RETENTION_DAYS } from '../../../domain/constants/note-state.constants';
+import { BULK_DONE_STATE, NOTE_ACTION_DONE, NOTE_ACTION_KEEP_OPEN, NOTE_ACTION_REOPEN, NOTE_RETENTION_DAYS } from '../../../domain/constants/note-state.constants';
 import { FIRST_PAGE } from '../../../domain/constants/paging.constants';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { listedAccountName } from '../../../domain/helpers/account-name.helper';
@@ -91,6 +93,8 @@ import {
   NOTE_FILTER_RESET_QUERY,
   noteFilterFromQuery,
   noteFilterQuery,
+  noteStateQuery,
+  readOrMovedApplies,
   QueryValues,
   sameNoteFilter,
 } from '../../../domain/helpers/note-filter-query.helper';
@@ -103,7 +107,7 @@ import { NoteAction } from '../../../domain/models/notes/note-action.type';
 import { NoteFilterChange } from '../../../domain/models/notes/note-filter-selection.type';
 import { NoteListFilter } from '../../../domain/models/notes/note-list-filter.interface';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
-import { NoteStateFilter } from '../../../domain/models/notes/note-state-filter.type';
+import { NoteStateTab } from '../../../domain/models/notes/note-state-tab.type';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
 import { IconDoubleCheckComponent } from '../../icons/icon-double-check.component';
 import { ChatOriginComponent } from '../../shared/chat-origin/chat-origin.component';
@@ -221,7 +225,8 @@ export class NotesComponent implements OnInit {
 
   protected readonly bulkCommandKey = BULK_COMMAND_KEY;
   protected readonly bulkCommandIdleKey = BULK_COMMAND_IDLE_KEY;
-  protected readonly bulkOffered = computed(() => BULK_DONE_STATES.some((state) => state === this.notes.filter().state));
+  protected readonly bulkOffered = computed(() => this.notes.filter().state === BULK_DONE_STATE);
+  protected readonly readOrMovedShown = computed(() => readOrMovedApplies(this.notes.filter()));
   protected readonly bulkDisabled = computed(() => this.notes.bulkTarget() === null || this.askingState());
 
   protected readonly emptyKey = computed(() => {
@@ -327,7 +332,7 @@ export class NotesComponent implements OnInit {
     this.writeQuery(NOTE_FILTER_RESET_QUERY);
   }
 
-  protected chooseState(state: NoteStateFilter): void {
+  protected chooseState(state: NoteStateTab): void {
     this.writeQuery(noteFilterQuery({ state }));
   }
 
@@ -350,11 +355,11 @@ export class NotesComponent implements OnInit {
     this.act(note, NOTE_ACTION_DONE);
   }
 
-  protected act(note: NoteListItem, action: NoteAction): void {
+  protected act(note: NoteListItem, action: NoteAction, undo = false): void {
     if (this.notes.busy().has(note.messageRefId)) return;
-    const leaves = leavesStateTab(this.notes.filter().state, action);
+    const leaves = !undo && leavesStateTab(noteStateQuery(this.notes.filter()), action);
     const focusTarget = leaves ? this.neighbourOf(note) : note.messageRefId;
-    this.notes.act(note, action).subscribe((result) => this.afterAct(note, action, result));
+    this.notes.act(note, action, undo).subscribe((result) => this.afterAct(note, action, result, undo));
     this.focusAfterRender(focusTarget);
   }
 
@@ -374,7 +379,7 @@ export class NotesComponent implements OnInit {
     );
   }
 
-  private afterAct(note: NoteListItem, action: NoteAction, result: NoteActionResult): void {
+  private afterAct(note: NoteListItem, action: NoteAction, result: NoteActionResult, undo: boolean): void {
     if (this.destroyed) return;
     if (result.kind === 'gone') {
       this.toast.showError(this.translate.instant(GONE_TOAST_KEY));
@@ -385,9 +390,10 @@ export class NotesComponent implements OnInit {
       return;
     }
     if (action === NOTE_ACTION_DONE) {
-      this.showUndoToast(() => this.act(note, NOTE_ACTION_REOPEN));
+      this.showUndoToast(() => this.act(note, NOTE_ACTION_REOPEN, true));
       return;
     }
+    if (undo) return;
     this.toast.showSuccess(this.translate.instant(this.confirmationKeyOf(action)));
   }
 

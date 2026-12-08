@@ -17,7 +17,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 public sealed class CountNotesSkill(IAssistantReadRepository repository, IDistillClock clock) : IAssistantSkill
 {
     private const string Text =
-        "Count the owner's notes, filtered like list_notes, and get only numbers: total and byState (open, steppedBack, done). Use it once for every \"how many\" question, for example the notes received today (received_on = today's date).";
+        "Count the owner's notes, filtered like list_notes, and get only numbers: total and byState (open, done, and steppedBack: the part of done that Distill marked \"read\" or \"moved\" itself because the message was read or moved in its source; open + done is all notes). Use it once for every \"how many\" question, for example the notes received today (received_on = today's date).";
 
     public string Name => AssistantSkillNames.CountNotes;
 
@@ -42,7 +42,7 @@ public sealed class CountNotesSkill(IAssistantReadRepository repository, IDistil
             NoteStateFilter.Open => byState.Open,
             NoteStateFilter.SteppedBack => byState.SteppedBack,
             NoteStateFilter.Done => byState.Done,
-            _ => byState.Open + byState.SteppedBack + byState.Done,
+            _ => byState.Open + byState.Done,
         };
         return SkillResult.Ok(new AssistantNoteCountResult(total, byState));
     }

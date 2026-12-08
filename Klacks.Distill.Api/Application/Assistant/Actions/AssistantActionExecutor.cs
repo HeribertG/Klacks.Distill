@@ -20,7 +20,8 @@ namespace Klacks.Distill.Api.Application.Assistant.Actions;
 /// already as wanted is left alone and not logged, so its undo never touches it). A fetch cannot be rolled back, so its audit entry is
 /// written before the pass starts and committed after; only a failing commit after the start leaves a running pass reported Failed.
 /// Undo runs the inverse of an entry while the entry exists and the value is still the one it set (otherwise ChangedMeanwhile and
-/// nothing is written), together with its own entry and the undone mark. Outcomes without a change (Refused, TargetGone,
+/// nothing is written), together with its own entry and the undone mark. The undo of "done" only clears "done" (SetNoteFactCommand.Undo),
+/// so it never pins a note; the pin set by a reopen stays when that reopen is undone. Outcomes without a change (Refused, TargetGone,
 /// NothingToChange, AlreadyRunning, Failed) are logged on a best-effort basis. Only the wait for the turn is cancellable: once the
 /// executor writes, it finishes without the caller's token. Executions and undos run one at a time; logs carry kind, origin, outcome,
 /// count and duration, never a value or a note. A session restricted to the recovery way may not raise the daily token limit, neither by
@@ -204,7 +205,7 @@ public sealed class AssistantActionExecutor(
 
             await using var transaction = await transactions.BeginAsync(CancellationToken.None);
             var changed = IsNoteKind(entry.Kind)
-                ? await SendFactsAsync(entry.TargetIds, FactOf(entry.Kind), AssistantActionValueRules.IsTrue(entry.BeforeValue))
+                ? await SendFactsAsync(entry.TargetIds, FactOf(entry.Kind), AssistantActionValueRules.IsTrue(entry.BeforeValue), undo: true)
                 : await SendSettingThenNoIdsAsync(entry.Kind, entry.BeforeValue!);
             var undo = Entry(entry.Kind, AssistantActionOrigin.Undo, AssistantActionOutcome.Executed, changed, entry.AfterValue, entry.BeforeValue);
             if (!await audit.AddUndoAsync(entry.Id, undo, CancellationToken.None))
@@ -259,12 +260,12 @@ public sealed class AssistantActionExecutor(
         return true;
     }
 
-    private async Task<List<Guid>> SendFactsAsync(IReadOnlyCollection<Guid> ids, NoteFact fact, bool set)
+    private async Task<List<Guid>> SendFactsAsync(IReadOnlyCollection<Guid> ids, NoteFact fact, bool set, bool undo = false)
     {
         var changed = new List<Guid>(ids.Count);
         foreach (var id in ids)
         {
-            if (await mediator.Send(new SetNoteFactCommand(id, fact, set), CancellationToken.None) == NoteFactResult.Changed)
+            if (await mediator.Send(new SetNoteFactCommand(id, fact, set, undo), CancellationToken.None) == NoteFactResult.Changed)
             {
                 changed.Add(id);
             }

@@ -2,13 +2,11 @@
 
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { IconArrowBackComponent } from './icon-arrow-back.component';
 import { IconInboxComponent } from './icon-inbox.component';
 import { IconListComponent } from './icon-list.component';
 
 const ICONS: readonly (readonly [string, Type<{ size: () => number }>])[] = [
   ['inbox', IconInboxComponent],
-  ['arrow-back', IconArrowBackComponent],
   ['list', IconListComponent],
 ];
 

@@ -36,9 +36,8 @@ const LISTED = '2026-11-27T09:00:00.000Z';
 const OPEN_DIGEST = '9e107d9d372bb6826bd81d3542a419d6';
 const EMPTY_DIGEST = 'd41d8cd98f00b204e9800998ecf8427e';
 const OTHER_OPEN_DIGEST = 'e4d909c290d0fb1ca068ffaddf22cbd0';
-const STEPPED_BACK_DIGEST = '0cc175b9c0f1b6a831c399e269772661';
 const counts = (open: number, steppedBack: number, done: number): NoteStateCounts => ({ open, steppedBack, done, listedAtUtc: LISTED, openDigest: OPEN_DIGEST, steppedBackDigest: EMPTY_DIGEST });
-const COUNTS = counts(2, 3, 1);
+const COUNTS = counts(2, 3, 4);
 const MARKED = '2026-11-27T08:00:00Z';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
@@ -175,8 +174,8 @@ describe('NotesComponent: note state', () => {
   it('shows the tabs with their counts and presses the open tab; each card can take focus and is named by its topic', async () => {
     await open(pageOf([note('a'), note('b')]));
 
-    expect(Array.from(host.querySelectorAll('.state-tab')).map((tab) => tab.getAttribute('aria-label'))).toEqual(['Open, 2', 'Stepped back, 3', 'Done, 1', 'All']);
-    expect(Array.from(host.querySelectorAll('.state-tab')).map((tab) => text(tab.querySelector('.tab-count') ?? document.createElement('i')))).toEqual(['(2)', '(3)', '(1)', '']);
+    expect(Array.from(host.querySelectorAll('.state-tab')).map((tab) => tab.getAttribute('aria-label'))).toEqual(['Open, 2', 'Done, 4', 'All']);
+    expect(Array.from(host.querySelectorAll('.state-tab')).map((tab) => text(tab.querySelector('.tab-count') ?? document.createElement('i')))).toEqual(['(2)', '(4)', '']);
     expect(host.querySelector('.state-tab[aria-selected="true"]')?.getAttribute('aria-label')).toBe('Open, 2');
     const card = cards()[0];
     expect(card.getAttribute('tabindex')).toBe('0');
@@ -291,7 +290,7 @@ describe('NotesComponent: note state', () => {
       const band = host.querySelector('.standard-tabs-header') as HTMLElement;
       const unchosen = Array.from(host.querySelectorAll('.nav-link:not(.active)'));
       expect(style(band).backgroundColor).toMatch(TRANSPARENT);
-      expect(unchosen.length).toBe(3);
+      expect(unchosen.length).toBe(2);
       expect(unchosen.every((tab) => TRANSPARENT.test(style(tab).backgroundColor))).toBe(true);
     });
 
@@ -387,13 +386,15 @@ describe('NotesComponent: note state', () => {
     first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
     await settle();
 
-    expect(router.url).toContain('state=SteppedBack');
-    expect(document.activeElement?.id).toBe('note-state-tab-SteppedBack');
-    expect(only('/api/notes').request.params.get('state')).toBe('SteppedBack');
+    expect(router.url).toContain('state=Done');
+    expect(document.activeElement?.id).toBe('note-state-tab-Done');
+    const list = only('/api/notes');
+    expect(list.request.params.get('state')).toBe('Done');
+    list.flush(pageOf([]));
     only('/api/notes/counts').flush(COUNTS);
     await settle();
-    expect(host.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe('note-state-tab-SteppedBack');
-    expect(host.querySelector('#note-state-tab-SteppedBack')?.getAttribute('tabindex')).toBe('0');
+    expect(host.querySelector('[role="tabpanel"]')?.getAttribute('aria-labelledby')).toBe('note-state-tab-Done');
+    expect(host.querySelector('#note-state-tab-Done')?.getAttribute('tabindex')).toBe('0');
   });
 
   it('does not take the Done key of the cards on a tab', async () => {
@@ -420,7 +421,7 @@ describe('NotesComponent: note state', () => {
   it('writes the chosen tab into the address, asks for that tab and shows reopen and the reason on a done note', async () => {
     await open(pageOf([note('a')]));
 
-    (host.querySelectorAll('.state-tab')[2] as HTMLButtonElement).click();
+    (host.querySelectorAll('.state-tab')[1] as HTMLButtonElement).click();
     await settle();
 
     expect(router.url).toContain('state=Done');
@@ -488,7 +489,7 @@ describe('NotesComponent: note state', () => {
     await answer(pageOf([]), counts(0, 0, 1));
   });
 
-  it('undo in the toast reopens the note and shows it again', async () => {
+  it('undo in the toast restores the note and shows it again without a confirmation', async () => {
     await markFirstDone();
 
     toasts.toasts()[0].action?.();
@@ -496,11 +497,12 @@ describe('NotesComponent: note state', () => {
 
     const undo = only('/api/notes/ref-a/done');
     expect(undo.request.method).toBe('DELETE');
+    expect(undo.request.params.get('undo')).toBe('true');
     undo.flush(null, NO_CONTENT);
     await settle();
     await answer(pageOf([note('a'), note('b')]));
     expect(topics()).toEqual(['a', 'b']);
-    expect(toastTexts()).toContain('Reopened.');
+    expect(toastTexts()).not.toContain('Reopened.');
   });
 
   it('keeps only the newest undo when two notes are marked done in a row', async () => {
@@ -630,6 +632,7 @@ describe('NotesComponent: note state', () => {
     expect(cards().length).toBe(0);
     const reopen = only('/api/notes/ref-a/done');
     expect(reopen.request.method).toBe('DELETE');
+    expect(reopen.request.params.has('undo')).toBe(false);
     reopen.flush(null, NO_CONTENT);
     await settle();
     await answer(pageOf([]), counts(3, 0, 0));
@@ -638,10 +641,32 @@ describe('NotesComponent: note state', () => {
     expect(toasts.toasts()[0].action).toBeUndefined();
   });
 
-  it('keeps a stepped-back note open and confirms it', async () => {
-    await open(pageOf([note('a', { state: 'SteppedBack', stateReason: 'ReadInSource', sourceReadState: 'Read', sourceReadUtc: MARKED })]), COUNTS, '/?state=SteppedBack');
+  it('marks a note Distill took out of Open itself as "Read" or "Moved" under Done, whatever its source', async () => {
+    await open(
+      pageOf([
+        note('a', { state: 'SteppedBack', stateReason: 'ReadInSource', sourceReadState: 'Read', sourceReadUtc: MARKED }),
+        note('b', { state: 'SteppedBack', stateReason: 'ReadInSource', platform: 'Slack', chatContext: 'DirectMessage', sourceReadState: 'Read', sourceReadUtc: MARKED }),
+        note('c', { state: 'SteppedBack', stateReason: 'GoneFromInbox', sourceReadState: 'Gone', sourceReadUtc: MARKED }),
+      ]),
+      COUNTS,
+      '/?state=Done',
+    );
 
-    expect(text(cards()[0].querySelector('.state-reason'))).toBe('Read in your mailbox');
+    expect(cards().map((card) => text(card.querySelector('.state-reason')))).toEqual(['Read', 'Read', 'Moved']);
+    expect(cards().map((card) => action(card, 'done') !== null && action(card, 'keep-open') !== null)).toEqual([true, true, true]);
+  });
+
+  it('asks for the state SteppedBack under "read or moved" and counts the done tab with only those notes', async () => {
+    await open(pageOf([note('a', { state: 'SteppedBack', stateReason: 'GoneFromInbox', sourceReadState: 'Gone', sourceReadUtc: MARKED })]), COUNTS, '/?state=Done&read=yes');
+
+    expect(host.querySelector('.state-tab[aria-selected="true"]')?.getAttribute('aria-label')).toBe('Done, 3');
+    expect(text(cards()[0].querySelector('.state-reason'))).toBe('Moved');
+  });
+
+  it('keeps a note open that Distill took out of Open itself, and confirms it', async () => {
+    await open(pageOf([note('a', { state: 'SteppedBack', stateReason: 'ReadInSource', sourceReadState: 'Read', sourceReadUtc: MARKED })]), COUNTS, '/?state=Done');
+
+    expect(text(cards()[0].querySelector('.state-reason'))).toBe('Read');
     action(cards()[0], 'keep-open').click();
     await settle();
     expect(cards().length).toBe(0);
@@ -719,12 +744,11 @@ describe('NotesComponent: note state', () => {
   it('says all is done when the open tab is empty and other tabs have notes, and asks nothing about the AI', async () => {
     await open(pageOf([]), counts(0, 0, 4));
 
-    expect(text(host.querySelector('.empty'))).toContain('All done. Stepped-back and done notes are in the other tabs.');
+    expect(text(host.querySelector('.empty'))).toContain('All done. Done notes, also the read and moved ones, are under "Done".');
     expect(http.match((candidate) => candidate.url.startsWith('/api/llm')).length).toBe(0);
   });
 
   it.each<[string, string]>([
-    ['/?state=SteppedBack', 'No stepped-back notes.'],
     ['/?state=Done', 'No done notes yet.'],
   ])('has its own empty text in %s', async (url, expected) => {
     await open(pageOf([]), counts(2, 0, 0), url);
@@ -741,7 +765,7 @@ describe('NotesComponent: note state', () => {
     only('/api/notes/counts').flush(null, { status: 500, statusText: 'Server Error' });
     await settle();
 
-    expect(text(host.querySelector('.empty'))).toContain('No stepped-back notes.');
+    expect(text(host.querySelector('.empty'))).toContain('No done notes yet.');
   });
 
   it('removes the undo toast when the page ends, so an undo never runs without its page', async () => {
@@ -757,7 +781,7 @@ describe('NotesComponent: note state', () => {
   it('asks for notes received more than 7 days ago with one instant, in the list and the counts', async () => {
     await open(pageOf([note('a')]), COUNTS, '/?older=7');
 
-    (host.querySelectorAll('.state-tab')[3] as HTMLButtonElement).click();
+    (host.querySelectorAll('.state-tab')[2] as HTMLButtonElement).click();
     await settle();
 
     const expected = new Date(TODAY_LOCAL_MS - 7 * MILLISECONDS_PER_DAY).toISOString();
@@ -858,22 +882,6 @@ describe('NotesComponent: note state', () => {
       expect(toastTexts()).toEqual(['1 note marked as done.']);
     });
 
-    it('sends the digest of the stepped-back tab in that tab', async () => {
-      const shown: NoteStateCounts = { ...counts(0, 1, 0), steppedBackDigest: STEPPED_BACK_DIGEST };
-      await open(pageOf([note('a', { state: 'SteppedBack', stateReason: 'ReadInSource', sourceReadState: 'Read', sourceReadUtc: MARKED })]), shown, '/?state=SteppedBack');
-
-      await openDialog();
-      await confirm();
-
-      const bulk = only('/api/notes/done');
-      expect(bulk.request.body.filter.state).toBe('SteppedBack');
-      expect(bulk.request.body.count).toBe(1);
-      expect(bulk.request.body.digest).toBe(STEPPED_BACK_DIGEST);
-      bulk.flush({ marked: 1 });
-      await settle();
-      await answer(pageOf([]), counts(0, 0, 1));
-    });
-
     it('asks again with the new number when the list changed meanwhile, and sends the new values only after that answer', async () => {
       await open(pageOf([note('a'), note('b')]));
 
@@ -949,9 +957,9 @@ describe('NotesComponent: note state', () => {
     });
 
     it('is disabled and asks nothing while the list and the counts load', async () => {
-      await open(pageOf([note('a'), note('b')]));
+      await open(pageOf([note('a'), note('b')]), COUNTS, '/?kind=Reply');
 
-      (host.querySelectorAll('.state-tab')[1] as HTMLButtonElement).click();
+      (host.querySelector('.reset-filters') as HTMLButtonElement).click();
       await settle();
       expect(markAll().getAttribute('aria-disabled')).toBe('true');
       expect(markAll().getAttribute('title')).toBe('Mark all shown as done');
@@ -962,7 +970,7 @@ describe('NotesComponent: note state', () => {
       await answer(pageOf([]), counts(2, 0, 1));
     });
 
-    it.each<[string]>([['/?state=Done'], ['/?state=All']])('is not offered in %s', async (url) => {
+    it.each<[string]>([['/?state=Done'], ['/?state=All'], ['/?state=Done&read=yes']])('is not offered in %s', async (url) => {
       await open(pageOf([note('a', { state: 'Done', stateReason: 'DoneByYou', doneUtc: MARKED })]), COUNTS, url);
 
       expect(host.querySelector('.mark-all-shown')).toBeNull();
@@ -975,7 +983,7 @@ describe('NotesComponent: note state', () => {
       note(topic, { state, platform: 'Slack', chatContext: 'DirectMessage', openUrl: SLACK_LINK, openLinkKind: 'Exact', openVia: 'Direct' });
     const outlook = (topic: string, state: NoteListItem['state']): NoteListItem => note(topic, { state, openLinkKind: 'Exact', openVia: 'OnRequest' });
 
-    it.each(['Open', 'SteppedBack', 'Done', 'All'] as const)('shows the open command of a linked note, an Outlook note and none for a plain mail in the tab %s', async (tab) => {
+    it.each(['Open', 'Done', 'All'] as const)('shows the open command of a linked note, an Outlook note and none for a plain mail in the tab %s', async (tab) => {
       const state: NoteListItem['state'] = tab === 'All' ? 'Open' : tab;
       await open(pageOf([withLink('slack', state), outlook('outlook', state), note('plain', { state })]), COUNTS, `/?state=${tab}`);
 

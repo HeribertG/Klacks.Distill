@@ -65,7 +65,7 @@ describe('StepBackSwitchComponent', () => {
     expect(toggle().type).toBe('checkbox');
     expect(toggle().getAttribute('role')).toBe('switch');
     expect(toggle().checked).toBe(true);
-    expect(textOf(host.querySelector('label[for="step-back-a-1"]'))).toBe('Let read notes step back');
+    expect(textOf(host.querySelector('label[for="step-back-a-1"]'))).toBe('Mark read notes done automatically');
     expect(textOf(host.querySelector('#step-back-a-1-hint'))).toContain('It never marks anything as read');
     expect(textOf(host.querySelector('#step-back-a-1-hint'))).toContain('at most until they are deleted after 90 days');
     expect(toggle().getAttribute('aria-describedby')).toBe('step-back-a-1-hint');

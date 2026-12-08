@@ -419,7 +419,7 @@ public class AssistantReadRepositoryTests
 
             counts.Open.ShouldBe(1);
             counts.SteppedBack.ShouldBe(1);
-            counts.Done.ShouldBe(1);
+            counts.Done.ShouldBe(2);
         }
     }
 
@@ -519,8 +519,8 @@ public class AssistantReadRepositoryTests
         {
             foreach (var (filter, state) in new[]
                      {
-                         (NoteStateFilter.Open, NoteState.Open), (NoteStateFilter.SteppedBack, NoteState.SteppedBack),
-                         (NoteStateFilter.Done, NoteState.Done),
+                         (NoteStateFilter.Open, new[] { NoteState.Open }), (NoteStateFilter.SteppedBack, new[] { NoteState.SteppedBack }),
+                         (NoteStateFilter.Done, new[] { NoteState.Done, NoteState.SteppedBack }),
                      })
             {
                 var listed = new List<AssistantNoteItem>();
@@ -535,14 +535,14 @@ public class AssistantReadRepositoryTests
                 }
 
                 listed.Select(item => item.Id).OrderBy(id => id)
-                    .ShouldBe(expected.Where(entry => entry.Value == state).Select(entry => entry.Key).OrderBy(id => id));
-                listed.ShouldAllBe(item => item.State == state);
+                    .ShouldBe(expected.Where(entry => state.Contains(entry.Value)).Select(entry => entry.Key).OrderBy(id => id));
+                listed.ShouldAllBe(item => state.Contains(item.State));
             }
 
             var counts = await repository.CountNotesByStateAsync(CancellationToken.None);
             counts.Open.ShouldBe(expected.Count(entry => entry.Value == NoteState.Open));
             counts.SteppedBack.ShouldBe(expected.Count(entry => entry.Value == NoteState.SteppedBack));
-            counts.Done.ShouldBe(expected.Count(entry => entry.Value == NoteState.Done));
+            counts.Done.ShouldBe(expected.Count(entry => entry.Value is NoteState.Done or NoteState.SteppedBack));
         }
     }
 

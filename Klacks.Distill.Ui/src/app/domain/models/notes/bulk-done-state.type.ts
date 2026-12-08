@@ -2,4 +2,4 @@
 
 import { NoteState } from './note-state.type';
 
-export type BulkDoneState = Extract<NoteState, 'Open' | 'SteppedBack'>;
+export type BulkDoneState = Extract<NoteState, 'Open'>;

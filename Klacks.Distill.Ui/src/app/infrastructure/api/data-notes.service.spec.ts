@@ -18,6 +18,7 @@ const DEFAULT_FILTER: NoteListFilter = {
   olderThanDays: null,
   receivedBefore: null,
   state: 'Open',
+  readOrMoved: false,
   sort: 'Importance',
   page: 1,
   pageSize: 50,
@@ -45,9 +46,21 @@ describe('DataNotesService', () => {
     request.flush({ items: [], totalCount: 0, page: 1, pageSize: 50 });
   });
 
+  it('sends the state SteppedBack for the done or all tab while "read or moved" is chosen, and the tab under open', () => {
+    service.list({ ...DEFAULT_FILTER, state: 'Done', readOrMoved: true }).subscribe();
+    service.list({ ...DEFAULT_FILTER, state: 'All', readOrMoved: true }).subscribe();
+    service.list({ ...DEFAULT_FILTER, state: 'Open', readOrMoved: true }).subscribe();
+
+    const states = http.match((candidate) => candidate.url === '/api/notes').map((request) => {
+      request.flush({ items: [], totalCount: 0, page: 1, pageSize: 50 });
+      return request.request.params.get('state');
+    });
+    expect(states).toEqual(['SteppedBack', 'SteppedBack', 'Open']);
+  });
+
   it('sends all nine parameters for a full filter, also a deadline filter of false, but never the age in days', () => {
     service
-      .list({ minImportance: 4, kind: 'Request', accountId: 'a-1', hasDeadline: false, olderThanDays: 7, receivedBefore: '2026-11-21T12:00:00.000Z', state: 'Done', sort: 'Received', page: 3, pageSize: 50 })
+      .list({ minImportance: 4, kind: 'Request', accountId: 'a-1', hasDeadline: false, olderThanDays: 7, receivedBefore: '2026-11-21T12:00:00.000Z', state: 'Done', readOrMoved: false, sort: 'Received', page: 3, pageSize: 50 })
       .subscribe();
 
     const request = http.expectOne((candidate) => candidate.url === '/api/notes');
@@ -111,6 +124,18 @@ describe('DataNotesService', () => {
     expect(answer?.listedAtUtc).toBe('2026-11-28T09:00:00.123Z');
   });
 
+  it('sends the undo of a done as DELETE …/done?undo=true, and an explicit reopen without it', () => {
+    service.act('ref/1', 'reopen', true).subscribe();
+    service.act('ref/1', 'reopen').subscribe();
+
+    const requests = http.match((candidate) => candidate.url === '/api/notes/ref%2F1/done');
+    expect(requests.map((request) => [request.request.method, request.request.urlWithParams])).toEqual([
+      ['DELETE', '/api/notes/ref%2F1/done?undo=true'],
+      ['DELETE', '/api/notes/ref%2F1/done'],
+    ]);
+    requests.forEach((request) => request.flush(null, { status: 204, statusText: 'No Content' }));
+  });
+
   it.each<[NoteAction, string, string]>([
     ['done', 'PUT', '/api/notes/ref%2F1/done'],
     ['reopen', 'DELETE', '/api/notes/ref%2F1/done'],
@@ -130,14 +155,14 @@ describe('DataNotesService', () => {
     service
       .markShownDone(
         { ...DEFAULT_FILTER, kind: 'Request', search: '   ', receivedBefore: '2026-11-21T12:00:00.000Z' },
-        { state: 'SteppedBack', count: 12, listedAtUtc: '2026-11-28T09:00:00.123Z', digest: '0cc175b9c0f1b6a831c399e269772661' },
+        { state: 'Open', count: 12, listedAtUtc: '2026-11-28T09:00:00.123Z', digest: '0cc175b9c0f1b6a831c399e269772661' },
       )
       .subscribe();
 
     const request = http.expectOne('/api/notes/done');
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
-      filter: { minImportance: null, kind: 'Request', accountId: null, hasDeadline: null, search: null, receivedBefore: '2026-11-21T12:00:00.000Z', state: 'SteppedBack' },
+      filter: { minImportance: null, kind: 'Request', accountId: null, hasDeadline: null, search: null, receivedBefore: '2026-11-21T12:00:00.000Z', state: 'Open' },
       count: 12,
       listedAtUtc: '2026-11-28T09:00:00.123Z',
       digest: '0cc175b9c0f1b6a831c399e269772661',

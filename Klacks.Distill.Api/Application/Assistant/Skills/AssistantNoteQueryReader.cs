@@ -51,7 +51,7 @@ internal static class AssistantNoteQueryReader
 
     internal static IReadOnlyList<SkillParameter> FilterParameters { get; } =
     [
-        new(AssistantSkillParameterNames.State, "Which notes: open (default), stepped_back (read in their source), done, or all.", SkillParameterType.Enum, false, States),
+        new(AssistantSkillParameterNames.State, "Which notes: open (default), done (also the notes marked \"read\" or \"moved\"), stepped_back (only the notes Distill marked \"read\" or \"moved\" because their message was read or moved in its source), or all.", SkillParameterType.Enum, false, States),
         MinImportanceParameter,
         KindParameter,
         AccountParameter,
@@ -65,7 +65,7 @@ internal static class AssistantNoteQueryReader
 
     internal static IReadOnlyList<SkillParameter> CountParameters { get; } =
     [
-        new(AssistantSkillParameterNames.State, "Which notes the total counts: all (default), open, stepped_back (read in their source) or done.", SkillParameterType.Enum, false, States),
+        new(AssistantSkillParameterNames.State, "Which notes the total counts: all (default), open, done (also the notes marked \"read\" or \"moved\") or stepped_back (only the notes marked \"read\" or \"moved\").", SkillParameterType.Enum, false, States),
         MinImportanceParameter,
         KindParameter,
         AccountParameter,

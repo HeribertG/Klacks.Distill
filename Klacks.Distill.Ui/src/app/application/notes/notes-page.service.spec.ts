@@ -57,6 +57,7 @@ const selection = (change: Partial<NoteFilterSelection> = {}): NoteFilterSelecti
   sort: 'Importance',
   search: '',
   state: 'Open',
+  readOrMoved: false,
   ...change,
 });
 

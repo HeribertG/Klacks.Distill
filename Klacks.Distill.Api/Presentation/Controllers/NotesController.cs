@@ -16,7 +16,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// The distilled notes. The list shows one page in a state tab (open by default), most important first unless sorted by time, with
 /// filters for importance, kind, account, deadline, received time and a text search; the counts give the size of each tab under the
 /// same filters, up to the list time they answer with, and a digest of the Open and of the Stepped-back set. The owner sets and clears "done" (PUT/DELETE …/done) and "kept open" (PUT/DELETE …/kept-open) per note, keyed by its
-/// message reference id: 204, also when nothing changed (the first time stays); 404 when there is no such note. POST /api/notes/done
+/// message reference id (DELETE …/done reopens and keeps a note read or moved in its source open; with ?undo=true it only clears
+/// "done", the undo of a "done" just set): 204, also when nothing changed (the first time stays); 404 when there is no such note. POST /api/notes/done
 /// marks done every note of the Open or Stepped-back tab under the filters that was created up to the list time sent back, when
 /// exactly the shown set still matches (its count and the digest of the tab from the same counts answer): 200 with the number, 409 when
 /// the list changed, 400 for another tab, a count out of range, a missing or invalid list time or a missing or malformed digest. And,
@@ -62,8 +63,8 @@ public sealed class NotesController(IMediator mediator) : ControllerBase
         ChangeFactAsync(messageRefId, NoteFact.Done, true, cancellationToken);
 
     [HttpDelete("{messageRefId:guid}/done")]
-    public Task<IActionResult> Reopen(Guid messageRefId, CancellationToken cancellationToken) =>
-        ChangeFactAsync(messageRefId, NoteFact.Done, false, cancellationToken);
+    public Task<IActionResult> Reopen(Guid messageRefId, [FromQuery] bool undo, CancellationToken cancellationToken) =>
+        ChangeFactAsync(messageRefId, NoteFact.Done, false, cancellationToken, undo);
 
     [HttpPut("{messageRefId:guid}/kept-open")]
     public Task<IActionResult> KeepOpen(Guid messageRefId, CancellationToken cancellationToken) =>
@@ -124,9 +125,10 @@ public sealed class NotesController(IMediator mediator) : ControllerBase
         return StatusCode(status, new MailOpenLinkRefused(refusal));
     }
 
-    private async Task<IActionResult> ChangeFactAsync(Guid messageRefId, NoteFact fact, bool set, CancellationToken cancellationToken)
+    private async Task<IActionResult> ChangeFactAsync(
+        Guid messageRefId, NoteFact fact, bool set, CancellationToken cancellationToken, bool undo = false)
     {
-        var result = await mediator.Send(new SetNoteFactCommand(messageRefId, fact, set), cancellationToken);
+        var result = await mediator.Send(new SetNoteFactCommand(messageRefId, fact, set, undo), cancellationToken);
         return result switch
         {
             NoteFactResult.Changed => NoContent(),

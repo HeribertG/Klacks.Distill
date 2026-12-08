@@ -2,7 +2,7 @@
 
 import { NoteKind } from './note-kind.type';
 import { NoteSort } from './note-sort.type';
-import { NoteStateFilter } from './note-state-filter.type';
+import { NoteStateTab } from './note-state-tab.type';
 
 export interface NoteListFilter {
   readonly minImportance: number | null;
@@ -12,7 +12,8 @@ export interface NoteListFilter {
   readonly olderThanDays: number | null;
   readonly receivedBefore: string | null;
   readonly search?: string;
-  readonly state: NoteStateFilter;
+  readonly state: NoteStateTab;
+  readonly readOrMoved: boolean;
   readonly sort: NoteSort;
   readonly page: number;
   readonly pageSize: number;

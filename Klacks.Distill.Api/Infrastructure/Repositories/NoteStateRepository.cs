@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <summary>
 /// Writes the owner's two facts on notes and counts notes by state. Each write is one UPDATE of its own column on
 /// <c>message_note</c>, filtered by the message reference id only: a pass that writes the <c>source_*</c> columns of the same row at
-/// the same moment neither loses nor overwrites anything (two writers, disjoint columns, one row lock). A set keeps a time stored
+/// the same moment neither loses nor overwrites anything (two writers, disjoint columns, one row lock). Reopening is one UPDATE of
+/// both owner columns that reads the read state of the same row under its row lock. A set keeps a time stored
 /// earlier (<c>COALESCE</c>), so a repeated click is harmless. The counts read one snapshot, limited to the notes created up to the
 /// list time, and give for the Open and the stepped-back set a digest computed in the database: <c>md5</c> of the note ids in uuid
 /// order, joined by commas (<c>string_agg … ORDER BY</c>), and of the empty text for an empty set. "Mark all shown done" reads the
@@ -48,6 +49,23 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
                 setters => setters.SetProperty(note => note.KeptOpenUtc, note => note.KeptOpenUtc ?? setUtc), cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(fact), fact, null),
         };
+        return updated > 0;
+    }
+
+    public async Task<bool> ReopenAsync(Guid messageRefId, DateTime keptOpenUtc, CancellationToken cancellationToken)
+    {
+        DateTime? keptOpenAt = keptOpenUtc;
+        var updated = await context.MessageNotes
+            .Where(note => note.MessageRefId == messageRefId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(note => note.DoneUtc, (DateTime?)null)
+                    .SetProperty(
+                        note => note.KeptOpenUtc,
+                        note => note.SourceReadState == SourceReadState.Read || note.SourceReadState == SourceReadState.Gone
+                            ? note.KeptOpenUtc ?? keptOpenAt
+                            : note.KeptOpenUtc),
+                cancellationToken);
         return updated > 0;
     }
 

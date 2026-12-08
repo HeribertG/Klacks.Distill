@@ -11,6 +11,7 @@ export const NEWEST_NOTE_SORT: NoteSort = 'Received';
 
 export const DEADLINE_YES_VALUE = 'yes';
 export const DEADLINE_NO_VALUE = 'no';
+export const READ_OR_MOVED_VALUE = 'yes';
 
 export const NOTE_FILTER_QUERY = {
   importance: 'importance',
@@ -20,4 +21,5 @@ export const NOTE_FILTER_QUERY = {
   sort: 'sort',
   state: 'state',
   older: 'older',
+  readOrMoved: 'read',
 } as const;

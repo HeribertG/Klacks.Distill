@@ -109,7 +109,7 @@ public class NoteStateApiTests
     }
 
     [Test]
-    public async Task Reopening_a_note_read_in_its_source_puts_it_in_stepped_back_and_keep_open_brings_it_back()
+    public async Task Reopening_a_done_note_read_in_its_source_brings_it_back_to_open_by_keeping_it_open()
     {
         var id = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note =>
         {
@@ -119,12 +119,59 @@ public class NoteStateApiTests
         });
 
         await ShouldBeNoContentAsync(await _client.DeleteAsync(DonePath(id)));
-        (await CountsAsync()).ShouldBe((0, 1, 0));
-        (await ListedStateAsync(id)).ShouldBe((nameof(NoteState.SteppedBack), nameof(NoteStateReason.ReadInSource)));
-        await ShouldBeNoContentAsync(await _client.PutAsync(KeptOpenPath(id), null));
         (await CountsAsync()).ShouldBe((1, 0, 0));
+        (await ListedStateAsync(id)).ShouldBe((nameof(NoteState.Open), nameof(NoteStateReason.KeptOpenByYou)));
         await ShouldBeNoContentAsync(await _client.DeleteAsync(KeptOpenPath(id)));
-        (await CountsAsync()).ShouldBe((0, 1, 0));
+        (await CountsAsync()).ShouldBe((0, 1, 1));
+        (await ListedStateAsync(id)).ShouldBe((nameof(NoteState.SteppedBack), nameof(NoteStateReason.ReadInSource)));
+    }
+
+    [Test]
+    public async Task Reopening_a_done_note_not_read_in_its_source_does_not_keep_it_open()
+    {
+        var id = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note => note.DoneUtc = Seen);
+
+        await ShouldBeNoContentAsync(await _client.DeleteAsync(DonePath(id)));
+
+        (await ListedStateAsync(id)).ShouldBe((nameof(NoteState.Open), null));
+    }
+
+    [Test]
+    public async Task The_undo_of_done_on_an_open_read_note_held_by_a_task_restores_it_without_keeping_it_open()
+    {
+        var id = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note =>
+        {
+            note.ExpectedAction = "Offerte prüfen";
+            note.SourceReadState = SourceReadState.Read;
+            note.SourceReadUtc = Seen;
+        });
+        (await ListedStateAsync(id)).ShouldBe((nameof(NoteState.Open), nameof(NoteStateReason.HeldByAction)));
+
+        await ShouldBeNoContentAsync(await _client.PutAsync(DonePath(id), null));
+        await ShouldBeNoContentAsync(await _client.DeleteAsync(UndoDonePath(id)));
+
+        (await ListedStateAsync(id)).ShouldBe((nameof(NoteState.Open), nameof(NoteStateReason.HeldByAction)));
+        var stored = await StoredAsync(id);
+        (stored.DoneUtc, stored.KeptOpenUtc).ShouldBe((null, null));
+    }
+
+    [TestCase(SourceReadState.Read, nameof(NoteStateReason.ReadInSource))]
+    [TestCase(SourceReadState.Gone, nameof(NoteStateReason.GoneFromInbox))]
+    public async Task The_undo_of_done_on_a_read_or_moved_note_brings_it_back_under_done_with_its_mark(
+        SourceReadState readState, string reason)
+    {
+        var id = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note =>
+        {
+            note.SourceReadState = readState;
+            note.SourceReadUtc = Seen;
+        });
+        (await ListedStateAsync(id)).ShouldBe((nameof(NoteState.SteppedBack), reason));
+
+        await ShouldBeNoContentAsync(await _client.PutAsync(DonePath(id), null));
+        await ShouldBeNoContentAsync(await _client.DeleteAsync(UndoDonePath(id)));
+
+        (await ListedStateAsync(id)).ShouldBe((nameof(NoteState.SteppedBack), reason));
+        (await StoredAsync(id)).KeptOpenUtc.ShouldBeNull();
     }
 
     [TestCase("PUT", "done")]
@@ -269,6 +316,8 @@ public class NoteStateApiTests
     }
 
     private static string DonePath(Guid id) => $"{NotesPath}/{id}/done";
+
+    private static string UndoDonePath(Guid id) => $"{DonePath(id)}?undo=true";
 
     private static string KeptOpenPath(Guid id) => $"{NotesPath}/{id}/kept-open";
 

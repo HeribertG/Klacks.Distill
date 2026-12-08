@@ -2,18 +2,17 @@
 
 import { RECEIVED_OLDER_THAN_DAYS } from '../../../domain/constants/note-state.constants';
 import { NoteAction } from '../../../domain/models/notes/note-action.type';
-import { NoteStateFilter } from '../../../domain/models/notes/note-state-filter.type';
 import { NoteStateReason } from '../../../domain/models/notes/note-state-reason.type';
+import { NoteStateTab } from '../../../domain/models/notes/note-state-tab.type';
 
 export const NOTE_STATE_PANEL_ID = 'note-state-panel';
 const NOTE_STATE_TAB_ID_PREFIX = 'note-state-tab-';
-export const noteStateTabId = (state: NoteStateFilter): string => `${NOTE_STATE_TAB_ID_PREFIX}${state}`;
+export const noteStateTabId = (state: NoteStateTab): string => `${NOTE_STATE_TAB_ID_PREFIX}${state}`;
 
 export const NOTE_STATE_TAB_NAMED_COUNT_KEY = 'notes.state.tab-named-count';
 
-export const NOTE_STATE_TAB_KEYS: Readonly<Record<NoteStateFilter, string>> = {
+export const NOTE_STATE_TAB_KEYS: Readonly<Record<NoteStateTab, string>> = {
   Open: 'notes.state.tab.open',
-  SteppedBack: 'notes.state.tab.stepped-back',
   Done: 'notes.state.tab.done',
   All: 'notes.state.tab.all',
 };
@@ -32,9 +31,10 @@ export const NOTE_ACTION_LABEL_KEYS: Readonly<Record<NoteAction, string>> = {
   release: 'notes.state.action-label.release',
 };
 
-export const NOTE_STATE_REASON_KEYS: Readonly<Record<Exclude<NoteStateReason, 'ReadInSource'>, string>> = {
+export const NOTE_STATE_REASON_KEYS: Readonly<Record<NoteStateReason, string>> = {
   DoneByYou: 'notes.state.reason.done-by-you',
-  GoneFromInbox: 'notes.state.reason.gone-from-inbox',
+  ReadInSource: 'notes.state.reason.read',
+  GoneFromInbox: 'notes.state.reason.moved',
   HeldByAction: 'notes.state.reason.held-by-action',
   HeldByDeadline: 'notes.state.reason.held-by-deadline',
   KeptOpenByYou: 'notes.state.reason.kept-open-by-you',
@@ -45,20 +45,10 @@ export const HELD_WHEN_GONE_KEYS: Readonly<Partial<Record<NoteStateReason, strin
   HeldByDeadline: 'notes.state.reason.held-by-deadline-gone',
 };
 
-export const READ_IN_SOURCE_KEYS: Readonly<Record<string, string>> = {
-  Mail: 'notes.state.reason.read-in-mail',
-  Slack: 'notes.state.reason.read-in-slack',
-  Telegram: 'notes.state.reason.read-in-telegram',
-  Mastodon: 'notes.state.reason.read-in-mastodon',
-};
-
-export const READ_IN_SOURCE_FALLBACK_KEY = 'notes.state.reason.read-in-source';
-
 export const EMPTY_KEY = 'notes.empty';
 export const EMPTY_FILTERED_KEY = 'notes.empty-filtered';
-export const EMPTY_STATE_KEYS: Readonly<Record<NoteStateFilter, string>> = {
+export const EMPTY_STATE_KEYS: Readonly<Record<NoteStateTab, string>> = {
   Open: 'notes.state.empty-open',
-  SteppedBack: 'notes.state.empty-stepped-back',
   Done: 'notes.state.empty-done',
   All: 'notes.empty',
 };

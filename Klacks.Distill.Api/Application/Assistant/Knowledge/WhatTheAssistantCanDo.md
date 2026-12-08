@@ -7,7 +7,7 @@ The bar can be folded with the arrow button next to the grip at its start; it th
 It can:
 - list and search the owner's notes (the distilled summaries of messages), and show one note in detail;
 - count the owner's notes (numbers only, by state, kind, importance, account, deadline and day; a day is the owner's local day, so "today" means today in the installation's time zone);
-- report the state of the pipeline (does a pass run, whether automatic reading is on and how often, how the last pass ended, how many notes are open, stepped back and done);
+- report the state of the pipeline (does a pass run, whether automatic reading is on and how often, how the last pass ended, how many notes are open and done, and how many of the done ones Distill marked "read" or "moved" itself);
 - list the source accounts with their kind, mode, last sync and last error code;
 - tell where the channel setup guide stands (get_channel_setup): which kinds of channels Distill can read here, which the owner chose, connected, skipped or still has open (see "channel setup guide");
 - list failed messages and bulk messages;

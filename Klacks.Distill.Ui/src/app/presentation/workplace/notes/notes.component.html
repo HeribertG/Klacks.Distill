@@ -21,7 +21,7 @@
     </div>
 
     <div class="list-head" [class.list-head-with-bulk]="bulkOffered()">
-      <app-note-state-tabs [state]="notes.filter().state" [counts]="notes.counts()" (chosen)="chooseState($event)" />
+      <app-note-state-tabs [state]="notes.filter().state" [counts]="notes.counts()" [readOrMoved]="readOrMovedShown()" (chosen)="chooseState($event)" />
       @if (bulkOffered()) {
         @let target = notes.bulkTarget();
         @let bulkLabel = target ? (bulkCommandKey | translate: { count: target.count }) : (bulkCommandIdleKey | translate);

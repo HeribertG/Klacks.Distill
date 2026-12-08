@@ -16,7 +16,9 @@
  *   or reopened), the service asks once more for the last page that exists and shows that one.
  *
  * Actions:
- * - An action hides its card when it is subscribed and it certainly moves the note out of the tab (leavesStateTab).
+ * - An action hides its card when it is subscribed and it certainly moves the note out of the list (leavesStateTab, with the
+ *   state the list asks for: the tab, or SteppedBack while the filter "read or moved" applies). The undo of a "done" (undo true)
+ *   restores the exact earlier state, so it never hides the card and shows it again.
  * - A failure shows the card again. A 404 keeps it hidden (the note is gone).
  * - Every answer, also a failure, reloads the list (the current page) and the counts: the 204 carries no state.
  * - Hidden cards are forgotten on a new selection or a page change.
@@ -24,7 +26,7 @@
  * "Mark all shown done":
  * - bulkTarget holds the tab, its count, the list time and the tab's digest of the same latest counts answer, never an adjusted
  *   count and never the digest of the other tab; it is null while the counts or the list load, while a single action or a bulk
- *   is pending, in the Done and All tabs and at a count of 0.
+ *   is pending, in the Done and All tabs and at a count of 0 (the bulk is offered on Open only).
  * - After every answer the list and the counts are read again. On 409 the fresh counts decide: when count and digest are both
  *   unchanged (a concurrent write only), the bulk is sent once more with the fresh values; otherwise it comes back as "changed"
  *   with the fresh target for the owner to confirm. A 400 with the key ListedAtUtc or Digest reloads the counts and comes back
@@ -34,7 +36,7 @@
  * @param filter - Filter, state tab, search text, sort and page of the list
  * @param result - The page the API returned last; null before the first answer
  * @param items - The notes of that page without the hidden ones
- * @param counts - The counts of the tabs under the filter with their list time; null before the first answer or after a failure
+ * @param counts - The counts of the tabs under the filter with their list time (done holds the stepped-back notes); null before the first answer or after a failure
  * @param countsLoading - True while a counts request is open
  * @param accounts - The accounts offered by the account filter
  * @param loading - True while a list request is open
@@ -53,22 +55,21 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, defer, finalize, map, Observable, of, Subject, switchMap, take, tap } from 'rxjs';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { DEFAULT_NOTE_SORT } from '../../domain/constants/note-filter.constants';
-import { BULK_DONE_STATES, DEFAULT_NOTE_STATE, DIGEST_ERROR_KEY, LISTED_AT_UTC_ERROR_KEY } from '../../domain/constants/note-state.constants';
+import { BULK_DONE_STATE, DEFAULT_NOTE_STATE, DIGEST_ERROR_KEY, LISTED_AT_UTC_ERROR_KEY } from '../../domain/constants/note-state.constants';
 import { DEFAULT_PAGE_SIZE, FIRST_PAGE } from '../../domain/constants/paging.constants';
-import { sameNoteFilter } from '../../domain/helpers/note-filter-query.helper';
+import { noteStateQuery, sameNoteFilter } from '../../domain/helpers/note-filter-query.helper';
 import { lastPageOf } from '../../domain/helpers/last-page.helper';
 import { leavesStateTab } from '../../domain/helpers/note-state-action.helper';
 import { hasProblemDetailsKey } from '../../domain/helpers/problem-details-key.helper';
 import { receivedBeforeUtc } from '../../domain/helpers/received-before.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
-import { BulkDoneState } from '../../domain/models/notes/bulk-done-state.type';
 import { BulkDoneTarget } from '../../domain/models/notes/bulk-done-target.interface';
 import { NoteAction } from '../../domain/models/notes/note-action.type';
 import { NoteFilterSelection } from '../../domain/models/notes/note-filter-selection.type';
 import { NoteListFilter } from '../../domain/models/notes/note-list-filter.interface';
 import { NoteListItem } from '../../domain/models/notes/note-list-item.interface';
 import { NoteStateCounts } from '../../domain/models/notes/note-state-counts.interface';
-import { NoteStateFilter } from '../../domain/models/notes/note-state-filter.type';
+import { NoteStateTab } from '../../domain/models/notes/note-state-tab.type';
 import { PagedList } from '../../domain/models/shared/paged-list.interface';
 import { DataNotesService } from '../../infrastructure/api/data-notes.service';
 import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
@@ -88,6 +89,7 @@ export const DEFAULT_NOTE_FILTER: NoteListFilter = {
   olderThanDays: null,
   receivedBefore: null,
   state: DEFAULT_NOTE_STATE,
+  readOrMoved: false,
   sort: DEFAULT_NOTE_SORT,
   page: FIRST_PAGE,
   pageSize: DEFAULT_PAGE_SIZE,
@@ -100,16 +102,10 @@ const withId = (ids: ReadonlySet<string>, id: string, included: boolean): Readon
   return next;
 };
 
-const bulkStateOf = (state: NoteStateFilter): BulkDoneState | null => BULK_DONE_STATES.find((candidate) => candidate === state) ?? null;
-
-const targetOf = (counts: NoteStateCounts, state: NoteStateFilter): BulkDoneTarget | null => {
-  const bulkState = bulkStateOf(state);
-  if (bulkState === null) return null;
-  const open = bulkState === 'Open';
-  const count = open ? counts.open : counts.steppedBack;
-  const digest = open ? counts.openDigest : counts.steppedBackDigest;
-  return count > 0 ? { state: bulkState, count, listedAtUtc: counts.listedAtUtc, digest } : null;
-};
+const targetOf = (counts: NoteStateCounts, state: NoteStateTab): BulkDoneTarget | null =>
+  state === BULK_DONE_STATE && counts.open > 0
+    ? { state: BULK_DONE_STATE, count: counts.open, listedAtUtc: counts.listedAtUtc, digest: counts.openDigest }
+    : null;
 
 const sameSelection = (left: NoteListFilter, right: NoteListFilter): boolean =>
   sameNoteFilter(left, right) && left.receivedBefore === right.receivedBefore;
@@ -150,7 +146,7 @@ export class NotesPageService {
   readonly shownCount = computed((): number | null => this.bulkTarget()?.count ?? null);
   readonly noNotesAtAll = computed(() => {
     const counts = this.countValues();
-    return counts !== null && counts.open + counts.steppedBack + counts.done === 0;
+    return counts !== null && counts.open + counts.done === 0;
   });
 
   constructor() {
@@ -192,12 +188,12 @@ export class NotesPageService {
     this.refresh();
   }
 
-  act(note: NoteListItem, action: NoteAction): Observable<NoteActionResult> {
+  act(note: NoteListItem, action: NoteAction, undo = false): Observable<NoteActionResult> {
     const id = note.messageRefId;
     return defer(() => {
-      this.hiddenIds.update((ids) => withId(ids, id, leavesStateTab(this.currentFilter().state, action)));
+      this.hiddenIds.update((ids) => withId(ids, id, !undo && leavesStateTab(noteStateQuery(this.currentFilter()), action)));
       this.busyIds.update((ids) => withId(ids, id, true));
-      return this.notesApi.act(id, action);
+      return this.notesApi.act(id, action, undo);
     }).pipe(
       map((): NoteActionResult => ({ kind: 'changed' })),
       catchError((error: unknown) => of(this.failureOf(statusOf(error)))),

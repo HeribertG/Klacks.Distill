@@ -70,6 +70,52 @@ public class NoteStateRepositoryTests
             .ShouldBe((null, Marked, SourceReadState.Read, Seen, Seen));
     }
 
+    [TestCase(SourceReadState.Read)]
+    [TestCase(SourceReadState.Gone)]
+    public async Task Reopening_a_note_read_or_moved_in_its_source_clears_done_and_keeps_it_open(SourceReadState readState)
+    {
+        var messageRefId = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note =>
+        {
+            note.DoneUtc = Seen;
+            note.SourceReadState = readState;
+            note.SourceReadUtc = Seen;
+        });
+
+        (await ReopenAsync(messageRefId)).ShouldBeTrue();
+
+        var note = await StoredAsync(messageRefId);
+        (note.DoneUtc, note.KeptOpenUtc, note.SourceReadState).ShouldBe((null, Marked, readState));
+    }
+
+    [Test]
+    public async Task Reopening_keeps_an_earlier_kept_open_time()
+    {
+        var messageRefId = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note =>
+        {
+            note.DoneUtc = Marked;
+            note.KeptOpenUtc = Seen;
+            note.SourceReadState = SourceReadState.Gone;
+            note.SourceReadUtc = Seen;
+        });
+
+        (await ReopenAsync(messageRefId)).ShouldBeTrue();
+
+        var note = await StoredAsync(messageRefId);
+        (note.DoneUtc, note.KeptOpenUtc).ShouldBe((null, Seen));
+    }
+
+    [Test]
+    public async Task Reopening_a_note_not_read_in_its_source_only_clears_done()
+    {
+        var messageRefId = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note => note.DoneUtc = Seen);
+
+        (await ReopenAsync(messageRefId)).ShouldBeTrue();
+        (await ReopenAsync(Guid.NewGuid())).ShouldBeFalse();
+
+        var note = await StoredAsync(messageRefId);
+        (note.DoneUtc, note.KeptOpenUtc).ShouldBe((null, null));
+    }
+
     [Test]
     public async Task Clearing_kept_open_leaves_done_as_it_is()
     {
@@ -159,7 +205,7 @@ public class NoteStateRepositoryTests
         await NoteStateSeed.SkippedMailRefAsync(first, "Offerte Skipped");
         await NoteStateSeed.RefWithoutNoteAsync(second);
 
-        Numbers(await CountAsync(new NoteSelection())).ShouldBe((2, 1, 1, Listed));
+        Numbers(await CountAsync(new NoteSelection())).ShouldBe((2, 1, 2, Listed));
         Numbers(await CountAsync(new NoteSelection { AccountId = second })).ShouldBe((1, 0, 0, Listed));
         Numbers(await CountAsync(new NoteSelection { Search = "offerte" })).ShouldBe((2, 0, 0, Listed));
         Numbers(await CountAsync(new NoteSelection { ReceivedBefore = new DateTimeOffset(NoteStateSeed.Received.AddDays(3)) }))
@@ -483,6 +529,12 @@ public class NoteStateRepositoryTests
             HasDeadline = selection.HasDeadline, Search = selection.Search, ReceivedBefore = selection.ReceivedBefore, State = state,
         };
         return (await new MessageRepository(context).ListNotesAsync(filter, CancellationToken.None)).TotalCount;
+    }
+
+    private static async Task<bool> ReopenAsync(Guid messageRefId)
+    {
+        await using var context = TestDatabase.CreateContext();
+        return await new NoteStateRepository(context).ReopenAsync(messageRefId, Marked, CancellationToken.None);
     }
 
     private static async Task<bool> SetAsync(Guid messageRefId, NoteFact fact, DateTime? setUtc)

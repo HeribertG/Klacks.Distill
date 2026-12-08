@@ -21,6 +21,7 @@
         {{ 'notes.filter.summary-more' | translate: { count: hiddenCount() } }}
       }
     </span>
+    <app-icon-filter class="filter-menu-icon" [size]="filterIconSize" />
   </button>
 
   <div ngbDropdownMenu class="filter-menu-panel">
@@ -65,6 +66,24 @@
           <option [value]="option" [selected]="filter().olderThanDays === option">{{ olderKeys[option] | translate }}</option>
         }
       </select>
+
+      <label class="form-label" for="notes-filter-read-or-moved">{{ 'notes.filter.read-or-moved' | translate }}</label>
+      <div class="form-check form-switch read-or-moved">
+        <input
+          id="notes-filter-read-or-moved"
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          #readOrMoved
+          [checked]="filter().readOrMoved && readOrMovedOffered()"
+          [disabled]="!readOrMovedOffered()"
+          [attr.aria-describedby]="'notes-filter-read-or-moved-hint'"
+          (change)="chooseReadOrMoved(readOrMoved.checked)"
+        />
+        <span id="notes-filter-read-or-moved-hint" class="form-text">{{
+          (readOrMovedOffered() ? 'notes.filter.read-or-moved-hint' : 'notes.filter.read-or-moved-open-hint') | translate
+        }}</span>
+      </div>
 
       <hr class="filter-separator" />
 

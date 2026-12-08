@@ -2,9 +2,10 @@
 
 /**
  * HTTP client of the notes:
- * - the list (GET /api/notes) in a state tab;
+ * - the list (GET /api/notes) in a state tab, sent as the state SteppedBack while the filter "read or moved" applies;
  * - the counts of the tabs with their list time (GET /api/notes/counts);
- * - the owner's two facts per note (PUT/DELETE …/done and …/kept-open), which answer 204 without a state;
+ * - the owner's two facts per note (PUT/DELETE …/done and …/kept-open), which answer 204 without a state; "reopen" with undo
+ *   (the undo of a "done" just set) sends ?undo=true, which only clears "done", instead of the explicit reopen;
  * - the open-link route (POST /api/notes/{id}/open-link, no body), which answers the address of a mail on request;
  * - "mark all shown done" (POST /api/notes/done) with the tab, the count, the list time and the tab's digest of one counts
  *   answer, each sent unchanged.
@@ -14,12 +15,14 @@
  * @param filter - Filter, tab, order and page of the list
  * @param messageRefId - The message reference id of a note
  * @param action - Which fact to set or clear
+ * @param undo - True when a reopen is the undo of a "done" just set
  * @param target - Tab, count, list time and digest of the counts answer the owner confirmed
  */
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiRoutes, noteDoneUrl, noteKeptOpenUrl, noteOpenLinkUrl } from '../../domain/constants/api-routes.constants';
+import { noteStateQuery } from '../../domain/helpers/note-filter-query.helper';
 import { normalizeSearchText } from '../../domain/helpers/search-text.helper';
 import { BulkDoneTarget } from '../../domain/models/notes/bulk-done-target.interface';
 import { MailOpenLinkResolved } from '../../domain/models/notes/mail-open-link-resolved.interface';
@@ -32,12 +35,14 @@ import { NoteStateCounts } from '../../domain/models/notes/note-state-counts.int
 import { PagedList } from '../../domain/models/shared/paged-list.interface';
 import { withSearch } from './search-params.helper';
 
+const UNDO_PARAMETER = 'undo';
+
 @Injectable({ providedIn: 'root' })
 export class DataNotesService {
   private readonly http = inject(HttpClient);
 
   list(filter: NoteListFilter): Observable<PagedList<NoteListItem>> {
-    const params = new HttpParams().set('sort', filter.sort).set('page', filter.page).set('pageSize', filter.pageSize).set('state', filter.state);
+    const params = new HttpParams().set('sort', filter.sort).set('page', filter.page).set('pageSize', filter.pageSize).set('state', noteStateQuery(filter));
     return this.http.get<PagedList<NoteListItem>>(ApiRoutes.NOTES, { params: this.withSelection(params, filter) });
   }
 
@@ -45,12 +50,12 @@ export class DataNotesService {
     return this.http.get<NoteStateCounts>(ApiRoutes.NOTES_COUNTS, { params: this.withSelection(new HttpParams(), filter) });
   }
 
-  act(messageRefId: string, action: NoteAction): Observable<void> {
+  act(messageRefId: string, action: NoteAction, undo = false): Observable<void> {
     switch (action) {
       case 'done':
         return this.http.put<void>(noteDoneUrl(messageRefId), null);
       case 'reopen':
-        return this.http.delete<void>(noteDoneUrl(messageRefId));
+        return this.http.delete<void>(noteDoneUrl(messageRefId), undo ? { params: new HttpParams().set(UNDO_PARAMETER, true) } : {});
       case 'keep-open':
         return this.http.put<void>(noteKeptOpenUrl(messageRefId), null);
       case 'release':

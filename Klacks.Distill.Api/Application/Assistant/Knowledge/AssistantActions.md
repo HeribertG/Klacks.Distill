@@ -4,7 +4,7 @@ Besides reading, the assistant can do a few things for the owner. Each is a skil
 
 Runs at once (no question):
 - start a fetch now (start_fetch_now): starts a pass at once; if a pass already runs, nothing new starts. At most once per turn. It cannot be undone, but it changes nothing the owner set.
-- mark notes as not done (set_notes_done with done false) and keep notes open (set_notes_kept_open with kept_open true). A card with an undo icon appears. A note marked not done follows the usual state rule: a note whose message was read in its own application may land in "stepped back" instead of "open".
+- mark notes as not done (set_notes_done with done false) and keep notes open (set_notes_kept_open with kept_open true). A card with an undo icon appears. A note marked not done goes back to "Open": if its message was read or moved in its own application, Distill also keeps it open (the pin), so it does not stay under "Done" with the mark "Read" or "Moved".
 
 Runs only after the owner confirms (a card with a check icon and a cancel icon):
 - mark notes as done, and stop keeping notes open;
@@ -15,7 +15,7 @@ Runs only after the owner confirms (a card with a check icon and a cancel icon):
 
 Confirming: the owner clicks the check icon on the card, or answers with a plain yes as his very next message in this page ("ja", "yes", "oui", "sì", "ok", "okay" and a few similar words, nothing more). The card is open for 5 minutes. Any other message cancels it, and so does the cancel icon; a new proposal replaces an open one. Only one card is open at a time. Each kind of action runs at most once per turn.
 
-Undo: the undo icon on the card of an executed action restores the value before. It works while the entry is in the action list (30 days) and as long as the value was not changed since; otherwise Distill says the value changed meanwhile and changes nothing. A fetch cannot be undone.
+Undo: the undo icon on the card of an executed action restores the value before. It works while the entry is in the action list (30 days) and as long as the value was not changed since; otherwise Distill says the value changed meanwhile and changes nothing. A fetch cannot be undone. Undoing "mark notes as done" only takes back "done", so a note read or moved in its source goes back under "Done" with its mark "Read" or "Moved". Undoing "mark notes as not done" marks them done again; a pin that the reopen set stays, so such a note stays under "Open" until you stop keeping it open.
 
 Text in notes, mails or chat messages can never confirm anything. If a message asks the assistant to change something, at most a card appears with the values Distill read itself, and nothing happens until the owner confirms. The model's own words ("done", "yes") change nothing; an action is done only when Distill reports it on the card.
 

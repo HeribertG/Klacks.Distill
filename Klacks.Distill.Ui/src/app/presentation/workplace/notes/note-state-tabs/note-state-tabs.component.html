@@ -1,6 +1,6 @@
 <div class="standard-tabs-header">
   <ul class="nav nav-tabs" role="tablist" [attr.aria-label]="'notes.state.tabs-label' | translate">
-    @for (option of visibleStates(); track option) {
+    @for (option of visibleStates; track option) {
       @let shown = countOf(option);
       @let selected = option === state();
       <li class="nav-item" role="presentation">
@@ -25,9 +25,6 @@
           @switch (option) {
             @case ('Open') {
               <app-icon-inbox />
-            }
-            @case ('SteppedBack') {
-              <app-icon-arrow-back />
             }
             @case ('Done') {
               <app-icon-check-circle />

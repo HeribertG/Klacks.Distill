@@ -21,7 +21,7 @@ public sealed class GetPipelineStatusSkill(
     IRequestHandler<GetPipelineStatusQuery, PipelineStatus> status, IAssistantReadRepository repository) : IAssistantSkill
 {
     private const string Text =
-        "Get the state of the mail pipeline: whether a pass runs now, whether polling is on and its interval, how the last pass ended, and how many notes are open, stepped back and done.";
+        "Get the state of the mail pipeline: whether a pass runs now, whether polling is on and its interval, how the last pass ended, and how many notes are open and done (steppedBack is the part of done that Distill marked \"read\" or \"moved\" itself).";
 
     public string Name => AssistantSkillNames.GetPipelineStatus;
 

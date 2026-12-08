@@ -17,6 +17,13 @@ public interface INoteStateRepository
     Task<bool> SetFactAsync(Guid messageRefId, NoteFact fact, DateTime? setUtc, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Reopens the note of a message reference: clears "done" and, when its message was read or moved in its source, also sets "kept
+    /// open" (a time stored earlier is kept), so the note goes back to Open instead of staying under Done as read or moved. One
+    /// UPDATE. Returns false when no note belongs to that reference.
+    /// </summary>
+    Task<bool> ReopenAsync(Guid messageRefId, DateTime keptOpenUtc, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Counts the notes that match the selection and were created up to <paramref name="listedAtUtc"/> in each state, all from one
     /// snapshot, and returns that list time with them and the digest of the Open and of the stepped-back set.
     /// With <paramref name="hideExpired"/>, a note whose <c>expires_utc</c> is at or before <paramref name="listedAtUtc"/> is left out,

@@ -24,15 +24,17 @@ describe('leavesStateTab', () => {
     ['Done', 'done', false],
     ['All', 'done', false],
     ['Done', 'reopen', true],
+    ['SteppedBack', 'reopen', false],
     ['Open', 'reopen', false],
     ['All', 'reopen', false],
     ['SteppedBack', 'keep-open', true],
+    ['Done', 'keep-open', true],
     ['Open', 'keep-open', false],
     ['All', 'keep-open', false],
     ['Open', 'release', false],
     ['SteppedBack', 'release', false],
     ['All', 'release', false],
-  ])('in the %s tab, %s moves the note out: %s', (tab, action, leaves) => {
+  ])('in the list of the state %s, %s moves the note out: %s', (tab, action, leaves) => {
     expect(leavesStateTab(tab, action)).toBe(leaves);
   });
 });

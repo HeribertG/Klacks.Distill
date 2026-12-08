@@ -14,8 +14,10 @@ namespace Klacks.Distill.Tests.Integration;
 
 /// <summary>
 /// The SQL predicates of <c>NoteRowQuery</c> and <see cref="NoteStateRule"/> agree on every one of the 320 fact combinations: each
-/// combination is stored once and must be listed in exactly the tab the domain rule computes, with the state and reason of the rule.
-/// The tab sizes are the literal row counts of the plan's state table, so a change of either rule shows here. The All tab is checked
+/// combination is stored once and must be listed under exactly the state filters whose states hold the one the domain rule computes,
+/// with the state and reason of the rule: Open holds Open, SteppedBack holds SteppedBack, and Done holds Done and SteppedBack (owner
+/// decision of 2026-12-08: the tab «Erledigt» also shows the notes Distill took out of Open itself). The filter sizes are the literal
+/// row counts of the plan's state table, so a change of either rule shows here. The All tab is checked
 /// against that table itself (rows T1 to T8, written out here, exactly one fits each combination) and its literal reason counts, not
 /// against <see cref="NoteStateRule"/>, so a slip in the C# rule's reason shows as well. A pending reference
 /// and a mail skipped after failed passes (both without a note) are stored next to them and must be in no tab. The generated SQL
@@ -28,20 +30,20 @@ public class NoteStateSqlAgreementTests
     private const int OpenCombinations = 158;
     private const int SteppedBackCombinations = 2;
     private const int DoneCombinations = 160;
+    private const int DoneTabCombinations = DoneCombinations + SteppedBackCombinations;
     private const string WhereKeyword = "WHERE";
-    private const string DoneColumn = "done_utc";
 
     private static readonly string[] FactColumns =
-        [DoneColumn, "kept_open_utc", "step_back_when_read", "source_read_state", "expected_action", "deadline"];
+        ["done_utc", "kept_open_utc", "step_back_when_read", "source_read_state", "expected_action", "deadline"];
 
     private static readonly DateTime ReadSeen = new(2026, 11, 28, 7, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Listed = new(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
 
-    private static readonly (NoteStateFilter Filter, NoteState State)[] Tabs =
+    private static readonly (NoteStateFilter Filter, NoteState[] States, int Size)[] Tabs =
     [
-        (NoteStateFilter.Open, NoteState.Open),
-        (NoteStateFilter.SteppedBack, NoteState.SteppedBack),
-        (NoteStateFilter.Done, NoteState.Done),
+        (NoteStateFilter.Open, [NoteState.Open], OpenCombinations),
+        (NoteStateFilter.SteppedBack, [NoteState.SteppedBack], SteppedBackCombinations),
+        (NoteStateFilter.Done, [NoteState.Done, NoteState.SteppedBack], DoneTabCombinations),
     ];
 
     private const string NoReason = "none";
@@ -113,25 +115,18 @@ public class NoteStateSqlAgreementTests
     }
 
     [Test]
-    public async Task Every_combination_lands_in_exactly_the_tab_the_domain_rule_computes()
+    public async Task Every_combination_is_listed_under_exactly_the_state_filters_that_hold_the_state_the_domain_rule_computes()
     {
-        var tabs = new Dictionary<string, NoteState>(StringComparer.Ordinal);
-        foreach (var (filter, state) in Tabs)
+        foreach (var (filter, states, size) in Tabs)
         {
-            foreach (var item in await ListAllAsync(filter))
-            {
-                tabs.TryAdd(item.Subject, state).ShouldBeTrue($"{item.Subject} is listed in two tabs");
-            }
+            var listed = (await ListAllAsync(filter)).Select(item => item.Subject).ToList();
+            var expected = _seeded.Where(entry => states.Contains(NoteStateRule.Evaluate(entry.Value).State)).Select(entry => entry.Key);
+
+            listed.Count.ShouldBe(size, filter.ToString());
+            listed.ShouldBe(expected, ignoreOrder: true, filter.ToString());
         }
 
-        tabs.Count.ShouldBe(_seeded.Count, "every combination is in one tab");
-        tabs.Values.Count(state => state == NoteState.Open).ShouldBe(OpenCombinations);
-        tabs.Values.Count(state => state == NoteState.SteppedBack).ShouldBe(SteppedBackCombinations);
-        tabs.Values.Count(state => state == NoteState.Done).ShouldBe(DoneCombinations);
-        foreach (var (label, facts) in _seeded)
-        {
-            tabs[label].ShouldBe(NoteStateRule.Evaluate(facts).State, $"{label}: {facts}");
-        }
+        (OpenCombinations + DoneTabCombinations).ShouldBe(_seeded.Count, "Open and Done together hold every combination once");
     }
 
     [Test]
@@ -159,12 +154,13 @@ public class NoteStateSqlAgreementTests
         var counts = await new NoteStateRepository(context).CountByStateAsync(new NoteSelection(), Listed, CancellationToken.None);
 
         (counts.Open, counts.SteppedBack, counts.Done, counts.ListedAtUtc)
-            .ShouldBe((OpenCombinations, SteppedBackCombinations, DoneCombinations, Listed));
+            .ShouldBe((OpenCombinations, SteppedBackCombinations, DoneTabCombinations, Listed));
     }
 
     [TestCase(NoteStateFilter.Open)]
     [TestCase(NoteStateFilter.SteppedBack)]
-    public void The_open_and_stepped_back_filters_are_a_where_clause_on_every_fact_column(NoteStateFilter state)
+    [TestCase(NoteStateFilter.Done)]
+    public void The_open_stepped_back_and_done_filters_are_a_where_clause_on_every_fact_column(NoteStateFilter state)
     {
         var where = WhereClause(state);
 
@@ -172,12 +168,6 @@ public class NoteStateSqlAgreementTests
         {
             where.ShouldContain(column, Case.Sensitive);
         }
-    }
-
-    [Test]
-    public void The_done_filter_is_a_where_clause_on_the_done_time()
-    {
-        WhereClause(NoteStateFilter.Done).ShouldContain(DoneColumn, Case.Sensitive);
     }
 
     private static string WhereClause(NoteStateFilter state)

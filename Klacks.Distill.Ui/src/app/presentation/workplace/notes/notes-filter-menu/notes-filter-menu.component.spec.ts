@@ -123,6 +123,41 @@ describe('NotesFilterMenuComponent', () => {
     expect((host.querySelector('#notes-filter-older') as HTMLSelectElement).value).toBe('7');
   });
 
+  it('shows the funnel icon at the end of the field instead of the arrow of a select, decorative', async () => {
+    await create({});
+    const toggle = host.querySelector('#notes-filter-menu') as HTMLButtonElement;
+    const icon = toggle.querySelector('app-icon-filter');
+
+    expect(icon).not.toBeNull();
+    expect(toggle.lastElementChild).toBe(icon);
+    expect(icon?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(toggle).backgroundImage).toBe('none');
+  });
+
+  it('offers "read or moved" under Done and All, emits it, and names it in the summary', async () => {
+    await create({ state: 'Done', readOrMoved: true }, [ACCOUNT], 'de');
+    const changes: NoteFilterChange[] = [];
+    fixture.componentInstance.changed.subscribe((change) => changes.push(change));
+    const toggle = host.querySelector('#notes-filter-read-or-moved') as HTMLInputElement;
+
+    expect(summary()).toBe('Gelesen oder verschoben');
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.checked).toBe(true);
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
+
+    expect(changes).toEqual([{ readOrMoved: false }]);
+  });
+
+  it('disables "read or moved" under Open, where there are no such notes, and does not name it there', async () => {
+    await create({ state: 'Open', readOrMoved: true });
+    const toggle = host.querySelector('#notes-filter-read-or-moved') as HTMLInputElement;
+
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.checked).toBe(false);
+    expect(summary()).toBe('All notes');
+  });
+
   it.each([...RECEIVED_OLDER_THAN_DAYS])('has a text for %s days', (days) => {
     expect(Object.hasOwn(OLDER_THAN_KEYS, days)).toBe(true);
   });

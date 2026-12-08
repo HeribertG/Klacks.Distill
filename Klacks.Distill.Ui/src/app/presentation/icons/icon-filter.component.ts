@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * A bent arrow that turns back (the stepped-back notes). Painted in the current text colour; decorative, so the control that holds it carries the accessible name.
+ * A funnel (the filter of a list), the shape of the Klacks filter icon, painted in the current text colour with a light fill.
+ * Decorative, so the control that holds it carries the accessible name.
  * @param size - Width and height in pixels
  */
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
@@ -9,7 +10,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 const DEFAULT_SIZE = 22;
 
 @Component({
-  selector: 'app-icon-arrow-back',
+  selector: 'app-icon-filter',
   template: `<svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
@@ -18,13 +19,18 @@ const DEFAULT_SIZE = 22;
     aria-hidden="true"
     focusable="false"
   >
-    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M9 14L4 9l5-5" />
-      <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
-    </g>
+    <polygon
+      points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"
+      fill="currentColor"
+      fill-opacity="0.3"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
   </svg>`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class IconArrowBackComponent {
+export class IconFilterComponent {
   readonly size = input(DEFAULT_SIZE);
 }

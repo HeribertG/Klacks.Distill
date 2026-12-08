@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Klacks.Distill.Api.Application.Assistant.Actions;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models.Assistant;
@@ -22,7 +23,8 @@ namespace Klacks.Distill.Tests.Integration;
 /// change and its audit row together; when the audit row cannot be stored, the change is rolled back and the outcome is Failed; an
 /// undo whose audit fails after it wrote rolls back the inverse change, the mark and its row; a fetch that finds a pass running keeps
 /// no Executed row, only its AlreadyRunning row; a second undo of the same entry is refused and changes nothing. The undo tests run as
-/// an unrestricted session: outside a request the executor counts as restricted and would refuse the raise an undo of a lowering is.
+/// an unrestricted session: outside a request the executor counts as restricted and would refuse the raise an undo of a lowering is. The
+/// undo of marking a read note done only clears "done" and pins nothing, so the note stands under Done with "Read" again.
 /// </summary>
 [TestFixture]
 public class AssistantActionAuditTransactionTests
@@ -131,6 +133,34 @@ public class AssistantActionAuditTransactionTests
         var rows = await check.AssistantActionLog.AsNoTracking().ToListAsync();
         rows.Count.ShouldBe(2);
         rows.Single(entry => entry.Id == confirmed.Result.LogId).UndoneBy.ShouldBe(first.Result.LogId);
+    }
+
+    [Test]
+    public async Task The_undo_of_marking_a_read_note_done_brings_it_back_under_done_with_its_mark_and_without_a_pin()
+    {
+        using var factory = new DistillApiFactory(AsUnrestrictedSession);
+        var id = await NoteStateSeed.NoteAsync(await NoteStateSeed.AccountAsync(), facts: note =>
+        {
+            note.SourceReadState = SourceReadState.Read;
+            note.SourceReadUtc = DateTime.UtcNow;
+        });
+        var action = new PendingAssistantAction(
+            Guid.NewGuid(), AssistantActionKind.NotesDone, [id], AssistantActionDefaults.True, null, DateTime.UtcNow.AddMinutes(5));
+        factory.Services.GetRequiredService<IPendingAssistantActionStore>().Open(action);
+        AssistantActionExecution done;
+        using (var scope = factory.Services.CreateScope())
+        {
+            done = (await scope.ServiceProvider.GetRequiredService<IAssistantActionService>()
+                .ConfirmAsync(action.Id, AssistantActionOrigin.ConfirmIcon, CancellationToken.None)).ShouldNotBeNull();
+        }
+
+        done.Result.Outcome.ShouldBe(AssistantActionOutcome.Executed);
+        var undone = await UndoAsync(factory, done.Result.LogId!.Value);
+
+        undone.Result.Outcome.ShouldBe(AssistantActionOutcome.Executed);
+        await using var context = TestDatabase.CreateContext();
+        var note = await context.MessageNotes.AsNoTracking().SingleAsync(entry => entry.MessageRefId == id);
+        (note.DoneUtc, note.KeptOpenUtc, note.SourceReadState).ShouldBe((null, null, SourceReadState.Read));
     }
 
     private static async Task<AssistantActionExecution> UndoAsync(DistillApiFactory factory, Guid logId)

@@ -38,13 +38,13 @@ public class CountNotesSkillTests
     }
 
     [Test]
-    public async Task Without_a_state_the_total_counts_all_states_and_the_split_is_returned()
+    public async Task Without_a_state_the_total_is_open_and_done_because_done_holds_the_stepped_back_notes()
     {
         var result = await Skill().ExecuteAsync(Call(), CancellationToken.None);
 
         result.Success.ShouldBeTrue();
         var counts = result.Data.ShouldBeOfType<AssistantNoteCountResult>();
-        counts.Total.ShouldBe(13);
+        counts.Total.ShouldBe(11);
         counts.ByState.ShouldBe(new AssistantNoteCounts(4, 2, 7));
         _seen.ShouldNotBeNull().State.ShouldBe(NoteStateFilter.All);
     }
@@ -52,7 +52,7 @@ public class CountNotesSkillTests
     [TestCase("open", 4)]
     [TestCase("stepped_back", 2)]
     [TestCase("done", 7)]
-    [TestCase("all", 13)]
+    [TestCase("all", 11)]
     public async Task With_a_state_the_total_is_that_state(string state, int total)
     {
         var result = await Skill().ExecuteAsync(Call(("state", state)), CancellationToken.None);

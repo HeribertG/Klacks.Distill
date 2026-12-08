@@ -27,7 +27,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Resources;
 /// <param name="Importance">The importance from 1 to 5</param>
 /// <param name="Kind">Request, reply or notification</param>
 /// <param name="Reason">Why the note got its importance</param>
-/// <param name="State">Open, stepped back or done</param>
+/// <param name="State">Open, SteppedBack (shown to the owner as done with the mark "read" or "moved") or Done</param>
 /// <param name="ServiceKey">The key of the verified service the mail came from, or null</param>
 public sealed record AssistantNoteItem(
     Guid Id,

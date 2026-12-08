@@ -64,6 +64,7 @@ const selection = (change: Partial<NoteFilterSelection> = {}): NoteFilterSelecti
   sort: 'Importance',
   search: '',
   state: 'Open',
+  readOrMoved: false,
   ...change,
 });
 
@@ -129,15 +130,14 @@ describe('NotesPageService: note state', () => {
     counts.flush(COUNTS);
   });
 
-  it('offers the count and the list time of one counts answer as a pair in the open and the stepped-back tab, none in the done and all tabs', () => {
+  it('offers the count and the list time of one counts answer as a pair in the open tab only, none in the done and all tabs, also with "read or moved"', () => {
     start();
     expect(service.bulkTarget()).toEqual({ state: 'Open', count: COUNTS.open, listedAtUtc: LISTED, digest: OPEN_DIGEST });
     expect(service.shownCount()).toBe(COUNTS.open);
 
-    service.select(selection({ state: 'SteppedBack' }));
-    expect(service.bulkTarget()).toBeNull();
+    service.select(selection({ state: 'Done', readOrMoved: true }));
     answerReload([]);
-    expect(service.bulkTarget()).toEqual({ state: 'SteppedBack', count: COUNTS.steppedBack, listedAtUtc: LISTED, digest: STEPPED_BACK_DIGEST });
+    expect(service.bulkTarget()).toBeNull();
 
     service.select(selection({ state: 'Done' }));
     answerReload([]);
@@ -179,6 +179,42 @@ describe('NotesPageService: note state', () => {
     service.reload();
     answerReload([], { open: 0, steppedBack: 0, done: 0, listedAtUtc: LISTED, openDigest: EMPTY_DIGEST, steppedBackDigest: EMPTY_DIGEST });
     expect(service.noNotesAtAll()).toBe(true);
+  });
+
+  it('asks for the state SteppedBack while "read or moved" is chosen under Done or All, and for the tab under Open', () => {
+    const askedState = (change: Partial<NoteFilterSelection>): string | null => {
+      service.select(selection(change));
+      const list = only('/api/notes');
+      const state = list.request.params.get('state');
+      list.flush(pageOf([]));
+      only('/api/notes/counts').flush(COUNTS);
+      return state;
+    };
+
+    expect(askedState({ state: 'Done', readOrMoved: true })).toBe('SteppedBack');
+    expect(askedState({ state: 'All', readOrMoved: true })).toBe('SteppedBack');
+    expect(askedState({ state: 'Open', readOrMoved: true })).toBe('Open');
+    expect(askedState({ state: 'Done', readOrMoved: false })).toBe('Done');
+  });
+
+  it('hides a note marked done or kept open under "read or moved", and one reopened under Done', () => {
+    start({ state: 'Done', readOrMoved: true }, [{ ...note('a'), state: 'SteppedBack', stateReason: 'ReadInSource' }, { ...note('b'), state: 'SteppedBack', stateReason: 'GoneFromInbox' }]);
+    service.act(service.items()[0], 'done').subscribe();
+    expect(topics()).toEqual(['b']);
+    only('/api/notes/ref-a/done').flush(null, NO_CONTENT);
+    answerReload([{ ...note('b'), state: 'SteppedBack', stateReason: 'GoneFromInbox' }]);
+
+    service.act(service.items()[0], 'keep-open').subscribe();
+    expect(topics()).toEqual([]);
+    only('/api/notes/ref-b/kept-open').flush(null, NO_CONTENT);
+    answerReload([]);
+
+    service.select(selection({ state: 'Done' }));
+    answerReload([{ ...note('c'), state: 'Done', stateReason: 'DoneByYou' }]);
+    service.act(service.items()[0], 'reopen').subscribe();
+    expect(topics()).toEqual([]);
+    only('/api/notes/ref-c/done').flush(null, NO_CONTENT);
+    answerReload([]);
   });
 
   it('hides a note when done moves it out of the open tab, keeps it hidden after the answer and reloads list and counts', () => {
@@ -290,6 +326,22 @@ describe('NotesPageService: note state', () => {
     answerReload([{ ...note('a'), state: 'Done', stateReason: 'DoneByYou' }, note('b')]);
 
     expect(service.items()[0].state).toBe('Done');
+  });
+
+  it('never hides a note on the undo of a done, also in the done tab, because the undo restores the earlier state', () => {
+    start({ state: 'Done' }, [{ ...note('a'), state: 'SteppedBack', stateReason: 'ReadInSource' }]);
+    service.act(service.items()[0], 'done').subscribe();
+    only('/api/notes/ref-a/done').flush(null, NO_CONTENT);
+    answerReload([{ ...note('a'), state: 'Done', stateReason: 'DoneByYou' }]);
+
+    service.act(service.items()[0], 'reopen', true).subscribe();
+    expect(topics()).toEqual(['a']);
+    const undo = only('/api/notes/ref-a/done');
+    expect(undo.request.params.get('undo')).toBe('true');
+    undo.flush(null, NO_CONTENT);
+    answerReload([{ ...note('a'), state: 'SteppedBack', stateReason: 'ReadInSource' }]);
+
+    expect(service.items()[0].state).toBe('SteppedBack');
   });
 
   it('shows a note again after an undo of done', () => {

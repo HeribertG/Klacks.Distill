@@ -8,7 +8,9 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Sets or clears "done" or "kept open" on the note of a message reference. The time comes from <see cref="TimeProvider"/> (UTC),
+/// Sets or clears "done" or "kept open" on the note of a message reference. Clearing "done" reopens the note: when its message was
+/// read or moved in its source, it is also kept open, so it really goes back to Open (owner decision of 2026-12-08). The undo of a
+/// "done" just set clears only "done" and so restores the exact earlier state. The time comes from <see cref="TimeProvider"/> (UTC),
 /// not from the configured time zone, so the route keeps working when that is invalid.
 /// </summary>
 /// <param name="repository">Writes the fact</param>
@@ -18,8 +20,10 @@ public sealed class SetNoteFactCommandHandler(INoteStateRepository repository, T
 {
     public async Task<NoteFactResult> Handle(SetNoteFactCommand request, CancellationToken cancellationToken)
     {
-        DateTime? setUtc = request.Set ? timeProvider.GetUtcNow().UtcDateTime : null;
-        var written = await repository.SetFactAsync(request.MessageRefId, request.Fact, setUtc, cancellationToken);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var written = request is { Fact: NoteFact.Done, Set: false, Undo: false }
+            ? await repository.ReopenAsync(request.MessageRefId, now, cancellationToken)
+            : await repository.SetFactAsync(request.MessageRefId, request.Fact, request.Set ? now : null, cancellationToken);
         return written ? NoteFactResult.Changed : NoteFactResult.UnknownNote;
     }
 }

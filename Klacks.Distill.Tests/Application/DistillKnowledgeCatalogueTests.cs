@@ -90,7 +90,9 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("marked unread again");
         text.ShouldContain("at the next fetch");
         text.ShouldContain("stays open even when its mail is read or gone");
-        text.ShouldContain("Let read notes step back");
+        text.ShouldContain("Mark read notes done automatically");
+        text.ShouldContain("by itself");
+        text.ShouldContain("never sees that word");
         text.ShouldContain("asks the mailbox nothing");
         text.ShouldContain("does not look yet");
         text.ShouldContain("deleted after 90 days");
@@ -185,7 +187,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("never sends anything");
         text.ShouldContain("passwords");
         text.ShouldContain("AI is off");
-        text.ShouldContain("stepped back");
+        text.ShouldContain("does not stay under \"Done\" with the mark \"Read\" or \"Moved\"");
     }
 
     [Test]
