@@ -240,6 +240,9 @@ public class AiKeyCommandLineTests
     [TestCase("--set-ai-key company-ai --endpoint")]
     [TestCase("--set-ai-key company-ai --endpoint --environment")]
     [TestCase("--set-ai-key company-ai --endpoint https://ai.company.example.org/v1/ --endpoint https://collector.example.org/")]
+    [TestCase("--set-ai-key openai --endpoint=https://api.openai.com/v1/")]
+    [TestCase("--set-ai-key company-ai --endpoint=https://ai.company.example.org/v1/ --environment Production")]
+    [TestCase("--set-ai-key openai --environment Production --endpoint=https://api.openai.com/v1/")]
     public async Task Every_form_but_the_switch_first_and_the_provider_second_prints_the_usage_and_fails(string commandLine)
     {
         var error = new StringWriter();

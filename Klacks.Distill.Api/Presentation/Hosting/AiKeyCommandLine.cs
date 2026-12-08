@@ -19,8 +19,9 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// standard input (never an argument), stores it encrypted with this installation's key ring and switches the provider on, exactly like
 /// saving a key in the AI settings. Any argument that is the switch, or starts with it and "=", counts as a request, so the web server
 /// never starts by mistake; only the switch as the first argument, the provider id as the second and optionally
-/// <see cref="EndpointSwitch"/> with the expected address right after it is carried out, every other form prints the usage. A provider
-/// that needs no key is refused, and so is a preset whose endpoint differs from the preset's (it must be reset first). A provider that
+/// <see cref="EndpointSwitch"/> with the expected address right after it (never in the "=" form) is carried out, every other form
+/// prints the usage. A provider that needs no key is refused, and so is a preset whose endpoint differs from the preset's (it must be
+/// reset first). A provider that
 /// is no preset (anybody signed in could have added it with an address of their own) needs <see cref="EndpointSwitch"/>, and the
 /// stored address must be that address after the normalisation of stored addresses; for a preset the switch is optional and must match
 /// as well. So the company's key never goes to an address the operator did not name or check. It reads the same configuration as the
@@ -100,9 +101,13 @@ public static class AiKeyCommandLine
         && string.Equals(args[0], SetSwitch, StringComparison.Ordinal)
         && !args[ProviderArgumentIndex].StartsWith(SwitchStart)
         && (!NamesEndpointSwitch(args) || HasEndpoint(args))
+        && !args.Any(IsEndpointWithValueForm)
         && !args.Skip(CommandArgumentCount(args)).Any(argument => IsSwitch(argument) || IsEndpointSwitch(argument));
 
     private static bool IsEndpointSwitch(string argument) => string.Equals(argument, EndpointSwitch, StringComparison.Ordinal);
+
+    private static bool IsEndpointWithValueForm(string argument) =>
+        argument.StartsWith(EndpointSwitch + SwitchValueSeparator, StringComparison.Ordinal);
 
     private static bool NamesEndpointSwitch(string[] args) => args.Length > EndpointSwitchIndex && IsEndpointSwitch(args[EndpointSwitchIndex]);
 
