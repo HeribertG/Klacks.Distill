@@ -291,7 +291,7 @@ describe('NoteOpenButtonComponent', () => {
       [412, { kind: 'OpenLinksNeedRenewal' }, '"Open in Outlook" needs to be set up again for this mailbox. Do it under "Settings", section "Accounts", at the mailbox with the icon "Set up opening in Outlook again".'],
       [422, { kind: 'NoOpenLink' }, 'There is no link to the original for this note.'],
       [424, { kind: 'MailboxNeedsSignIn' }, 'The mailbox first needs a new sign-in with Microsoft. You find it under "Settings", section "Accounts", at the mailbox.'],
-      [424, { kind: 'MicrosoftNotConfigured' }, 'The Microsoft sign-in is not set up in Distill, so the mail cannot be opened.'],
+      [424, { kind: 'MicrosoftNotConfigured' }, 'The Microsoft sign-in is switched off on this installation (Settings › Accounts › "Advanced"), so the mail cannot be opened.'],
       [429, { kind: 'GraphThrottled' }, 'Microsoft is slowing down the requests right now. Try again later.'],
       [412, { kind: 'SomethingNew' }, 'That did not work. Please try again.'],
       [502, { kind: 'MicrosoftUnavailable' }, 'Microsoft is not reachable right now or sent an address that Distill does not open. Try again later.'],

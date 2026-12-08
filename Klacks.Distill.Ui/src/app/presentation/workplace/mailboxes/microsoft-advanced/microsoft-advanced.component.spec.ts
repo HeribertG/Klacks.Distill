@@ -64,11 +64,36 @@ describe('MicrosoftAdvancedComponent', () => {
     expect(text('microsoft-advanced-load-error')).toBe('errors.generic');
   });
 
-  it('does not save a malformed id', () => {
+  it('does not save a malformed id and says at once why', () => {
     stub.get.mockReturnValue(of({ ready: true, ownClientId: null }));
     create();
     type('has space');
     expect(button('microsoft-advanced-save').disabled).toBe(true);
+    expect(text('microsoft-advanced-message')).toBe('mailboxes.advanced.invalid');
+    expect(host.querySelector('[data-testid="microsoft-advanced-input"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(stub.set).not.toHaveBeenCalled();
+  });
+
+  it('calls neither an empty field nor a well-formed id invalid', () => {
+    stub.get.mockReturnValue(of({ ready: true, ownClientId: null }));
+    create();
+    const field = host.querySelector('[data-testid="microsoft-advanced-input"]') as HTMLInputElement;
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+    type('   ');
+    expect(host.querySelector('[data-testid="microsoft-advanced-message"]')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+    type(' own-id ');
+    expect(host.querySelector('[data-testid="microsoft-advanced-message"]')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('does not save with the Enter key: a change is sent only with the command', () => {
+    stub.get.mockReturnValue(of({ ready: true, ownClientId: null }));
+    stub.set.mockReturnValue(of(undefined));
+    create();
+    type('own-id');
+    host.querySelector('[data-testid="microsoft-advanced-input"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
     expect(stub.set).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Domain.Constants;
 using Microsoft.Extensions.Options;
 using Shouldly;
 
@@ -89,6 +90,15 @@ public class EffectiveMicrosoftSignInOptionsTests
     [TestCase(null, false)]
     public void The_client_id_rule_is_the_rule_of_the_options(string? candidate, bool valid)
     {
+        MicrosoftSignInOptions.IsValidClientId(candidate).ShouldBe(valid);
+    }
+
+    [TestCase(0, true)]
+    [TestCase(1, false)]
+    public void The_client_id_rule_ends_at_the_longest_length_the_database_stores(int over, bool valid)
+    {
+        var candidate = new string('a', FieldLimits.MicrosoftClientIdLength + over);
+
         MicrosoftSignInOptions.IsValidClientId(candidate).ShouldBe(valid);
     }
 }

@@ -4,11 +4,13 @@
  * The block "Erweitert" below the accounts card of the settings page, closed until the owner opens it: it says whether the
  * built-in Microsoft sign-in runs with the standard of Distill, with an own application id or is switched off, and lets the owner
  * enter an own id or go back to the standard. The server asks for a fresh confirmation of the sign-in for both writes; the
- * interceptor opens that dialog and repeats the request. The id is checked here by the rule of the server before it is sent.
- * Both commands are icons with a tooltip.
+ * interceptor opens that dialog and repeats the request. The id is checked here by the rule of the server before it is sent, and
+ * a malformed one is named while the owner types. Both commands are icons with a tooltip; the Enter key sends nothing.
  * @param draft - What the owner typed into the field
  * @param busy - True while a write is open
  * @param messageKey - i18n key of the answer to the last write; null when there is none
+ * @param invalid - True while the field holds something that is not a well-formed id
+ * @param shownKey - i18n key of the line below the commands: the malformed id first, else the answer to the last write
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -48,7 +50,9 @@ export class MicrosoftAdvancedComponent {
     if (settings.ownClientId !== null) return MICROSOFT_ADVANCED_KEYS.own;
     return settings.ready ? MICROSOFT_ADVANCED_KEYS.standard : MICROSOFT_ADVANCED_KEYS.off;
   });
-  protected readonly canSave = computed(() => !this.busy() && MICROSOFT_CLIENT_ID_PATTERN.test(this.draft().trim()));
+  protected readonly invalid = computed(() => this.draft().trim() !== '' && !MICROSOFT_CLIENT_ID_PATTERN.test(this.draft().trim()));
+  protected readonly shownKey = computed(() => (this.invalid() ? MICROSOFT_ADVANCED_KEYS.invalid : this.messageKey()));
+  protected readonly canSave = computed(() => !this.busy() && this.draft().trim() !== '' && !this.invalid());
   protected readonly canReset = computed(() => !this.busy() && (this.page.settings()?.ownClientId ?? null) !== null);
 
   constructor() {

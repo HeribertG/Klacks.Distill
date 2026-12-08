@@ -768,7 +768,7 @@ describe('AccountsCardComponent', () => {
       expect(rows().length).toBe(1);
     });
 
-    it('removes nothing when it cannot check whether the Microsoft sign-in is set up', async () => {
+    it('removes nothing when it cannot check whether the Microsoft sign-in is switched on', async () => {
       await open([OLD_MICROSOFT]);
 
       await askToSwitch('fails');

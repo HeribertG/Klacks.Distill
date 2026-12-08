@@ -21,8 +21,8 @@
       [attr.maxlength]="maxLength"
       [value]="draft()"
       [readOnly]="busy()"
+      [attr.aria-invalid]="invalid()"
       (input)="edit(field.value)"
-      (keydown.enter)="save()"
     />
     <div class="form-text" id="microsoft-advanced-warning">{{ 'mailboxes.advanced.warning' | translate }}</div>
   </div>
@@ -49,7 +49,7 @@
     </button>
   </div>
   <div class="message-line" id="microsoft-advanced-message" role="status">
-    @if (messageKey(); as key) {
+    @if (shownKey(); as key) {
       <p class="message" data-testid="microsoft-advanced-message">{{ key | translate }}</p>
     }
   </div>

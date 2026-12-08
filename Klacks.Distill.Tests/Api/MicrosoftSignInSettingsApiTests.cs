@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Infrastructure.Identity;
+using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -17,6 +19,10 @@ public class MicrosoftSignInSettingsApiTests
     private const string Path = "/api/microsoft-sign-in/settings";
     private const string ConfiguredId = "11111111-1111-1111-1111-111111111111";
     private const string OwnId = "22222222-2222-2222-2222-222222222222";
+    private const string StartPath = "/api/microsoft-sign-ins";
+    private const string ClientIdFieldFormat = "client_id={0}";
+    private const string DeviceCodeAnswer =
+        """{"device_code":"device-code-marker-7c2e","user_code":"USERCODE7","verification_uri":"https://microsoft.com/devicelogin","expires_in":900,"interval":5}""";
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -107,6 +113,30 @@ public class MicrosoftSignInSettingsApiTests
         (await _client.PutAsJsonAsync(Path, new { })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         Effective(_factory).ClientId.ShouldBe(ConfiguredId);
+    }
+
+    [Test]
+    public async Task A_sign_in_started_after_the_change_goes_to_Microsoft_with_the_own_id_without_a_restart()
+    {
+        var microsoft = new RecordingHttpMessageHandler(HttpStatusCode.OK, DeviceCodeAnswer);
+        using var factory = DistillApiFactory.StartOnKestrel(services =>
+        {
+            services.Configure<MicrosoftSignInOptions>(options => options.ClientId = ConfiguredId);
+            services.AddHttpClient(MicrosoftIdentityConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => microsoft);
+        });
+        using var client = await factory.CreateSignedInClientAsync();
+        var mailbox = new { displayName = "Outlook", mailboxAddress = "someone@outlook.com" };
+
+        (await client.PostAsJsonAsync(StartPath, mailbox)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.PutAsJsonAsync(Path, new { clientId = OwnId })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.PostAsJsonAsync(StartPath, mailbox)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.DeleteAsync(Path)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await client.PostAsJsonAsync(StartPath, mailbox)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        microsoft.Bodies.Count.ShouldBe(3);
+        microsoft.Bodies[0].ShouldContain(string.Format(ClientIdFieldFormat, ConfiguredId));
+        microsoft.Bodies[1].ShouldContain(string.Format(ClientIdFieldFormat, OwnId));
+        microsoft.Bodies[2].ShouldContain(string.Format(ClientIdFieldFormat, ConfiguredId));
     }
 
     [Test]

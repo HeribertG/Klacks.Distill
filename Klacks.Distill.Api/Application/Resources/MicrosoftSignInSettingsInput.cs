@@ -5,6 +5,9 @@ using Klacks.Distill.Api.Domain.Constants;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
+/// <summary>
+/// The own Microsoft application id the owner enters under "Erweitert".
+/// </summary>
 public sealed class MicrosoftSignInSettingsInput
 {
     [MaxLength(FieldLimits.MicrosoftClientIdLength)]
