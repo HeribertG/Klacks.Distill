@@ -1419,7 +1419,6 @@
   "notes.filter.older-7": "più di 7 giorni fa",
   "notes.filter.read-or-moved": "Lette o spostate",
   "notes.filter.read-or-moved-hint": "Solo le note che Distill ha tolto da sé da «Aperte», perché hai letto o spostato il messaggio.",
-  "notes.filter.read-or-moved-open-hint": "Scegli «Fatte» o «Tutte»: sotto «Aperte» non ci sono note di questo tipo.",
   "notes.filter.reset": "Reimposta filtri",
   "notes.filter.summary-importance": "Importanza da {{value}}",
   "notes.filter.summary-more": "+{{count}}",

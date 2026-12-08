@@ -1419,7 +1419,6 @@
   "notes.filter.older-7": "more than 7 days ago",
   "notes.filter.read-or-moved": "Read or moved",
   "notes.filter.read-or-moved-hint": "Only notes Distill took out of \"Open\" itself because you read or moved the message.",
-  "notes.filter.read-or-moved-open-hint": "Choose \"Done\" or \"All\": there are no such notes under \"Open\".",
   "notes.filter.reset": "Reset filters",
   "notes.filter.summary-importance": "Importance {{value}} or more",
   "notes.filter.summary-more": "+{{count}}",

@@ -1419,7 +1419,6 @@
   "notes.filter.older-7": "älter als 7 Tage",
   "notes.filter.read-or-moved": "Gelesen oder verschoben",
   "notes.filter.read-or-moved-hint": "Nur Notizen, die Distill selbst aus «Offen» genommen hat, weil du die Nachricht gelesen oder verschoben hast.",
-  "notes.filter.read-or-moved-open-hint": "Wähle «Erledigt» oder «Alle»: Unter «Offen» gibt es solche Notizen nicht.",
   "notes.filter.reset": "Filter zurücksetzen",
   "notes.filter.summary-importance": "Wichtigkeit ab {{value}}",
   "notes.filter.summary-more": "+{{count}}",

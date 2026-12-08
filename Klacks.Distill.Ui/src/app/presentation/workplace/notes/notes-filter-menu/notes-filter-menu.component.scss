@@ -36,18 +36,17 @@
 }
 
 .read-or-moved {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   margin: 0;
+}
 
-  .form-text {
-    margin: 0;
-  }
+.read-or-moved-hint {
+  grid-column: 1 / -1;
+  margin: -4px 0 0;
+  font-size: var(--fontSizeLabel);
 }
 
 .filter-menu-panel {
-  min-width: 300px;
+  min-width: 380px;
   padding: 12px 16px;
   border: 1px solid var(--cardBorderColor);
   background-color: var(--backgroundColorCard);

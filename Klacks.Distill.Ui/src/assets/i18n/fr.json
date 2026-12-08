@@ -1419,7 +1419,6 @@
   "notes.filter.older-7": "il y a plus de 7 jours",
   "notes.filter.read-or-moved": "Lues ou déplacées",
   "notes.filter.read-or-moved-hint": "Seulement les notes que Distill a retirées lui-même de « Ouvertes », parce que vous avez lu ou déplacé le message.",
-  "notes.filter.read-or-moved-open-hint": "Choisissez « Traitées » ou « Toutes » : sous « Ouvertes », il n'y a pas de telles notes.",
   "notes.filter.reset": "Réinitialiser les filtres",
   "notes.filter.summary-importance": "Importance à partir de {{value}}",
   "notes.filter.summary-more": "+{{count}}",

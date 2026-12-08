@@ -149,12 +149,11 @@ describe('NotesFilterMenuComponent', () => {
     expect(changes).toEqual([{ readOrMoved: false }]);
   });
 
-  it('disables "read or moved" under Open, where there are no such notes, and does not name it there', async () => {
+  it('hides "read or moved" under Open, where there are no such notes, and does not name it there', async () => {
     await create({ state: 'Open', readOrMoved: true });
-    const toggle = host.querySelector('#notes-filter-read-or-moved') as HTMLInputElement;
 
-    expect(toggle.disabled).toBe(true);
-    expect(toggle.checked).toBe(false);
+    expect(host.querySelector('#notes-filter-read-or-moved')).toBeNull();
+    expect(host.querySelector('#notes-filter-read-or-moved-hint')).toBeNull();
     expect(summary()).toBe('All notes');
   });
 
