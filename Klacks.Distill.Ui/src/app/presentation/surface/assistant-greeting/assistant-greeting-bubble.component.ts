@@ -6,7 +6,7 @@
  * spoken reply, and the icon that closes it. The bubble is a status region, so a screen reader says it once when it appears. It has no
  * timer: it stays until it is closed, Esc is pressed, the owner types or asks, or the overlay is opened (the overlay then shows
  * the greeting as its first line). Closing it also ends a voice that reads it. A welcome that names a first step also asks whether
- * it should lead the owner there, with two word buttons (an answer to a question, for which no icon really fits): "yes" closes the
+ * it should lead the owner there (for a first source: whether to start the channel guide), with two word buttons (an answer to a question, for which no icon really fits): "yes" closes the
  * bubble and opens the settings page at the AI, or for a first source the selection of the channel guide; "later" removes only the
  * question and puts the focus on the close icon. A greeting with the reminder of the channel guide loads the guide's state once and
  * names the channels still open under the sentence (never part of what is read aloud), with "continue" (closes the bubble and
@@ -22,6 +22,7 @@ import { AssistantSpeechService } from '../../../application/assistant/assistant
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { CHANNEL_NAME_SEPARATOR } from '../../../domain/constants/channel-setup.constants';
+import { GREETING_GUIDE_QUESTION_KEYS } from '../../../domain/constants/start-greeting.constants';
 import { isSourceKind } from '../../../domain/constants/source-kind-list.constants';
 import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
 import { GuidedFirstStep } from '../../../domain/models/assistant/guided-first-step.type';
@@ -42,6 +43,7 @@ export class AssistantGreetingBubbleComponent {
   protected readonly greeting = inject(StartGreetingService);
   protected readonly speech = inject(AssistantSpeechService);
   protected readonly icons = ASSISTANT_GREETING_ICONS;
+  protected readonly guideQuestionKeys = GREETING_GUIDE_QUESTION_KEYS;
   private readonly guide = inject(FirstStepGuideService);
   private readonly channelGuide = inject(ChannelSetupGuideService);
   private readonly translate = inject(TranslateService);

@@ -20,6 +20,11 @@ export const GREETING_FIRST_STEP_KEYS: Readonly<Record<GuidedFirstStep, string>>
   ConnectSource: 'assistant.greeting.first-step.connect-source',
 };
 
+export const GREETING_GUIDE_QUESTION_KEYS: Readonly<Record<GuidedFirstStep, string>> = {
+  ConnectAi: 'assistant.greeting.guide.question',
+  ConnectSource: 'assistant.greeting.guide.question-channels',
+};
+
 export const GREETING_OPENING_KEYS: Readonly<Record<GreetingDaypart, readonly [string, string, string]>> = {
   Morning: ['assistant.greeting.opening.morning.1', 'assistant.greeting.opening.morning.2', 'assistant.greeting.opening.morning.3'],
   Afternoon: ['assistant.greeting.opening.afternoon.1', 'assistant.greeting.opening.afternoon.2', 'assistant.greeting.opening.afternoon.3'],

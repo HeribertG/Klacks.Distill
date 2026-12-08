@@ -5,7 +5,7 @@
         <p class="greeting-text" id="assistant-greeting-text">{{ text }}</p>
         @if (greeting.guideStep(); as step) {
           <div class="greeting-guide" id="assistant-greeting-guide">
-            <p class="greeting-guide-question" id="assistant-greeting-guide-question">{{ 'assistant.greeting.guide.question' | translate }}</p>
+            <p class="greeting-guide-question" id="assistant-greeting-guide-question">{{ guideQuestionKeys[step] | translate }}</p>
             <span class="greeting-guide-answers">
               <button type="button" class="btn btn-sm btn-primary" id="assistant-greeting-guide-yes" (click)="lead(step)">
                 {{ 'assistant.greeting.guide.yes' | translate }}

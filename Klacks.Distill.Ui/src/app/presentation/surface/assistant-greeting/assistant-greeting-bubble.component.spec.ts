@@ -224,6 +224,16 @@ describe('AssistantGreetingBubbleComponent', () => {
       expect(closed).toBe(0);
     });
 
+    it('says for the step "connect a source" that the AI is ready and asks whether to start the channel guide, naming no example channel', async () => {
+      await show(welcome('ConnectSource'));
+
+      expect(textOf(host.querySelector('#assistant-greeting-text'))).toBe(
+        'Welcome! Glad you chose Distill. I will help you set it up. Your AI is ready. Now I can help you connect your channels, one after the other.',
+      );
+      expect(textOf(host.querySelector('#assistant-greeting-guide-question'))).toBe('Shall we start?');
+      expect(textOf(yesButton())).toBe('Yes, show me');
+    });
+
     it('opens the selection of the channel guide with "yes" for the step "connect a source", not the plain accounts', async () => {
       await show(welcome('ConnectSource'));
 
