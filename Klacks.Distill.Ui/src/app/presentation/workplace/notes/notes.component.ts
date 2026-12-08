@@ -100,8 +100,7 @@ import {
 } from '../../../domain/helpers/note-filter-query.helper';
 import { leavesStateTab, noteActionsFor } from '../../../domain/helpers/note-state-action.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
-import { noteOpenAction } from '../../../domain/helpers/note-open-link.helper';
-import { serviceEntryLink } from '../../../domain/helpers/service-entry-link.helper';
+import { hasOpenControl } from '../../../domain/helpers/note-open-link.helper';
 import { BulkDoneTarget } from '../../../domain/models/notes/bulk-done-target.interface';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
 import { NoteAction } from '../../../domain/models/notes/note-action.type';
@@ -296,7 +295,7 @@ export class NotesComponent implements OnInit {
   }
 
   protected hasOpenAction(note: NoteListItem): boolean {
-    return noteOpenAction(note, this.noteInstanceHost(note)) !== 'none' || serviceEntryLink(note) !== null;
+    return hasOpenControl(note, this.noteInstanceHost(note));
   }
 
   protected noteInstanceHost(note: NoteListItem): string | null {

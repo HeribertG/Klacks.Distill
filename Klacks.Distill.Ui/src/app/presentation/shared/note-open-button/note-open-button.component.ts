@@ -14,7 +14,7 @@
  * the room of the small icon even when it shows nothing, so the rows of a list do not shift. A verified service mail whose entry page
  * passes the browser-side check opens its service there: that link becomes the primary control, and the mail control (direct link or
  * Outlook button, with its pending state, its fallback link and the focus) moves into a small envelope icon beside it. The direct
- * https link of a note with a vault service key, and the service link, carry that key in data-distill-vault-service for the browser
+ * https link of a chat note with a vault service key, and the service link of a mail, carry that key in data-distill-vault-service for the browser
  * extension; the Telegram program link, the Outlook button, its fallback link and the envelope never do.
  * @param note - The note the command belongs to
  * @param instanceHost - The instance host of the note's account, needed to check the link of a Mastodon note; null when it is not known
@@ -30,6 +30,7 @@ import { faEnvelope } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteOpenLinkResult } from '../../../application/notes/note-open-link-result.type';
 import { NoteOpenLinkService } from '../../../application/notes/note-open-link.service';
+import { VAULT_CHAT_SERVICE_KEYS } from '../../../domain/constants/vault.constants';
 import { directOpenLink, noteOpenAction } from '../../../domain/helpers/note-open-link.helper';
 import { serviceEntryLink } from '../../../domain/helpers/service-entry-link.helper';
 import { vaultServiceKeyOf } from '../../../domain/helpers/vault-service-key.helper';
@@ -80,7 +81,7 @@ export class NoteOpenButtonComponent {
   protected readonly envelope = computed(() => this.serviceLink() !== null);
   protected readonly primaryLook = computed(() => !this.compact() && !this.envelope());
   protected readonly serviceVaultKey = computed(() => vaultServiceKeyOf(this.note()));
-  protected readonly directVaultKey = computed(() => (this.readyUrl() === null && !this.envelope() ? vaultServiceKeyOf(this.note()) : null));
+  protected readonly directVaultKey = computed(() => (this.readyUrl() === null ? (VAULT_CHAT_SERVICE_KEYS.get(this.note().platform) ?? null) : null));
   protected readonly envelopeIcon = faEnvelope;
   protected readonly keys = computed(() => noteOpenKeys(this.note()));
   protected readonly iconSize = computed(() => (this.compact() ? NOTE_OPEN_COMPACT_ICON_SIZE : NOTE_OPEN_CARD_ICON_SIZE));

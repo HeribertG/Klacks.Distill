@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { SERVICE_ENTRY_HOSTS } from '../constants/service-entry-hosts.constants';
 import { NoteListItem } from '../models/notes/note-list-item.interface';
 import { noteOf } from '../../testing/note.testing';
 import { serviceEntryLink } from './service-entry-link.helper';
@@ -9,23 +8,6 @@ const verified = (serviceKey: string, serviceEntryUrl: string | null): NoteListI
   noteOf({ serviceKey, serviceName: 'Service', serviceAuthenticity: 'Verified', serviceEntryUrl });
 
 describe('serviceEntryLink', () => {
-  it('pins the host of the entry page of every service Distill recognises in mail', () => {
-    expect([...SERVICE_ENTRY_HOSTS.entries()]).toEqual([
-      ['github', 'github.com'],
-      ['facebook', 'www.facebook.com'],
-      ['instagram', 'www.instagram.com'],
-      ['linkedin', 'www.linkedin.com'],
-      ['reddit', 'www.reddit.com'],
-      ['discord', 'discord.com'],
-      ['tiktok', 'www.tiktok.com'],
-      ['snapchat', 'www.snapchat.com'],
-      ['quora', 'www.quora.com'],
-      ['pinterest', 'www.pinterest.com'],
-      ['tumblr', 'www.tumblr.com'],
-      ['teams', 'teams.microsoft.com'],
-    ]);
-  });
-
   it.each([
     ['github', 'https://github.com/notifications'],
     ['facebook', 'https://www.facebook.com/'],

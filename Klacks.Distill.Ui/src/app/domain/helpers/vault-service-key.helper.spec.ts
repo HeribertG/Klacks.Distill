@@ -1,42 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { VAULT_CHAT_SERVICE_KEYS, VAULT_SERVICE_KEYS } from '../constants/vault.constants';
+import { SERVICE_ENTRY_HOSTS } from '../constants/service-entry-hosts.constants';
 import { noteOf } from '../../testing/note.testing';
 import { vaultServiceKeyOf } from './vault-service-key.helper';
 
 describe('vaultServiceKeyOf', () => {
-  it('pins the mirror of the extension\'s seventeen vault service keys', () => {
-    expect([...VAULT_SERVICE_KEYS]).toEqual([
-      'github',
-      'facebook',
-      'instagram',
-      'linkedin',
-      'reddit',
-      'discord',
-      'tiktok',
-      'snapchat',
-      'quora',
-      'pinterest',
-      'tumblr',
-      'teams',
-      'slack',
-      'mastodon',
-      'misskey',
-      'hackernews',
-      'discourse',
-    ]);
-  });
-
-  it('pins the chat platforms with a web password login and their keys', () => {
-    expect([...VAULT_CHAT_SERVICE_KEYS.entries()]).toEqual([
-      ['Slack', 'slack'],
-      ['Mastodon', 'mastodon'],
-      ['Misskey', 'misskey'],
-      ['HackerNews', 'hackernews'],
-      ['Discourse', 'discourse'],
-    ]);
-  });
-
   it.each([
     ['Slack', 'slack'],
     ['Mastodon', 'mastodon'],
@@ -45,6 +13,10 @@ describe('vaultServiceKeyOf', () => {
     ['Discourse', 'discourse'],
   ] as const)('gives a %s chat note the key %s', (platform, key) => {
     expect(vaultServiceKeyOf(noteOf({ platform, chatContext: 'Mention' }))).toBe(key);
+  });
+
+  it.each([...SERVICE_ENTRY_HOSTS.keys()])('gives a verified mail of the service %s its key', (serviceKey) => {
+    expect(vaultServiceKeyOf(noteOf({ serviceKey, serviceAuthenticity: 'Verified' }))).toBe(serviceKey);
   });
 
   it.each(['Telegram', 'WhatsApp', 'Signal'] as const)('gives a %s chat note no key: it has no web password login', (platform) => {

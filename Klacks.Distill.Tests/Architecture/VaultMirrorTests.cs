@@ -32,12 +32,14 @@ public sealed partial class VaultMirrorTests
     {
         var server = VaultServiceKeys.All.ToList();
         var extension = StringArray(ExtensionText("src", "shared", ExtensionServiceKeysFile), ServiceKeysConstant);
-        var webUi = StringArray(UiText(UiConstants(UiVaultConstantsFile)), ServiceKeysConstant);
+        var webUi = NamedPairs(UiText(UiConstants(UiEntryHostsFile)), EntryHostsConstant).Select(pair => pair.Key)
+            .Concat(NamedPairs(UiText(UiConstants(UiVaultConstantsFile)), ChatKeysConstant).Select(pair => pair.Value))
+            .ToList();
 
         extension.ShouldBe(server, ignoreOrder: true, $"{ExtensionServiceKeysFile} must list exactly the server's service keys");
         extension.Distinct().Count().ShouldBe(extension.Count, $"{ExtensionServiceKeysFile} lists a key twice");
-        webUi.ShouldBe(server, ignoreOrder: true, $"{UiVaultConstantsFile} must list exactly the server's service keys");
-        webUi.Distinct().Count().ShouldBe(webUi.Count, $"{UiVaultConstantsFile} lists a key twice");
+        webUi.ShouldBe(server, ignoreOrder: true, $"{EntryHostsConstant} keys and {ChatKeysConstant} values must be exactly the server's service keys");
+        webUi.Distinct().Count().ShouldBe(webUi.Count, $"{EntryHostsConstant} and {ChatKeysConstant} list a key twice");
     }
 
     [Test]

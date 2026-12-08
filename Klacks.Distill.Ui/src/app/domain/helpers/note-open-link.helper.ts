@@ -6,7 +6,7 @@
  * only when it passes the allow-list of its kind and platform: an exact link must be a Slack permalink on a Slack note, a
  * Telegram supergroup link on a Telegram note, a post of the account's own instance on a Mastodon note (the host of the instance
  * comes from the account list; without it a Mastodon note has no link), an item of news.ycombinator.com on a Hacker News note, a post of the account's own forum on a Discourse note (the host comes from the account list as for Mastodon) or a note or chat message on the account's own server on a Misskey note (the host likewise), a search link must be on Gmail, a mailbox link on Gmail or a webmail host of the
- * table, an app link must be "tg://user?id=<id>" on a Telegram note (it starts the program only); anything else, and every link resolved on request, gives null. noteOpenAction says which button a note gets. safeOutlookUrl
+ * table, an app link must be "tg://user?id=<id>" on a Telegram note (it starts the program only); anything else, and every link resolved on request, gives null. noteOpenAction says which button a note gets; hasOpenControl says whether a note has any open control, the button's action or a service entry link. safeOutlookUrl
  * accepts an address the API resolved only on an Outlook on the web host, path "/owa/", with a query and without a fragment.
  * @param note - The note from the list
  * @param instanceHost - The instance host of the note's account for a Mastodon note, null when it is not known
@@ -22,6 +22,7 @@ import { safeMisskeyOpenUrl } from './misskey-open-url.helper';
 import { safeHackerNewsOpenUrl } from './hacker-news-open-url.helper';
 import { safeMastodonOpenUrl } from './mastodon-open-url.helper';
 import { safeHttpsUrl } from './safe-https-url.helper';
+import { serviceEntryLink } from './service-entry-link.helper';
 import { safeSlackOpenUrl } from './slack-open-url.helper';
 import { safeTelegramAppUrl, safeTelegramOpenUrl } from './telegram-open-url.helper';
 
@@ -49,6 +50,10 @@ export function noteOpenAction(note: NoteListItem, instanceHost: string | null =
     return note.openLinkKind === 'Exact' && !isChatMessage(note.platform, note.chatContext) ? 'on-request' : 'none';
   }
   return directOpenLink(note, instanceHost) === null ? 'none' : 'direct';
+}
+
+export function hasOpenControl(note: NoteListItem, instanceHost: string | null): boolean {
+  return noteOpenAction(note, instanceHost) !== 'none' || serviceEntryLink(note) !== null;
 }
 
 export function safeOutlookUrl(value: string): string | null {

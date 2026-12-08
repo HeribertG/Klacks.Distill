@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { NoteListItem } from '../models/notes/note-list-item.interface';
-import { directOpenLink, noteOpenAction, safeOutlookUrl } from './note-open-link.helper';
+import { directOpenLink, hasOpenControl, noteOpenAction, safeOutlookUrl } from './note-open-link.helper';
 
 const OUTLOOK = 'https://outlook.live.com/owa/?ItemID=AQMk%3D&exvsurl=1&viewmodel=ReadMessageItem';
 const GMAIL_SEARCH = 'https://mail.google.com/mail/u/?authuser=me%40gmail.com#search/in%3Aanywhere%20rfc822msgid%3Aabc%40example.org';
@@ -181,6 +181,35 @@ describe('note open links', () => {
     it('is none for a note without link kind', () => {
       expect(noteOpenAction(note({}))).toBe('none');
       expect(noteOpenAction(note({ openVia: 'OnRequest' }))).toBe('none');
+    });
+  });
+
+  describe('hasOpenControl', () => {
+    const GITHUB_ENTRY = 'https://github.com/notifications';
+    const service = (extra: Partial<NoteListItem> = {}): NoteListItem =>
+      note({ serviceKey: 'github', serviceName: 'GitHub', serviceAuthenticity: 'Verified', serviceEntryUrl: GITHUB_ENTRY, ...extra });
+
+    it('is true for a note with a checked direct link or a link on request', () => {
+      expect(hasOpenControl(direct('Mailbox', GMX), null)).toBe(true);
+      expect(hasOpenControl(note({ openLinkKind: 'Exact', openVia: 'OnRequest' }), null)).toBe(true);
+    });
+
+    it('is true for a verified service mail with a checked entry page even without any mail link', () => {
+      expect(hasOpenControl(service(), null)).toBe(true);
+    });
+
+    it('takes the instance host into account for the direct link', () => {
+      const post = direct('Exact', MASTODON, { platform: 'Mastodon', chatContext: 'Mention' });
+
+      expect(hasOpenControl(post, INSTANCE)).toBe(true);
+      expect(hasOpenControl(post, null)).toBe(false);
+    });
+
+    it('is false for a note without a link, with an unchecked link or with a refused entry page', () => {
+      expect(hasOpenControl(note({}), null)).toBe(false);
+      expect(hasOpenControl(direct('Mailbox', 'https://evil.example/'), null)).toBe(false);
+      expect(hasOpenControl(service({ serviceEntryUrl: 'https://evil.example/' }), null)).toBe(false);
+      expect(hasOpenControl(service({ serviceAuthenticity: 'Failed' }), null)).toBe(false);
     });
   });
 

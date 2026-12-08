@@ -539,6 +539,18 @@ describe('NoteOpenButtonComponent', () => {
       expect(envelope()).toBeNull();
     });
 
+    it.each([
+      ['a Gmail search', { openUrl: GMAIL_SEARCH, openLinkKind: 'Search' as const }],
+      ['a mailbox link', { openUrl: GMX, openLinkKind: 'Mailbox' as const }],
+    ])('keeps the direct %s of a verified service mail free of the vault key when the entry page is refused', async (_name, link) => {
+      await create(service({ serviceEntryUrl: 'https://evil.example/notifications', openVia: 'Direct', ...link }));
+
+      expect(control()?.tagName).toBe('A');
+      expect(control()?.getAttribute('href')).toBe(link.openUrl);
+      expect(control()?.hasAttribute(VAULT)).toBe(false);
+      expect(envelope()).toBeNull();
+    });
+
     it('opens a verified service mail on the entry page of its service, with the vault key, and keeps the Gmail search on the envelope', async () => {
       await create(service({ openUrl: GMAIL_SEARCH, openLinkKind: 'Search', openVia: 'Direct' }));
 
