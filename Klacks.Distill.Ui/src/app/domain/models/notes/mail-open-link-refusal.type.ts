@@ -11,4 +11,5 @@ export type MailOpenLinkRefusal =
   | 'NotMailNote'
   | 'GraphThrottled'
   | 'MicrosoftUnavailable'
-  | 'MicrosoftAnswerRefused';
+  | 'MicrosoftAnswerRefused'
+  | 'MicrosoftAppRejected';

@@ -59,6 +59,7 @@ describe('NoteOpenLinkService', () => {
     [422, { kind: 'NotMailNote' }, 'notes.open-error.no-link'],
     [424, { kind: 'MailboxNeedsSignIn' }, 'notes.open-error.sign-in'],
     [424, { kind: 'MicrosoftNotConfigured' }, 'notes.open-error.not-configured'],
+    [424, { kind: 'MicrosoftAppRejected' }, 'notes.open-error.app-rejected'],
     [429, { kind: 'GraphThrottled' }, 'notes.open-error.rate-limited'],
     [429, null, 'notes.open-error.rate-limited'],
     [412, { kind: 'SomethingNew' }, 'errors.generic'],

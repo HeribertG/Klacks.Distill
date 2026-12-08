@@ -1470,6 +1470,7 @@
   "notes.notice.disappearing": "Un messaggio che si cancella da solo o si può vedere una sola volta. Distill non ne mostra nulla.",
   "notes.notice.preview-restricted": "Anteprima limitata dal mittente.",
   "notes.open-error.ambiguous": "Questa mail è presente più volte nella tua casella. Cercala in Outlook per mittente e oggetto.",
+  "notes.open-error.app-rejected": "Microsoft rifiuta l'accesso tramite Distill, quindi la mail non si può aprire. Se in Impostazioni › Account › «Avanzate» è inserito un ID applicazione proprio, controllalo lì oppure usa l'icona «Usa lo standard». Altrimenti riprova più tardi.",
   "notes.open-error.gone": "Microsoft non trova più questa mail nella tua casella. Forse è stata eliminata.",
   "notes.open-error.no-link": "Per questa nota non c'è un link all'originale.",
   "notes.open-error.not-configured": "L'accesso a Microsoft è disattivato su questa installazione (Impostazioni › Account › «Avanzate»), quindi la mail non si può aprire.",

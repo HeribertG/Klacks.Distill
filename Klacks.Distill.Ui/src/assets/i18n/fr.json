@@ -1470,6 +1470,7 @@
   "notes.notice.disappearing": "Un message éphémère ou à vue unique. Distill n'en montre rien.",
   "notes.notice.preview-restricted": "Aperçu restreint par l'expéditeur.",
   "notes.open-error.ambiguous": "Cet e-mail se trouve plusieurs fois dans votre boîte. Retrouvez-le dans Outlook par expéditeur et objet.",
+  "notes.open-error.app-rejected": "Microsoft refuse la connexion via Distill, l'e-mail ne peut donc pas être ouvert. Si votre propre ID d'application est saisi sous Paramètres › Comptes › « Avancé », vérifiez-le ou utilisez l'icône « Utiliser le standard ». Sinon, réessayez plus tard.",
   "notes.open-error.gone": "Microsoft ne trouve plus cet e-mail dans votre boîte. Il a peut-être été supprimé.",
   "notes.open-error.no-link": "Il n'y a pas de lien vers l'original pour cette note.",
   "notes.open-error.not-configured": "La connexion à Microsoft est désactivée sur cette installation (Paramètres › Comptes › « Avancé »), l'e-mail ne peut donc pas être ouvert.",

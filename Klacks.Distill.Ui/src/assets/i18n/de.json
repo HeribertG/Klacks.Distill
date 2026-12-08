@@ -1470,6 +1470,7 @@
   "notes.notice.disappearing": "Eine Nachricht, die sich selbst löscht oder nur einmal angesehen werden kann. Distill zeigt davon nichts.",
   "notes.notice.preview-restricted": "Vorschau vom Absender eingeschränkt.",
   "notes.open-error.ambiguous": "Diese Mail liegt mehrfach in deinem Postfach. Such sie in Outlook über Absender und Betreff.",
+  "notes.open-error.app-rejected": "Microsoft lehnt die Anmeldung über Distill ab, deshalb lässt sich die Mail nicht öffnen. Ist unter Einstellungen › Konten › «Erweitert» eine eigene Anwendungs-ID eingetragen, prüf sie dort oder nimm das Symbol «Standard verwenden». Sonst versuch es später noch einmal.",
   "notes.open-error.gone": "Microsoft findet diese Mail in deinem Postfach nicht mehr. Vielleicht wurde sie gelöscht.",
   "notes.open-error.no-link": "Für diese Notiz gibt es keinen Link zum Original.",
   "notes.open-error.not-configured": "Die Anmeldung bei Microsoft ist auf dieser Installation ausgeschaltet (Einstellungen › Konten › «Erweitert»), deshalb lässt sich die Mail nicht öffnen.",

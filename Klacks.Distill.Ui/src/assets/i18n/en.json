@@ -1470,6 +1470,7 @@
   "notes.notice.disappearing": "A disappearing or view-once message. Distill shows none of it.",
   "notes.notice.preview-restricted": "Preview restricted by the sender.",
   "notes.open-error.ambiguous": "This mail is in your mailbox more than once. Find it in Outlook by sender and subject.",
+  "notes.open-error.app-rejected": "Microsoft rejects the sign-in through Distill, so the mail cannot be opened. If your own application id is entered under Settings › Accounts › \"Advanced\", check it there or use the icon \"Use the standard\". Otherwise try again later.",
   "notes.open-error.gone": "Microsoft no longer finds this mail in your mailbox. It may have been deleted.",
   "notes.open-error.no-link": "There is no link to the original for this note.",
   "notes.open-error.not-configured": "The Microsoft sign-in is switched off on this installation (Settings › Accounts › \"Advanced\"), so the mail cannot be opened.",

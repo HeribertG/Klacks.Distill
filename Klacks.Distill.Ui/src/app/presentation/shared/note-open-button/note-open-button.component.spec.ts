@@ -292,6 +292,7 @@ describe('NoteOpenButtonComponent', () => {
       [422, { kind: 'NoOpenLink' }, 'There is no link to the original for this note.'],
       [424, { kind: 'MailboxNeedsSignIn' }, 'The mailbox first needs a new sign-in with Microsoft. You find it under "Settings", section "Accounts", at the mailbox.'],
       [424, { kind: 'MicrosoftNotConfigured' }, 'The Microsoft sign-in is switched off on this installation (Settings › Accounts › "Advanced"), so the mail cannot be opened.'],
+      [424, { kind: 'MicrosoftAppRejected' }, 'Microsoft rejects the sign-in through Distill, so the mail cannot be opened. If your own application id is entered under Settings › Accounts › "Advanced", check it there or use the icon "Use the standard". Otherwise try again later.'],
       [429, { kind: 'GraphThrottled' }, 'Microsoft is slowing down the requests right now. Try again later.'],
       [412, { kind: 'SomethingNew' }, 'That did not work. Please try again.'],
       [502, { kind: 'MicrosoftUnavailable' }, 'Microsoft is not reachable right now or sent an address that Distill does not open. Try again later.'],

@@ -6,7 +6,7 @@ import { refusalOf } from './mail-open-link-refusal.helper';
 const failure = (body: unknown, status = 409): HttpErrorResponse => new HttpErrorResponse({ status, error: body });
 
 describe('refusalOf', () => {
-  it.each(['MessageGone', 'Ambiguous', 'OpenLinksNotSetUp', 'OpenLinksNeedRenewal', 'GraphThrottled', 'MicrosoftAnswerRefused'])(
+  it.each(['MessageGone', 'Ambiguous', 'OpenLinksNotSetUp', 'OpenLinksNeedRenewal', 'GraphThrottled', 'MicrosoftAnswerRefused', 'MicrosoftAppRejected'])(
     'reads the documented kind %s',
     (kind) => {
       expect(refusalOf(failure({ kind }))).toBe(kind);

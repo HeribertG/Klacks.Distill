@@ -21,6 +21,7 @@ export const NOTE_OPEN_LINK_REFUSAL_KEYS: Readonly<Record<MailOpenLinkRefusal, s
   GraphThrottled: NOTE_OPEN_LINK_RATE_LIMITED_KEY,
   MicrosoftUnavailable: NOTE_OPEN_LINK_UNAVAILABLE_KEY,
   MicrosoftAnswerRefused: NOTE_OPEN_LINK_UNAVAILABLE_KEY,
+  MicrosoftAppRejected: 'notes.open-error.app-rejected',
 };
 
 export const NOTE_OPEN_LINK_STATUS_FALLBACK_KEYS: Readonly<Partial<Record<number, string>>> = {
