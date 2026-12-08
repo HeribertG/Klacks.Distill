@@ -3,7 +3,7 @@
 namespace Klacks.Distill.Api.Presentation.Vault;
 
 /// <summary>
-/// The authorization policy of the vault's device routes: only the scheme <see cref="VaultClaimTypes.Scheme"/>, an authenticated
+/// The authorization policy of the vault's device routes: only the scheme <see cref="VaultDeviceScheme.Name"/>, an authenticated
 /// principal and the device-id claim. The owner's session cookie does not count there.
 /// </summary>
 public static class VaultPolicies

@@ -62,14 +62,14 @@ public sealed class VaultDeviceAuthenticationHandler(
             device.Id, now, now.AddSeconds(-VaultDefaults.LastUsedWriteIntervalSeconds), Context.RequestAborted);
         var identity = new ClaimsIdentity(
             [new Claim(VaultClaimTypes.DeviceId, device.Id.ToString(VaultDefaults.DeviceIdGuidFormat, CultureInfo.InvariantCulture))],
-            VaultClaimTypes.Scheme);
-        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), VaultClaimTypes.Scheme));
+            VaultDeviceScheme.Name);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), VaultDeviceScheme.Name));
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
         Response.StatusCode = StatusCodes.Status401Unauthorized;
-        Response.Headers[HeaderNames.WWWAuthenticate] = VaultRoutes.BearerScheme;
+        Response.Headers[HeaderNames.WWWAuthenticate] = VaultDeviceScheme.Bearer;
         return Task.CompletedTask;
     }
 
@@ -83,7 +83,7 @@ public sealed class VaultDeviceAuthenticationHandler(
         plainKey = string.Empty;
         var trimmed = headerValue?.Trim();
         var gap = trimmed?.IndexOf(Space) ?? -1;
-        if (trimmed is null || gap <= 0 || !string.Equals(trimmed[..gap], VaultRoutes.BearerScheme, StringComparison.OrdinalIgnoreCase))
+        if (trimmed is null || gap <= 0 || !string.Equals(trimmed[..gap], VaultDeviceScheme.Bearer, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

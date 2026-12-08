@@ -13,7 +13,6 @@ namespace Klacks.Distill.Api.Presentation.Vault;
 public static class VaultRoutes
 {
     public const string DevicePrefix = "/api/vault/device";
-    public const string BearerScheme = "Bearer";
     public const string CatchAllTemplate = "{**rest}";
     public const int CatchAllOrder = 1000;
 

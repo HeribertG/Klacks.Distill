@@ -168,9 +168,9 @@ public class VaultDeviceAuthenticationHandlerTests
         var principal = result.Principal.ShouldNotBeNull();
         principal.Claims.Select(claim => claim.Type).ShouldBe([VaultClaimTypes.DeviceId]);
         Guid.ParseExact(principal.FindFirstValue(VaultClaimTypes.DeviceId)!, VaultDefaults.DeviceIdGuidFormat).ShouldBe(_device.Id);
-        principal.Identity!.AuthenticationType.ShouldBe(VaultClaimTypes.Scheme);
+        principal.Identity!.AuthenticationType.ShouldBe(VaultDeviceScheme.Name);
         principal.Identity.Name.ShouldBeNull();
-        result.Ticket!.AuthenticationScheme.ShouldBe(VaultClaimTypes.Scheme);
+        result.Ticket!.AuthenticationScheme.ShouldBe(VaultDeviceScheme.Name);
     }
 
     [Test]
@@ -245,7 +245,7 @@ public class VaultDeviceAuthenticationHandlerTests
         options.Get(Arg.Any<string>()).Returns(new VaultDeviceSchemeOptions());
         var handler = new VaultDeviceAuthenticationHandler(options, _loggerFactory, UrlEncoder.Default, _devices, new ManualTimeProvider(Now));
         await handler.InitializeAsync(
-            new AuthenticationScheme(VaultClaimTypes.Scheme, displayName: null, typeof(VaultDeviceAuthenticationHandler)), context);
+            new AuthenticationScheme(VaultDeviceScheme.Name, displayName: null, typeof(VaultDeviceAuthenticationHandler)), context);
         return handler;
     }
 }
