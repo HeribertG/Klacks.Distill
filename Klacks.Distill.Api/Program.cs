@@ -331,6 +331,8 @@ builder.Services.AddScoped<IMcpSettingsRepository, McpSettingsRepository>();
 builder.Services.AddScoped<IMcpSettingsReader, McpSettingsRepository>();
 builder.Services.AddScoped<IMicrosoftSignInSettingRepository, MicrosoftSignInSettingRepository>();
 builder.Services.AddScoped<IChannelSetupRepository, ChannelSetupRepository>();
+builder.Services.AddScoped<IChannelVaultRepository, ChannelVaultRepository>();
+builder.Services.AddScoped<IVaultDeviceRepository, VaultDeviceRepository>();
 builder.Services.AddScoped<IChannelAvailabilityReader, ChannelAvailabilityReader>();
 builder.Services.AddScoped<IChannelSetupOverviewReader, ChannelSetupOverviewReader>();
 builder.Services.AddScoped<IMcpCallLogRepository, McpCallLogRepository>();

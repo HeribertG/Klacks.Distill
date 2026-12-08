@@ -74,6 +74,12 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<ChannelSetupChoice> ChannelSetupChoices => Set<ChannelSetupChoice>();
 
+    public DbSet<ChannelVault> ChannelVaults => Set<ChannelVault>();
+
+    public DbSet<VaultEntry> VaultEntries => Set<VaultEntry>();
+
+    public DbSet<VaultDevice> VaultDevices => Set<VaultDevice>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -458,6 +464,42 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                 table.HasCheckConstraint(ChannelSetupCheckConstraints.ChoiceKindName, ChannelSetupCheckConstraints.ChoiceKind));
             entity.HasKey(choice => choice.Kind);
             entity.Property(choice => choice.Kind).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<ChannelVault>(entity =>
+        {
+            entity.ToTable(VaultCheckConstraints.TableVault, table =>
+            {
+                table.HasCheckConstraint(VaultCheckConstraints.VaultSingleRowName, VaultCheckConstraints.VaultSingleRow);
+                table.HasCheckConstraint(VaultCheckConstraints.VaultKeyMaterialName, VaultCheckConstraints.VaultKeyMaterial);
+                table.HasCheckConstraint(VaultCheckConstraints.VaultPairingCodeName, VaultCheckConstraints.VaultPairingCode);
+            });
+            entity.Property(vault => vault.Id).ValueGeneratedNever();
+            entity.Property(vault => vault.PairingCodeHash).IsFixedLength();
+            entity.Ignore(vault => vault.IsInitialized);
+        });
+
+        modelBuilder.Entity<VaultEntry>(entity =>
+        {
+            entity.ToTable(VaultCheckConstraints.TableEntry, table =>
+            {
+                table.HasCheckConstraint(VaultCheckConstraints.EntryServiceKeyName, VaultCheckConstraints.EntryServiceKey);
+                table.HasCheckConstraint(VaultCheckConstraints.EntryCiphertextName, VaultCheckConstraints.EntryCiphertext);
+            });
+            entity.Property(entry => entry.Id).ValueGeneratedNever();
+            entity.HasIndex(entry => entry.ServiceKey).IsUnique().HasDatabaseName(VaultCheckConstraints.EntryServiceKeyIndexName);
+        });
+
+        modelBuilder.Entity<VaultDevice>(entity =>
+        {
+            entity.ToTable(VaultCheckConstraints.TableDevice, table =>
+            {
+                table.HasCheckConstraint(VaultCheckConstraints.DeviceNameName, VaultCheckConstraints.DeviceName);
+                table.HasCheckConstraint(VaultCheckConstraints.DeviceOriginName, VaultCheckConstraints.DeviceOrigin);
+            });
+            entity.Property(device => device.Id).ValueGeneratedNever();
+            entity.Property(device => device.TokenHash).IsFixedLength();
+            entity.HasIndex(device => device.TokenHash).IsUnique().HasDatabaseName(VaultCheckConstraints.DeviceTokenHashIndexName);
         });
     }
 }
