@@ -192,6 +192,71 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChannelVault", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<int?>("KdfIterations")
+                        .HasColumnType("integer")
+                        .HasColumnName("kdf_iterations");
+
+                    b.Property<byte[]>("KdfSalt")
+                        .HasColumnType("bytea")
+                        .HasColumnName("kdf_salt");
+
+                    b.Property<int>("KeyVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("key_version");
+
+                    b.Property<DateTime?>("PairingCodeExpiresUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pairing_code_expires_utc");
+
+                    b.Property<int>("PairingCodeFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("pairing_code_failures");
+
+                    b.Property<string>("PairingCodeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("pairing_code_hash")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.Property<Guid>("VaultId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vault_id");
+
+                    b.Property<byte[]>("WrapIv")
+                        .HasColumnType("bytea")
+                        .HasColumnName("wrap_iv");
+
+                    b.Property<byte[]>("WrappedKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("wrapped_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_vault");
+
+                    b.ToTable("channel_vault", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_channel_vault_key_material", "(key_version = 0 AND kdf_iterations IS NULL AND kdf_salt IS NULL AND wrap_iv IS NULL AND wrapped_key IS NULL) OR (key_version > 0 AND kdf_iterations IS NOT NULL AND kdf_iterations BETWEEN 600000 AND 10000000 AND kdf_salt IS NOT NULL AND octet_length(kdf_salt) = 16 AND wrap_iv IS NOT NULL AND octet_length(wrap_iv) = 12 AND wrapped_key IS NOT NULL AND octet_length(wrapped_key) = 48)");
+
+                            t.HasCheckConstraint("ck_channel_vault_pairing_code", "(pairing_code_hash IS NULL) = (pairing_code_expires_utc IS NULL) AND pairing_code_failures BETWEEN 0 AND 5");
+
+                            t.HasCheckConstraint("ck_channel_vault_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChatCursor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1694,6 +1759,105 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_speech_setting_reply_voice", "reply_voice IN ('supertonic:F1', 'supertonic:F2', 'supertonic:F3', 'supertonic:F4', 'supertonic:F5', 'supertonic:M1', 'supertonic:M2', 'supertonic:M3', 'supertonic:M4', 'supertonic:M5')");
 
                             t.HasCheckConstraint("ck_speech_setting_single_row", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.VaultDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<DateTime?>("LastUsedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_utc");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(51)
+                        .HasColumnType("character varying(51)")
+                        .HasColumnName("origin");
+
+                    b.Property<DateTime?>("RevokedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_utc");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("token_hash")
+                        .IsFixedLength();
+
+                    b.HasKey("Id")
+                        .HasName("pk_vault_device");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_vault_device_token_hash");
+
+                    b.ToTable("vault_device", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vault_device_name", "char_length(name) BETWEEN 1 AND 60");
+
+                            t.HasCheckConstraint("ck_vault_device_origin", "origin ~ '^chrome-extension://[a-p]{32}$'");
+                        });
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.VaultEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Ciphertext")
+                        .HasColumnType("bytea")
+                        .HasColumnName("ciphertext");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<byte[]>("Iv")
+                        .HasColumnType("bytea")
+                        .HasColumnName("iv");
+
+                    b.Property<string>("ServiceKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("service_key");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vault_entry");
+
+                    b.HasIndex("ServiceKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_vault_entry_service_key");
+
+                    b.ToTable("vault_entry", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vault_entry_ciphertext", "(version = 0 AND iv IS NULL AND ciphertext IS NULL) OR (version > 0 AND iv IS NOT NULL AND octet_length(iv) = 12 AND ciphertext IS NOT NULL AND octet_length(ciphertext) BETWEEN 17 AND 4096)");
+
+                            t.HasCheckConstraint("ck_vault_entry_service_key", "service_key IN ('github', 'facebook', 'instagram', 'linkedin', 'reddit', 'discord', 'tiktok', 'snapchat', 'quora', 'pinterest', 'tumblr', 'teams', 'slack', 'mastodon', 'misskey', 'hackernews', 'discourse')");
                         });
                 });
 
