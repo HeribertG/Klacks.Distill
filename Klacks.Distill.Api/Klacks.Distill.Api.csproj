@@ -33,6 +33,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Infrastructure\Slack\slack-app-manifest.yaml" LogicalName="Klacks.Distill.Api.SlackAppManifest.yaml" />
     <EmbeddedResource Include="Application\Assistant\Knowledge\*.md" LogicalName="Klacks.Distill.Api.Knowledge.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\deploy\distill-sm.pin" LogicalName="Klacks.Distill.Api.distill-sm.pin" />
+    <EmbeddedResource Include="..\deploy\distill-sm-signing.pub" LogicalName="Klacks.Distill.Api.distill-sm-signing.pub" />
   </ItemGroup>
 
 </Project>

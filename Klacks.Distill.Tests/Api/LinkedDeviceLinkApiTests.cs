@@ -15,6 +15,7 @@ using Klacks.Distill.Tests.LinkedDevices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shouldly;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices.Install;
 
 namespace Klacks.Distill.Tests.Api;
 
@@ -130,7 +131,9 @@ public class LinkedDeviceLinkApiTests
         var answer = await _client.PostAsJsonAsync(LinksPath, new { network = "Signal", method = "Qr", notBusinessConfirmed = false });
 
         answer.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await answer.Content.ReadAsStringAsync()).ShouldBe("{\"kind\":\"HelperMissing\",\"reason\":\"NotConfigured\"}");
+        (await answer.Content.ReadAsStringAsync()).ShouldBe(SignalHelperAssets.ForCurrentMachine() is null
+            ? "{\"kind\":\"HelperMissing\",\"reason\":\"NotConfigured\"}"
+            : "{\"kind\":\"HelperMissing\",\"reason\":\"FileMissing\"}");
     }
 
     [Test]

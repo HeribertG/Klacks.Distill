@@ -137,6 +137,18 @@ the pre-deploy dump for that (see "Restore").
   helper.
   **Servers whose `distill-install-release` is older than 2026-12-07** do not write the Signal lines (the helper stays off):
   run `bash deploy/server-setup.sh <host>` once more, as for the setup link.
+  The pin also names `sums-sha256` (the SHA-256 of `SHA256SUMS` of that release); `deploy.ps1` and `build-release.sh` ignore it,
+  Distill uses it for «Hilfsprogramm einspielen». The server sets `Helpers__Signal__Path`, so the command is not offered there; the
+  server stays on the pinned helper of its release.
+- «Hilfsprogramm einspielen» (own PC or server without `Helpers:Signal:Path`): `POST /api/linked-device-helpers/signal/install`
+  downloads the Signal helper for the running OS/architecture from the GitHub release into `<HelperDataPath>/bin/<tag>/` (next to
+  it `THIRD-PARTY-NOTICES.txt`). Trust: the pinned tag through `sums-sha256` of the pin compiled into Distill; every newer tag
+  through `manifest.json` + `manifest.json.sig`, signed in CI with the secret `DISTILL_SM_SIGNING_KEY` of the GitHub environment
+  `distill-sm-signing` (runs of `main` only, each approved by the owner; ECDSA P-256) and checked
+  with the public key `deploy/distill-sm-signing.pub` compiled into Distill. While that file is empty (before the owner ran
+  `scripts/new-sm-signing-key.ps1`), only the pinned tag can be installed. Never older than the installed release or the pin.
+  Outgoing: `api.github.com` (release list, at most daily, no credentials), `github.com` and its release download hosts; no proxy (`Helpers:HttpsProxy` is passed only to the helpers: Distill's download
+  refuses private addresses at connect time, which a proxy in the own network would be).
 
 ## Allowing the owner's address (until gate L7)
 

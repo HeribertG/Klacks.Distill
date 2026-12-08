@@ -6,6 +6,7 @@ using System.Text.Json;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices.Install;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
@@ -90,11 +91,30 @@ public class LinkedDeviceRoutesApiTests
     }
 
     [Test]
-    public async Task The_helpers_list_names_both_networks_as_not_configured_and_the_sessions_list_is_empty()
+    public async Task The_signal_helper_install_reports_a_download_that_failed_and_installs_nothing()
+    {
+        var answer = await _client.PostAsync("/api/linked-device-helpers/signal/install", null);
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await answer.Content.ReadAsStringAsync()).ShouldBe(SignalHelperAssets.ForCurrentMachine() is null
+            ? "{\"outcome\":\"Unsupported\"}"
+            : "{\"outcome\":\"DownloadFailed\"}");
+        var binaries = Path.Combine(_factory.HelperDataPath, "bin");
+        (Directory.Exists(binaries) ? Directory.GetFileSystemEntries(binaries) : []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_helpers_list_names_both_networks_as_not_installed_and_the_sessions_list_is_empty()
     {
         var helpers = JsonDocument.Parse(await _client.GetStringAsync("/api/linked-device-helpers")).RootElement.EnumerateArray().ToList();
         helpers.Select(helper => helper.GetProperty("network").GetString()).ShouldBe(["WhatsApp", "Signal"]);
-        helpers.ShouldAllBe(helper => !helper.GetProperty("available").GetBoolean() && helper.GetProperty("reason").GetString() == "NotConfigured");
+        helpers.ShouldAllBe(helper => !helper.GetProperty("available").GetBoolean());
+        helpers[0].GetProperty("reason").GetString().ShouldBe("NotConfigured");
+        helpers[0].GetProperty("installable").GetBoolean().ShouldBeFalse();
+        var buildHere = SignalHelperAssets.ForCurrentMachine() is not null;
+        helpers[1].GetProperty("reason").GetString().ShouldBe(buildHere ? "FileMissing" : "NotConfigured");
+        helpers[1].GetProperty("installable").GetBoolean().ShouldBe(buildHere);
+        helpers.ShouldAllBe(helper => !helper.GetProperty("updateAvailable").GetBoolean());
         helpers.ShouldAllBe(helper => helper.GetProperty("ageWarning").ValueKind == JsonValueKind.False
             && helper.GetProperty("helperVersion").ValueKind == JsonValueKind.Null && helper.GetProperty("ageDays").ValueKind == JsonValueKind.Null
             && helper.GetProperty("builtUtc").ValueKind == JsonValueKind.Null);

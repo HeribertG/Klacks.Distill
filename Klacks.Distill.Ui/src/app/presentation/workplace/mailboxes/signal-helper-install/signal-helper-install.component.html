@@ -1,0 +1,19 @@
+@if (offered()) {
+  <button
+    appIconCommand
+    type="button"
+    [id]="idPrefix() + '-install'"
+    [label]="(update() ? updateKey : installKey) | translate"
+    [disabled]="install.installing()"
+    (click)="start()"
+  >
+    <fa-icon [icon]="icon" aria-hidden="true" />
+  </button>
+}
+<span class="install-state" role="status" aria-live="polite">
+  @if (install.installing()) {
+    <span [id]="idPrefix() + '-installing'">{{ installingKey | translate }}</span>
+  } @else if (install.resultKey(); as key) {
+    <span [id]="idPrefix() + '-install-result'" [class.install-failed]="!install.succeeded()">{{ key | translate }}</span>
+  }
+</span>

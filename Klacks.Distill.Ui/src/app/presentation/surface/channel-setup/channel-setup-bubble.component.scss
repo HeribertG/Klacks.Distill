@@ -73,3 +73,14 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.channel-install {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.channel-install-failed {
+  color: var(--bs-danger);
+}

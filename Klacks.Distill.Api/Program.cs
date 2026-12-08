@@ -20,6 +20,7 @@ using Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
 using Klacks.Distill.Api.Infrastructure.Graph;
 using Klacks.Distill.Api.Infrastructure.Identity;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices.Install;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Mail;
 using Klacks.Distill.Api.Infrastructure.HackerNews;
@@ -186,6 +187,28 @@ builder.Services.AddSingleton(provider => new HelperStoreFolders(LinkedDeviceHel
     DataProtectionSetup.ResolveKeyRingPath(builder.Configuration[DataProtectionSetup.KeyRingPathKey]))));
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>>>(provider =>
     () => HelperProcessLauncher.AllowedEnvironment(provider.GetRequiredService<IOptions<LinkedDeviceHelperOptions>>().Value.HttpsProxy));
+builder.Services.AddSingleton(provider => new ManagedSignalHelper(
+    provider.GetRequiredService<HelperStoreFolders>(), SignalHelperPin.Embedded(),
+    new SignalHelperManifestReader(SignalHelperManifestReader.EmbeddedKey()), SignalHelperAssets.ForCurrentMachine()));
+builder.Services.AddSingleton<SignalHelperReleaseDiscovery>();
+builder.Services.AddSingleton<HelperBinaryLocator>();
+builder.Services.AddSingleton<SignalHelperDownloader>();
+builder.Services.AddSingleton<ISignalHelperInstaller, SignalHelperInstaller>();
+builder.Services.AddHttpClient(
+        SignalHelperInstallDefaults.HttpClientName,
+        client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(SignalHelperInstallDefaults.TimeoutSeconds);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(SignalHelperInstallDefaults.UserAgent);
+        })
+    .ConfigurePrimaryHttpMessageHandler(provider => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        UseProxy = false,
+        ConnectCallback = new PrivateNetworkBlockingConnectCallback(provider.GetRequiredService<IHostAddressResolver>()).ConnectAsync,
+    })
+    .RemoveAllLoggers();
 builder.Services.AddSingleton<HelperProbe>();
 builder.Services.AddSingleton<UnlinkOnlyHelper>();
 builder.Services.AddSingleton<HelperSupervisor>();

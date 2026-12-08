@@ -280,8 +280,51 @@ describe('AccountsCardComponent: WhatsApp and Signal accounts', () => {
     });
   });
 
+  describe('the Signal helper of a linked Signal account', () => {
+    const signal = (overrides: Partial<SourceAccountSummary> = {}): SourceAccountSummary =>
+      whatsApp({ id: 's-1', kind: 'Signal', displayName: 'Signal privat', ...overrides });
+
+    it('offers to install a missing helper at the account, points its state there, and reads helpers and sessions again after it', async () => {
+      await open([signal({ lastError: 'HelperMissing' })], [session({ accountId: 's-1', network: 'Signal' })]);
+      http.expectOne({ method: 'GET', url: HELPERS }).flush([helperOf('WhatsApp'), helperOf('Signal', { available: false, reason: 'FileMissing', installable: true })]);
+      await settle(fixture);
+
+      const row = rows()[0];
+      expect(textOf(row.querySelector('.state'))).toContain('Install it with the command at this account');
+      const install = row.querySelector('#account-s-1-signal-install') as HTMLButtonElement;
+      expect(install.getAttribute('aria-label')).toBe('Install helper program');
+
+      install.click();
+      http.expectOne({ method: 'POST', url: '/api/linked-device-helpers/signal/install' }).flush({ outcome: 'Installed' });
+      await settle(fixture);
+
+      http.expectOne({ method: 'GET', url: HELPERS }).flush([helperOf('WhatsApp'), helperOf('Signal')]);
+      http.expectOne({ method: 'GET', url: SESSIONS }).flush([session({ accountId: 's-1', network: 'Signal' })]);
+      await settle(fixture);
+      expect(host.querySelector('#account-s-1-signal-install')).toBeNull();
+      expect(textOf(host.querySelector('#account-s-1-signal-install-result'))).toBe('The helper program is installed and checked. Signal is ready now.');
+    });
+
+    it('offers the new version at a working account and keeps the usual texts otherwise', async () => {
+      await open([signal()], [session({ accountId: 's-1', network: 'Signal' })]);
+      http.expectOne({ method: 'GET', url: HELPERS }).flush([helperOf('WhatsApp'), helperOf('Signal', { updateAvailable: true })]);
+      await settle(fixture);
+
+      expect((host.querySelector('#account-s-1-signal-install') as HTMLButtonElement).getAttribute('aria-label')).toBe('Install new version');
+    });
+
+    it('keeps the text "comes with the next update" where Distill cannot install the helper itself', async () => {
+      await open([signal({ lastError: 'HelperMissing' })], [session({ accountId: 's-1', network: 'Signal' })]);
+      http.expectOne({ method: 'GET', url: HELPERS }).flush([helperOf('WhatsApp'), helperOf('Signal', { available: false, reason: 'NotConfigured' })]);
+      await settle(fixture);
+
+      expect(host.querySelector('#account-s-1-signal-install')).toBeNull();
+      expect(textOf(rows()[0].querySelector('.state'))).toContain('next Distill update');
+    });
+  });
+
   describe('the helper list', () => {
-    it('is not part of the card: helpers come with Distill and are read and shown only when adding an account', async () => {
+    it('is not part of the card for WhatsApp: its helper comes with Distill and is read and shown only when adding an account', async () => {
       await open([]);
       http.expectNone(HELPERS);
 

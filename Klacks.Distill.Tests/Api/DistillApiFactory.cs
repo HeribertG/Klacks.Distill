@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Discourse;
@@ -78,6 +79,7 @@ internal sealed class DistillApiFactory(
     private const string LlmUnreachableInTests = "No LLM provider is ever reached from a test.";
     private const string SpeechUnreachableInTests = "The local speech service is never reached from a test.";
     private const string BotUnreachableInTests = "The notification bot service is never reached from a test.";
+    private const string SignalHelperUnreachableInTests = "The Signal helper release is not reachable in tests.";
     private const string HelpersFolderName = "helpers";
     private const string HelperDataPathKey = "Helpers:DataPath";
     private const string HelperSupervisorEnabledKey = "Helpers:SupervisorEnabled";
@@ -236,6 +238,8 @@ internal sealed class DistillApiFactory(
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(GraphUnreachableInTests)));
             services.AddHttpClient(MicrosoftIdentityConstants.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(MicrosoftUnreachableInTests)));
+            services.AddHttpClient(SignalHelperInstallDefaults.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(SignalHelperUnreachableInTests)));
             services.AddHttpClient(LlmModelEndpointClient.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new ThrowingHttpMessageHandler(new HttpRequestException(LlmUnreachableInTests)));
             if (!realWebSearchClient)

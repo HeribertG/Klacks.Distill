@@ -15,4 +15,6 @@ export interface ChannelSetupEntry {
   readonly chosen: boolean;
   readonly skipped: boolean;
   readonly done: boolean;
+  readonly installable: boolean;
+  readonly updateAvailable: boolean;
 }

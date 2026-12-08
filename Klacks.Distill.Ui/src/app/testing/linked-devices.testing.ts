@@ -20,6 +20,8 @@ export const helperOf = (network: LinkedDeviceNetwork, change: Partial<LinkedDev
   builtUtc: '2026-11-30T10:00:00Z',
   ageDays: 3,
   ageWarning: false,
+  installable: false,
+  updateAvailable: false,
   ...change,
 });
 

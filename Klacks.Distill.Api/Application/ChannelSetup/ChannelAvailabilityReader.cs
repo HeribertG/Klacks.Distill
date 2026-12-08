@@ -48,6 +48,8 @@ public sealed class ChannelAvailabilityReader(ILinkedDeviceHelpers helpers, IOpt
                 helper.Reason is { } reason && !MissingReasons.Contains(reason)
                     ? ChannelUnavailableReason.HelperRejected
                     : ChannelUnavailableReason.HelperMissing,
-                null),
+                null,
+                helper.Installable,
+                helper.UpdateAvailable),
         };
 }

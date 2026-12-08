@@ -3,11 +3,10 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using Klacks.Distill.Api.Application.Constants;
-using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
-using Microsoft.Extensions.Options;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices.Install;
 
 namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 
@@ -17,16 +16,14 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// <see cref="LinkedDeviceDefaults.HelperProbeSeconds"/>, bounded by that limit only, never by the request; then it gets
 /// <c>shutdown</c>; never <c>start</c>, so a probe gets no key; a probe without a <c>hello</c> is not kept).
 /// </summary>
-/// <param name="verifier">Checks and pins the configured binary</param>
+/// <param name="locator">Checks and pins the binary of each network</param>
 /// <param name="launcher">Starts the probe process</param>
-/// <param name="options">The <c>Helpers</c> section</param>
 /// <param name="environment">The complete environment of a helper</param>
 /// <param name="timeProvider">"Now" and every limit</param>
 /// <param name="logger">Logs codes</param>
 public sealed class HelperProbe(
-    HelperBinaryVerifier verifier,
+    HelperBinaryLocator locator,
     IHelperProcessLauncher launcher,
-    IOptions<LinkedDeviceHelperOptions> options,
     Func<IReadOnlyDictionary<string, string>> environment,
     TimeProvider timeProvider,
     ILogger<HelperProbe> logger)
@@ -39,19 +36,21 @@ public sealed class HelperProbe(
 
     public async Task<IReadOnlyList<LinkedDeviceHelperInfo>> ListHelpersAsync(CancellationToken cancellationToken)
     {
+        await locator.RefreshReleaseListIfDueAsync(cancellationToken);
         var helpers = new List<LinkedDeviceHelperInfo>();
         foreach (var network in Enum.GetValues<HelperNetwork>())
         {
-            var binaryOptions = options.Value.BinaryFor(network);
-            var probeKey = $"{network}:{binaryOptions?.Sha256?.Trim()}";
+            var probeKey = $"{network}:{locator.Sha256Of(network)}";
             HelperHello? hello;
             IHelperProcess? probe = null;
             string? probeFolder = null;
-            using (var pin = verifier.Pin(binaryOptions))
+            using (var pin = locator.Pin(network))
             {
                 if (!pin.Check.IsUsable)
                 {
-                    helpers.Add(new LinkedDeviceHelperInfo(network, false, pin.Check.Reason, null, null, null, false));
+                    var install = locator.InstallStateOf(network, binaryUsable: false);
+                    helpers.Add(new LinkedDeviceHelperInfo(
+                        network, false, pin.Check.Reason, null, null, null, false, install.Installable, install.UpdateAvailable));
                     continue;
                 }
 
@@ -79,8 +78,10 @@ public sealed class HelperProbe(
             var warningDays = network == HelperNetwork.Signal
                 ? LinkedDeviceDefaults.HelperAgeWarningSignalDays
                 : LinkedDeviceDefaults.HelperAgeWarningWhatsAppDays;
+            var state = locator.InstallStateOf(network, binaryUsable: true);
             helpers.Add(new LinkedDeviceHelperInfo(
-                network, reason is null, reason, hello?.HelperVersion, hello?.BuiltUtc, ageDays, ageDays >= warningDays));
+                network, reason is null, reason, hello?.HelperVersion, hello?.BuiltUtc, ageDays, ageDays >= warningDays, state.Installable,
+                state.UpdateAvailable));
         }
 
         return helpers;

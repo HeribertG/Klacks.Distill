@@ -3,6 +3,7 @@
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Klacks.Distill.Api.Application.Constants;
 
 namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 
@@ -47,6 +48,24 @@ public sealed class HelperStoreFolders(string dataPath)
         }
 
         return Path.Combine(link, StoreFileName);
+    }
+
+    /// <summary>
+    /// The folder of the helper binaries Distill installs itself (<c>&lt;data&gt;/bin</c>, one folder per release tag below it).
+    /// </summary>
+    public string BinaryRoot => Path.Combine(Path.GetFullPath(dataPath), SignalHelperInstallDefaults.BinaryFolderName);
+
+    /// <summary>
+    /// Creates the data root and <see cref="BinaryRoot"/> as private folders when they are missing and answers <see cref="BinaryRoot"/>.
+    /// </summary>
+    public string PrepareBinaryRoot()
+    {
+        foreach (var folder in new[] { Path.GetFullPath(dataPath), BinaryRoot }.Where(folder => !Directory.Exists(folder)))
+        {
+            CreatePrivate(folder);
+        }
+
+        return BinaryRoot;
     }
 
     public string StorePathOf(Guid accountId, Guid linkId) =>

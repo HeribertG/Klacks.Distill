@@ -11,4 +11,6 @@ export interface LinkedDeviceHelperInfo {
   readonly builtUtc: string | null;
   readonly ageDays: number | null;
   readonly ageWarning: boolean;
+  readonly installable: boolean;
+  readonly updateAvailable: boolean;
 }

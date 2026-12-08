@@ -33,7 +33,8 @@ public sealed class ChannelSetupOverviewReader(
             return new ChannelSetupEntry(
                 entry.Kind, entry.NameKey, entry.NeedKey, entry.HelpKey, answer.Available, answer.Reason, answer.LimitKey,
                 stats.FirstOrDefault(stat => stat.Kind == entry.Kind)?.Count ?? 0,
-                choice is not null, choice?.Skipped ?? false, choice is not null && ChannelSetupProgress.IsDone(choice, stats));
+                choice is not null, choice?.Skipped ?? false, choice is not null && ChannelSetupProgress.IsDone(choice, stats),
+                answer.Installable, answer.UpdateAvailable);
         }).ToList();
         return new ChannelSetupOverview(
             guide.State, aiReady, guide.AutoOpenedUtc is not null, channels, ChannelSetupProgress.OpenKinds(guide, stats),

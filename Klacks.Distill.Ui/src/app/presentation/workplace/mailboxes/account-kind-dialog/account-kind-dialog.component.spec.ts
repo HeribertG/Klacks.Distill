@@ -211,6 +211,53 @@ describe('AccountKindDialogComponent', () => {
       expect(host.querySelector('#account-kind-signal-check')).toBeNull();
     });
 
+    it('offers to install the Signal helper only when the server can, installs it and makes Signal selectable', async () => {
+      answerLinkedDeviceReads(http, [
+        helperOf('WhatsApp', { available: false, reason: 'NotConfigured' }),
+        helperOf('Signal', { available: false, reason: 'FileMissing', installable: true }),
+      ]);
+      await settle(fixture);
+
+      expect(host.querySelector('#account-kind-whatsapp-install')).toBeNull();
+      const install = button('account-kind-signal-install');
+      expect(install.getAttribute('aria-label')).toBe('Install helper program');
+
+      install.click();
+      await settle(fixture);
+      const request = http.expectOne({ method: 'POST', url: '/api/linked-device-helpers/signal/install' });
+      expect(textOf(host.querySelector('#account-kind-signal-installing'))).toContain('being downloaded and checked');
+
+      request.flush({ outcome: 'Installed' });
+      await settle(fixture);
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp', { available: false, reason: 'NotConfigured' }), helperOf('Signal')]);
+      await settle(fixture);
+
+      expect(button('account-kind-signal').disabled).toBe(false);
+      expect(host.querySelector('#account-kind-signal-install')).toBeNull();
+      expect(textOf(host.querySelector('#account-kind-signal-install-result'))).toBe('The helper program is installed and checked. Signal is ready now.');
+    });
+
+    it('keeps a usable Signal helper selectable when a newer one is published and offers the new version', async () => {
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp'), helperOf('Signal', { updateAvailable: true })]);
+      await settle(fixture);
+
+      expect(button('account-kind-signal').disabled).toBe(false);
+      expect(textOf(host.querySelector('#account-kind-signal-state'))).toBe('A new version of the helper program is published.');
+      expect(button('account-kind-signal-install').getAttribute('aria-label')).toBe('Install new version');
+    });
+
+    it('says plainly when the install was refused and leaves Signal disabled', async () => {
+      answerLinkedDeviceReads(http, [helperOf('WhatsApp'), helperOf('Signal', { available: false, reason: 'FileMissing', installable: true })]);
+      await settle(fixture);
+
+      button('account-kind-signal-install').click();
+      http.expectOne({ method: 'POST', url: '/api/linked-device-helpers/signal/install' }).flush({ outcome: 'CheckFailed' });
+      await settle(fixture);
+
+      expect(button('account-kind-signal').disabled).toBe(true);
+      expect(textOf(host.querySelector('#account-kind-signal-install-result'))).toContain('The check failed');
+    });
+
     it('keeps an old but usable helper selectable and shows the age warning', async () => {
       answerLinkedDeviceReads(http, [helperOf('WhatsApp', { ageWarning: true, ageDays: 70 }), helperOf('Signal')]);
       await settle(fixture);

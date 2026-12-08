@@ -93,6 +93,8 @@
       <p class="choice-hint choice-state" id="account-kind-signal-state" [class.choice-state-warning]="signalAging() !== null" role="status" aria-live="polite">
         @if (signalUnavailableKey(); as key) {
           {{ key | translate: { network: signalNetwork } }}
+        } @else if (signalUpdate()) {
+          {{ updateAvailableKey | translate }}
         } @else if (signalAging(); as helper) {
           {{ 'linked-device.helper.age-warning' | translate: { days: helper.ageDays ?? '–', network: signalNetwork } }}
         }
@@ -109,6 +111,11 @@
           <fa-icon [icon]="icons.check" aria-hidden="true" />
         </button>
       }
+      <app-signal-helper-install
+        idPrefix="account-kind-signal"
+        [offered]="signalInstallable()"
+        [update]="signalUpdate()"
+      />
     </div>
   </div>
   <div class="choice">

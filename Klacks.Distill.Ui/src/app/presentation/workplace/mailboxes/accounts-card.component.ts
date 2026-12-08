@@ -6,7 +6,8 @@
  * actions its kind allows (connection test, new sign-in, key or link, mode, appearance, delete), each an icon with a tooltip; the
  * state and the actions live in the page services the card provides, which the dialogs share through the card's injector.
  * The supervisor's sessions of the WhatsApp and Signal accounts are read when the set of those accounts changes, after each of
- * their connection tests and after a re-link, never by a timer. The channel setup guide can ask the card to open the add dialog of
+ * their connection tests and after a re-link, never by a timer. A Signal account offers «Hilfsprogramm einspielen» while Distill can
+ * install its helper itself, and its state and test texts then point there (watchSignalAccounts, LinkedDevicesPageService). The channel setup guide can ask the card to open the add dialog of
  * one kind (it skips the kind dialog), and the button «Kanal mit Hilfe hinzufügen» starts the guide's selection.
  * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  * @param loaded - Emits once, when the first load of the list has ended (answered or failed), so the page can scroll again after the card has grown
@@ -50,7 +51,9 @@ import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { ToastService } from '../../toast/toast.service';
 import { AccountIconComponent } from '../../icons/account-icon/account-icon.component';
 import { ACCOUNT_COMMAND_ICONS } from './account-icons.constants';
+import { SignalHelperInstallComponent } from './signal-helper-install/signal-helper-install.component';
 import { connectChannelGuide } from './accounts-card-channel-guide.helper';
+import { watchSignalAccounts } from './accounts-card-signal-helper.helper';
 import { AccountAppearanceDialogComponent } from './account-appearance-dialog/account-appearance-dialog.component';
 import { AccountKindChoice } from './account-kind-dialog/account-kind-choice.type';
 import { AccountKindDialogComponent } from './account-kind-dialog/account-kind-dialog.component';
@@ -167,6 +170,7 @@ const LINKED_DEVICE_CHOICES: Readonly<Partial<Record<AccountKindChoice, LinkedDe
     LinkedDeviceSessionComponent,
     ExplanationComponent,
     StepBackSwitchComponent,
+    SignalHelperInstallComponent,
   ],
   providers: [MailboxesPageService, LinkedDevicesPageService],
   templateUrl: './accounts-card.component.html',
@@ -218,6 +222,7 @@ export class AccountsCardComponent implements OnInit {
     effect(() => {
       if (this.linkedDeviceIds() !== '') untracked(() => this.linkedDevices.loadSessions());
     });
+    watchSignalAccounts(this.page.accounts, this.linkedDevices);
     let testing: ReadonlySet<string> = new Set();
     effect(() => {
       const activity = this.page.activity();

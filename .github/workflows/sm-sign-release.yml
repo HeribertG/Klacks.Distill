@@ -1,0 +1,72 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+# Signs an EXISTING distill-sm release (draft or published) that has no manifest yet, such as distill-sm-v2026.12.2: downloads its
+# four binaries, SHA256SUMS and THIRD-PARTY-NOTICES.txt, checks the binaries against SHA256SUMS, writes manifest.json, signs it with
+# the secret DISTILL_SM_SIGNING_KEY (sm/scripts/sign-release.sh, checked against deploy/distill-sm-signing.pub of this commit) and
+# uploads manifest.json and manifest.json.sig to that release (replacing older ones). The built date is the date the release was
+# created. Manual only; only a release created by sm-build (author github-actions[bot]) is signed, and a run waits in the environment
+# distill-sm-signing for the owner's approval (only runs of main).
+name: sm-sign-release
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'The existing release to sign (distill-sm-vYYYY.MM.N)'
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: sm-sign-release-${{ inputs.release_tag }}
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The signing key is an environment secret; the environment admits only runs of main and waits for the owner's approval
+    # (scripts/new-sm-signing-key.ps1).
+    environment: distill-sm-signing
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: release tag format
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^distill-sm-v[0-9]{4}\.[0-9]{2}\.[0-9]+$ ]]; then echo "bad release_tag"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: download the release files
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          author="$(gh release view "$RELEASE_TAG" --json author --jq '.author.login')"
+          if [ "$author" != "github-actions[bot]" ]; then
+            echo "::error::$RELEASE_TAG was not created by sm-build (author: $author); only releases built by the workflow are signed"
+            exit 1
+          fi
+          mkdir release
+          gh release download "$RELEASE_TAG" --dir release --pattern 'distill-sm-*' --pattern SHA256SUMS --pattern THIRD-PARTY-NOTICES.txt
+          created="$(gh release view "$RELEASE_TAG" --json createdAt --jq '.createdAt[0:10]')"
+          echo "built=$created" >> "$GITHUB_OUTPUT"
+          ls -l release
+          pin_tag="$(awk '$1 == "tag" { print $2 }' deploy/distill-sm.pin)"
+          if [ "$RELEASE_TAG" = "$pin_tag" ]; then
+            pin_sums="$(awk '$1 == "sums-sha256" { print $2 }' deploy/distill-sm.pin)"
+            actual_sums="$(sha256sum release/SHA256SUMS | cut -d' ' -f1)"
+            if [ "$actual_sums" != "$pin_sums" ]; then echo "::error::SHA256SUMS of $RELEASE_TAG differs from sums-sha256 of deploy/distill-sm.pin"; exit 1; fi
+          fi
+      - name: sign the manifest
+        env:
+          DISTILL_SM_SIGNING_KEY: ${{ secrets.DISTILL_SM_SIGNING_KEY }}
+          BUILT: ${{ steps.download.outputs.built }}
+        run: bash Klacks.Distill.Helpers/sm/scripts/sign-release.sh release "$RELEASE_TAG" "$BUILT" deploy/distill-sm-signing.pub
+      - name: upload manifest and signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" release/manifest.json release/manifest.json.sig --clobber
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name'

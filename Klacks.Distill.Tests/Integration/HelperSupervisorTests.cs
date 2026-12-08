@@ -240,6 +240,25 @@ public class HelperSupervisorTests
         _harness.Logs.Messages.ShouldContain(message => message.Contains("heartbeatMissing", StringComparison.Ordinal));
     }
 
+    [Test]
+    public async Task A_new_helper_program_restarts_the_running_helper_of_that_network_at_once()
+    {
+        await _harness.SeedAsync();
+        await _harness.TickAsync();
+        var first = _harness.Fakes.Last;
+
+        _harness.Supervisor.UseNewBinary(HelperNetwork.Signal);
+        await _harness.TickAsync();
+        first.Process.Disposed.ShouldBeFalse();
+
+        _harness.Supervisor.UseNewBinary(HelperNetwork.WhatsApp);
+        await _harness.TickAsync();
+        first.Process.Disposed.ShouldBeTrue();
+
+        await _harness.TickAsync();
+        _harness.Fakes.Started.Count.ShouldBe(2);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task A_database_outage_while_a_line_is_handled_ends_the_helper_as_a_crash_and_restarts_it_after_the_back_off(bool revoked)

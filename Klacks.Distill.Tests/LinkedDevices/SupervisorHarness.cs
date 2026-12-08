@@ -9,11 +9,13 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Concurrency;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices.Install;
 using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Repositories;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
+using Klacks.Distill.Tests.LinkedDevices.Install;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,13 +84,18 @@ internal sealed class SupervisorHarness : IAsyncDisposable
         _services = services.BuildServiceProvider();
         var verifier = new HelperBinaryVerifier(inspector ?? Inspector);
         var helperOptions = Microsoft.Extensions.Options.Options.Create(Options);
+        var locator = new HelperBinaryLocator(
+            verifier, helperOptions, new ManagedSignalHelper(Folders, SignalHelperPin.Embedded(), new SignalHelperManifestReader(null), null),
+            new SignalHelperReleaseDiscovery(
+                new SignalHelperDownloader(new FakeReleaseHttpHandler().Factory()), Clock,
+                _services.GetRequiredService<ILogger<SignalHelperReleaseDiscovery>>()));
         Supervisor = new HelperSupervisor(
-            _services.GetRequiredService<IServiceScopeFactory>(), Launcher, verifier,
+            _services.GetRequiredService<IServiceScopeFactory>(), Launcher, locator,
             Folders, Protector, helperOptions, () => Environment(), Clock,
             _services.GetRequiredService<ILogger<HelperSupervisor>>(),
-            new HelperProbe(verifier, Launcher, helperOptions, () => Environment(), Clock, _services.GetRequiredService<ILogger<HelperProbe>>()),
+            new HelperProbe(locator, Launcher, () => Environment(), Clock, _services.GetRequiredService<ILogger<HelperProbe>>()),
             new UnlinkOnlyHelper(
-                _services.GetRequiredService<IServiceScopeFactory>(), Launcher, verifier, Folders, Protector, helperOptions, () => Environment(),
+                _services.GetRequiredService<IServiceScopeFactory>(), Launcher, locator, Folders, Protector, () => Environment(),
                 Clock, _services.GetRequiredService<ILogger<UnlinkOnlyHelper>>()));
     }
 

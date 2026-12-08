@@ -21,6 +21,27 @@
                 <span class="channel-need">{{ textKey(entry.needKey) | translate }}</span>
                 @if (entry.reason) {
                   <span class="channel-reason">{{ reasonKey(entry.reason) | translate }}</span>
+                } @else if (entry.updateAvailable) {
+                  <span class="channel-reason">{{ updateAvailableKey | translate }}</span>
+                }
+                @if (showsInstall(entry)) {
+                  <span class="channel-install">
+                    @if (entry.installable || entry.updateAvailable) {
+                      <button
+                        type="button"
+                        class="btn btn-sm normal-btn channel-install-button"
+                        [disabled]="signalInstall.installing() || guide.busy()"
+                        (click)="installHelper()"
+                      >
+                        {{ (entry.updateAvailable ? updateKey : installKey) | translate }}
+                      </button>
+                    }
+                    @if (signalInstall.installing()) {
+                      <span class="channel-install-state">{{ installingKey | translate }}</span>
+                    } @else if (signalInstall.resultKey(); as key) {
+                      <span class="channel-install-state" [class.channel-install-failed]="!signalInstall.succeeded()">{{ key | translate }}</span>
+                    }
+                  </span>
                 }
                 @if (entry.limitKey) {
                   <span class="channel-limit">{{ textKey(entry.limitKey) | translate }}</span>

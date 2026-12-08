@@ -15,6 +15,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="BuiltUtc">From <c>hello</c>, null without one</param>
 /// <param name="AgeDays">Whole days since <paramref name="BuiltUtc"/></param>
 /// <param name="AgeWarning">From 21 days (WhatsApp) or 60 days (Signal)</param>
+/// <param name="Installable">Distill can install the helper itself (Signal only, no own path configured, a build for this machine)</param>
+/// <param name="UpdateAvailable">An older release Distill installed is there; installing the built-in one replaces it</param>
 public sealed record LinkedDeviceHelperInfo(
     HelperNetwork Network, bool Available, HelperUnavailableReason? Reason, string? HelperVersion, DateTime? BuiltUtc, int? AgeDays,
-    bool AgeWarning);
+    bool AgeWarning, bool Installable = false, bool UpdateAvailable = false);

@@ -43,25 +43,67 @@ public sealed class HelperBinaryVerifier(IFileWriteAccessInspector inspector)
             return Refused(HelperUnavailableReason.PathNotAbsolute);
         }
 
-        if (!File.Exists(options.Path))
+        return PinProtected(options.Path, options.Sha256);
+    }
+
+    /// <summary>
+    /// The check of the helper Distill installed itself (<c>&lt;helpers&gt;/bin/&lt;tag&gt;/</c>) against <paramref name="sha256"/>, which
+    /// the caller takes from the built-in pin or the signed manifest, never from the configuration. On Unix every check of D8 applies
+    /// (the installer leaves the binary and its folder read-only, mode 0555 and 0500), so nobody can swap the file between its hash and
+    /// its start. On Windows the write checks are left out on purpose: Distill's own account owns the file it wrote and always fails
+    /// them; there a symbolic link is refused, a changed file fails the hash and the pinned handle (shared for reading only) keeps the
+    /// file from being written, deleted or renamed until the helper started.
+    /// </summary>
+    /// <param name="path">The full path of the installed binary</param>
+    /// <param name="sha256">The expected SHA-256 (hex); null when the install is incomplete</param>
+    public HelperBinaryPin PinManaged(string path, string? sha256)
+    {
+        if (!File.Exists(path))
+        {
+            return Refused(HelperUnavailableReason.FileMissing);
+        }
+
+        if (string.IsNullOrWhiteSpace(sha256))
+        {
+            return Refused(HelperUnavailableReason.HashMismatch);
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return PinProtected(path, sha256);
+        }
+
+        return new FileInfo(path).LinkTarget is not null
+            ? Refused(HelperUnavailableReason.Writable)
+            : PinByHash(Path.GetFullPath(path), sha256);
+    }
+
+    private HelperBinaryPin PinProtected(string path, string sha256)
+    {
+        if (!File.Exists(path))
         {
             return Refused(HelperUnavailableReason.FileMissing);
         }
 
         var folders = new List<string>();
         var hops = 0;
-        if (Resolve(Path.GetFullPath(options.Path), folders, ref hops) is not { } target
+        if (Resolve(Path.GetFullPath(path), folders, ref hops) is not { } target
             || inspector.IsWritable(target) || inspector.IsWritable(Path.GetDirectoryName(target)!)
             || folders.Distinct(StringComparer.OrdinalIgnoreCase).Any(inspector.IsReplaceable))
         {
             return Refused(HelperUnavailableReason.Writable);
         }
 
+        return PinByHash(target, sha256);
+    }
+
+    private static HelperBinaryPin PinByHash(string target, string sha256)
+    {
         var file = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
         try
         {
             var actual = Convert.ToHexString(SHA256.HashData(file));
-            if (string.Equals(actual, options.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(actual, sha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 return new HelperBinaryPin(HelperBinaryCheck.Usable(target), file);
             }

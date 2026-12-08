@@ -53,11 +53,36 @@ names the version).
 
 ## Shipping the new Signal helper
 
-1. Start `sm-build` with a new `release_tag` (`distill-sm-vYYYY.MM.N`, N counts within the month). It creates a release draft
-   only when every target was built twice with identical results.
-2. Write the new tag, the `sha256` of `distill-sm-linux-amd64` (from `SHA256SUMS`), the `notices-sha256` of
-   `THIRD-PARTY-NOTICES.txt` and `built` (the date of the draft, `YYYY-MM-DD`) into `deploy/distill-sm.pin`.
-3. The owner decides when the draft is published; a draft is enough for the server release. Never delete a release that a pin
-   names.
-4. Deploy (`deploy/deploy.ps1`). Users of their own PCs download the new binary and change the hash in their configuration
-   (README, "Installing").
+1. Start `sm-build` on `main` with a new `release_tag` (`distill-sm-vYYYY.MM.N`, N counts within the month). It creates a release draft
+   only when every target was built twice with identical results; its job `draft` waits for the owner's approval (environment
+   `distill-sm-signing`).
+   The step "sign the manifest" writes `manifest.json` (helper, tag, version, built date, the SHA-256 of every binary and of the
+   notices) and `manifest.json.sig` (ECDSA P-256 over SHA-256, DER) with the secret `DISTILL_SM_SIGNING_KEY` and checks the
+   signature against the committed `deploy/distill-sm-signing.pub` (`sm/scripts/sign-release.sh`); the draft has 8 assets.
+2. The owner decides when the draft is published. Once it is published (not a draft, not a prerelease), every Distill on an own
+   PC sees it within a day and offers «Neue Version einspielen»; it installs only after the signature check. No Distill release
+   is needed for that.
+3. Raising the minimum (optional, for the server and as the fallback without a key): write the new tag, the `sha256` of
+   `distill-sm-linux-amd64` (from `SHA256SUMS`), the `sums-sha256` (SHA-256 of `SHA256SUMS` itself), the `notices-sha256` of
+   `THIRD-PARTY-NOTICES.txt` and `built` (the date of the draft, `YYYY-MM-DD`) into `deploy/distill-sm.pin`. A draft is enough for
+   the server release. Never delete a release that a pin names. Distill never runs a helper older than its pin: after such an
+   update an own PC shows «Hilfsprogramm einspielen» until the owner presses it.
+4. Deploy (`deploy/deploy.ps1`).
+
+## Signing key (once, and when it is replaced)
+
+1. The owner runs `scripts\new-sm-signing-key.ps1` (PowerShell 7) in a worktree, with gh signed in with admin rights. If the GitHub
+   environment `distill-sm-signing` of `HeribertG/Klacks.Distill` does not exist yet, it creates it (through `gh api`): the
+   repository owner as required reviewer and deployment branches limited to `main`. An existing environment is never changed; a
+   missing reviewer or branch rule is only reported as a warning. Then it creates an ECDSA P-256 key pair, hands the private key
+   straight from memory to `gh secret set --env` (environment secret `DISTILL_SM_SIGNING_KEY`; never a file, never printed) and
+   writes only the public key into `deploy/distill-sm-signing.pub` (and prints it). It refuses to replace an existing key or secret
+   without `-Replace`. The private key exists nowhere else; losing it only means a new key and a Distill release. Only runs of
+   `main` reach the key, and each waits for the owner's approval (one click, about once a month): `sm-build` (job `draft`) and
+   `sm-sign-release` use that environment, so both must be started on `main`.
+2. Commit and push `deploy/distill-sm-signing.pub`; Distill builds from then on trust releases signed with it.
+3. A release built before the key (for example `distill-sm-v2026.12.2`): start the workflow `sm-sign-release` on `main` with its
+   `release_tag` and approve the run. It signs only a release that `sm-build` created (author `github-actions[bot]`), downloads the
+   assets, checks them against `SHA256SUMS` (for the pinned tag also `SHA256SUMS` against `sums-sha256` of the pin), signs the
+   manifest (built = creation date of the release) and uploads `manifest.json` and `manifest.json.sig` (`--clobber`). The same
+   workflow re-signs a release after a key change.

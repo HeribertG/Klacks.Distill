@@ -24,6 +24,8 @@ public sealed class HelperSlot(Guid accountId, HelperNetwork network, string? la
 
     public volatile bool Linking;
 
+    public volatile bool BinaryReplaced;
+
     public Guid AccountId { get; } = accountId;
 
     public HelperNetwork Network { get; } = network;

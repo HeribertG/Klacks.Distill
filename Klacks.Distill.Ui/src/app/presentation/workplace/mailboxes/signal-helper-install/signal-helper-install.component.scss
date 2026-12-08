@@ -1,0 +1,15 @@
+:host {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.install-state {
+  font-size: var(--fontSizeSmall);
+  color: var(--colorLabel);
+}
+
+.install-failed {
+  color: var(--alertWarningText);
+}

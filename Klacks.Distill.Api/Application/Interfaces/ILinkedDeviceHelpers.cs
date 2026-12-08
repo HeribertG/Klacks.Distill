@@ -63,6 +63,12 @@ public interface ILinkedDeviceHelpers
     RestartHelperResult Restart(Guid accountId);
 
     /// <summary>
+    /// After the helper program of <paramref name="network"/> was replaced: a helper whose restarts were stopped may start again, and a
+    /// running one is ended at the next tick and started again at once, so every account of that network uses the new program.
+    /// </summary>
+    void UseNewBinary(HelperNetwork network);
+
+    /// <summary>
     /// Starts a helper on a fresh, private store folder (account id, link id) and asks it to link. Until <see cref="AdoptAsync"/> or
     /// <see cref="EndLink"/>, the supervisor starts no helper of its own for the account. Its link events go to
     /// <paramref name="listener"/>; a message it delivers meanwhile is refused as "account gone" and a deletion is ignored.

@@ -4,6 +4,7 @@ import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
+import { SignalHelperInstallService } from '../../../application/linked-devices/signal-helper-install.service';
 import { ChannelGuideProgress } from '../../../domain/models/channel-setup/channel-guide-progress.interface';
 import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
 import { ChannelSetupOverview } from '../../../domain/models/channel-setup/channel-setup-overview.interface';
@@ -30,12 +31,22 @@ describe('ChannelSetupBubbleComponent', () => {
   let progress: WritableSignal<ChannelGuideProgress>;
   let busy: WritableSignal<boolean>;
   let errorKey: WritableSignal<string | null>;
-  let guide: Record<'choose' | 'postpone' | 'reopenCurrent' | 'skipCurrent' | 'close', ReturnType<typeof vi.fn>>;
+  let guide: Record<'choose' | 'postpone' | 'reopenCurrent' | 'skipCurrent' | 'close' | 'loadOverview', ReturnType<typeof vi.fn>>;
+  let installing: WritableSignal<boolean>;
+  let resultKey: WritableSignal<string | null>;
+  let succeeded: WritableSignal<boolean>;
+  let install: ReturnType<typeof vi.fn>;
+  let installs: WritableSignal<number>;
+  let reset: ReturnType<typeof vi.fn>;
 
   const render = async (): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [ChannelSetupBubbleComponent],
-      providers: [englishTranslation(), { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, ...guide } }],
+      providers: [
+        englishTranslation(),
+        { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, ...guide } },
+        { provide: SignalHelperInstallService, useValue: { installing, resultKey, succeeded, installs, install, reset } },
+      ],
     });
     useEnglish();
     fixture = TestBed.createComponent(ChannelSetupBubbleComponent);
@@ -53,7 +64,13 @@ describe('ChannelSetupBubbleComponent', () => {
     progress = signal<ChannelGuideProgress>({ index: 1, total: 0 });
     busy = signal(false);
     errorKey = signal<string | null>(null);
-    guide = { choose: vi.fn(), postpone: vi.fn(), reopenCurrent: vi.fn(), skipCurrent: vi.fn(), close: vi.fn() };
+    guide = { choose: vi.fn(), postpone: vi.fn(), reopenCurrent: vi.fn(), skipCurrent: vi.fn(), close: vi.fn(), loadOverview: vi.fn() };
+    installing = signal(false);
+    resultKey = signal<string | null>(null);
+    succeeded = signal(false);
+    installs = signal(0);
+    install = vi.fn(() => installs.update((count) => count + 1));
+    reset = vi.fn();
   });
 
   afterEach(() => TestBed.resetTestingModule());
@@ -92,6 +109,65 @@ describe('ChannelSetupBubbleComponent', () => {
     expect(checkbox(items()[1]).disabled).toBe(true);
     expect(textOf(items()[1].querySelector('.channel-reason'))).toBe('Not available here: the helper program is not installed.');
     expect(textOf(items()[2].querySelector('.channel-need'))).toBe('Your Telegram account, api_id and api_hash, your phone for the code.');
+  });
+
+  it('offers to install the Signal helper where the server can, and reads the guide again after a success', async () => {
+    const signalEntry = channelSetupEntryOf({
+      kind: 'Signal',
+      nameKey: 'account-kind.signal',
+      needKey: 'channel-setup.need.signal',
+      helpKey: 'channel-setup.help.signal',
+      available: false,
+      reason: 'HelperMissing',
+      installable: true,
+    });
+    const whatsApp = channelSetupEntryOf({ kind: 'WhatsApp', nameKey: 'account-kind.whatsapp', available: false, reason: 'HelperMissing' });
+    overview.set(channelSetupOverviewOf({ channels: [whatsApp, signalEntry] }));
+    view.set('selection');
+    await render();
+
+    expect(items()[0].querySelector('.channel-install-button')).toBeNull();
+    const installButton = items()[1].querySelector('.channel-install-button') as HTMLButtonElement;
+    expect(textOf(installButton)).toBe('Install helper program');
+
+    installButton.click();
+    await settle(fixture);
+
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(guide.loadOverview).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows progress and a refused install in plain words', async () => {
+    overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf({ kind: 'Signal', available: false, reason: 'HelperMissing', installable: true })] }));
+    view.set('selection');
+    installing.set(true);
+    await render();
+
+    expect(button('.channel-install-button').disabled).toBe(true);
+    expect(textOf(host.querySelector('.channel-install-state'))).toContain('being downloaded and checked');
+
+    installing.set(false);
+    resultKey.set('linked-device.signal-helper.outcome.not-published');
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('.channel-install-failed'))).toBe('The helper program is not published yet. Nothing was installed; try again later.');
+  });
+
+  it('keeps the success message under Signal after the guide was read again, and forgets it when the guide closes', async () => {
+    overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf({ kind: 'Signal', nameKey: 'account-kind.signal' })] }));
+    view.set('selection');
+    resultKey.set('linked-device.signal-helper.outcome.installed');
+    succeeded.set(true);
+    await render();
+
+    expect(host.querySelector('.channel-install-button')).toBeNull();
+    expect(textOf(host.querySelector('.channel-install-state'))).toBe('The helper program is installed and checked. Signal is ready now.');
+    expect(reset).not.toHaveBeenCalled();
+
+    view.set('closed');
+    await settle(fixture);
+
+    expect(reset).toHaveBeenCalledTimes(1);
   });
 
   it('a reason the client does not know shows the fallback text instead of failing', async () => {

@@ -4,11 +4,10 @@ using System.ComponentModel;
 using System.Security.Cryptography;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
-using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
-using Microsoft.Extensions.Options;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices.Install;
 
 namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 
@@ -19,20 +18,18 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// </summary>
 /// <param name="scopes">One scope per repository and key-store read</param>
 /// <param name="launcher">Starts the helper process</param>
-/// <param name="verifier">Checks and pins the configured binary</param>
+/// <param name="locator">Checks and pins the binary of the network</param>
 /// <param name="folders">The store folders</param>
 /// <param name="protector">Decrypts the stored secret</param>
-/// <param name="options">The <c>Helpers</c> section</param>
 /// <param name="environment">The complete environment of a helper</param>
 /// <param name="timeProvider">Every limit of the session</param>
 /// <param name="logger">Logs codes</param>
 public sealed class UnlinkOnlyHelper(
     IServiceScopeFactory scopes,
     IHelperProcessLauncher launcher,
-    HelperBinaryVerifier verifier,
+    HelperBinaryLocator locator,
     HelperStoreFolders folders,
     ISecretProtector protector,
-    IOptions<LinkedDeviceHelperOptions> options,
     Func<IReadOnlyDictionary<string, string>> environment,
     TimeProvider timeProvider,
     ILogger<UnlinkOnlyHelper> logger)
@@ -68,7 +65,7 @@ public sealed class UnlinkOnlyHelper(
         {
             var storePath = folders.StorePathOf(account.Id, secret.LinkId);
             IHelperProcess process;
-            using (var pin = verifier.Pin(options.Value.BinaryFor(network)))
+            using (var pin = locator.Pin(network))
             {
                 if (!pin.Check.IsUsable)
                 {

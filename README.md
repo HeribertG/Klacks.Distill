@@ -525,13 +525,19 @@ bleibt in deinem Arbeitsbereich und ihr Schlüssel gültig, bis du die App dort 
 - Distill gilt bei Slack als eigene, interne App, solange jede Person ihre App selbst aus der Vorlage anlegt, niemand einen
   Installations-Link oder eine Client-ID weitergibt und Distill nichts kostet. Das Repository liefert nur die Vorlage, keine fertige App.
 
-## WhatsApp und Signal (Zusatzprogramme)
+## WhatsApp und Signal (Hilfsprogramme)
 
-WhatsApp und Signal liest Distill als verknüpftes Gerät über je ein kleines Zusatzprogramm (`distill-wa`, `distill-sm`), nur
+WhatsApp und Signal liest Distill als verknüpftes Gerät über je ein kleines Hilfsprogramm (`distill-wa`, `distill-sm`), nur
 lesend und nur zum Benachrichtigen. Auf dem Distill-Server bringt das Release beide mit. Auf einem eigenen Windows-PC oder Server
-lädst du das Programm aus dem Release `distill-sm-v…` dieses Repositorys, prüfst den SHA-256 gegen `SHA256SUMS`, legst es mit
-`THIRD-PARTY-NOTICES.txt` in einen Ordner, in den nur Administratoren schreiben dürfen, trägst Pfad und Hash in die Konfiguration
-ein (`Helpers:Signal:Path`, `Helpers:Signal:Sha256`) und startest Distill neu. Die Schritte im Einzelnen, die Grenzen und die
+spielst du das Signal-Programm mit einem Klick ein: Wo Signal «nicht installiert» meldet (Dialog «Konto hinzufügen» und
+Kanal-Führung), steht «Hilfsprogramm einspielen». Distill lädt das Programm für dein System aus dem GitHub-Release des Projekts,
+prüft es vor dem Einspielen (eine neuere Version nur mit gültiger Signatur des Distill-Projekts, deren öffentlicher Schlüssel in
+Distill eingebaut ist; die Version, mit der Distill gebaut wurde, über die eingebaute Prüfsumme) und nimmt es ohne Neustart in
+Betrieb; ältere Versionen spielt es nie ein. Ist eine neuere signierte Version veröffentlicht, zeigt Distill «Neue Version
+einspielen». Hast du einen eigenen Pfad (`Helpers:Signal:Path`) eingetragen, ersetzt Distill ihn nie. Den WhatsApp-Helfer
+installierst du weiterhin von Hand: Release laden, SHA-256 prüfen, mit `THIRD-PARTY-NOTICES.txt` in einen Ordner legen, in den
+nur Administratoren schreiben dürfen, Pfad und Hash eintragen (`Helpers:WhatsApp:Path`, `Helpers:WhatsApp:Sha256`) und Distill
+neu starten. Die Schritte im Einzelnen, die Grenzen und die
 Lizenzangaben stehen in [`Klacks.Distill.Helpers/README.md`](Klacks.Distill.Helpers/README.md), Abschnitt «Installing».
 
 ## Telegram verbinden (freiwillig)

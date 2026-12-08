@@ -3,22 +3,34 @@
 /**
  * The bubble of the channel setup guide at the assistant bar. Selection: every kind the server sent, in its order, as a checkbox with
  * the line "what you need"; a kind with an account is marked connected and stays selectable; a kind not available here is disabled and
- * says why; a limitation is shown under its kind; the services that come by mail are named under the list; "Los" sends the picked
+ * says why; a kind whose helper the server can install itself (Signal) offers «Hilfsprogramm einspielen» (or «Neue Version einspielen»)
+ * with progress and result (the result stays under Signal after a success and is forgotten when the guide closes) and reads the guide
+ * again after a success, so the kind becomes selectable; a limitation is shown under its kind; the services that come by mail are named under the list; "Los" sends the picked
  * kinds, "Später" postpones. Channel: the progress, the help text of the current kind and the word buttons "Dialog öffnen",
  * "Überspringen" and "Später". Finished: what is connected and what was skipped, and a close button. A failed call the owner started
  * is shown also while the guide is closed, with a close button. All texts are fixed translations; a key from the server is used only
  * through channelTextKey; an unknown reason shows the fallback text. The bubble sits in a status region that is always there, so a screen reader announces a change.
  */
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
+import { SignalHelperInstallService } from '../../../application/linked-devices/signal-helper-install.service';
+import {
+  SIGNAL_HELPER_INSTALL_KEY,
+  SIGNAL_HELPER_INSTALLING_KEY,
+  SIGNAL_HELPER_UPDATE_AVAILABLE_KEY,
+  SIGNAL_HELPER_UPDATE_KEY,
+} from '../../../application/linked-devices/signal-helper-install-text-keys.constants';
 import { CHANNEL_NAME_SEPARATOR, CHANNEL_SETUP_TEXT_FALLBACK_KEY, CHANNEL_UNAVAILABLE_KEYS } from '../../../domain/constants/channel-setup.constants';
+import { SIGNAL_KIND } from '../../../domain/constants/source-kinds.constants';
 import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
+import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
 import { ChannelSetupEntry } from '../../../domain/models/channel-setup/channel-setup-entry.interface';
 import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 
 const CHANNEL_SETUP_NONE_KEY = 'channel-setup.none';
+const CLOSED_VIEW: ChannelGuideView = 'closed';
 
 @Component({
   selector: 'app-channel-setup-bubble',
@@ -29,7 +41,12 @@ const CHANNEL_SETUP_NONE_KEY = 'channel-setup.none';
 })
 export class ChannelSetupBubbleComponent {
   protected readonly guide = inject(ChannelSetupGuideService);
+  protected readonly signalInstall = inject(SignalHelperInstallService);
   protected readonly textKey = channelTextKey;
+  protected readonly installKey = SIGNAL_HELPER_INSTALL_KEY;
+  protected readonly updateKey = SIGNAL_HELPER_UPDATE_KEY;
+  protected readonly installingKey = SIGNAL_HELPER_INSTALLING_KEY;
+  protected readonly updateAvailableKey = SIGNAL_HELPER_UPDATE_AVAILABLE_KEY;
   private readonly translate = inject(TranslateService);
   private readonly picked = signal<ReadonlySet<SourceKind>>(new Set());
 
@@ -39,6 +56,20 @@ export class ChannelSetupBubbleComponent {
   protected readonly connectedKeys = computed(() => this.channels().filter((channel) => channel.chosen && channel.done).map((channel) => channel.nameKey));
   protected readonly skippedKeys = computed(() => this.channels().filter((channel) => channel.chosen && channel.skipped).map((channel) => channel.nameKey));
   protected readonly canGo = computed(() => this.picked().size > 0 && !this.guide.busy());
+
+  constructor() {
+    effect(() => {
+      if (this.guide.view() === CLOSED_VIEW) untracked(() => this.signalInstall.reset());
+    });
+    const seen = this.signalInstall.installs();
+    effect(() => {
+      if (this.signalInstall.installs() !== seen) untracked(() => this.guide.loadOverview());
+    });
+  }
+
+  protected showsInstall(entry: ChannelSetupEntry): boolean {
+    return entry.installable || entry.updateAvailable || (entry.kind === SIGNAL_KIND && this.signalInstall.resultKey() !== null);
+  }
 
   protected reasonKey(reason: ChannelUnavailableReason): string {
     return Object.hasOwn(CHANNEL_UNAVAILABLE_KEYS, reason) ? CHANNEL_UNAVAILABLE_KEYS[reason] : CHANNEL_SETUP_TEXT_FALLBACK_KEY;
@@ -54,6 +85,10 @@ export class ChannelSetupBubbleComponent {
     if (next.has(entry.kind)) next.delete(entry.kind);
     else next.add(entry.kind);
     this.picked.set(next);
+  }
+
+  protected installHelper(): void {
+    this.signalInstall.install();
   }
 
   protected go(): void {

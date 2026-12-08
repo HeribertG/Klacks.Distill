@@ -265,7 +265,14 @@ that touch this folder or the contract; for another commit start it by hand (`wo
 ## Installing
 
 On the Distill server the release installs the Signal helper by itself (`docs/deployment.md`, "Supply chain of a release").
-On a Windows PC or another own server:
+On a Windows PC or another own server the simplest way is the command «Hilfsprogramm einspielen» in Distill (dialog "add
+account" and the channel setup guide, owner only): Distill downloads the binary for the running system and the notices from the
+newest `distill-sm-v…` release, checks them (the release Distill was built with through `sums-sha256` of `deploy/distill-sm.pin`;
+a newer release only through `manifest.json` signed by the Distill project, verified with the public key
+`deploy/distill-sm-signing.pub` compiled into Distill), never goes back to an older version, and writes them to
+`<HelperDataPath>/bin/<tag>/`. That folder belongs to Distill's account, so the write check of design D8 is replaced there by the
+checked hash from the trusted source and the pinned handle; no restart is needed. A newer signed release is shown as «Neue Version
+einspielen». The command is not offered when `Helpers:Signal:Path` is set. The manual way, for an own path:
 
 1. Download the binary for your system (`distill-sm-windows-amd64.exe`, `distill-sm-windows-arm64.exe`, `distill-sm-linux-amd64`,
    `distill-sm-linux-arm64`), `SHA256SUMS` and `THIRD-PARTY-NOTICES.txt` from the `distill-sm-v…` release of this repository.
@@ -287,7 +294,7 @@ in this installation; comes with the next Distill update"). On an own PC or serv
 Further:
 
 - Turn on full-disk encryption (BitLocker, LUKS): the store is encrypted, memory and the page file are not.
-- The binaries are unsigned. Antivirus products and Smart App Control may flag or block them; if the dialog "add account" says that
+- The binaries carry no code-signing certificate (the release manifest is signed, the executables are not). Antivirus products and Smart App Control may flag or block them; if the dialog "add account" says that
   the helper did not answer when it started (`NoHello`), check that first and never work around it.
 - Licence: the helpers are AGPL-3.0-only. `THIRD-PARTY-NOTICES.txt` of `distill-sm` lists every Go module, Rust crate and
   runtime linked into it with its licence text; the WhatsApp helper's notices are in Distill's licences page

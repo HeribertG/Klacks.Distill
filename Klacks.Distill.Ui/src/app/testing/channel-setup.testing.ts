@@ -20,6 +20,8 @@ export const channelSetupEntryOf = (overrides: Partial<ChannelSetupEntry> = {}):
   chosen: false,
   skipped: false,
   done: false,
+  installable: false,
+  updateAvailable: false,
   ...overrides,
 });
 

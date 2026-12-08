@@ -35,4 +35,5 @@ public enum DistillKnowledgeTopic
     AiProvidersAndModels,
     ChannelSetupGuide,
     MicrosoftMailbox,
+    SignalHelperInstall,
 }

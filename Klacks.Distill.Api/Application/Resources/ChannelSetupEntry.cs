@@ -18,6 +18,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="Chosen">Chosen in the guide</param>
 /// <param name="Skipped">Skipped by the owner</param>
 /// <param name="Done">An account of the kind was created since it was chosen</param>
+/// <param name="Installable">Distill can install the missing helper of the kind itself (Signal)</param>
+/// <param name="UpdateAvailable">An older installed helper of the kind is there; installing replaces it</param>
 public sealed record ChannelSetupEntry(
     SourceKind Kind,
     string NameKey,
@@ -29,4 +31,6 @@ public sealed record ChannelSetupEntry(
     int Accounts,
     bool Chosen,
     bool Skipped,
-    bool Done);
+    bool Done,
+    bool Installable = false,
+    bool UpdateAvailable = false);

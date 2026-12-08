@@ -13,6 +13,7 @@ using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
+using Klacks.Distill.Api.Infrastructure.LinkedDevices.Install;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
@@ -56,7 +57,7 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 /// </summary>
 /// <param name="scopes">One scope per tick step and per line</param>
 /// <param name="launcher">Starts helper processes</param>
-/// <param name="verifier">Checks the configured binary</param>
+/// <param name="locator">Checks and pins the binary of each network (the configured one, or the Signal helper Distill installed)</param>
 /// <param name="folders">The store folders</param>
 /// <param name="protector">Decrypts the stored secret</param>
 /// <param name="options">The <c>Helpers</c> section</param>
@@ -68,7 +69,7 @@ namespace Klacks.Distill.Api.Infrastructure.LinkedDevices;
 public sealed class HelperSupervisor(
     IServiceScopeFactory scopes,
     IHelperProcessLauncher launcher,
-    HelperBinaryVerifier verifier,
+    HelperBinaryLocator locator,
     HelperStoreFolders folders,
     ISecretProtector protector,
     IOptions<LinkedDeviceHelperOptions> options,
@@ -334,6 +335,15 @@ public sealed class HelperSupervisor(
         return RestartHelperResult.Restarted;
     }
 
+    public void UseNewBinary(HelperNetwork network)
+    {
+        foreach (var slot in _slots.Values.Where(slot => slot.Network == network && !slot.Removing))
+        {
+            Restart(slot.AccountId);
+            slot.BinaryReplaced = true;
+        }
+    }
+
     public async Task<LinkSessionOpening> StartLinkSessionAsync(
         LinkSessionRequest request, ILinkSessionListener listener, CancellationToken cancellationToken)
     {
@@ -464,6 +474,9 @@ public sealed class HelperSupervisor(
             await WriteErrorAsync(slot, wanted);
         }
 
+        var binaryReplaced = slot.BinaryReplaced;
+        slot.BinaryReplaced = false;
+
         if (account.NeedsSignIn)
         {
             if (slot.Session is { } unlinked)
@@ -486,6 +499,14 @@ public sealed class HelperSupervisor(
 
         if (slot.Session is not { } session || session.Completion.IsCompleted || slot.TerminalError is not null)
         {
+            return;
+        }
+
+        if (binaryReplaced)
+        {
+            logger.LogInformation("Helper of account {AccountId} is restarted on the new helper program", slot.AccountId);
+            slot.RestartNow = true;
+            await session.DisposeAsync();
             return;
         }
 
@@ -557,10 +578,9 @@ public sealed class HelperSupervisor(
 
     private async Task StartAsync(HelperSlot slot, SourceAccount account, CancellationToken cancellationToken)
     {
-        var binaryOptions = options.Value.BinaryFor(slot.Network);
         if (slot.RejectedSha256 is { } rejected)
         {
-            if (string.Equals(rejected, binaryOptions.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(rejected, locator.Sha256Of(slot.Network), StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
@@ -572,7 +592,7 @@ public sealed class HelperSupervisor(
         byte[] idKey;
         string storePath;
         IHelperProcess process;
-        using (var pin = verifier.Pin(binaryOptions))
+        using (var pin = locator.Pin(slot.Network))
         {
             var binary = pin.Check;
             if (!binary.IsUsable)
@@ -658,7 +678,7 @@ public sealed class HelperSupervisor(
         string storePath;
         byte[] idKey;
         IHelperProcess process;
-        using (var pin = verifier.Pin(options.Value.BinaryFor(request.Network)))
+        using (var pin = locator.Pin(request.Network))
         {
             var binary = pin.Check;
             if (!binary.IsUsable)
@@ -774,7 +794,7 @@ public sealed class HelperSupervisor(
             }
         }
 
-        return verifier.Verify(options.Value.BinaryFor(network)).Reason switch
+        return locator.Verify(network).Reason switch
         {
             null => SourceConnectionTestKind.NetworkUnreachable,
             HelperUnavailableReason.NotConfigured or HelperUnavailableReason.PathNotAbsolute or HelperUnavailableReason.FileMissing
@@ -937,7 +957,7 @@ public sealed class HelperSupervisor(
 
             if (end.Kind == HelperSessionEndKind.Rejected)
             {
-                slot.RejectedSha256 = options.Value.BinaryFor(slot.Network).Sha256;
+                slot.RejectedSha256 = locator.Sha256Of(slot.Network);
                 await WriteErrorAsync(slot, SourceAccountErrors.HelperRejected);
                 return;
             }

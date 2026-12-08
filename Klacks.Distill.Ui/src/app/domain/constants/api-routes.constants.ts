@@ -45,6 +45,7 @@ export const ApiRoutes = {
   HACKER_NEWS_ACCOUNTS: '/api/hacker-news-accounts',
   DISCOURSE_ACCOUNTS: '/api/discourse-accounts',
   LINKED_DEVICE_HELPERS: '/api/linked-device-helpers',
+  LINKED_DEVICE_SIGNAL_INSTALL: '/api/linked-device-helpers/signal/install',
   LINKED_DEVICE_LINKS: '/api/linked-device-links',
   LINKED_DEVICE_SESSIONS: '/api/linked-device-sessions',
   MCP_SETTINGS: '/api/mcp/settings',

@@ -3,8 +3,9 @@
 # hashes of libsignal_ffi.a, of the helper and of the probe are compared. Each build job first runs go vet, go test (with -race
 # on Linux) and the Signal guard against the freshly built libsignal_ffi.a (inside the build scripts: the tests link it), then
 # checks the helper's build info and starts it once. Only hashes are kept. With release_tag (distill-sm-vYYYY.MM.N), the job draft
-# uploads the replica-1 binaries of the four targets, SHA256SUMS and THIRD-PARTY-NOTICES.txt as a GitHub release DRAFT, but only
-# when both replicas of every target are identical; the owner publishes it. Manual only.
+# uploads the replica-1 binaries of the four targets, SHA256SUMS, THIRD-PARTY-NOTICES.txt and the signed manifest.json with
+# manifest.json.sig (sm/scripts/sign-release.sh, secret DISTILL_SM_SIGNING_KEY; Distill installs a newer helper only with it) as a
+# GitHub release DRAFT, but only when both replicas of every target are identical; the owner publishes it. Manual only.
 name: sm-build
 on:
   workflow_dispatch:
@@ -299,6 +300,9 @@ jobs:
     if: inputs.release_tag != '' && needs.build.result == 'success' && needs.compare.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # The signing key is an environment secret; the environment admits only runs of main and waits for the owner's approval
+    # (scripts/new-sm-signing-key.ps1).
+    environment: distill-sm-signing
     permissions:
       contents: write
     env:
@@ -333,6 +337,10 @@ jobs:
           sha256sum distill-sm-* > SHA256SUMS
           cp ../Klacks.Distill.Helpers/sm/THIRD-PARTY-NOTICES.txt .
           cat SHA256SUMS
+      - name: sign the manifest
+        env:
+          DISTILL_SM_SIGNING_KEY: ${{ secrets.DISTILL_SM_SIGNING_KEY }}
+        run: bash Klacks.Distill.Helpers/sm/scripts/sign-release.sh release "$RELEASE_TAG" "$(date -u +%F)" deploy/distill-sm-signing.pub
       - name: no release and no tag with this name yet
         env:
           GH_TOKEN: ${{ github.token }}
@@ -362,14 +370,16 @@ jobs:
             echo "- libsignal $(pin libsignal_version) at $(pin libsignal_commit) (https://github.com/signalapp/libsignal, AGPL-3.0-only)"
             echo "- mautrix-signal at $(pin mautrix_commit) (https://github.com/mautrix/signal, AGPL-3.0-or-later)"
             echo "- Reproducible: two independent builds per target produced identical binaries (sm-build run $GITHUB_RUN_ID)."
-            echo "- Check the download against SHA256SUMS; installation: Klacks.Distill.Helpers/README.md."
+            echo "- Check the download against SHA256SUMS; manifest.json is signed by the Distill project (manifest.json.sig)."
+            echo "- Installation: Klacks.Distill.Helpers/README.md."
           } > notes.md
           echo "started=true" >> "$GITHUB_OUTPUT"
           gh release create "$RELEASE_TAG" --draft --latest=false --target "$GITHUB_SHA" --title "distill-sm $RELEASE_TAG" \
-            --notes-file notes.md release/distill-sm-* release/SHA256SUMS release/THIRD-PARTY-NOTICES.txt
+            --notes-file notes.md release/distill-sm-* release/SHA256SUMS release/THIRD-PARTY-NOTICES.txt \
+            release/manifest.json release/manifest.json.sig
           summary="$(gh release view "$RELEASE_TAG" --json isDraft,assets --jq '"\(.isDraft) \(.assets | length)"')"
           echo "draft and asset count: $summary"
-          if [ "$summary" != "true 6" ]; then echo "::error::expected a draft with 6 assets, got: $summary"; exit 1; fi
+          if [ "$summary" != "true 8" ]; then echo "::error::expected a draft with 8 assets, got: $summary"; exit 1; fi
       - name: remove the incomplete draft
         if: failure() && steps.create.outputs.started == 'true'
         env:
