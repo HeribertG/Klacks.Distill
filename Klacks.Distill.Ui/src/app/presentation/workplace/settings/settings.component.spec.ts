@@ -183,7 +183,7 @@ describe('SettingsComponent', () => {
 
   it('closes all sections and opens them all again with the two commands next to the headline, without loading again', async () => {
     await open();
-    const sections = ['ai', 'accounts', 'speech', 'notifications', 'mcp'].map((name) => `settings-section-${name}`);
+    const sections = ['ai', 'accounts', 'speech', 'notifications', 'mcp', 'vault'].map((name) => `settings-section-${name}`);
     const collapseAll = host.querySelector('button.collapse-all') as HTMLButtonElement;
     const expandAll = host.querySelector('button.expand-all') as HTMLButtonElement;
     expect(collapseAll.getAttribute('aria-label')).toBe('Close all sections');

@@ -123,7 +123,7 @@ export class SettingsComponent implements OnInit {
   }
 
   protected setAll(open: boolean): void {
-    this.open.set({ ai: open, accounts: open, speech: open, notifications: open, mcp: open });
+    this.open.set({ ai: open, accounts: open, speech: open, notifications: open, mcp: open, vault: open });
   }
 
   protected onLoaded(section: SettingsSection): void {
