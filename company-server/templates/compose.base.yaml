@@ -1,0 +1,87 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Compose base of a Distill company server (docs/company-server.md). distill-instance adds one file per instance
+# (/opt/distill-company/instances/<name>.yaml) and passes the values of /etc/distill-company/server.env. Never edit by hand.
+# Only caddy publishes ports (80/443 TCP; HTTP/3 is off). Docker bypasses UFW for published ports, so nothing else may publish one.
+services:
+  caddy:
+    image: ${DISTILL_CADDY_IMAGE:?set in server.env}
+    restart: unless-stopped
+    ports:
+      - "${DISTILL_PUBLISH_PREFIX:-}${DISTILL_HTTP_PORT:-80}:80/tcp"
+      - "${DISTILL_PUBLISH_PREFIX:-}${DISTILL_HTTPS_PORT:-443}:443/tcp"
+    environment:
+      DISTILL_ACME_EMAIL: ${DISTILL_ACME_EMAIL:?set in server.env}
+    env_file:
+      - path: ${DISTILL_COMPANY_ETC:?}/caddy/dns.env
+        required: false
+    volumes:
+      - ${DISTILL_COMPANY_ETC:?}/caddy/conf:/etc/caddy:ro
+      - ${DISTILL_COMPANY_ETC:?}/caddy/certificates:/etc/caddy-certificates:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      edge: {}
+
+  postgres:
+    image: ${DISTILL_POSTGRES_IMAGE:?set in server.env}
+    restart: unless-stopped
+    command: ["postgres", "-c", "hba_file=/etc/distill-postgres/hba/pg_hba.conf", "-c", "password_encryption=scram-sha-256", "-c", "listen_addresses=*"]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/distill-postgres/password
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ${DISTILL_COMPANY_ETC:?}/postgres/hba:/etc/distill-postgres/hba:ro
+      - ${DISTILL_COMPANY_ETC:?}/postgres/superuser:/run/distill-postgres:ro
+    shm_size: 256m
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      postgres_admin: {}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 10s
+
+  distill-stt:
+    image: ${DISTILL_STT_IMAGE:?set in server.env}
+    restart: unless-stopped
+    env_file:
+      - path: ${DISTILL_COMPANY_ETC:?}/stt/stt.env
+    environment:
+      AllowedHosts: "distill-stt;localhost;127.0.0.1"
+      Stt__ClientKeyFile: /run/distill-stt/client-keys
+      Stt__IdleUnloadSeconds: "300"
+    volumes:
+      - stt_models:/models
+      - ${DISTILL_COMPANY_ETC:?}/stt/clients:/run/distill-stt:ro
+    mem_limit: ${DISTILL_STT_MEMORY:-3g}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      stt_admin: {}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000' || exit 1"]
+      interval: 15s
+
+networks:
+  edge: {}
+  postgres_admin:
+    internal: true
+  stt_admin:
+    internal: true
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  postgres_data: {}
+  stt_models: {}

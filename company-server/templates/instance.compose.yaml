@@ -1,0 +1,82 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# One Distill instance (rendered by distill-instance into /opt/distill-company/instances/<name>.yaml). Four networks of its own:
+# proxy (Caddy <-> API, internal), db (API <-> PostgreSQL, internal), stt (API <-> speech, internal), egress (the API's way to the
+# internet: mail servers, AI providers). Instances share no network. The API listens only on its proxy address and trusts forwarded
+# headers only from Caddy's address (/32): the bridge gateway (the host) is not trusted. Secrets are files (DISTILL_SECRETS_DIRECTORY).
+services:
+  distill-@@NAME@@:
+    image: ${DISTILL_IMAGE:?set in server.env}
+    container_name: distill-@@NAME@@
+    restart: unless-stopped
+    environment:
+      Distill__Deployment__Mode: Internet
+      Distill__Deployment__PublicOrigin: https://@@HOST@@
+      Distill__Deployment__TrustedProxyNetwork: @@CADDY_PROXY_IP@@/32
+      Urls: http://@@API_PROXY_IP@@:@@API_PORT@@
+      Security__KeyRingPath: /var/lib/distill/keyring
+      Security__KeyRingCertificatePath: /run/distill-keyring/keyring-certificate.pfx
+      Distill__Speech__LocalSttUrl: http://distill-stt:8000/
+      Distill__Speech__InternalServiceHost: distill-stt
+      Distill__Administration__ProviderSettingsLocked: "@@LOCKED@@"
+      DISTILL_SECRETS_DIRECTORY: /run/distill-secrets
+    volumes:
+      - data_@@NAME@@:/var/lib/distill
+      - ${DISTILL_COMPANY_ETC:?}/instances/@@NAME@@/secrets:/run/distill-secrets:ro
+      - ${DISTILL_COMPANY_ETC:?}/instances/@@NAME@@/keyring:/run/distill-keyring:ro
+    mem_limit: ${DISTILL_API_MEMORY:-2g}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [postgres, distill-stt]
+    networks:
+      @@NAME@@_proxy:
+        ipv4_address: @@API_PROXY_IP@@
+      @@NAME@@_db:
+        ipv4_address: @@API_DB_IP@@
+      @@NAME@@_stt:
+        ipv4_address: @@API_STT_IP@@
+      @@NAME@@_egress: {}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/@@API_PROXY_IP@@/@@API_PORT@@"]
+      interval: 15s
+
+  caddy:
+    networks:
+      @@NAME@@_proxy:
+        ipv4_address: @@CADDY_PROXY_IP@@
+
+  postgres:
+    networks:
+      @@NAME@@_db:
+        ipv4_address: @@PG_DB_IP@@
+
+  distill-stt:
+    networks:
+      @@NAME@@_stt:
+        ipv4_address: @@STT_IP@@
+
+networks:
+  @@NAME@@_proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: @@PROXY_SUBNET@@
+  @@NAME@@_db:
+    internal: true
+    ipam:
+      config:
+        - subnet: @@DB_SUBNET@@
+  @@NAME@@_stt:
+    internal: true
+    ipam:
+      config:
+        - subnet: @@STT_SUBNET@@
+  @@NAME@@_egress:
+    ipam:
+      config:
+        - subnet: @@EGRESS_SUBNET@@
+
+volumes:
+  data_@@NAME@@: {}

@@ -1,0 +1,45 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Caddy of a Distill company server (docs/company-server.md), copied by distill-instance to /etc/distill-company/caddy/conf/Caddyfile.
+# One site per instance in sites/<name>.caddy (no on-demand TLS: certificates only for the names of existing instances). tls.caddy
+# holds the certificate way (HTTP challenge: empty; own certificate; DNS challenge with a Caddy image that has the DNS module).
+# allowlist.caddy defines @allowed; until gate L7 it lets nobody through (every client gets 403). The upstream is the instance's API
+# on its proxy network; X-Forwarded-For is overwritten with the address Caddy saw. Bodies above 16 MB are refused; HTTP/3 is off.
+
+{
+	email {$DISTILL_ACME_EMAIL}
+	servers {
+		protocols h1 h2
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 2m
+		}
+	}
+}
+
+(distill_site) {
+	request_body {
+		max_size 16MB
+	}
+
+	header -Server
+
+	import /etc/caddy/tls.caddy
+	import /etc/caddy/allowlist.caddy
+
+	handle @allowed {
+		reverse_proxy {args[0]} {
+			header_up X-Forwarded-For {remote_host}
+			header_up -Forwarded
+		}
+	}
+
+	handle {
+		respond 403 {
+			close
+		}
+	}
+}
+
+import /etc/caddy/sites/*.caddy
