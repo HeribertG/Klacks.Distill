@@ -424,7 +424,7 @@
   "channel-setup.help.whatsapp": "Der Dialog zeigt einen QR-Code. Öffne WhatsApp auf dem Handy › Einstellungen › Verknüpfte Geräte › Gerät verknüpfen, und scanne ihn. WhatsApp läuft immer ohne KI.",
   "channel-setup.intro": "Die KI ist bereit. Jetzt fehlen noch deine Kanäle. Distill kann diese lesen:",
   "channel-setup.later": "Später",
-  "channel-setup.limit.microsoft-missing": "Die Anmeldung bei Microsoft ist auf dieser Installation ausgeschaltet (Einstellungen › Konten › «Erweitert»), Microsoft-Postfächer gehen hier nur mit Passwort.",
+  "channel-setup.limit.microsoft-missing": "Die Anmeldung bei Microsoft ist auf dieser Installation ausgeschaltet. Microsoft-Postfächer lassen sich erst verbinden, wenn sie unter Einstellungen › Konten › «Erweitert» eingeschaltet ist.",
   "channel-setup.mail-route": "{{services}} sind keine eigenen Kanäle: sie kommen über ihre Benachrichtigungsmails. Wähle dafür Mail.",
   "channel-setup.need.discourse": "Die Adresse des Forums und eine Bestätigung mit Code dort.",
   "channel-setup.need.hacker-news": "Nur deinen Benutzernamen, kein Passwort.",

@@ -424,7 +424,7 @@
   "channel-setup.help.whatsapp": "Le dialogue affiche un code QR. Ouvrez WhatsApp sur votre téléphone › Paramètres › Appareils connectés › Connecter un appareil, et scannez-le. WhatsApp fonctionne toujours sans IA.",
   "channel-setup.intro": "L'IA est prête. Il manque encore vos canaux. Distill peut lire ceux-ci :",
   "channel-setup.later": "Plus tard",
-  "channel-setup.limit.microsoft-missing": "La connexion à Microsoft est désactivée sur cette installation (Paramètres › Comptes › « Avancé »), les boîtes Microsoft ne fonctionnent ici qu'avec un mot de passe.",
+  "channel-setup.limit.microsoft-missing": "La connexion à Microsoft est désactivée sur cette installation. Les boîtes Microsoft ne peuvent être ajoutées qu'une fois la connexion activée sous Paramètres › Comptes › « Avancé ».",
   "channel-setup.mail-route": "{{services}} ne sont pas des canaux propres, ils arrivent par leurs e-mails de notification. Choisissez Mail pour eux.",
   "channel-setup.need.discourse": "L'adresse du forum et une confirmation par code sur celui-ci.",
   "channel-setup.need.hacker-news": "Seulement votre nom d'utilisateur, sans mot de passe.",

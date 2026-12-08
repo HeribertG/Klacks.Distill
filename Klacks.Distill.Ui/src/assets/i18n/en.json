@@ -424,7 +424,7 @@
   "channel-setup.help.whatsapp": "The dialog shows a QR code. Open WhatsApp on your phone › Settings › Linked devices › Link a device, and scan it. WhatsApp always runs without AI.",
   "channel-setup.intro": "The AI is ready. Now your channels are missing. Distill can read these:",
   "channel-setup.later": "Later",
-  "channel-setup.limit.microsoft-missing": "The Microsoft sign-in is switched off on this installation (Settings › Accounts › \"Advanced\"); Microsoft mailboxes work here only with a password.",
+  "channel-setup.limit.microsoft-missing": "The Microsoft sign-in is switched off on this installation. Microsoft mailboxes can be connected only after it is switched on under Settings › Accounts › \"Advanced\".",
   "channel-setup.mail-route": "{{services}} are not channels of their own: they come through their notification mails. Choose Mail for them.",
   "channel-setup.need.discourse": "The address of the forum and a confirmation with a code there.",
   "channel-setup.need.hacker-news": "Only your user name, no password.",

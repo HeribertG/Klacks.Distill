@@ -424,7 +424,7 @@
   "channel-setup.help.whatsapp": "Il dialogo mostra un codice QR. Apri WhatsApp sul telefono › Impostazioni › Dispositivi collegati › Collega un dispositivo, e scansionalo. WhatsApp funziona sempre senza IA.",
   "channel-setup.intro": "L'IA è pronta. Ora mancano i tuoi canali. Distill può leggere questi:",
   "channel-setup.later": "Più tardi",
-  "channel-setup.limit.microsoft-missing": "L'accesso a Microsoft è disattivato su questa installazione (Impostazioni › Account › «Avanzate»); le caselle Microsoft qui funzionano solo con una password.",
+  "channel-setup.limit.microsoft-missing": "L'accesso a Microsoft è disattivato su questa installazione. Le caselle Microsoft si possono collegare solo dopo averlo attivato in Impostazioni › Account › «Avanzate».",
   "channel-setup.mail-route": "{{services}} non sono canali propri: arrivano con le loro mail di notifica. Per loro scegli Mail.",
   "channel-setup.need.discourse": "L'indirizzo del forum e una conferma con codice lì.",
   "channel-setup.need.hacker-news": "Solo il tuo nome utente, nessuna password.",
