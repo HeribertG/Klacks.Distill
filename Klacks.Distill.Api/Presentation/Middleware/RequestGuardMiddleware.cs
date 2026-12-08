@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Api.Presentation.Mcp;
+using Klacks.Distill.Api.Presentation.Vault;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
@@ -21,6 +22,9 @@ namespace Klacks.Distill.Api.Presentation.Middleware;
 /// In the internet mode a write (any method but GET, HEAD and OPTIONS) whose <c>Origin</c> header is present and is not exactly the
 /// public origin (one value, compared without regard to case) is 403 as well, on every path; a write without <c>Origin</c> passes this
 /// rule. It is a second line for browsers that send no <c>Sec-Fetch-Site</c>, and it adds to the stricter rule of <c>/mcp</c>.
+/// The vault's device routes (<see cref="VaultRoutes.IsDevicePath"/>, the exact canonical prefix <c>/api/vault/device</c>) keep the
+/// header rule but skip the cross-site and the foreign-origin rule: they accept only a device token in the <c>Authorization</c> header
+/// and no cookie, and a browser extension's requests carry its own origin.
 /// </summary>
 /// <param name="next">The next step of the request pipeline</param>
 /// <param name="mcpOptions">The section <c>Distill:Mcp</c>, for the allowed origins of the MCP exception</param>
@@ -32,6 +36,11 @@ public sealed class RequestGuardMiddleware(RequestDelegate next, IOptions<McpOpt
         if (IsUiRead(context.Request))
         {
             return next(context);
+        }
+
+        if (VaultRoutes.IsDevicePath(context.Request.Path))
+        {
+            return !IsReadOnly(context.Request) && !HasRequiredHeader(context.Request) ? Refuse(context) : next(context);
         }
 
         if (IsCrossSite(context.Request))

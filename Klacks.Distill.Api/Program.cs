@@ -41,6 +41,7 @@ using Klacks.Distill.Api.Presentation.Hosting;
 using Klacks.Distill.Api.Presentation.Mcp;
 using Klacks.Distill.Api.Presentation.Middleware;
 using Klacks.Distill.Api.Presentation.Security;
+using Klacks.Distill.Api.Presentation.Vault;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -338,6 +339,7 @@ builder.Services.AddScoped<IChannelSetupOverviewReader, ChannelSetupOverviewRead
 builder.Services.AddScoped<IMcpCallLogRepository, McpCallLogRepository>();
 builder.Services.AddSingleton<IMcpUnauthorizedThrottle, McpUnauthorizedThrottle>();
 builder.Services.AddDistillMcpServer();
+builder.Services.AddDistillVaultDeviceAuth();
 builder.Services.AddScoped<IOwnerNotificationSettingsRepository, OwnerNotificationSettingsRepository>();
 builder.Services.AddScoped<IOwnerNotificationEventRepository, OwnerNotificationEventRepository>();
 builder.Services.AddScoped<IOwnerNotificationConditionSource, OwnerNotificationConditionSource>();
