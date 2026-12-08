@@ -10,7 +10,7 @@ namespace Klacks.Distill.Api.Application.Assistant.Skills;
 
 /// <summary>
 /// Reads a setup playbook for the model, in English: without a parameter the playbook the owner is in, with the current step and the
-/// last errors; with a key any playbook. It reads the shipped playbooks and a copy of where the run stands, changes nothing, and its
+/// last errors; with a key any playbook (the key of the playbook the owner is in reads it like no key). It reads the shipped playbooks and a copy of where the run stands, changes nothing, and its
 /// result names no account, no address and no credential. While the Microsoft sign-in is switched off, the steps are the ones the
 /// owner sees (the step for that case in place of the one that would show a code). Hidden from MCP: the run is a part of Distill's own
 /// pages.
@@ -37,16 +37,23 @@ public sealed class GetSetupPlaybookSkill(SetupPlaybookRunReader runs, SetupPlay
 
     public Task<SkillResult> ExecuteAsync(IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {
+        var current = runs.Current();
         if (SkillParameterReader.Read<string>(parameters, AssistantSkillParameterNames.Playbook) is { } key)
         {
-            return Task.FromResult(catalogue.Find(key) is { } asked
-                ? SkillResult.Ok(Describe(asked, false, null, []), isDistillAuthored: true)
-                : SkillResult.Failure(AssistantSkillErrors.InvalidParameter));
+            if (catalogue.Find(key) is not { } asked)
+            {
+                return Task.FromResult(SkillResult.Failure(AssistantSkillErrors.InvalidParameter));
+            }
+
+            if (current?.Playbook.Key != asked.Key)
+            {
+                return Task.FromResult(SkillResult.Ok(Describe(asked, false, null, []), isDistillAuthored: true));
+            }
         }
 
-        var result = runs.Current() is { } current
-            ? Describe(current.Playbook, true, current.StepId, current.RecentErrors)
-            : new AssistantSetupPlaybookResult(false, null, null, null, [], [], null, [], [], [], Keys());
+        var result = current is null
+            ? new AssistantSetupPlaybookResult(false, null, null, null, [], [], null, [], [], [], Keys())
+            : Describe(current.Playbook, true, current.StepId, current.RecentErrors);
         return Task.FromResult(SkillResult.Ok(result, isDistillAuthored: true));
     }
 

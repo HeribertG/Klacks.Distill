@@ -70,7 +70,11 @@ public sealed class LinkedDeviceLinksController(IMediator mediator, ISetupPlaybo
             return NotFound();
         }
 
-        recorder.LinkPolled(linkId, status.Phase, status.Reason);
+        if (status is not { Phase: LinkPhase.Done, Renewed: true })
+        {
+            recorder.LinkPolled(linkId, status.Phase, status.Reason);
+        }
+
         return Ok(status);
     }
 

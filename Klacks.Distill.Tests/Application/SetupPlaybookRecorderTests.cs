@@ -69,6 +69,24 @@ public class SetupPlaybookRecorderTests
     }
 
     [Test]
+    public void A_green_connection_test_ends_the_check_step_only_when_the_run_stands_at_it()
+    {
+        StartMail();
+
+        _recorder.ConnectionTested(Guid.NewGuid(), SourceConnectionTestResult.ConnectedWithoutCount());
+
+        StepId().ShouldBe("address");
+        _store.Read(run => run!.Finished).ShouldBeFalse();
+
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+        _recorder.AccountSaved(SourceKind.Imap);
+        StepId().ShouldBe("check");
+        _recorder.ConnectionTested(Guid.NewGuid(), SourceConnectionTestResult.ConnectedWithoutCount());
+
+        _store.Read(run => run!.Finished).ShouldBeTrue();
+    }
+
+    [Test]
     public void A_gmail_address_chooses_the_gmail_playbook_and_moves_to_the_password()
     {
         StartMail();

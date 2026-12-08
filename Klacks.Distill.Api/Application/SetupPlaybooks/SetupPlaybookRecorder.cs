@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// playbook stays while the address names no provider) and goes to the place after the address; a Microsoft sign-in switches a mail
 /// run to the Microsoft playbook; a link is recorded once when it ended, however often it is polled. A saved account, a proposal, a
 /// Microsoft sign-in and a link move only a run of their own kind, and a connection test moves and counts only in a mail run (no
-/// other playbook has a step or a stumble for it; the test does not say which kind of account it tested). <see cref="Failed"/> is the single place a failure enters the run.
+/// other playbook has a step or a stumble for it; the test does not say which kind of account it tested); a green test ends the check
+/// step only while the run stands at it, so the test of another mailbox cannot skip the steps before. <see cref="Failed"/> is the single place a failure enters the run.
 /// </summary>
 /// <param name="store">Holds the run</param>
 /// <param name="chooser">Chooses the mail playbook for a proposal</param>
@@ -56,7 +57,11 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
 
             if (result.Kind == SourceConnectionTestKind.Connected)
             {
-                run.Signal(SetupSignalKind.ConnectionVerified);
+                if (run.Step?.DoneOn == SetupSignalKind.ConnectionVerified)
+                {
+                    run.Signal(SetupSignalKind.ConnectionVerified);
+                }
+
                 return;
             }
 

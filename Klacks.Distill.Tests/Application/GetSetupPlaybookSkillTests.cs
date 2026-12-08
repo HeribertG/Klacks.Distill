@@ -121,6 +121,21 @@ public class GetSetupPlaybookSkillTests
     }
 
     [Test]
+    public async Task The_key_of_the_playbook_the_owner_is_in_reads_it_with_the_current_step()
+    {
+        var run = new SetupPlaybookRun(Catalogue.Get("mail-gmail"));
+        run.Signal(SetupSignalKind.ProviderRecognised);
+        run.Fail("SourceConnectionTestKind.AuthenticationFailed");
+        _store.Start(run);
+
+        var result = await ReadAsync(Call((AssistantSkillParameterNames.Playbook, "mail-gmail")));
+
+        result.RunActive.ShouldBeTrue();
+        result.CurrentStep.ShouldBe("sign-in");
+        result.LastErrors.ShouldBe(["SourceConnectionTestKind.AuthenticationFailed"]);
+    }
+
+    [Test]
     public async Task An_unknown_key_is_refused()
     {
         var result = await _skill.ExecuteAsync(Call((AssistantSkillParameterNames.Playbook, "mail-nothing")), CancellationToken.None);

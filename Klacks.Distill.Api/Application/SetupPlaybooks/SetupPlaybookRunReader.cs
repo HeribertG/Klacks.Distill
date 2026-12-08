@@ -33,9 +33,7 @@ public sealed class SetupPlaybookRunReader(
         var playbook = run.Playbook;
         var shown = run.Step is { } current ? StepShown(playbook, current) : null;
         var next = ReferenceEquals(shown, run.Step) && run.Next is { } following ? StepShown(playbook, following) : null;
-        var picks = playbook.Provider is null && run.StepIndex > 0
-            ? catalogue.PickableOf(playbook.Kind).Select(pick => new SetupPlaybookPickView(pick.Key, pick.Name.In(language))).ToList()
-            : [];
+        var picks = catalogue.OfferedTo(run).Select(pick => new SetupPlaybookPickView(pick.Key, pick.Name.In(language))).ToList();
         return new SetupPlaybookRunView(
             playbook.Kind.ToString(),
             playbook.Key,

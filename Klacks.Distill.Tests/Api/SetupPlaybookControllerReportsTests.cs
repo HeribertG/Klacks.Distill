@@ -16,8 +16,9 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// What the controllers of the add dialogs report to the run of a setup playbook: a new account of each kind, the connection test, the
-/// Microsoft sign-in of a new mailbox and the link of a new device. A renewal, a re-link, the open links and a refused request of the
-/// chat kinds report nothing.
+/// Microsoft sign-in of a new mailbox and the link of a new device. The start of a renewal or a re-link, a finished renewal, a finished
+/// re-link, the open links and a refused request of the chat kinds report nothing. A renewal or a re-link that failed is reported like a
+/// new one: its answer does not say which it was.
 /// </summary>
 [TestFixture]
 public class SetupPlaybookControllerReportsTests
@@ -151,6 +152,23 @@ public class SetupPlaybookControllerReportsTests
     }
 
     [Test]
+    public async Task A_finished_re_link_reports_nothing_and_a_finished_new_link_reports_its_end()
+    {
+        var controller = new LinkedDeviceLinksController(_mediator, _recorder);
+        var link = Guid.NewGuid();
+        Answers<LinkStatus?>(new LinkStatus(LinkPhase.Done, null, null, DateTime.UtcNow, Guid.NewGuid(), true, null));
+
+        await controller.Get(link, CancellationToken.None);
+
+        _recorder.ReceivedCalls().ShouldBeEmpty();
+        Answers<LinkStatus?>(new LinkStatus(LinkPhase.Done, null, null, DateTime.UtcNow, Guid.NewGuid(), false, null));
+
+        await controller.Get(link, CancellationToken.None);
+
+        _recorder.Received(1).LinkPolled(link, LinkPhase.Done, null);
+    }
+
+    [Test]
     public async Task A_new_slack_account_reports_a_saved_slack_account_and_a_refused_one_nothing()
     {
         var controller = new SlackAccountsController(_mediator, _recorder);
@@ -250,5 +268,16 @@ public class SetupPlaybookControllerReportsTests
         {
             _recorder.Received(1).AccountSaved(SourceKind.Telegram);
         }
+    }
+
+    [Test]
+    public async Task A_telegram_account_created_by_the_two_step_password_reports_a_saved_telegram_account()
+    {
+        var controller = WithContext(new TelegramSignInsController(_mediator, _recorder));
+        Answers(new SubmitTelegramSignInOutcome(SubmitTelegramSignInResult.Created, new TelegramSignInCompleted(Guid.NewGuid(), false, "n")));
+
+        await controller.SubmitPassword(Guid.NewGuid(), new TelegramPasswordInput(), CancellationToken.None);
+
+        _recorder.Received(1).AccountSaved(SourceKind.Telegram);
     }
 }

@@ -168,6 +168,21 @@ public class SetupPlaybookApiTests
     }
 
     [Test]
+    public async Task A_provider_cannot_be_picked_before_the_address_or_once_a_provider_is_recognised()
+    {
+        await _client.PostAsJsonAsync(RunPath, new { kind = "Imap" });
+        (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath))!.Picks.ShouldBeEmpty();
+
+        (await _client.PostAsJsonAsync(ProviderPath, new { key = "mail-hostpoint" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        await _client.PostAsJsonAsync(ProposalPath, new { address = "anna@gmail.com" });
+        (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath))!.Picks.ShouldBeEmpty();
+
+        (await _client.PostAsJsonAsync(ProviderPath, new { key = "mail-hostpoint" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath))!.PlaybookKey.ShouldBe("mail-gmail");
+    }
+
+    [Test]
     public async Task Picking_without_a_run_is_a_conflict_and_ending_twice_is_harmless()
     {
         (await _client.PostAsJsonAsync(ProviderPath, new { key = "mail-hostpoint" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
