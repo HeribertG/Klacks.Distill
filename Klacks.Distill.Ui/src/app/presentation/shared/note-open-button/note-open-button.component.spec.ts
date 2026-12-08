@@ -497,6 +497,185 @@ describe('NoteOpenButtonComponent', () => {
     });
   });
 
+  describe('the vault key and the service link', () => {
+    const GITHUB_ENTRY = 'https://github.com/notifications';
+    const VAULT = 'data-distill-vault-service';
+    const envelope = (): HTMLElement | null => host.querySelector('.open-mail-link');
+    const service = (change: Partial<NoteListItem>): NoteListItem =>
+      noteOf({ serviceKey: 'github', serviceName: 'GitHub', serviceAuthenticity: 'Verified', serviceEntryUrl: GITHUB_ENTRY, ...change });
+
+    it.each([
+      ['a Slack message', noteOf({ platform: 'Slack', chatContext: 'DirectMessage', openUrl: SLACK, openLinkKind: 'Exact', openVia: 'Direct' }), null, 'slack'],
+      ['a Mastodon post', noteOf({ platform: 'Mastodon', chatContext: 'Mention', openUrl: MASTODON, openLinkKind: 'Exact', openVia: 'Direct' }), 'mastodon.example', 'mastodon'],
+      ['a Hacker News reply', noteOf({ platform: 'HackerNews', chatContext: 'Reply', openUrl: HACKER_NEWS, openLinkKind: 'Exact', openVia: 'Direct' }), null, 'hackernews'],
+      ['a Discourse post', noteOf({ platform: 'Discourse', chatContext: 'Mention', openUrl: DISCOURSE, openLinkKind: 'Exact', openVia: 'Direct' }), 'forum.example', 'discourse'],
+    ])('puts the vault key on the direct link of %s', async (_name, note, instanceHost, key) => {
+      await create(note, false, instanceHost);
+
+      expect(control()?.getAttribute(VAULT)).toBe(key);
+      expect(envelope()).toBeNull();
+    });
+
+    it.each([
+      ['a Telegram message', noteOf({ platform: 'Telegram', chatContext: 'Mention', openUrl: TELEGRAM, openLinkKind: 'Exact', openVia: 'Direct' })],
+      ['the Telegram program link', noteOf({ platform: 'Telegram', chatContext: 'DirectMessage', openUrl: 'tg://user?id=8556787352', openLinkKind: 'App', openVia: 'Direct' })],
+      ['an ordinary mail with a Gmail search', noteOf({ openUrl: GMAIL_SEARCH, openLinkKind: 'Search', openVia: 'Direct' })],
+      ['a forged GitHub mail with a Gmail search', service({ serviceAuthenticity: 'Failed', serviceName: null, openUrl: GMAIL_SEARCH, openLinkKind: 'Search', openVia: 'Direct' })],
+      ['a forged GitHub mail in Outlook', service({ serviceAuthenticity: 'Failed', serviceName: null, openLinkKind: 'Exact', openVia: 'OnRequest' })],
+    ])('puts no vault key and no service link on %s', async (_name, note) => {
+      await create(note);
+
+      expect(host.querySelectorAll('a, button').length).toBe(1);
+      expect(control()?.hasAttribute(VAULT)).toBe(false);
+      expect(control()?.getAttribute('href')).not.toBe(GITHUB_ENTRY);
+      expect(envelope()).toBeNull();
+    });
+
+    it('keeps the Outlook button of a verified service mail free of the vault key when the entry page is refused', async () => {
+      await create(service({ serviceEntryUrl: 'https://evil.example/notifications', openLinkKind: 'Exact', openVia: 'OnRequest' }));
+
+      expect(control()?.tagName).toBe('BUTTON');
+      expect(control()?.hasAttribute(VAULT)).toBe(false);
+      expect(envelope()).toBeNull();
+    });
+
+    it('opens a verified service mail on the entry page of its service, with the vault key, and keeps the Gmail search on the envelope', async () => {
+      await create(service({ openUrl: GMAIL_SEARCH, openLinkKind: 'Search', openVia: 'Direct' }));
+
+      const link = control() as HTMLAnchorElement;
+      expect(link.tagName).toBe('A');
+      expect(link.getAttribute('href')).toBe(GITHUB_ENTRY);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.getAttribute(VAULT)).toBe('github');
+      expect(link.getAttribute('title')).toBe('Open GitHub (the page of the service, not the mail)');
+      expect(link.getAttribute('aria-label')).toBe('Open GitHub for "Topic" (new tab, not the mail)');
+      expect(link.classList.contains('btn-primary')).toBe(true);
+      expect(textOf(link)).toBe('');
+      const mail = envelope() as HTMLAnchorElement;
+      expect(mail.tagName).toBe('A');
+      expect(mail.getAttribute('href')).toBe(GMAIL_SEARCH);
+      expect(mail.getAttribute('target')).toBe('_blank');
+      expect(mail.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(mail.hasAttribute(VAULT)).toBe(false);
+      expect(mail.classList.contains('open-original-link')).toBe(false);
+      expect(mail.classList.contains('btn-primary')).toBe(false);
+      expect(mail.getAttribute('title')).toBe('Search in Gmail (Gmail shows the mail as a search result)');
+      expect(mail.getAttribute('aria-label')).toBe('Search "Topic" in Gmail (new tab)');
+      expect(mail.querySelector('svg[data-icon="envelope"]')).not.toBeNull();
+      expect(textOf(mail)).toBe('');
+    });
+
+    it('offers only the service link for a verified service mail without a mail link', async () => {
+      await create(service({}));
+
+      expect(host.querySelectorAll('a, button').length).toBe(1);
+      expect(control()?.getAttribute('href')).toBe(GITHUB_ENTRY);
+    });
+
+    it.each([
+      ['no service name', { serviceName: null }],
+      ['an empty service name', { serviceName: '' }],
+      ['an entry page on a foreign host', { serviceEntryUrl: 'https://evil.example/' }],
+      ['an entry page over http', { serviceEntryUrl: 'http://github.com/notifications' }],
+    ])('keeps the mail link as the one control for a verified service mail with %s', async (_name, change) => {
+      await create(service({ openUrl: GMAIL_SEARCH, openLinkKind: 'Search', openVia: 'Direct', ...change }));
+
+      expect(host.querySelectorAll('a, button').length).toBe(1);
+      expect(control()?.getAttribute('href')).toBe(GMAIL_SEARCH);
+      expect(envelope()).toBeNull();
+    });
+
+    describe('with Outlook on request behind the envelope', () => {
+      const outlookService = (): NoteListItem => service({ openLinkKind: 'Exact', openVia: 'OnRequest' });
+
+      it('keeps the Outlook button on the envelope, free of the vault key', async () => {
+        await create(outlookService());
+
+        expect(control()?.getAttribute('href')).toBe(GITHUB_ENTRY);
+        const button = envelope() as HTMLButtonElement;
+        expect(button.tagName).toBe('BUTTON');
+        expect(button.hasAttribute(VAULT)).toBe(false);
+        expect(button.getAttribute('title')).toBe('Open the original (Outlook then marks the mail as read)');
+        expect(button.getAttribute('aria-label')).toBe('Open "Topic" in Outlook (new tab, Outlook marks the mail as read)');
+        expect(button.querySelector('svg[data-icon="envelope"]')).not.toBeNull();
+      });
+
+      it('opens the mail in Outlook from the envelope', async () => {
+        await create(outlookService());
+
+        (envelope() as HTMLButtonElement).click();
+        await settle(fixture);
+        expect((envelope() as HTMLButtonElement).disabled).toBe(true);
+        http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+        await settle(fixture);
+
+        expect(tab?.replaced).toEqual([OUTLOOK]);
+        expect(control()?.getAttribute('href')).toBe(GITHUB_ENTRY);
+      });
+
+      it('gives the focus back to the envelope after a refusal', async () => {
+        await create(outlookService());
+        (envelope() as HTMLButtonElement).focus();
+
+        (envelope() as HTMLButtonElement).click();
+        await settle(fixture);
+        http.expectOne(ROUTE).flush({ kind: 'Ambiguous' }, { status: 409, statusText: 'Conflict' });
+        await settle(fixture);
+
+        expect(document.activeElement).toBe(envelope());
+      });
+
+      it('turns the envelope, not the service link, into the Outlook link when the browser blocked the tab', async () => {
+        tab = null;
+        await create(outlookService());
+
+        (envelope() as HTMLButtonElement).click();
+        await settle(fixture);
+        http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+        await settle(fixture);
+
+        const mail = envelope() as HTMLAnchorElement;
+        expect(mail.tagName).toBe('A');
+        expect(mail.getAttribute('href')).toBe(OUTLOOK);
+        expect(mail.hasAttribute(VAULT)).toBe(false);
+        expect(document.activeElement).toBe(mail);
+        expect(control()?.getAttribute('href')).toBe(GITHUB_ENTRY);
+        expect(control()?.getAttribute(VAULT)).toBe('github');
+      });
+    });
+
+    it('keeps the Outlook fallback link free of the vault key, also on a verified service mail whose entry page is refused', async () => {
+      tab = null;
+      await create(service({ serviceEntryUrl: 'https://evil.example/', openLinkKind: 'Exact', openVia: 'OnRequest' }));
+
+      await click();
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+      await settle(fixture);
+
+      expect(control()?.getAttribute('href')).toBe(OUTLOOK);
+      expect(control()?.hasAttribute(VAULT)).toBe(false);
+    });
+
+    it('shows the service link and the envelope as small icons in the compact form, with room for both', async () => {
+      await create(service({ openUrl: GMX, openLinkKind: 'Mailbox', openVia: 'Direct' }), true);
+
+      const link = control() as HTMLAnchorElement;
+      expect(link.classList.contains('compact')).toBe(true);
+      expect(link.classList.contains('btn')).toBe(false);
+      expect(link.getAttribute(VAULT)).toBe('github');
+      expect(envelope()?.getAttribute('href')).toBe(GMX);
+      expect(host.classList.contains('note-open-compact')).toBe(true);
+      expect(host.classList.contains('note-open-pair')).toBe(true);
+    });
+
+    it('reserves no room for a pair when there is only one control', async () => {
+      await create(noteOf({ openUrl: GMX, openLinkKind: 'Mailbox', openVia: 'Direct' }), true);
+
+      expect(host.classList.contains('note-open-pair')).toBe(false);
+    });
+  });
+
   describe('the compact form', () => {
     it('is a small icon without the primary button look', async () => {
       await create(noteOf({ openUrl: GMX, openLinkKind: 'Mailbox', openVia: 'Direct' }), true);

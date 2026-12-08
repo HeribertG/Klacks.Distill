@@ -1503,6 +1503,8 @@
   "notes.open-popup-blocked": "Il tuo browser ha bloccato la nuova scheda. Premi ancora l'icona e la mail si apre.",
   "notes.open-search": "Cerca in Gmail (Gmail mostra la mail come risultato)",
   "notes.open-search-label": "Cerca «{{topic}}» in Gmail (nuova scheda)",
+  "notes.open-service": "Apri {{service}} (la pagina del servizio, non la mail)",
+  "notes.open-service-label": "Apri {{service}} per «{{topic}}» (nuova scheda, non la mail)",
   "notes.open-telegram-app": "Apri Telegram (solo il programma, non il messaggio)",
   "notes.open-telegram-app-label": "Apri Telegram per «{{topic}}» (solo il programma, non il messaggio)",
   "notes.preview.file": "Un file",

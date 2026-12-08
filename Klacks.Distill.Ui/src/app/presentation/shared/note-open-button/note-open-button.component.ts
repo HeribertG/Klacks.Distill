@@ -11,7 +11,11 @@
  * when the answer is in, also when the button has turned into a link. A Telegram private chat has an app link (tg://user?id=), checked
  * by the helper and handed to the template as a trusted address only after that check, without a new tab: it starts the Telegram program,
  * nothing more. Without a link kind the note has no open action. In the compact form the component keeps
- * the room of the small icon even when it shows nothing, so the rows of a list do not shift.
+ * the room of the small icon even when it shows nothing, so the rows of a list do not shift. A verified service mail whose entry page
+ * passes the browser-side check opens its service there: that link becomes the primary control, and the mail control (direct link or
+ * Outlook button, with its pending state, its fallback link and the focus) moves into a small envelope icon beside it. The direct
+ * https link of a note with a vault service key, and the service link, carry that key in data-distill-vault-service for the browser
+ * extension; the Telegram program link, the Outlook button, its fallback link and the envelope never do.
  * @param note - The note the command belongs to
  * @param instanceHost - The instance host of the note's account, needed to check the link of a Mastodon note; null when it is not known
  * @param compact - True for a small icon in a dense row, false for the round primary button of a card
@@ -21,10 +25,14 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faEnvelope } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteOpenLinkResult } from '../../../application/notes/note-open-link-result.type';
 import { NoteOpenLinkService } from '../../../application/notes/note-open-link.service';
 import { directOpenLink, noteOpenAction } from '../../../domain/helpers/note-open-link.helper';
+import { serviceEntryLink } from '../../../domain/helpers/service-entry-link.helper';
+import { vaultServiceKeyOf } from '../../../domain/helpers/vault-service-key.helper';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
 import { OpenedTab } from '../../../domain/models/notes/opened-tab.interface';
 import { IconOpenExternalComponent } from '../../icons/icon-open-external.component';
@@ -34,14 +42,15 @@ import { noteOpenKeys } from './note-open-keys.helper';
 import { OPEN_TAB } from './open-tab.token';
 
 const CONTROL_SELECTOR = '.open-original-link';
+const ENVELOPE_SELECTOR = '.open-mail-link';
 
 @Component({
   selector: 'app-note-open-button',
-  imports: [TranslateModule, IconOpenExternalComponent],
+  imports: [TranslateModule, IconOpenExternalComponent, FaIconComponent],
   templateUrl: './note-open-button.component.html',
   styleUrl: './note-open-button.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.note-open-compact]': 'compact()' },
+  host: { '[class.note-open-compact]': 'compact()', '[class.note-open-pair]': 'envelope()' },
 })
 export class NoteOpenButtonComponent {
   private readonly links = inject(NoteOpenLinkService);
@@ -67,6 +76,12 @@ export class NoteOpenButtonComponent {
     const url = this.linkUrl();
     return this.isAppLink() && url !== null ? this.sanitizer.bypassSecurityTrustUrl(url) : null;
   });
+  protected readonly serviceLink = computed(() => serviceEntryLink(this.note()));
+  protected readonly envelope = computed(() => this.serviceLink() !== null);
+  protected readonly primaryLook = computed(() => !this.compact() && !this.envelope());
+  protected readonly serviceVaultKey = computed(() => vaultServiceKeyOf(this.note()));
+  protected readonly directVaultKey = computed(() => (this.readyUrl() === null && !this.envelope() ? vaultServiceKeyOf(this.note()) : null));
+  protected readonly envelopeIcon = faEnvelope;
   protected readonly keys = computed(() => noteOpenKeys(this.note()));
   protected readonly iconSize = computed(() => (this.compact() ? NOTE_OPEN_COMPACT_ICON_SIZE : NOTE_OPEN_CARD_ICON_SIZE));
 
@@ -121,6 +136,7 @@ export class NoteOpenButtonComponent {
   }
 
   private focusControlAfterRender(): void {
-    afterNextRender(() => this.element.nativeElement.querySelector<HTMLElement>(CONTROL_SELECTOR)?.focus(), { injector: this.injector });
+    const selector = this.envelope() ? ENVELOPE_SELECTOR : CONTROL_SELECTOR;
+    afterNextRender(() => this.element.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
 }

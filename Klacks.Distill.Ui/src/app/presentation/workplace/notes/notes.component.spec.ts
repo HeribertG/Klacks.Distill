@@ -697,6 +697,22 @@ describe('NotesComponent', () => {
       expect(foot(4)).toBeNull();
     });
 
+    it('offers the service of a verified service mail even without a mail link, and nothing for a forged one', async () => {
+      const github = { serviceKey: 'github', serviceName: 'GitHub', serviceEntryUrl: 'https://github.com/notifications' };
+      await open(
+        pageOf([
+          note({ messageRefId: 'r-1', ...github, serviceAuthenticity: 'Verified' }),
+          note({ messageRefId: 'r-2', ...github, serviceAuthenticity: 'Failed' }),
+        ]),
+      );
+
+      const link = articles()[0].querySelector('.note-foot a.btn-primary.open-original-link');
+      expect(link?.getAttribute('href')).toBe('https://github.com/notifications');
+      expect(link?.getAttribute('data-distill-vault-service')).toBe('github');
+      expect(articles()[0].querySelector('.open-mail-link')).toBeNull();
+      expect(articles()[1].querySelector('.note-foot')).toBeNull();
+    });
+
     describe('a Mastodon note', () => {
       const MASTODON_ACCOUNT: SourceAccountSummary = { ...ACCOUNT, id: 'm-1', displayName: 'Anna', host: 'mastodon.example', kind: 'Mastodon', authKind: 'MastodonToken' };
       const post = (overrides: Partial<NoteListItem> = {}): NoteListItem =>

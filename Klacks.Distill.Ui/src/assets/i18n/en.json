@@ -1503,6 +1503,8 @@
   "notes.open-popup-blocked": "Your browser blocked the new tab. Press the icon once more and the mail opens.",
   "notes.open-search": "Search in Gmail (Gmail shows the mail as a search result)",
   "notes.open-search-label": "Search \"{{topic}}\" in Gmail (new tab)",
+  "notes.open-service": "Open {{service}} (the page of the service, not the mail)",
+  "notes.open-service-label": "Open {{service}} for \"{{topic}}\" (new tab, not the mail)",
   "notes.open-telegram-app": "Open Telegram (only the program, not the message)",
   "notes.open-telegram-app-label": "Open Telegram for \"{{topic}}\" (only the program, not the message)",
   "notes.preview.file": "A file",

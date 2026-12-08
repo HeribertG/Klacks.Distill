@@ -13,25 +13,32 @@
   </a>
 } @else if (linkUrl(); as url) {
   <a
-    class="open-original-link"
-    [class.btn]="!compact()"
-    [class.btn-primary]="!compact()"
-    [class.compact]="compact()"
+    [class.open-original-link]="!envelope()"
+    [class.open-mail-link]="envelope()"
+    [class.btn]="primaryLook()"
+    [class.btn-primary]="primaryLook()"
+    [class.compact]="compact() && !envelope()"
     [href]="url"
     target="_blank"
     rel="noopener noreferrer"
+    [attr.data-distill-vault-service]="directVaultKey()"
     [attr.title]="keys().title | translate"
     [attr.aria-label]="keys().label | translate: { topic: note().topic }"
   >
-    <app-icon-open-external [size]="iconSize()" />
+    @if (envelope()) {
+      <fa-icon [icon]="envelopeIcon" aria-hidden="true" />
+    } @else {
+      <app-icon-open-external [size]="iconSize()" />
+    }
   </a>
 } @else if (action() === 'on-request') {
   <button
     type="button"
-    class="open-original-link"
-    [class.btn]="!compact()"
-    [class.btn-primary]="!compact()"
-    [class.compact]="compact()"
+    [class.open-original-link]="!envelope()"
+    [class.open-mail-link]="envelope()"
+    [class.btn]="primaryLook()"
+    [class.btn-primary]="primaryLook()"
+    [class.compact]="compact() && !envelope()"
     [class.pending]="pending()"
     [disabled]="pending()"
     [attr.aria-busy]="pending()"
@@ -39,6 +46,26 @@
     [attr.aria-label]="keys().label | translate: { topic: note().topic }"
     (click)="openOnRequest()"
   >
-    <app-icon-open-external [size]="iconSize()" />
+    @if (envelope()) {
+      <fa-icon [icon]="envelopeIcon" aria-hidden="true" />
+    } @else {
+      <app-icon-open-external [size]="iconSize()" />
+    }
   </button>
+}
+@if (serviceLink(); as serviceUrl) {
+  <a
+    class="open-original-link"
+    [class.btn]="!compact()"
+    [class.btn-primary]="!compact()"
+    [class.compact]="compact()"
+    [href]="serviceUrl"
+    target="_blank"
+    rel="noopener noreferrer"
+    [attr.data-distill-vault-service]="serviceVaultKey()"
+    [attr.title]="'notes.open-service' | translate: { service: note().serviceName }"
+    [attr.aria-label]="'notes.open-service-label' | translate: { service: note().serviceName, topic: note().topic }"
+  >
+    <app-icon-open-external [size]="iconSize()" />
+  </a>
 }

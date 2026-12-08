@@ -9,6 +9,7 @@ import { NoteOpenLinkKind } from './note-open-link-kind.type';
 import { NoteOpenVia } from './note-open-via.type';
 import { NoteStateReason } from './note-state-reason.type';
 import { NoteState } from './note-state.type';
+import { ServiceAuthenticity } from './service-authenticity.type';
 import { SourceReadState } from './source-read-state.type';
 
 export interface NoteListItem {
@@ -34,6 +35,10 @@ export interface NoteListItem {
   readonly openLinkKind?: NoteOpenLinkKind | null;
   readonly openVia?: NoteOpenVia | null;
   readonly senderIsBot?: boolean;
+  readonly serviceKey?: string | null;
+  readonly serviceName?: string | null;
+  readonly serviceEntryUrl?: string | null;
+  readonly serviceAuthenticity?: ServiceAuthenticity | null;
   readonly state: NoteState;
   readonly stateReason: NoteStateReason | null;
   readonly doneUtc: string | null;
