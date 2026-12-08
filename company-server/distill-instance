@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# distill-instance: the IT tool of a Distill company server (docs/company-server.md). Run as root. It drives the Docker Compose
+# project "distill" (Caddy, PostgreSQL, the shared speech service and one API container per instance).
+#
+#   create <name> <host> [--ai-provider <id>] [--unlocked]   new instance (asks for the AI key when a provider is named)
+#   list                                                      instances, addresses, AI lock, state, version
+#   setup-link <name>                                         the one-time setup link while the setup is open
+#   reset-owner <name> [--confirm [--clear-recipient]]        reset every way into an instance (then a new setup link)
+#   set-ai-key <provider> (--all | <name>...)                 store the company's AI key (asked, never an argument)
+#   lock-ai <name> on|off                                     lock or unlock the AI provider settings of an instance
+#   allow (<address/prefix>... | --nobody | --everyone)       who reaches Distill at all (until gate L7: --nobody or the company's ranges)
+#   backup (<name> | --all) [nightly|manual|pre-remove]       encrypted dump + key ring of an instance (age, public key only)
+#   remove <name> [--discard]                                 backup first (unless --discard), then delete the instance
+#   update <version>                                          switch every instance to a release; rolls back all on a failure
+#   drop-preupdate <name>                                     remove a copy left by an interrupted update (asks for the name)
+#   logs <name> | restart <name>                              container log / restart of one instance
+#
+# Never prints a secret except the setup link. Never writes a plaintext dump. Paths can be moved for tests: DISTILL_COMPANY_ETC,
+# DISTILL_COMPANY_OPT, DISTILL_COMPANY_BACKUPS, DISTILL_DOCKER, DISTILL_RELEASE_DIR; DISTILL_TEST_MODE=1 skips the root check and chown.
+
+set -euo pipefail
+umask 077
+
+etc_dir="${DISTILL_COMPANY_ETC:-/etc/distill-company}"
+opt_dir="${DISTILL_COMPANY_OPT:-/opt/distill-company}"
+# shellcheck disable=SC2034
+backup_dir="${DISTILL_COMPANY_BACKUPS:-/srv/distill-company/backups}"
+docker_bin="${DISTILL_DOCKER:-docker}"
+test_mode="${DISTILL_TEST_MODE:-0}"
+
+readonly app_uid=1654
+readonly name_shape='^[a-z][a-z0-9]{1,19}$'
+readonly host_shape='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
+readonly provider_shape='^[a-z0-9][a-z0-9._-]{0,63}$'
+readonly code_shape='^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$'
+readonly setup_open='"state":"SetupRequired"'
+readonly api_port=8080
+readonly max_index=1023
+readonly health_attempts=60
+readonly health_pause_seconds=2
+# shellcheck disable=SC2034
+readonly backup_retention_days=14
+readonly line="=============================================================================="
+
+die() { echo "$*" >&2; exit 1; }
+need_root() { [[ "$test_mode" == "1" || $EUID -eq 0 ]] || die "Run as root."; }
+own() { [[ "$test_mode" == "1" ]] || chown "$@"; }
+valid_name() { [[ "$1" =~ $name_shape ]]; }
+valid_host() { [[ ${#1} -le 253 && "$1" =~ $host_shape ]]; }
+setting() { [[ -f "$1" ]] && sed -n "s|^$2=||p" "$1" | tail -n1 | tr -d '\r'; }
+instance_dir() { echo "$etc_dir/instances/$1"; }
+instance_env() { echo "$etc_dir/instances/$1/instance.env"; }
+instance_names() { local file; for file in "$etc_dir"/instances/*/instance.env; do [[ -f "$file" ]] && basename "$(dirname "$file")"; done; return 0; }
+known() { valid_name "${1:-}" && [[ -f "$(instance_env "$1")" ]] || die "No instance '${1:-}' (distill-instance list)."; }
+
+subnet_of() {
+  local prefix="${1%.*.*}" offset=$(( $2 * 64 + $3 * 16 ))
+  echo "$prefix.$(( offset / 256 )).$(( offset % 256 ))/28"
+}
+
+address_in() {
+  local network="${1%/*}"
+  echo "${network%.*}.$(( ${network##*.} + $2 ))"
+}
+
+free_index() {
+  local used=" " name index
+  for name in $(instance_names); do used+="$(setting "$(instance_env "$name")" INDEX) "; done
+  for (( index = 0; index <= max_index; index++ )); do
+    [[ "$used" == *" $index "* ]] || { echo "$index"; return 0; }
+  done
+  die "No free instance slot."
+}
+
+instance_values() {
+  local env index base proxy db stt egress
+  env="$(instance_env "$1")"
+  index="$(setting "$env" INDEX)"
+  base="$(setting "$etc_dir/server.env" DISTILL_SUBNET_BASE)"
+  proxy="$(subnet_of "$base" "$index" 0)"; db="$(subnet_of "$base" "$index" 1)"
+  stt="$(subnet_of "$base" "$index" 2)"; egress="$(subnet_of "$base" "$index" 3)"
+  printf '%s\n' "NAME=$1" "HOST=$(setting "$env" HOST)" "LOCKED=$(setting "$env" LOCKED)" "API_PORT=$api_port" \
+    "PROXY_SUBNET=$proxy" "CADDY_PROXY_IP=$(address_in "$proxy" 2)" "API_PROXY_IP=$(address_in "$proxy" 3)" \
+    "DB_SUBNET=$db" "PG_DB_IP=$(address_in "$db" 2)" "API_DB_IP=$(address_in "$db" 3)" \
+    "STT_SUBNET=$stt" "STT_IP=$(address_in "$stt" 2)" "API_STT_IP=$(address_in "$stt" 3)" \
+    "EGRESS_SUBNET=$egress"
+}
+
+value_of() { local pair; for pair in "${@:2}"; do [[ "${pair%%=*}" == "$1" ]] && { echo "${pair#*=}"; return 0; }; done; return 1; }
+
+render() {
+  local template="$1" output="$2" content pair
+  shift 2
+  content="$(<"$template")"
+  for pair in "$@"; do content="${content//@@${pair%%=*}@@/${pair#*=}}"; done
+  [[ "$content" != *@@* ]] || die "A placeholder of $(basename "$template") has no value."
+  printf '%s\n' "$content" > "$output.partial"
+  mv -f "$output.partial" "$output"
+}
+
+render_instance() {
+  local -a values
+  mapfile -t values < <(instance_values "$1")
+  render "$opt_dir/current/templates/instance.compose.yaml" "$opt_dir/instances/$1.yaml" "${values[@]}"
+  render "$opt_dir/current/templates/site.caddy" "$etc_dir/caddy/conf/sites/$1.caddy" "${values[@]}"
+  chmod 0644 "$etc_dir/caddy/conf/sites/$1.caddy"
+}
+
+compose() {
+  local -a files=(-f "$opt_dir/current/templates/compose.base.yaml")
+  local file
+  for file in "$opt_dir"/instances/*.yaml; do [[ -f "$file" ]] && files+=(-f "$file"); done
+  DISTILL_COMPANY_ETC="$etc_dir" "$docker_bin" compose --project-name distill --project-directory "$opt_dir" \
+    --env-file "$etc_dir/server.env" "${files[@]}" "$@"
+}
+
+usage() { sed -n '4,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+main() {
+  local command="${1:-}"
+  shift || true
+  case "$command" in
+    *) usage; [[ -z "$command" ]] || exit 2 ;;
+  esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

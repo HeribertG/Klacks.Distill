@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Stub of docker for the distill-instance tests: records every call (and the stdin of psql/pg_restore) in $STUB_CALLS and answers
+# the few reads the tool makes. STUB_SESSION, STUB_UP_FAILS (a text of server.env that makes "up" fail), STUB_PREUPDATE_EXISTS
+# (instance names whose _preupdate copy exists), STUB_DB_BYTES (summed database size), STUB_FREE_KB (free space of the PostgreSQL
+# volume) and STUB_COPY_FAILS (instance whose database copy fails) change the answers. The stdin of --set-ai-key (the AI key) is read
+# and dropped, never recorded.
+set -euo pipefail
+echo "docker $*" >> "$STUB_CALLS"
+args=" $* "
+case "$args" in
+  *" wget "*) printf '%s' "${STUB_SESSION:-{\"state\":\"SetupRequired\"\}}" ;;
+  *" cat /var/lib/distill/setup-code.txt"*) printf 'ABCD-EFGH-JKLM-NPQR\n' ;;
+  *" --set-ai-key "*) cat > /dev/null ;;
+  *" psql "*"-tAq"*"_preupdate"*)
+    name="$(sed -n "s/.*datname = 'distill_\([a-z0-9]*\)_preupdate'.*/\1/p" <<< "$*")"
+    if [[ " ${STUB_PREUPDATE_EXISTS:-} " == *" $name "* ]]; then echo 1; else echo 0; fi ;;
+  *" psql "*"-tAq"*"pg_database_size"*) echo "${STUB_DB_BYTES:-104857600}" ;;
+  *" df -Pk "*) printf 'Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/x 104857600 1 %s 1%% /var/lib/postgresql\n' "${STUB_FREE_KB:-52428800}" ;;
+  *" psql "*)
+    input="$(cat)"
+    printf -- '--- stdin\n%s\n' "$input" >> "$STUB_CALLS"
+    [[ -z "${STUB_COPY_FAILS:-}" || "$input" != *"TEMPLATE distill_${STUB_COPY_FAILS} "* ]] || exit 1 ;;
+  *" pg_dump "*) printf 'PGDMP-%s' "$RANDOM" ;;
+  *" tar "*) printf 'TAR' ;;
+  *" up "*) [[ -z "${STUB_UP_FAILS:-}" || "$(cat "$DISTILL_COMPANY_ETC/server.env")" != *"$STUB_UP_FAILS"* ]] || exit 1 ;;
+  *) ;;
+esac

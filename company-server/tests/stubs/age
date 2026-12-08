@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+# Stub of age: copies stdin to the --output file and records the call.
+set -euo pipefail
+echo "age $*" >> "$STUB_CALLS"
+out=""; while (( $# )); do [[ "$1" == "--output" ]] && out="$2"; shift; done
+cat > "${out:?}"
