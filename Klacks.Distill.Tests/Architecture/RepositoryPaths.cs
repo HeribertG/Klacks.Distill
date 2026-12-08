@@ -7,6 +7,7 @@ internal static class RepositoryPaths
     private const string ApiProjectFolder = "Klacks.Distill.Api";
     private const string FakeHelperProjectFolder = "Klacks.Distill.FakeHelper";
     private const string UiProjectFolder = "Klacks.Distill.Ui";
+    private const string ExtensionProjectFolder = "Klacks.Distill.Extension";
     private static readonly string[] ExcludedSegments = ["bin", "obj", "Migrations"];
 
     internal static string ApiRoot()
@@ -24,6 +25,10 @@ internal static class RepositoryPaths
 
         return Path.Combine(directory.FullName, ApiProjectFolder);
     }
+
+    internal static string ExtensionRoot() => Path.Combine(Path.GetDirectoryName(ApiRoot())!, ExtensionProjectFolder);
+
+    internal static string UiRoot() => Path.Combine(Path.GetDirectoryName(ApiRoot())!, UiProjectFolder);
 
     internal static IEnumerable<string> ApiSourceFiles() => SourceFiles(ApiRoot());
 
