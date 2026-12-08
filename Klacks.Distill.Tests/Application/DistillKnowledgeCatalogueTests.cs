@@ -618,4 +618,13 @@ public class DistillKnowledgeCatalogueTests
     {
         _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain(AssistantSkillNames.GetSetupPlaybook);
     }
+
+    [Test]
+    public void The_guide_nugget_says_that_the_bubble_shows_the_setup_playbook()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelSetupGuide);
+
+        text.ShouldContain("setup playbook");
+        text.ShouldContain("Bereithalten");
+    }
 }
