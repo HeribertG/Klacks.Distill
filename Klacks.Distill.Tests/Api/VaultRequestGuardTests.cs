@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
+using System.Net.Http.Json;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
@@ -18,9 +19,11 @@ namespace Klacks.Distill.Tests.Api;
 /// The request guard and the vault's device routes. A browser extension's requests are not same-origin with Distill, so exactly the
 /// canonical prefix <c>/api/vault/device</c> skips the guard's cross-site rule and, in the internet mode, its foreign-origin rule; the
 /// header rule for writes stays. The exemption is exact: another letter case, a doubled slash, the owner's <c>/api/vault/devices</c> and
-/// a longer first word are refused as before. The exemption is safe only while every route below the prefix takes nothing but the
-/// device token (or is the anonymous pairing, which needs an extension origin); a route there that accepts the owner's cookie fails
-/// the last test. The owner routes of the vault keep the whole guard: the pairing code is refused cross-site like every other owner write.
+/// a longer first word are refused as before; so are an encoded slash (<c>device%2Fvault</c>) and dot segments
+/// (<c>device/../devices</c>, <c>device/%2E%2E/devices</c>), which real Kestrel either keeps as one segment or resolves to a path outside
+/// the prefix before the guard runs, for the owner's cookie and for a device token alike. The exemption is safe only while every route
+/// below the prefix takes nothing but the device token (or is the anonymous pairing, which needs an extension origin); a route there
+/// that accepts the owner's cookie fails the last test. The owner routes of the vault keep the whole guard: the pairing code is refused cross-site like every other owner write.
 /// </summary>
 [TestFixture]
 public class VaultRequestGuardTests
@@ -40,6 +43,15 @@ public class VaultRequestGuardTests
     private const char PathSeparator = '/';
     private const string CatchAllTemplate = "api/vault/device/{**rest}";
     private const int DeviceRouteCount = 7;
+    private const string EncodedSlashPath = "/api/vault/device%2Fvault";
+    private const string LowerEncodedSlashPath = "/api/vault/device%2fvault";
+    private const string DotSegmentOwnerPath = "/api/vault/device/../devices";
+    private const string EncodedDotSegmentOwnerPath = "/api/vault/device/%2E%2E/devices";
+    private const string DotSegmentNotesPath = "/api/vault/device/../notes";
+    private const string DoubleDotSegmentNotesPath = "/api/vault/device/../../notes";
+    private const string CookieHeader = "Cookie";
+    private const string LoginPath = "/api/session/login";
+    private const char CookieAttributeSeparator = ';';
 
     private DistillApiFactory _factory = null!;
     private HttpClient _client = null!;
@@ -123,6 +135,35 @@ public class VaultRequestGuardTests
 
         response.Status.ShouldBe((int)HttpStatusCode.Forbidden);
         response.Body.ShouldBeEmpty();
+    }
+
+    [TestCase(EncodedSlashPath)]
+    [TestCase(LowerEncodedSlashPath)]
+    [TestCase(DotSegmentOwnerPath)]
+    [TestCase(EncodedDotSegmentOwnerPath)]
+    [TestCase(DotSegmentNotesPath)]
+    [TestCase(DoubleDotSegmentNotesPath)]
+    public async Task An_encoded_slash_or_a_dot_segment_is_not_exempt_for_the_owner_cookie_or_the_device_token(string rawPath)
+    {
+        var plainKey = await VaultApiTestSupport.PairAsync(_client);
+        var port = new Uri(_factory.KestrelAddresses.Single()).Port;
+        var cookie = await OwnerCookieAsync();
+
+        var withCookie = await RawHttpClient.SendAsync(port, GetMethod, rawPath, new Dictionary<string, string>
+        {
+            [CookieHeader] = cookie,
+            [RequestGuardHeaders.FetchSiteHeaderName] = RequestGuardHeaders.CrossSiteValue,
+        });
+        var withToken = await RawHttpClient.SendAsync(port, GetMethod, rawPath, new Dictionary<string, string>
+        {
+            [HeaderNames.Authorization] = string.Format(BearerFormat, plainKey),
+            [RequestGuardHeaders.FetchSiteHeaderName] = RequestGuardHeaders.CrossSiteValue,
+        });
+
+        withCookie.Status.ShouldBe((int)HttpStatusCode.Forbidden, rawPath);
+        withCookie.Body.ShouldBeEmpty(rawPath);
+        withToken.Status.ShouldBe((int)HttpStatusCode.Forbidden, rawPath);
+        withToken.Body.ShouldBeEmpty(rawPath);
     }
 
     [Test]
@@ -226,6 +267,15 @@ public class VaultRequestGuardTests
             var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(data => data.Policy).ToList();
             policies.ShouldBe([DevicePolicyName], ignoreOrder: false, endpoint.RoutePattern.RawText);
         }
+    }
+
+    private async Task<string> OwnerCookieAsync()
+    {
+        using var owner = await _factory.CreateSignedInClientAsync();
+        using var client = _factory.CreateGuardedClient();
+        var response = await client.PostAsJsonAsync(LoginPath, new { password = DistillApiFactory.TestOwnerPassword });
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return response.Headers.GetValues(HeaderNames.SetCookie).Single().Split(CookieAttributeSeparator)[0];
     }
 
     private static HttpRequestMessage CrossSite(HttpRequestMessage request)
