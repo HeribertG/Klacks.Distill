@@ -130,16 +130,31 @@ public class MicrosoftGraphTokenResolverTests
         await _tokenClient.DidNotReceiveWithAnyArgs().RefreshForGraphAsync(default!, default);
     }
 
-    [TestCase(MicrosoftTokenRefreshKind.Failed)]
-    [TestCase(MicrosoftTokenRefreshKind.ClientRejected)]
-    public async Task A_failed_refresh_is_unavailable_and_changes_nothing(MicrosoftTokenRefreshKind kind)
+    [TestCase(MicrosoftTokenRefreshKind.Failed, GraphTokenStatus.Unavailable)]
+    [TestCase(MicrosoftTokenRefreshKind.ClientRejected, GraphTokenStatus.AppRejected)]
+    public async Task A_failed_refresh_says_why_and_changes_nothing(MicrosoftTokenRefreshKind kind, GraphTokenStatus expected)
     {
         var account = await AddAsync(MailOpenLinkState.Enabled);
         GraphRefreshAnswers(MicrosoftTokenRefreshResult.Of(kind));
 
-        (await _resolver.ResolveAsync(account, CancellationToken.None)).Status.ShouldBe(GraphTokenStatus.Unavailable);
+        (await _resolver.ResolveAsync(account, CancellationToken.None)).Status.ShouldBe(expected);
         _repository.Read(account.Id).MailOpenLinkState.ShouldBe(MailOpenLinkState.Enabled);
+        _repository.Read(account.Id).NeedsSignIn.ShouldBeFalse();
         _protector.Unprotect(_repository.Read(account.Id).ProtectedSecret).ShouldBe(RefreshToken);
+        _graphCache.TryGet(account.Id).ShouldBeNull();
+        LogShowsNoToken();
+    }
+
+    [Test]
+    public async Task A_rejected_application_id_is_asked_again_at_the_next_open_and_works_once_the_id_is_right()
+    {
+        var account = await AddAsync(MailOpenLinkState.Enabled);
+        GraphRefreshAnswers(MicrosoftTokenRefreshResult.Of(MicrosoftTokenRefreshKind.ClientRejected));
+        (await _resolver.ResolveAsync(account, CancellationToken.None)).Status.ShouldBe(GraphTokenStatus.AppRejected);
+
+        GraphRefreshAnswers(MicrosoftTokenRefreshResult.Refreshed(new MicrosoftTokens(GraphAccessToken, RefreshToken, TokenLifetimeSeconds)));
+
+        (await _resolver.ResolveAsync(account, CancellationToken.None)).Status.ShouldBe(GraphTokenStatus.Resolved);
     }
 
     [Test]

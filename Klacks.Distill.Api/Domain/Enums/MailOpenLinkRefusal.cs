@@ -19,4 +19,5 @@ public enum MailOpenLinkRefusal
     GraphThrottled = 8,
     MicrosoftUnavailable = 9,
     MicrosoftAnswerRefused = 10,
+    MicrosoftAppRejected = 11,
 }

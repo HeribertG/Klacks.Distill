@@ -57,6 +57,7 @@ public class NotesControllerOpenLinkStatusTests
             [MailOpenLinkRefusal.GraphThrottled] = TooManyRequests,
             [MailOpenLinkRefusal.MicrosoftUnavailable] = BadGateway,
             [MailOpenLinkRefusal.MicrosoftAnswerRefused] = BadGateway,
+            [MailOpenLinkRefusal.MicrosoftAppRejected] = FailedDependency,
         };
         var actual = new Dictionary<MailOpenLinkRefusal, int>();
 

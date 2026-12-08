@@ -87,7 +87,7 @@ public sealed class NotesController(IMediator mediator) : ControllerBase
     /// <response code="410">Kind <c>MessageGone</c>: Microsoft found no mail with this Message-ID.</response>
     /// <response code="412">Kind <c>OpenLinksNotSetUp</c> or <c>OpenLinksNeedRenewal</c>.</response>
     /// <response code="422">Kind <c>NoOpenLink</c> (nothing can be offered for this mail) or <c>NotMailNote</c>.</response>
-    /// <response code="424">Kind <c>MailboxNeedsSignIn</c> or <c>MicrosoftNotConfigured</c>.</response>
+    /// <response code="424">Kind <c>MailboxNeedsSignIn</c>, <c>MicrosoftNotConfigured</c> or <c>MicrosoftAppRejected</c> (Microsoft rejected the application id; the mailbox's sign-in is untouched).</response>
     /// <response code="429">Kind <c>GraphThrottled</c>; header <c>Retry-After</c> (1 to 3600 seconds) when known.</response>
     /// <response code="502">Kind <c>MicrosoftUnavailable</c> or <c>MicrosoftAnswerRefused</c>.</response>
     [HttpPost("{messageRefId:guid}/open-link")]
@@ -110,7 +110,8 @@ public sealed class NotesController(IMediator mediator) : ControllerBase
             MailOpenLinkRefusal.MessageGone => StatusCodes.Status410Gone,
             MailOpenLinkRefusal.Ambiguous => StatusCodes.Status409Conflict,
             MailOpenLinkRefusal.OpenLinksNotSetUp or MailOpenLinkRefusal.OpenLinksNeedRenewal => StatusCodes.Status412PreconditionFailed,
-            MailOpenLinkRefusal.MailboxNeedsSignIn or MailOpenLinkRefusal.MicrosoftNotConfigured => StatusCodes.Status424FailedDependency,
+            MailOpenLinkRefusal.MailboxNeedsSignIn or MailOpenLinkRefusal.MicrosoftNotConfigured or MailOpenLinkRefusal.MicrosoftAppRejected =>
+                StatusCodes.Status424FailedDependency,
             MailOpenLinkRefusal.NoOpenLink or MailOpenLinkRefusal.NotMailNote => StatusCodes.Status422UnprocessableEntity,
             MailOpenLinkRefusal.GraphThrottled => StatusCodes.Status429TooManyRequests,
             MailOpenLinkRefusal.MicrosoftUnavailable or MailOpenLinkRefusal.MicrosoftAnswerRefused => StatusCodes.Status502BadGateway,

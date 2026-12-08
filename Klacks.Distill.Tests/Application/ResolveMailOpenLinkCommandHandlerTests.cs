@@ -217,6 +217,7 @@ public class ResolveMailOpenLinkCommandHandlerTests
     [TestCase(GraphTokenStatus.SignInRequired, MailOpenLinkRefusal.MailboxNeedsSignIn)]
     [TestCase(GraphTokenStatus.NotConfigured, MailOpenLinkRefusal.MicrosoftNotConfigured)]
     [TestCase(GraphTokenStatus.Unavailable, MailOpenLinkRefusal.MicrosoftUnavailable)]
+    [TestCase(GraphTokenStatus.AppRejected, MailOpenLinkRefusal.MicrosoftAppRejected)]
     public async Task Without_a_graph_token_graph_is_not_asked(GraphTokenStatus status, MailOpenLinkRefusal expected)
     {
         _graphTokens.ResolveAsync(_account, Arg.Any<CancellationToken>()).Returns(GraphTokenResolution.Unresolved(status));

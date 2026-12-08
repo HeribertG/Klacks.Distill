@@ -115,6 +115,7 @@ public sealed class ResolveMailOpenLinkCommandHandler(
                 GraphTokenStatus.NeedsRenewal => MailOpenLinkRefusal.OpenLinksNeedRenewal,
                 GraphTokenStatus.SignInRequired => MailOpenLinkRefusal.MailboxNeedsSignIn,
                 GraphTokenStatus.NotConfigured => MailOpenLinkRefusal.MicrosoftNotConfigured,
+                GraphTokenStatus.AppRejected => MailOpenLinkRefusal.MicrosoftAppRejected,
                 _ => MailOpenLinkRefusal.MicrosoftUnavailable,
             });
         }

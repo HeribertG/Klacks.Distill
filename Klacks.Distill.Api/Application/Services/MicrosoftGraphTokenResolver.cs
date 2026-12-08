@@ -128,6 +128,12 @@ public sealed class MicrosoftGraphTokenResolver(
             return GraphTokenResolution.Unresolved(GraphTokenStatus.NeedsRenewal);
         }
 
+        if (refreshed.Kind == MicrosoftTokenRefreshKind.ClientRejected)
+        {
+            logger.LogWarning("Microsoft rejected the application id when a Graph token was asked for source account {AccountId}", accountId);
+            return GraphTokenResolution.Unresolved(GraphTokenStatus.AppRejected);
+        }
+
         if (refreshed.Kind != MicrosoftTokenRefreshKind.Refreshed || refreshed.Tokens is not { } tokens)
         {
             logger.LogWarning("The Microsoft sign-in service could not give a Graph token for source account {AccountId}", accountId);

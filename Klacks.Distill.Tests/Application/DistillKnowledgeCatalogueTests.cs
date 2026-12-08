@@ -584,6 +584,15 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_microsoft_nugget_says_a_rejected_application_id_also_shows_when_a_mail_is_opened()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.MicrosoftMailbox);
+
+        text.ShouldContain("three places");
+        text.ShouldContain("opens a mail from a note");
+    }
+
+    [Test]
     public void The_sources_nugget_points_to_the_built_in_microsoft_sign_in()
     {
         _knowledge.Read(DistillKnowledgeTopic.Sources).ShouldContain("the Microsoft sign-in that is built into Distill");
