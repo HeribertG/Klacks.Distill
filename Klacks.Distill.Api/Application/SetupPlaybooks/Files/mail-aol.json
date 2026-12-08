@@ -18,12 +18,12 @@
       "de": "Deine Mail-Adresse bei AOL.",
       "en": "Your mail address at AOL.",
       "fr": "Votre adresse e-mail chez AOL.",
-      "it": "Il tuo indirizzo mail presso AOL."
+      "it": "Il tuo indirizzo email presso AOL."
     },
     {
       "de": "Nach bisherigem Stand ein App-Passwort von AOL, nicht dein normales AOL-Passwort. Distill konnte das nicht prüfen; schau in die Anleitung von AOL.",
-      "en": "As far as known an app password from AOL, not your normal AOL password. Distill could not check this; look into AOL's guide.",
-      "fr": "En l'état des connaissances, un mot de passe d'application d'AOL, pas votre mot de passe AOL habituel. Distill n'a pas pu le vérifier. Consultez le guide d'AOL.",
+      "en": "As far as is known an app password from AOL, not your normal AOL password. Distill could not check this; check AOL's guide.",
+      "fr": "En l'état actuel des connaissances, un mot de passe d'application d'AOL, pas votre mot de passe AOL habituel. Distill n'a pas pu le vérifier. Consultez le guide d'AOL.",
       "it": "Per quanto noto una password per le app di AOL, non la tua normale password AOL. Distill non ha potuto verificarlo; consulta la guida di AOL."
     }
   ],
@@ -38,10 +38,10 @@
         "it": "Inserisci l'indirizzo"
       },
       "text": {
-        "de": "Gib deine Mail-Adresse ein. Distill erkennt daran den Anbieter und schlägt die Einstellungen vor.",
-        "en": "Type your mail address. Distill recognises the provider from it and proposes the settings.",
-        "fr": "Saisissez votre adresse e-mail. Distill reconnaît ainsi le fournisseur et propose les réglages.",
-        "it": "Inserisci il tuo indirizzo mail. Distill riconosce così il provider e propone le impostazioni."
+        "de": "Gib deine Mail-Adresse ein. Distill versucht, daran den Anbieter zu erkennen, und schlägt die Einstellungen vor.",
+        "en": "Type your mail address. Distill tries to recognise the provider from it and proposes the settings.",
+        "fr": "Saisissez votre adresse e-mail. Distill essaie ainsi de reconnaître le fournisseur et propose les paramètres.",
+        "it": "Inserisci il tuo indirizzo email. Distill prova così a riconoscere il provider e propone le impostazioni."
       },
       "why": {
         "de": "So musst du keine Server-Namen kennen.",
@@ -60,16 +60,16 @@
         "it": "Controlla il server e inserisci la password"
       },
       "text": {
-        "de": "Distill kennt diesen Anbieter nicht und hat den Server aus deiner Adresse abgeleitet. Vergleich ihn mit der Anleitung deines Anbieters (Stichwort IMAP) und gib dann das Passwort ein. Das Passwort tippst nur du ein; der Assistent sieht es nie.",
-        "en": "Distill does not know this provider and derived the server from your address. Compare it with your provider's guide (keyword IMAP), then enter the password. Only you type the password; the assistant never sees it.",
-        "fr": "Distill ne connaît pas ce fournisseur et a déduit le serveur de votre adresse. Comparez-le avec le guide de votre fournisseur (mot-clé IMAP), puis saisissez le mot de passe. Vous seul saisissez le mot de passe, l'assistant ne le voit jamais.",
-        "it": "Distill non conosce questo provider e ha ricavato il server dal tuo indirizzo. Confrontalo con la guida del tuo provider (parola chiave IMAP), poi inserisci la password. La password la inserisci solo tu; l'assistente non la vede mai."
+        "de": "Für AOL hat Distill keinen geprüften Server und hat ihn aus deiner Adresse abgeleitet. Vergleich ihn mit der Anleitung von AOL (Stichwort IMAP) und gib dann das Passwort ein. Das Passwort tippst nur du ein; der Assistent sieht es nie.",
+        "en": "Distill has no verified server for AOL and derived it from your address. Compare it with AOL's guide (keyword IMAP), then enter the password. Only you type the password; the assistant never sees it.",
+        "fr": "Distill n'a pas de serveur vérifié pour AOL et l'a déduit de votre adresse. Comparez-le avec le guide d'AOL (mot-clé IMAP), puis saisissez le mot de passe. Vous seul saisissez le mot de passe, l'assistant ne le voit jamais.",
+        "it": "Per AOL Distill non ha un server verificato e lo ha ricavato dal tuo indirizzo. Confrontalo con la guida di AOL (parola chiave IMAP), poi inserisci la password. La password la inserisci solo tu; l'assistente non la vede mai."
       },
       "why": {
-        "de": "Ein falscher Server ist bei unbekannten Anbietern der häufigste Grund, warum es nicht klappt.",
-        "en": "With unknown providers a wrong server is the most frequent reason why it does not work.",
-        "fr": "Avec un fournisseur inconnu, un mauvais serveur est la cause la plus fréquente d'échec.",
-        "it": "Con i provider sconosciuti un server sbagliato è il motivo più frequente per cui non funziona."
+        "de": "Ein falscher Server ist der häufigste Grund, warum es nicht klappt.",
+        "en": "A wrong server is the most frequent reason why it does not work.",
+        "fr": "Un mauvais serveur est la cause la plus fréquente d'échec.",
+        "it": "Un server sbagliato è il motivo più frequente per cui non funziona."
       }
     },
     {
@@ -88,10 +88,10 @@
         "it": "Distill ora accede una volta alla casella e controlla di poterla leggere."
       },
       "why": {
-        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Lauf.",
-        "en": "This way you see at once whether everything is right, not only at the next run.",
-        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement au prochain passage.",
-        "it": "Così vedi subito se è tutto giusto, e non solo alla prossima esecuzione."
+        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Abruf.",
+        "en": "This way you see at once whether everything is right, not only at the next pass.",
+        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement à la prochaine relève.",
+        "it": "Così vedi subito se è tutto giusto, e non solo al prossimo recupero."
       }
     }
   ],
@@ -100,15 +100,30 @@
       "error": "SourceConnectionTestKind.AuthenticationFailed",
       "explain": {
         "de": "AOL hat die Anmeldung abgelehnt. Meist wurde nicht das unter «Bereithalten» genannte Passwort eingegeben.",
-        "en": "AOL rejected the sign-in. Usually the password named under \"Have ready\" was not the one entered.",
+        "en": "AOL rejected the sign-in. Usually the password entered was not the one named under \"Have ready\".",
         "fr": "AOL a refusé la connexion. Le plus souvent, le mot de passe saisi n'était pas celui indiqué sous « À préparer ».",
         "it": "AOL ha rifiutato l'accesso. Di solito non è stata inserita la password indicata in «Da tenere pronto»."
       },
       "next": {
         "de": "Lies «Bereithalten» noch einmal, besorg dir genau dieses Passwort beim Anbieter und gib es hier neu ein.",
-        "en": "Read \"Have ready\" once more, get exactly that password at the provider and enter it here again.",
+        "en": "Read \"Have ready\" once more, get exactly that password from the provider and enter it here again.",
         "fr": "Relisez « À préparer », procurez-vous exactement ce mot de passe chez le fournisseur et saisissez-le de nouveau ici.",
         "it": "Rileggi «Da tenere pronto», procurati esattamente quella password presso il provider e inseriscila di nuovo qui."
+      }
+    },
+    {
+      "error": "SourceConnectionTestKind.ServerUnreachable",
+      "explain": {
+        "de": "Distill erreicht den Server nicht. Der für AOL abgeleitete Server-Name ist nicht geprüft und kann falsch sein.",
+        "en": "Distill cannot reach the server. The server name derived for AOL is not verified and can be wrong.",
+        "fr": "Distill n'atteint pas le serveur. Le nom de serveur déduit pour AOL n'est pas vérifié et peut être faux.",
+        "it": "Distill non raggiunge il server. Il nome del server ricavato per AOL non è verificato e può essere sbagliato."
+      },
+      "next": {
+        "de": "Such in der Anleitung von AOL den IMAP-Server und trag ihn im Dialog ein.",
+        "en": "Look up the IMAP server in AOL's guide and enter it in the dialog.",
+        "fr": "Cherchez le serveur IMAP dans le guide d'AOL et saisissez-le dans le dialogue.",
+        "it": "Cerca il server IMAP nella guida di AOL e inseriscilo nel dialogo."
       }
     }
   ],

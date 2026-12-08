@@ -8,7 +8,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 
 /// <summary>
 /// The setup playbooks, read once from the files embedded in the assembly. Every member of a file is required: an unknown member, a
-/// missing one or a null text stops the start and names the file, so a broken playbook never ships.
+/// missing one, a null text or a number in place of an enum name fails the reading and names the file. The catalogue is built at its
+/// first use and in <c>SetupPlaybookCatalogueGuardTests</c>, so a broken playbook fails the tests before it ships.
 /// </summary>
 public sealed class SetupPlaybookCatalogue
 {
@@ -17,7 +18,7 @@ public sealed class SetupPlaybookCatalogue
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true,
         RespectNullableAnnotations = true,
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) },
     };
 
     private readonly Dictionary<string, SetupPlaybook> _byKey = new(StringComparer.Ordinal);
@@ -57,7 +58,7 @@ public sealed class SetupPlaybookCatalogue
     public IReadOnlyList<SetupPlaybook> PickableOf(SourceKind kind) =>
         [.. All.Where(playbook => playbook.Kind == kind && playbook.Pickable)];
 
-    private static SetupPlaybook Read(Stream stream, string name)
+    internal static SetupPlaybook Read(Stream stream, string name)
     {
         try
         {

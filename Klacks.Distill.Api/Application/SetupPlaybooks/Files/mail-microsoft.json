@@ -16,7 +16,7 @@
       "de": "Deine Mail-Adresse bei Microsoft. Ein Passwort brauchst du in Distill nicht.",
       "en": "Your mail address at Microsoft. You need no password in Distill.",
       "fr": "Votre adresse e-mail chez Microsoft. Aucun mot de passe n'est nécessaire dans Distill.",
-      "it": "Il tuo indirizzo mail presso Microsoft. In Distill non ti serve una password."
+      "it": "Il tuo indirizzo email presso Microsoft. In Distill non ti serve una password."
     },
     {
       "de": "Ein Gerät mit Browser, auf dem du dich bei Microsoft anmelden kannst (dieses hier genügt).",
@@ -36,10 +36,10 @@
         "it": "Inserisci l'indirizzo"
       },
       "text": {
-        "de": "Gib deine Mail-Adresse ein. Distill erkennt daran den Anbieter und schlägt die Einstellungen vor.",
-        "en": "Type your mail address. Distill recognises the provider from it and proposes the settings.",
-        "fr": "Saisissez votre adresse e-mail. Distill reconnaît ainsi le fournisseur et propose les réglages.",
-        "it": "Inserisci il tuo indirizzo mail. Distill riconosce così il provider e propone le impostazioni."
+        "de": "Gib deine Mail-Adresse ein. Distill versucht, daran den Anbieter zu erkennen, und schlägt die Einstellungen vor.",
+        "en": "Type your mail address. Distill tries to recognise the provider from it and proposes the settings.",
+        "fr": "Saisissez votre adresse e-mail. Distill essaie ainsi de reconnaître le fournisseur et propose les paramètres.",
+        "it": "Inserisci il tuo indirizzo email. Distill prova così a riconoscere il provider e propone le impostazioni."
       },
       "why": {
         "de": "So musst du keine Server-Namen kennen.",
@@ -97,16 +97,31 @@
     {
       "error": "CompleteMicrosoftSignInResult.Declined",
       "explain": {
-        "de": "Bei Microsoft wurde die Zustimmung abgelehnt oder das Fenster geschlossen. Bei Firmen- oder Schulkonten erlaubt manche Organisation fremde Anwendungen erst, wenn ihre Verwaltung zugestimmt hat.",
-        "en": "At Microsoft the consent was declined or the window was closed. With company or school accounts some organisations allow outside applications only after their administration agreed.",
-        "fr": "Chez Microsoft, l'accord a été refusé ou la fenêtre a été fermée. Pour les comptes d'entreprise ou d'école, certaines organisations n'autorisent les applications externes qu'après l'accord de leur administration.",
-        "it": "Presso Microsoft il consenso è stato rifiutato o la finestra è stata chiusa. Per gli account aziendali o scolastici alcune organizzazioni consentono applicazioni esterne solo dopo l'approvazione della loro amministrazione."
+        "de": "Bei Microsoft wurde die Zustimmung abgelehnt.",
+        "en": "At Microsoft the consent was declined.",
+        "fr": "Chez Microsoft, l'accord a été refusé.",
+        "it": "Presso Microsoft il consenso è stato rifiutato."
       },
       "next": {
-        "de": "Starte die Anmeldung neu und stimme bei Microsoft zu. Sagt Microsoft, dass eine Verwaltung zustimmen muss, kann nur sie das freigeben.",
-        "en": "Start the sign-in again and agree at Microsoft. If Microsoft says that an administration has to agree, only it can release this.",
-        "fr": "Relancez la connexion et acceptez chez Microsoft. Si Microsoft indique qu'une administration doit donner son accord, elle seule peut le faire.",
-        "it": "Avvia di nuovo l'accesso e acconsenti presso Microsoft. Se Microsoft dice che deve approvare un'amministrazione, solo lei può farlo."
+        "de": "Starte die Anmeldung neu und stimme bei Microsoft zu. Sagt Microsoft, dass ein Administrator zustimmen muss, kann nur er das freigeben.",
+        "en": "Start the sign-in again and agree at Microsoft. If Microsoft says that an administrator has to agree, only the administrator can do that.",
+        "fr": "Relancez la connexion et acceptez chez Microsoft. Si Microsoft indique qu'un administrateur doit donner son accord, lui seul peut le faire.",
+        "it": "Avvia di nuovo l'accesso e acconsenti presso Microsoft. Se Microsoft dice che deve approvare un amministratore, può farlo solo lui."
+      }
+    },
+    {
+      "error": "CompleteMicrosoftSignInResult.Expired",
+      "explain": {
+        "de": "Der Code ist abgelaufen, bevor die Anmeldung bei Microsoft fertig war, zum Beispiel weil das Fenster geschlossen wurde. Bei Firmen- oder Schulkonten erlaubt manche Organisation fremde Anwendungen erst, wenn ihr Administrator zugestimmt hat.",
+        "en": "The code expired before the sign-in at Microsoft was finished, for example because the window was closed. With work or school accounts some organisations allow outside applications only after their administrator has agreed.",
+        "fr": "Le code a expiré avant la fin de la connexion à Microsoft, par exemple parce que la fenêtre a été fermée. Pour les comptes professionnels ou scolaires, certaines organisations n'autorisent les applications externes qu'après l'accord de leur administrateur.",
+        "it": "Il codice è scaduto prima che l'accesso a Microsoft fosse completato, per esempio perché la finestra è stata chiusa. Per gli account aziendali o scolastici alcune organizzazioni consentono applicazioni esterne solo dopo l'approvazione del loro amministratore."
+      },
+      "next": {
+        "de": "Starte die Anmeldung neu und schliess sie bei Microsoft ab, solange der Code gilt. Sagt Microsoft, dass ein Administrator zustimmen muss, kann nur er das freigeben.",
+        "en": "Start the sign-in again and finish it at Microsoft while the code is valid. If Microsoft says that an administrator has to agree, only the administrator can do that.",
+        "fr": "Relancez la connexion et terminez-la chez Microsoft tant que le code est valable. Si Microsoft indique qu'un administrateur doit donner son accord, lui seul peut le faire.",
+        "it": "Avvia di nuovo l'accesso e completalo presso Microsoft finché il codice è valido. Se Microsoft dice che deve approvare un amministratore, può farlo solo lui."
       }
     }
   ],

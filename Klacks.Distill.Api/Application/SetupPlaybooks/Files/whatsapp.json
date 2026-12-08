@@ -38,8 +38,8 @@
       "why": {
         "de": "Distill wird als weiteres Gerät an dein Konto gehängt, so wie ein zweites Handy oder ein Computer.",
         "en": "Distill is attached to your account as a further device, like a second phone or a computer.",
-        "fr": "Distill est rattaché à votre compte comme un appareil supplémentaire, comme un second téléphone ou un ordinateur.",
-        "it": "Distill viene collegato al tuo account come un ulteriore dispositivo, come un secondo telefono o un computer."
+        "fr": "Distill est rattaché à votre compte en tant qu'appareil supplémentaire, comme un second téléphone ou un ordinateur.",
+        "it": "Distill viene collegato al tuo account come ulteriore dispositivo, al pari di un secondo telefono o di un computer."
       }
     },
     {
@@ -52,10 +52,10 @@
         "it": "Conferma sul telefono"
       },
       "text": {
-        "de": "Öffne die App auf deinem Handy und bestätige dort die Verknüpfung, die Distill anzeigt. Distill wartet, bis das Handy geantwortet hat.",
-        "en": "Open the app on your phone and confirm there the link that Distill shows. Distill waits until the phone has answered.",
-        "fr": "Ouvrez l'application sur votre téléphone et confirmez-y la liaison affichée par Distill. Distill attend la réponse du téléphone.",
-        "it": "Apri l'app sul telefono e conferma lì il collegamento mostrato da Distill. Distill attende la risposta del telefono."
+        "de": "Öffne die App auf deinem Handy, scanne dort den QR-Code, den Distill anzeigt, und bestätige die Verknüpfung. Distill wartet, bis das Handy geantwortet hat.",
+        "en": "Open the app on your phone, scan the QR code that Distill shows, and confirm the link there. Distill waits until the phone has answered.",
+        "fr": "Ouvrez l'application sur votre téléphone, scannez le code QR affiché par Distill et confirmez-y la liaison. Distill attend la réponse du téléphone.",
+        "it": "Apri l'app sul telefono, scansiona il codice QR mostrato da Distill e conferma lì il collegamento. Distill attende la risposta del telefono."
       },
       "why": {
         "de": "Nur du kannst am Handy zustimmen. So hängt niemand anderes ein Gerät an dein Konto.",

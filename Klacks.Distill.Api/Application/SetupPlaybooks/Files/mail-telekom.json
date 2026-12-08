@@ -18,13 +18,13 @@
       "de": "Deine Mail-Adresse bei Telekom Mail.",
       "en": "Your mail address at Telekom Mail.",
       "fr": "Votre adresse e-mail chez Telekom Mail.",
-      "it": "Il tuo indirizzo mail presso Telekom Mail."
+      "it": "Il tuo indirizzo email presso Telekom Mail."
     },
     {
-      "de": "Das «Passwort für E-Mail-Programme» der Telekom, nicht das Passwort deines Telekom-Logins.",
-      "en": "Telekom's \"Passwort für E-Mail-Programme\" (password for mail programs), not the password of your Telekom login.",
-      "fr": "Le « Passwort für E-Mail-Programme » de Telekom (mot de passe pour logiciels de messagerie), pas le mot de passe de votre login Telekom.",
-      "it": "La «Passwort für E-Mail-Programme» di Telekom (password per i programmi di posta), non la password del tuo login Telekom."
+      "de": "Nach bisherigem Stand das «Passwort für E-Mail-Programme» der Telekom, nicht das Passwort deines Telekom-Logins. Distill konnte das nicht prüfen; prüf das bei der Telekom.",
+      "en": "As far as is known Telekom's \"Passwort für E-Mail-Programme\" (password for mail programs), not the password of your Telekom login. Distill could not check this; check it at Telekom.",
+      "fr": "En l'état actuel des connaissances, le « Passwort für E-Mail-Programme » de Telekom (mot de passe pour logiciels de messagerie), pas le mot de passe de votre login Telekom. Distill n'a pas pu le vérifier. Vérifiez-le chez Telekom.",
+      "it": "Per quanto noto la «Passwort für E-Mail-Programme» di Telekom (password per i programmi di posta), non la password del tuo login Telekom. Distill non ha potuto verificarlo; verificalo presso Telekom."
     }
   ],
   "steps": [
@@ -38,10 +38,10 @@
         "it": "Inserisci l'indirizzo"
       },
       "text": {
-        "de": "Gib deine Mail-Adresse ein. Distill erkennt daran den Anbieter und schlägt die Einstellungen vor.",
-        "en": "Type your mail address. Distill recognises the provider from it and proposes the settings.",
-        "fr": "Saisissez votre adresse e-mail. Distill reconnaît ainsi le fournisseur et propose les réglages.",
-        "it": "Inserisci il tuo indirizzo mail. Distill riconosce così il provider e propone le impostazioni."
+        "de": "Gib deine Mail-Adresse ein. Distill versucht, daran den Anbieter zu erkennen, und schlägt die Einstellungen vor.",
+        "en": "Type your mail address. Distill tries to recognise the provider from it and proposes the settings.",
+        "fr": "Saisissez votre adresse e-mail. Distill essaie ainsi de reconnaître le fournisseur et propose les paramètres.",
+        "it": "Inserisci il tuo indirizzo email. Distill prova così a riconoscere il provider e propone le impostazioni."
       },
       "why": {
         "de": "So musst du keine Server-Namen kennen.",
@@ -88,10 +88,10 @@
         "it": "Distill ora accede una volta alla casella e controlla di poterla leggere."
       },
       "why": {
-        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Lauf.",
-        "en": "This way you see at once whether everything is right, not only at the next run.",
-        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement au prochain passage.",
-        "it": "Così vedi subito se è tutto giusto, e non solo alla prossima esecuzione."
+        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Abruf.",
+        "en": "This way you see at once whether everything is right, not only at the next pass.",
+        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement à la prochaine relève.",
+        "it": "Così vedi subito se è tutto giusto, e non solo al prossimo recupero."
       }
     }
   ],
@@ -100,13 +100,13 @@
       "error": "SourceConnectionTestKind.AuthenticationFailed",
       "explain": {
         "de": "Telekom Mail hat die Anmeldung abgelehnt. Meist wurde nicht das unter «Bereithalten» genannte Passwort eingegeben.",
-        "en": "Telekom Mail rejected the sign-in. Usually the password named under \"Have ready\" was not the one entered.",
+        "en": "Telekom Mail rejected the sign-in. Usually the password entered was not the one named under \"Have ready\".",
         "fr": "Telekom Mail a refusé la connexion. Le plus souvent, le mot de passe saisi n'était pas celui indiqué sous « À préparer ».",
         "it": "Telekom Mail ha rifiutato l'accesso. Di solito non è stata inserita la password indicata in «Da tenere pronto»."
       },
       "next": {
         "de": "Lies «Bereithalten» noch einmal, besorg dir genau dieses Passwort beim Anbieter und gib es hier neu ein.",
-        "en": "Read \"Have ready\" once more, get exactly that password at the provider and enter it here again.",
+        "en": "Read \"Have ready\" once more, get exactly that password from the provider and enter it here again.",
         "fr": "Relisez « À préparer », procurez-vous exactement ce mot de passe chez le fournisseur et saisissez-le de nouveau ici.",
         "it": "Rileggi «Da tenere pronto», procurati esattamente quella password presso il provider e inseriscila di nuovo qui."
       }

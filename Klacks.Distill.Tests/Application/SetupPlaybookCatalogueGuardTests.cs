@@ -11,7 +11,7 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The setup playbooks as shipped data: one default playbook per source kind, every text in four languages, unique keys that are the
-/// file names, steps a run can follow, and facts that name their source and the day they were checked. For mail there is one playbook
+/// file names, steps a run can follow (no signal finishes two of them), and facts that name their source and the day they were checked. For mail there is one playbook
 /// per provider of the specification and per provider the proposal service knows; only HostPoint is offered as a pick.
 /// </summary>
 [TestFixture]
@@ -122,8 +122,23 @@ public partial class SetupPlaybookCatalogueGuardTests
             return;
         }
 
+        playbook.Steps.Count.ShouldBeGreaterThan(1);
         playbook.Steps[0].Id.ShouldBe(FirstMailStep);
         playbook.Steps[0].DoneOn.ShouldBe(SetupSignalKind.ProviderRecognised);
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void No_signal_finishes_two_steps_of_a_playbook(SetupPlaybook playbook)
+    {
+        playbook.Steps.ShouldAllBe(step => Enum.IsDefined(step.DoneOn));
+        playbook.Steps.Select(step => step.DoneOn).Distinct().Count().ShouldBe(playbook.Steps.Count);
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void Provider_names_and_domains_are_written_out_and_domains_are_lower_case(SetupPlaybook playbook)
+    {
+        playbook.ProviderNames.ShouldAllBe(name => !string.IsNullOrWhiteSpace(name));
+        playbook.Domains.ShouldAllBe(domain => !string.IsNullOrWhiteSpace(domain) && domain == domain.ToLowerInvariant());
     }
 
     [TestCaseSource(nameof(Playbooks))]
@@ -190,6 +205,15 @@ public partial class SetupPlaybookCatalogueGuardTests
         }
 
         Catalogue.Get(key).Facts.ShouldNotBeEmpty();
+    }
+
+    [TestCaseSource(nameof(SpecProviders))]
+    public void Every_provider_playbook_can_be_reached_by_name_by_domain_or_as_a_pick(string key)
+    {
+        var playbook = Catalogue.Get(key);
+
+        (key == SetupPlaybookKeys.MailMicrosoft || playbook.ProviderNames.Count > 0 || playbook.Domains.Count > 0 || playbook.Pickable)
+            .ShouldBeTrue();
     }
 
     [Test]

@@ -16,12 +16,12 @@
       "de": "Deine Mail-Adresse und das Passwort des Postfachs.",
       "en": "Your mail address and the password of the mailbox.",
       "fr": "Votre adresse e-mail et le mot de passe de la boîte.",
-      "it": "Il tuo indirizzo mail e la password della casella."
+      "it": "Il tuo indirizzo email e la password della casella."
     },
     {
       "de": "Falls dein Anbieter für Mail-Programme ein eigenes Passwort verlangt (oft «App-Passwort» genannt): dieses Passwort.",
-      "en": "If your provider demands a separate password for mail programs (often called an app password): that password.",
-      "fr": "Si votre fournisseur exige un mot de passe distinct pour les logiciels de messagerie (souvent appelé mot de passe d'application), ce mot de passe.",
+      "en": "If your provider requires a separate password for mail programs (often called an app password): that password.",
+      "fr": "Le mot de passe distinct pour les logiciels de messagerie (souvent appelé mot de passe d'application), si votre fournisseur en exige un.",
       "it": "Se il tuo provider richiede una password separata per i programmi di posta (spesso chiamata password per le app): quella password."
     }
   ],
@@ -36,10 +36,10 @@
         "it": "Inserisci l'indirizzo"
       },
       "text": {
-        "de": "Gib deine Mail-Adresse ein. Distill erkennt daran den Anbieter und schlägt die Einstellungen vor.",
-        "en": "Type your mail address. Distill recognises the provider from it and proposes the settings.",
-        "fr": "Saisissez votre adresse e-mail. Distill reconnaît ainsi le fournisseur et propose les réglages.",
-        "it": "Inserisci il tuo indirizzo mail. Distill riconosce così il provider e propone le impostazioni."
+        "de": "Gib deine Mail-Adresse ein. Distill versucht, daran den Anbieter zu erkennen, und schlägt die Einstellungen vor.",
+        "en": "Type your mail address. Distill tries to recognise the provider from it and proposes the settings.",
+        "fr": "Saisissez votre adresse e-mail. Distill essaie ainsi de reconnaître le fournisseur et propose les paramètres.",
+        "it": "Inserisci il tuo indirizzo email. Distill prova così a riconoscere il provider e propone le impostazioni."
       },
       "why": {
         "de": "So musst du keine Server-Namen kennen.",
@@ -86,10 +86,10 @@
         "it": "Distill ora accede una volta alla casella e controlla di poterla leggere."
       },
       "why": {
-        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Lauf.",
-        "en": "This way you see at once whether everything is right, not only at the next run.",
-        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement au prochain passage.",
-        "it": "Così vedi subito se è tutto giusto, e non solo alla prossima esecuzione."
+        "de": "So siehst du sofort, ob alles stimmt, und nicht erst beim nächsten Abruf.",
+        "en": "This way you see at once whether everything is right, not only at the next pass.",
+        "fr": "Ainsi, vous voyez tout de suite si tout est correct, et pas seulement à la prochaine relève.",
+        "it": "Così vedi subito se è tutto giusto, e non solo al prossimo recupero."
       }
     }
   ],
@@ -98,7 +98,7 @@
       "error": "SourceConnectionTestKind.AuthenticationFailed",
       "explain": {
         "de": "Der Anbieter hat die Anmeldung abgelehnt. Meist stimmt das Passwort nicht, oder der Anbieter verlangt für Mail-Programme ein eigenes Passwort.",
-        "en": "The provider rejected the sign-in. Usually the password is wrong, or the provider demands a separate password for mail programs.",
+        "en": "The provider rejected the sign-in. Usually the password is wrong, or the provider requires a separate password for mail programs.",
         "fr": "Le fournisseur a refusé la connexion. Le plus souvent, le mot de passe est faux, ou le fournisseur exige un mot de passe distinct pour les logiciels de messagerie.",
         "it": "Il provider ha rifiutato l'accesso. Di solito la password è sbagliata, oppure il provider richiede una password separata per i programmi di posta."
       },
