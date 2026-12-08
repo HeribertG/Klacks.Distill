@@ -431,7 +431,7 @@ describe('ProviderDiscoverDialogComponent', () => {
 
       http.expectNone({ method: 'POST', url: PROVIDERS_URL });
       expect(resultRows().map((row) => [textOf(row.querySelector('.name')), textOf(row.querySelector('.result-text'))])).toEqual([
-        ['A', 'Distill does not answer. Is the program still running (the start-distill.ps1 window)?'],
+        ['A', 'Distill does not answer. Is the program still running?'],
         ['B', 'not tried, Distill does not answer'],
         ['C', 'not tried, Distill does not answer'],
       ]);

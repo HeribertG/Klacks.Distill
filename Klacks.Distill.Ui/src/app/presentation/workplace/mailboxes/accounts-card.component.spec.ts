@@ -431,7 +431,7 @@ describe('AccountsCardComponent', () => {
       ['FolderNotFound', 'does not exist on the mail server'],
       ['Failed', 'The connection failed for another reason.'],
       ['SignInRequired', 'The Microsoft sign-in of this mailbox has expired.'],
-      ['SignInNotConfigured', '-MicrosoftEinrichten'],
+      ['SignInNotConfigured', 'The Microsoft sign-in is switched off on this installation'],
       ['SignInServiceUnreachable', "Microsoft's sign-in service cannot be reached right now."],
     ])('puts %s in plain words and marks it as not working', async (kind, text) => {
       await open();
@@ -763,7 +763,7 @@ describe('AccountsCardComponent', () => {
 
       expect(document.body.querySelector('ngb-modal-window')).toBeNull();
       expect(pageAlert()).toContain('Microsoft mailboxes do not accept a password in Distill');
-      expect(pageAlert()).toContain('start-distill.ps1 -MicrosoftEinrichten');
+      expect(pageAlert()).toContain('That sign-in is switched off on this installation. It is switched on under Settings › Accounts › "Advanced".');
       http.expectNone({ method: 'DELETE', url: '/api/source-accounts/p-1' });
       expect(rows().length).toBe(1);
     });

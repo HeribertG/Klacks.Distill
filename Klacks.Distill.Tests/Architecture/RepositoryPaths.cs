@@ -35,6 +35,15 @@ internal static class RepositoryPaths
 
     internal static string ShippedSettingsFile() => Path.Combine(ApiRoot(), "appsettings.json");
 
+    internal static IEnumerable<string> KnowledgeFiles() =>
+        Directory.EnumerateFiles(Path.Combine(ApiRoot(), "Application", "Assistant", "Knowledge"), "*.md");
+
+    internal static IEnumerable<string> PlaybookFiles()
+    {
+        var folder = Path.Combine(ApiRoot(), "Application", "SetupPlaybooks", "Files");
+        return Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.json") : [];
+    }
+
     private static IEnumerable<string> SourceFiles(string root) =>
         Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path

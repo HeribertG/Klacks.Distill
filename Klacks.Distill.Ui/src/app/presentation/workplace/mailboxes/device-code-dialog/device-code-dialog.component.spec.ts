@@ -131,7 +131,7 @@ describe('DeviceCodeDialogComponent', () => {
       http.expectOne(START_URL).flush(null, { status: 409, statusText: 'Conflict' });
       await settle(fixture);
 
-      expect(statusText()).toContain('an application id from Microsoft has to be entered once');
+      expect(statusText()).toContain('The Microsoft sign-in is switched off on this installation');
       expect(el('#device-code-restart')).toBeNull();
       expect(el('#device-code-value')).toBeNull();
     });

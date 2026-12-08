@@ -204,9 +204,8 @@ describe('MailboxAddDialogComponent', () => {
       proposalRequest().flush({ ...MICROSOFT, microsoftSignInConfigured: false });
       await settle(fixture);
 
-      expect(alertText()).toContain('an application id from Microsoft has to be entered once');
-      expect(alertText()).toContain('start-distill.ps1 -MicrosoftEinrichten');
-      expect(alertText()).toContain('section "Microsoft-Postfach"');
+      expect(alertText()).toContain('The Microsoft sign-in is switched off on this installation');
+      expect(alertText()).toContain('Settings › Accounts › "Advanced"');
       expect(activeModal.close).not.toHaveBeenCalled();
       expect(activeModal.dismiss).not.toHaveBeenCalled();
     });
@@ -310,7 +309,7 @@ describe('MailboxAddDialogComponent', () => {
 
       await click('#mailbox-add-microsoft-365');
 
-      expect(textOf(el('.microsoft-note'))).toContain('start-distill.ps1 -MicrosoftEinrichten');
+      expect(textOf(el('.microsoft-note'))).toContain('Settings › Accounts › "Advanced"');
       expect(activeModal.close).not.toHaveBeenCalled();
     });
   });
@@ -453,7 +452,7 @@ describe('MailboxAddDialogComponent', () => {
     it('does not offer the sign-in when it is not set up, and still no password step', async () => {
       await typeMicrosoftHost('outlook.office365.com', proposalOf({ microsoftSignInConfigured: false }));
 
-      expect(textOf(el('.microsoft-note'))).toContain('start-distill.ps1 -MicrosoftEinrichten');
+      expect(textOf(el('.microsoft-note'))).toContain('Settings › Accounts › "Advanced"');
       await click('#mailbox-add-microsoft-365');
       expect(activeModal.close).not.toHaveBeenCalled();
       expect(passwordField()).toBeNull();

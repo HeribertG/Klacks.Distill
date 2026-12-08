@@ -108,7 +108,7 @@ describe('ChannelSetupBubbleComponent', () => {
     view.set('selection');
     await render();
 
-    expect(textOf(items()[0].querySelector('.channel-limit'))).toContain('The Microsoft sign-in is not set up on this installation');
+    expect(textOf(items()[0].querySelector('.channel-limit'))).toContain('The Microsoft sign-in is switched off on this installation');
   });
 
   it('the mail route names the services from the server', async () => {
