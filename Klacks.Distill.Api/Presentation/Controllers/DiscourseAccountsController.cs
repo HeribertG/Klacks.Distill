@@ -4,6 +4,7 @@ using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -23,10 +24,11 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// Retry-After is at most <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
+/// <param name="recorder">Reports to the run of a setup playbook</param>
 [ApiController]
 [Route("api/discourse-accounts")]
 [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
-public sealed class DiscourseAccountsController(IMediator mediator) : ControllerBase
+public sealed class DiscourseAccountsController(IMediator mediator, ISetupPlaybookRecorder recorder) : ControllerBase
 {
     /// <response code="201">Started. Body: <c>authorisationId</c>, <c>userCode</c>, <c>activationUrl</c>, <c>expiresInSeconds</c>, <c>pollIntervalSeconds</c>.</response>
     /// <response code="400">Malformed body, a forum that is not an acceptable public host, or a given name that is empty after cleaning; nothing was sent.</response>
@@ -56,7 +58,17 @@ public sealed class DiscourseAccountsController(IMediator mediator) : Controller
     public async Task<IActionResult> Poll(Guid attemptId, CancellationToken cancellationToken)
     {
         var status = await mediator.Send(new PollDiscourseAuthorisationCommand(attemptId), cancellationToken);
-        return status is null ? NotFound() : Ok(status);
+        if (status is null)
+        {
+            return NotFound();
+        }
+
+        if (status.State == DiscourseWireWords.StateCreated)
+        {
+            recorder.AccountSaved(SourceKind.Discourse);
+        }
+
+        return Ok(status);
     }
 
     /// <response code="204">Cancelled, also when the attempt is unknown.</response>

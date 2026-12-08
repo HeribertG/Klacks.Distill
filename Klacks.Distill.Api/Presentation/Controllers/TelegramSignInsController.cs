@@ -4,6 +4,7 @@ using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
@@ -30,10 +31,11 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// and cancel never carry it.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
+/// <param name="recorder">Reports to the run of a setup playbook</param>
 [ApiController]
 [Route("api/telegram-sign-ins")]
 [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
-public sealed class TelegramSignInsController(IMediator mediator) : ControllerBase
+public sealed class TelegramSignInsController(IMediator mediator, ISetupPlaybookRecorder recorder) : ControllerBase
 {
     /// <response code="200">Code sent. Body: <c>signInId</c>, <c>codeDelivery</c>, <c>expiresUtc</c>, <c>resendAfterSeconds</c>. This route
     /// never answers 200 for a session Telegram signed in without a code: only the renewal route does.</response>
@@ -134,7 +136,7 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
 
     private IActionResult Submitted(SubmitTelegramSignInOutcome outcome) => outcome.Result switch
     {
-        SubmitTelegramSignInResult.Created => StatusCode(StatusCodes.Status201Created, outcome.Completed),
+        SubmitTelegramSignInResult.Created => AccountCreated(outcome),
         SubmitTelegramSignInResult.Renewed => Renewed(outcome),
         SubmitTelegramSignInResult.PasswordRequired => StatusCode(StatusCodes.Status202Accepted, new TelegramSignInNext(TelegramSignInNext.Password)),
         SubmitTelegramSignInResult.Refused => UnprocessableEntity(new TelegramSignInRefused(outcome.Refusal!.Value)),
@@ -146,6 +148,12 @@ public sealed class TelegramSignInsController(IMediator mediator) : ControllerBa
         SubmitTelegramSignInResult.SessionMayRemain => SessionMayRemain(),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
     };
+
+    private ObjectResult AccountCreated(SubmitTelegramSignInOutcome outcome)
+    {
+        recorder.AccountSaved(SourceKind.Telegram);
+        return StatusCode(StatusCodes.Status201Created, outcome.Completed);
+    }
 
     private IActionResult Stepped(SubmitTelegramSignInOutcome outcome)
     {

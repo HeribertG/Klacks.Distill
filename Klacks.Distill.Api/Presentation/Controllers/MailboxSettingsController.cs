@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,14 +13,21 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// is not a plain address with a valid domain. Sends nothing anywhere.
 /// </summary>
 /// <param name="mediator">Dispatches the query</param>
+/// <param name="recorder">Reports to the run of a setup playbook</param>
 [ApiController]
 [Route("api/mailbox-settings")]
-public sealed class MailboxSettingsController(IMediator mediator) : ControllerBase
+public sealed class MailboxSettingsController(IMediator mediator, ISetupPlaybookRecorder recorder) : ControllerBase
 {
     [HttpPost("proposal")]
     public async Task<ActionResult<MailboxProposal>> Propose([FromBody] MailboxProposalInput input, CancellationToken cancellationToken)
     {
         var proposal = await mediator.Send(new ProposeMailboxSettingsQuery(input.Address), cancellationToken);
-        return proposal is null ? BadRequest() : Ok(proposal);
+        if (proposal is null)
+        {
+            return BadRequest();
+        }
+
+        recorder.ProviderRecognised(proposal);
+        return Ok(proposal);
     }
 }

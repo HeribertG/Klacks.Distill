@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
@@ -21,10 +22,11 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// Step answer carries the link data. Cancel answers 204 or 404.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
+/// <param name="recorder">Reports to the run of a setup playbook</param>
 [ApiController]
 [Route("api/linked-device-links")]
 [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
-public sealed class LinkedDeviceLinksController(IMediator mediator) : ControllerBase
+public sealed class LinkedDeviceLinksController(IMediator mediator, ISetupPlaybookRecorder recorder) : ControllerBase
 {
     private const string HelperMissingKind = "HelperMissing";
     private const string HelperRejectedKind = "HelperRejected";
@@ -38,8 +40,12 @@ public sealed class LinkedDeviceLinksController(IMediator mediator) : Controller
     /// <response code="409">Body <c>{ kind: HelperMissing | HelperRejected, reason }</c>: the helper is not installed or not verified.</response>
     /// <response code="429">Body <c>{ kind: LinkPending }</c>: another link is running.</response>
     [HttpPost]
-    public async Task<IActionResult> Start([FromBody] StartLinkInput input, CancellationToken cancellationToken) =>
-        Answer(await mediator.Send(new StartLinkCommand(input), cancellationToken));
+    public async Task<IActionResult> Start([FromBody] StartLinkInput input, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(new StartLinkCommand(input), cancellationToken);
+        recorder.LinkStarted(outcome.Result);
+        return Answer(outcome);
+    }
 
     /// <response code="200">As for a start.</response>
     /// <response code="400">Malformed body, or body <c>{ kind: NotLinkedDeviceAccount }</c>.</response>
@@ -56,8 +62,17 @@ public sealed class LinkedDeviceLinksController(IMediator mediator) : Controller
     /// <c>accountId</c> and <c>renewed</c>) or Failed (with <c>reason</c>), and <c>expiresUtc</c>.</response>
     /// <response code="404">Unknown link, or one that ended more than a minute ago.</response>
     [HttpGet("{linkId:guid}")]
-    public async Task<ActionResult<LinkStatus>> Get(Guid linkId, CancellationToken cancellationToken) =>
-        await mediator.Send(new GetLinkQuery(linkId), cancellationToken) is { } status ? Ok(status) : NotFound();
+    public async Task<ActionResult<LinkStatus>> Get(Guid linkId, CancellationToken cancellationToken)
+    {
+        var status = await mediator.Send(new GetLinkQuery(linkId), cancellationToken);
+        if (status is null)
+        {
+            return NotFound();
+        }
+
+        recorder.LinkPolled(linkId, status.Phase, status.Reason);
+        return Ok(status);
+    }
 
     /// <response code="204">Cancelled, or ended already.</response>
     /// <response code="404">Unknown link.</response>

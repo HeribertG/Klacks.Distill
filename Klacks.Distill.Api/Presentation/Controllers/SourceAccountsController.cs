@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
@@ -30,9 +31,10 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// it is read.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
+/// <param name="recorder">Reports to the run of a setup playbook</param>
 [ApiController]
 [Route("api/source-accounts")]
-public sealed class SourceAccountsController(IMediator mediator) : ControllerBase
+public sealed class SourceAccountsController(IMediator mediator, ISetupPlaybookRecorder recorder) : ControllerBase
 {
     [HttpGet]
     public Task<List<SourceAccountSummary>> List(CancellationToken cancellationToken) =>
@@ -43,6 +45,11 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
     public async Task<ActionResult<Guid>> Create([FromBody] SourceAccountInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new CreateSourceAccountCommand(input), cancellationToken);
+        if (outcome.Result == CreateSourceAccountResult.Created)
+        {
+            recorder.AccountSaved(SourceKind.Imap);
+        }
+
         return outcome.Result switch
         {
             CreateSourceAccountResult.Created => Ok(outcome.AccountId),
@@ -128,7 +135,13 @@ public sealed class SourceAccountsController(IMediator mediator) : ControllerBas
     public async Task<ActionResult<SourceConnectionTestResult>> TestConnection(Guid id, CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new TestSourceAccountConnectionCommand(id), cancellationToken);
-        return result is null ? NotFound() : Ok(result);
+        if (result is null)
+        {
+            return NotFound();
+        }
+
+        recorder.ConnectionTested(id, result);
+        return Ok(result);
     }
 
     [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]

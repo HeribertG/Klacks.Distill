@@ -3,6 +3,7 @@
 using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
@@ -21,10 +22,11 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
+/// <param name="recorder">Reports to the run of a setup playbook</param>
 [ApiController]
 [Route("api/mastodon-accounts")]
 [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
-public sealed class MastodonAccountsController(IMediator mediator) : ControllerBase
+public sealed class MastodonAccountsController(IMediator mediator, ISetupPlaybookRecorder recorder) : ControllerBase
 {
     /// <response code="201">Created. Body: <c>accountId</c>, <c>instanceHost</c>, <c>acct</c>, <c>scopesProven</c> (false: Distill never writes, but could not prove that the token is read-only).</response>
     /// <response code="400">Malformed body, a token of the wrong shape, an instance that is not an acceptable public host, or a given name that is empty after cleaning; nothing was sent to the instance.</response>
@@ -37,6 +39,11 @@ public sealed class MastodonAccountsController(IMediator mediator) : ControllerB
     public async Task<IActionResult> Create([FromBody] MastodonAccountInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new CreateMastodonAccountCommand(input), cancellationToken);
+        if (outcome.Result == CreateMastodonAccountResult.Created)
+        {
+            recorder.AccountSaved(SourceKind.Mastodon);
+        }
+
         return outcome.Result switch
         {
             CreateMastodonAccountResult.Created => StatusCode(StatusCodes.Status201Created, outcome.Created),

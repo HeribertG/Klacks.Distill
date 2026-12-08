@@ -18,6 +18,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// <param name="Steps">The steps in their order</param>
 /// <param name="Stumbles">Provider-specific explanations of error codes</param>
 /// <param name="Facts">The claims about the provider the texts rely on</param>
+/// <param name="SignInOffStep">The step shown in place of the step that ends on the same signal while the Microsoft sign-in is switched
+/// off on the installation, so no text promises a code that cannot come; null for a playbook without a Microsoft sign-in</param>
 public sealed record SetupPlaybook(
     string Key,
     SourceKind Kind,
@@ -29,4 +31,9 @@ public sealed record SetupPlaybook(
     IReadOnlyList<SetupPlaybookText> Prepare,
     IReadOnlyList<SetupPlaybookStep> Steps,
     IReadOnlyList<SetupPlaybookStumble> Stumbles,
-    IReadOnlyList<SetupPlaybookFact> Facts);
+    IReadOnlyList<SetupPlaybookFact> Facts,
+    SetupPlaybookStep? SignInOffStep = null)
+{
+    public SetupPlaybookStep StepShown(SetupPlaybookStep step, bool microsoftSignInOn) =>
+        !microsoftSignInOn && SignInOffStep is { } off && off.DoneOn == step.DoneOn ? off : step;
+}

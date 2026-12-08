@@ -11,7 +11,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The setup playbooks as shipped data: one default playbook per source kind, every text in four languages, unique keys that are the
-/// file names, steps a run can follow (no signal finishes two of them), and facts that name their source and the day they were checked. For mail there is one playbook
+/// file names, steps a run can follow (no signal finishes two of them; the last one ends on what the add dialog of the kind really reports: a chat
+/// account is saved without a connection test), and facts that name their source and the day they were checked. For mail there is one playbook
 /// per provider of the specification and per provider the proposal service knows; only HostPoint is offered as a pick.
 /// </summary>
 [TestFixture]
@@ -52,6 +53,13 @@ public partial class SetupPlaybookCatalogueGuardTests
         {
             yield return ($"stumble {stumble.Error} explain", stumble.Explain);
             yield return ($"stumble {stumble.Error} next", stumble.Next);
+        }
+
+        if (playbook.SignInOffStep is { } off)
+        {
+            yield return ($"step {off.Id} title", off.Title);
+            yield return ($"step {off.Id} text", off.Text);
+            yield return ($"step {off.Id} why", off.Why);
         }
     }
 
@@ -132,6 +140,39 @@ public partial class SetupPlaybookCatalogueGuardTests
     {
         playbook.Steps.ShouldAllBe(step => Enum.IsDefined(step.DoneOn));
         playbook.Steps.Select(step => step.DoneOn).Distinct().Count().ShouldBe(playbook.Steps.Count);
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void The_last_step_ends_on_what_the_add_dialog_of_the_kind_reports(SetupPlaybook playbook)
+    {
+        var expected = playbook.Kind switch
+        {
+            SourceKind.Imap when playbook.Key == SetupPlaybookKeys.MailMicrosoft => SetupSignalKind.SignInCompleted,
+            SourceKind.Imap or SourceKind.WhatsApp or SourceKind.Signal => SetupSignalKind.ConnectionVerified,
+            _ => SetupSignalKind.AccountSaved,
+        };
+
+        playbook.Steps[^1].DoneOn.ShouldBe(expected);
+    }
+
+    [TestCaseSource(nameof(Playbooks))]
+    public void Only_the_microsoft_playbook_has_a_step_for_the_switched_off_sign_in_and_it_stands_in_for_the_code_step(SetupPlaybook playbook)
+    {
+        if (playbook.Key != SetupPlaybookKeys.MailMicrosoft)
+        {
+            playbook.SignInOffStep.ShouldBeNull();
+            return;
+        }
+
+        var off = playbook.SignInOffStep.ShouldNotBeNull();
+        KeyRule().IsMatch(off.Id).ShouldBeTrue();
+        playbook.Steps.Select(step => step.Id).ShouldNotContain(off.Id);
+        off.DoneOn.ShouldBe(SetupSignalKind.CodeShown);
+        var replaced = playbook.Steps.Single(step => step.DoneOn == off.DoneOn);
+        playbook.StepShown(replaced, microsoftSignInOn: false).ShouldBeSameAs(off);
+        playbook.StepShown(replaced, microsoftSignInOn: true).ShouldBeSameAs(replaced);
+        playbook.Steps.Where(step => step != replaced)
+            .ShouldAllBe(step => ReferenceEquals(playbook.StepShown(step, false), step));
     }
 
     [TestCaseSource(nameof(Playbooks))]

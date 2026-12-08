@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Controllers;
@@ -37,7 +38,7 @@ public class MicrosoftSignInsControllerStatusTests
     public void SetUp()
     {
         _mediator = Substitute.For<IMediator>();
-        _controller = new MicrosoftSignInsController(_mediator);
+        _controller = new MicrosoftSignInsController(_mediator, Substitute.For<ISetupPlaybookRecorder>());
     }
 
     [Test]

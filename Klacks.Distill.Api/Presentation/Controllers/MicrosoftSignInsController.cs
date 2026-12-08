@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Security;
@@ -20,9 +21,10 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// answers 403 with an empty body when it is missing or when the browser marks the request cross-site.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
+/// <param name="recorder">Reports to the run of a setup playbook</param>
 [ApiController]
 [Route("api/microsoft-sign-ins")]
-public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerBase
+public sealed class MicrosoftSignInsController(IMediator mediator, ISetupPlaybookRecorder recorder) : ControllerBase
 {
     /// <summary>
     /// Starts the sign-in of a new Microsoft mailbox. Body: <c>displayName</c> (required, at most 200 characters) and
@@ -41,7 +43,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     /// <response code="415">The request has no JSON content type.</response>
     [HttpPost]
     public Task<IActionResult> Start([FromBody] MicrosoftSignInInput input, CancellationToken cancellationToken) =>
-        StartAsync(new StartMicrosoftSignInCommand(input, null), cancellationToken);
+        StartAsync(new StartMicrosoftSignInCommand(input, null), true, cancellationToken);
 
     /// <summary>
     /// Starts a new sign-in for an existing Microsoft account (after it needs a new sign-in). No body. Name and mailbox address are
@@ -57,7 +59,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("accounts/{accountId:guid}")]
     public Task<IActionResult> Renew(Guid accountId, CancellationToken cancellationToken) =>
-        StartAsync(new StartMicrosoftSignInCommand(null, accountId), cancellationToken);
+        StartAsync(new StartMicrosoftSignInCommand(null, accountId), false, cancellationToken);
 
     /// <summary>
     /// Starts the sign-in that sets up the open links in Outlook for an existing Microsoft mailbox: a device code for the delegated
@@ -75,7 +77,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
     [HttpPost("accounts/{accountId:guid}/open-links")]
     public Task<IActionResult> StartOpenLinks(Guid accountId, CancellationToken cancellationToken) =>
-        StartAsync(new StartMicrosoftSignInCommand(null, accountId, MicrosoftSignInPurpose.OpenLinks), cancellationToken);
+        StartAsync(new StartMicrosoftSignInCommand(null, accountId, MicrosoftSignInPurpose.OpenLinks), false, cancellationToken);
 
     /// <summary>
     /// Asks Microsoft once whether the user finished the sign-in. A call before the interval has passed is answered 202 without
@@ -105,6 +107,11 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
     public async Task<IActionResult> Complete(Guid signInId, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new CompleteMicrosoftSignInCommand(signInId), cancellationToken);
+        if (outcome.Result != CompleteMicrosoftSignInResult.Completed || !outcome.Renewed)
+        {
+            recorder.MicrosoftCompleted(outcome.Result);
+        }
+
         return outcome.Result switch
         {
             CompleteMicrosoftSignInResult.Completed => Completed(outcome),
@@ -121,9 +128,14 @@ public sealed class MicrosoftSignInsController(IMediator mediator) : ControllerB
         };
     }
 
-    private async Task<IActionResult> StartAsync(StartMicrosoftSignInCommand command, CancellationToken cancellationToken)
+    private async Task<IActionResult> StartAsync(StartMicrosoftSignInCommand command, bool fromAddDialog, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(command, cancellationToken);
+        if (fromAddDialog)
+        {
+            recorder.MicrosoftStarted(outcome.Result);
+        }
+
         return outcome.Result switch
         {
             StartMicrosoftSignInResult.Started => Ok(outcome.Started),

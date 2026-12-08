@@ -3,6 +3,7 @@
 using System.Globalization;
 using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Klacks.Distill.Api.Presentation.Constants;
@@ -20,10 +21,11 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <see cref="SecretRequestLimits.MaxRetryAfterSeconds"/> seconds.
 /// </summary>
 /// <param name="mediator">Dispatches the commands</param>
+/// <param name="recorder">Reports to the run of a setup playbook</param>
 [ApiController]
 [Route("api/slack-accounts")]
 [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
-public sealed class SlackAccountsController(IMediator mediator) : ControllerBase
+public sealed class SlackAccountsController(IMediator mediator, ISetupPlaybookRecorder recorder) : ControllerBase
 {
     /// <response code="201">Created. Body: <c>accountId</c>, <c>workspaceName</c>, <c>workspaceDomain</c>, <c>slackUserName</c>.</response>
     /// <response code="400">Malformed body, not a user token, or a given name that is empty after cleaning; nothing was sent to Slack.</response>
@@ -36,6 +38,11 @@ public sealed class SlackAccountsController(IMediator mediator) : ControllerBase
     public async Task<IActionResult> Create([FromBody] SlackAccountInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new CreateSlackAccountCommand(input), cancellationToken);
+        if (outcome.Result == CreateSlackAccountResult.Created)
+        {
+            recorder.AccountSaved(SourceKind.Slack);
+        }
+
         return outcome.Result switch
         {
             CreateSlackAccountResult.Created => StatusCode(StatusCodes.Status201Created, outcome.Created),

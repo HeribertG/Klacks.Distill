@@ -132,5 +132,27 @@
       "checked": "2026-12-08",
       "verified": true
     }
-  ]
+  ],
+  "signInOffStep": {
+    "id": "switched-off",
+    "doneOn": "CodeShown",
+    "title": {
+      "de": "Microsoft-Anmeldung einschalten",
+      "en": "Switch on the Microsoft sign-in",
+      "fr": "Activer la connexion à Microsoft",
+      "it": "Attiva l'accesso a Microsoft"
+    },
+    "text": {
+      "de": "Die Anmeldung bei Microsoft ist auf dieser Installation ausgeschaltet. Distill kann deshalb jetzt keinen Code zeigen. Einschalten geht unter Einstellungen › Konten › «Erweitert», mit einer eigenen Anwendungs-ID. Danach startest du die Anmeldung im Dialog neu.",
+      "en": "The Microsoft sign-in is switched off on this installation, so Distill cannot show a code now. It is switched on under Settings › Accounts › \"Advanced\", with your own application id. After that, start the sign-in in the dialog again.",
+      "fr": "La connexion à Microsoft est désactivée sur cette installation. Distill ne peut donc pas afficher de code pour le moment. Elle s'active sous Paramètres › Comptes › « Avancé », avec votre propre ID d'application. Relancez ensuite la connexion dans le dialogue.",
+      "it": "L'accesso a Microsoft è disattivato su questa installazione. Distill quindi ora non può mostrare un codice. Si attiva in Impostazioni › Account › «Avanzate», con un ID applicazione proprio. Poi avvia di nuovo l'accesso nel dialogo."
+    },
+    "why": {
+      "de": "Microsoft-Postfächer nehmen in Distill kein Passwort an. Distill liest sie nur mit der Anmeldung bei Microsoft.",
+      "en": "Microsoft mailboxes do not accept a password in Distill. Distill reads them only with the sign-in at Microsoft.",
+      "fr": "Les boîtes Microsoft n'acceptent pas de mot de passe dans Distill. Distill ne les lit qu'avec la connexion à Microsoft.",
+      "it": "Le caselle Microsoft non accettano una password in Distill. Distill le legge solo con l'accesso a Microsoft."
+    }
+  }
 }

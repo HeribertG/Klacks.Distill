@@ -22,7 +22,7 @@
   "steps": [
     {
       "id": "connect",
-      "doneOn": "ConnectionVerified",
+      "doneOn": "AccountSaved",
       "title": {
         "de": "Im Dialog verbinden",
         "en": "Connect in the dialog",
