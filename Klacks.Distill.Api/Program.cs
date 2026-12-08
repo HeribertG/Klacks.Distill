@@ -109,6 +109,7 @@ builder.Services.AddSingleton<MicrosoftSignInOverride>();
 builder.Services.AddSingleton<EffectiveMicrosoftSignInOptions>();
 builder.Services.AddSingleton<IOptions<MicrosoftSignInOptions>>(provider => provider.GetRequiredService<EffectiveMicrosoftSignInOptions>());
 builder.Services.Configure<McpOptions>(builder.Configuration.GetSection(McpOptions.SectionName));
+builder.Services.Configure<AdministrationOptions>(builder.Configuration.GetSection(AdministrationOptions.SectionName));
 builder.Services.AddMicrosoftLoginHttpClient();
 builder.Services.AddSlackHttpClient();
 builder.Services.AddMicrosoftGraphHttpClient();

@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// handler decides (endpoint not allowed, name empty after cleaning) is a 400 with the problem-details key of the field. Adding and
 /// changing a provider need a fresh sign-in (its endpoint decides where the messages go); a new endpoint is a security alert. The model
 /// update runs for every enabled provider or, on the provider route, for that one provider only (the UI calls it right after a key was
-/// saved); both answer 409 while another update runs.
+/// saved); both answer 409 while another update runs. While the IT lock is on (<see cref="ProviderSettingsLockAttribute"/>), creating,
+/// changing, deleting and discovering providers answer 403; reading, the model update and the model choice stay open.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -30,6 +31,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         mediator.Send(new ListLlmProvidersQuery(), cancellationToken);
 
     [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
+    [ProviderSettingsLock]
     [HttpPost("providers")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> CreateProvider([FromBody] LlmProviderCreateInput input, CancellationToken cancellationToken)
@@ -45,6 +47,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
         };
     }
 
+    [ProviderSettingsLock]
     [HttpPost("providers/discover")]
     public async Task<IActionResult> DiscoverProviders([FromBody] DiscoverLlmProvidersInput? input, CancellationToken cancellationToken)
     {
@@ -53,6 +56,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
     }
 
     [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
+    [ProviderSettingsLock]
     [HttpPut("providers/{providerId}")]
     [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
     public async Task<IActionResult> UpdateProvider(
@@ -71,6 +75,7 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
     }
 
     [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
+    [ProviderSettingsLock]
     [HttpDelete("providers/{providerId}")]
     public async Task<IActionResult> DeleteProvider(string providerId, CancellationToken cancellationToken)
     {
@@ -82,6 +87,10 @@ public sealed class LlmSettingsController(IMediator mediator) : ControllerBase
             _ => Conflict(),
         };
     }
+
+    [HttpGet("administration")]
+    public Task<LlmAdministrationSummary> GetAdministration(CancellationToken cancellationToken) =>
+        mediator.Send(new GetLlmAdministrationQuery(), cancellationToken);
 
     [HttpGet("models")]
     public Task<List<LlmModelSummary>> ListModels(CancellationToken cancellationToken) =>
