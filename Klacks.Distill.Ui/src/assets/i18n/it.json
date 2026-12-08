@@ -1898,6 +1898,8 @@
   "second-factor.renew.question": "Distill crea 10 nuovi codici. Tutti i codici precedenti non valgono più.",
   "second-factor.renew.submit": "Crea nuovi codici",
   "second-factor.renew.title": "Nuovi codici di recupero",
+  "settings.collapse-all": "Chiudi tutte le sezioni",
+  "settings.expand-all": "Apri tutte le sezioni",
   "settings.section.accounts": "Account",
   "settings.section.ai": "IA",
   "settings.section.mcp": "Strumenti IA esterni (MCP)",

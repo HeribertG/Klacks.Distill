@@ -13,11 +13,13 @@
  * guide, even when it is already open at that fragment, and after the last scroll it highlights the card of the target control for a
  * few seconds (no pulse with reduced motion) and focuses that control; without the control it focuses the section itself, so the
  * focus never falls back to the page. A plain link with a fragment gets no highlight and no focus.
+ * Two icon commands next to the title open or close all sections at once.
  * @param open - Which sections are open
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, Injector, afterNextRender, signal, untracked, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { FirstStepGuideService } from '../../../application/assistant/first-step-guide.service';
 import {
@@ -26,6 +28,7 @@ import {
   SETTINGS_NOTIFICATIONS_FRAGMENT,
   SETTINGS_SPEECH_FRAGMENT,
 } from '../../../domain/constants/app-paths.constants';
+import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { SettingsSectionHeaderComponent } from '../../shared/settings-section-header/settings-section-header.component';
 import { AiSettingsComponent } from '../ai-settings/ai-settings.component';
 import { AccountsCardComponent } from '../mailboxes/accounts-card.component';
@@ -44,6 +47,7 @@ import {
   SETTINGS_GUIDE_MS_UNIT,
   SETTINGS_GUIDE_TABINDEX_ATTRIBUTE,
 } from './settings-guide.constants';
+import { SETTINGS_COMMAND_ICONS } from './settings-icons.constants';
 import { SettingsSection } from './settings-section.type';
 
 const LOADING_SECTION_COUNT = 2;
@@ -52,6 +56,8 @@ const LOADING_SECTION_COUNT = 2;
   selector: 'app-settings',
   imports: [
     TranslateModule,
+    FaIconComponent,
+    IconCommandDirective,
     SettingsSectionHeaderComponent,
     AiSettingsComponent,
     AccountsCardComponent,
@@ -75,6 +81,7 @@ export class SettingsComponent implements OnInit {
   protected readonly speechFragment = SETTINGS_SPEECH_FRAGMENT;
   protected readonly aiFragment = SETTINGS_AI_FRAGMENT;
   protected readonly notificationsFragment = SETTINGS_NOTIFICATIONS_FRAGMENT;
+  protected readonly icons = SETTINGS_COMMAND_ICONS;
   private readonly answered = new Set<SettingsSection>();
   private scrollAgainWhenAnswered = false;
   private scrollTarget = SETTINGS_ACCOUNTS_FRAGMENT;
@@ -108,6 +115,10 @@ export class SettingsComponent implements OnInit {
 
   protected toggle(section: SettingsSection): void {
     this.open.update((state) => ({ ...state, [section]: !state[section] }));
+  }
+
+  protected setAll(open: boolean): void {
+    this.open.set({ ai: open, accounts: open, speech: open, notifications: open, mcp: open });
   }
 
   protected onLoaded(section: SettingsSection): void {

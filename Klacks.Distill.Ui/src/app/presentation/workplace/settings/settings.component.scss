@@ -1,4 +1,5 @@
 @use "../../../../assets/standard-styles/standard-home-page.scss";
+@use "../page";
 
 .container-headline {
   justify-content: flex-start space-around;
@@ -8,6 +9,23 @@
   font-weight: 600;
   color: var(--colorHeadline);
   width: 100%;
+}
+
+.headline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headline-commands {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.icon-command {
+  @include page.icon-command;
 }
 
 .settings-body {

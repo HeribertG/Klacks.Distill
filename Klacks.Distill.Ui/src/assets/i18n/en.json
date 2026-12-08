@@ -1898,6 +1898,8 @@
   "second-factor.renew.question": "Distill makes 10 new codes. Every earlier code stops working.",
   "second-factor.renew.submit": "Make new codes",
   "second-factor.renew.title": "New recovery codes",
+  "settings.collapse-all": "Close all sections",
+  "settings.expand-all": "Open all sections",
   "settings.section.accounts": "Accounts",
   "settings.section.ai": "AI",
   "settings.section.mcp": "External AI tools (MCP)",

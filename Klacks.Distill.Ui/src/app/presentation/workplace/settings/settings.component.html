@@ -1,5 +1,15 @@
 <div id="settings-container" class="container-dashboard">
-  <h1 id="settings-headline" class="container-headline">{{ 'settings.title' | translate }}</h1>
+  <div class="headline-row">
+    <h1 id="settings-headline" class="container-headline">{{ 'settings.title' | translate }}</h1>
+    <span class="headline-commands">
+      <button appIconCommand type="button" class="expand-all" [label]="'settings.expand-all' | translate" (click)="setAll(true)">
+        <fa-icon [icon]="icons.expandAll" aria-hidden="true" />
+      </button>
+      <button appIconCommand type="button" class="collapse-all" [label]="'settings.collapse-all' | translate" (click)="setAll(false)">
+        <fa-icon [icon]="icons.collapseAll" aria-hidden="true" />
+      </button>
+    </span>
+  </div>
 
   <div class="settings-body first">
     <app-settings-section-header

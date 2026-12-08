@@ -1898,6 +1898,8 @@
   "second-factor.renew.question": "Distill erzeugt 10 neue Codes. Alle bisherigen Codes gelten danach nicht mehr.",
   "second-factor.renew.submit": "Neue Codes erzeugen",
   "second-factor.renew.title": "Neue Wiederherstellungscodes",
+  "settings.collapse-all": "Alle Bereiche schliessen",
+  "settings.expand-all": "Alle Bereiche öffnen",
   "settings.section.accounts": "Konten",
   "settings.section.ai": "KI",
   "settings.section.mcp": "Externe KI-Werkzeuge (MCP)",
