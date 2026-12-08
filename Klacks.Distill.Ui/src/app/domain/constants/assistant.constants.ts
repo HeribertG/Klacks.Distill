@@ -50,6 +50,7 @@ export const ASSISTANT_SKILL_KEYS: Readonly<Record<string, string>> = {
   get_assistant_state: 'assistant.skill.get-assistant-state',
   list_owner_notifications: 'assistant.skill.list-owner-notifications',
   get_channel_setup: 'assistant.skill.get-channel-setup',
+  get_setup_playbook: 'assistant.skill.get-setup-playbook',
   open_add_account: 'assistant.skill.open-add-account',
   start_fetch_now: 'assistant.skill.start-fetch-now',
   set_notes_done: 'assistant.skill.set-notes-done',

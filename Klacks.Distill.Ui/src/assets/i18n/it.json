@@ -379,6 +379,7 @@
   "assistant.skill.get-channel-setup": "Controlla la guida ai canali",
   "assistant.skill.get-note": "Apre una nota",
   "assistant.skill.get-pipeline-status": "Controlla lo stato dell'elaborazione",
+  "assistant.skill.get-setup-playbook": "Legge la guida alla configurazione",
   "assistant.skill.get-token-budget": "Controlla il budget di token",
   "assistant.skill.list-accounts": "Legge i tuoi account",
   "assistant.skill.list-bulk-messages": "Controlla le mail accantonate",

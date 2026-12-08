@@ -4,7 +4,7 @@ import { ASSISTANT_CLIENT_ERROR_CODES, ASSISTANT_SERVER_ERROR_CODES } from './as
 import { ASSISTANT_ERROR_KEYS, ASSISTANT_SKILL_KEYS, AssistantEventNames } from './assistant.constants';
 
 describe('assistant constants', () => {
-  it('names the fourteen read and nine action skills of the API, each with its own label key', () => {
+  it('names the fifteen read and nine action skills of the API, each with its own label key', () => {
     expect(Object.keys(ASSISTANT_SKILL_KEYS).sort()).toEqual([
       'count_notes',
       'explain_distill',
@@ -12,6 +12,7 @@ describe('assistant constants', () => {
       'get_channel_setup',
       'get_note',
       'get_pipeline_status',
+      'get_setup_playbook',
       'get_token_budget',
       'list_accounts',
       'list_bulk_messages',
@@ -30,7 +31,7 @@ describe('assistant constants', () => {
       'set_spoken_replies',
       'start_fetch_now',
     ]);
-    expect(new Set(Object.values(ASSISTANT_SKILL_KEYS)).size).toBe(23);
+    expect(new Set(Object.values(ASSISTANT_SKILL_KEYS)).size).toBe(24);
   });
 
   it('has a text key for each of the nine codes of the API and the two of the client, all different', () => {

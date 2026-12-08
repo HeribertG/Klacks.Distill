@@ -379,6 +379,7 @@
   "assistant.skill.get-channel-setup": "Checking the channel guide",
   "assistant.skill.get-note": "Opening a note",
   "assistant.skill.get-pipeline-status": "Checking the state of the processing",
+  "assistant.skill.get-setup-playbook": "Reading the setup playbook",
   "assistant.skill.get-token-budget": "Checking the token budget",
   "assistant.skill.list-accounts": "Reading your accounts",
   "assistant.skill.list-bulk-messages": "Checking stored mail",
