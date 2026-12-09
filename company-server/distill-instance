@@ -18,18 +18,35 @@
 #   drop-preupdate <name>                                     remove a copy left by an interrupted update (asks for the name)
 #   logs <name> | restart <name>                              container log / restart of one instance
 #
-# Never prints a secret except the setup link. Never writes a plaintext dump. Paths can be moved for tests: DISTILL_COMPANY_ETC,
-# DISTILL_COMPANY_OPT, DISTILL_COMPANY_BACKUPS, DISTILL_DOCKER, DISTILL_RELEASE_DIR; DISTILL_TEST_MODE=1 skips the root check and chown.
+# Never prints a secret except the setup link. Never writes a plaintext dump. Only with DISTILL_TEST_MODE=1 (tests) are the root check
+# skipped and the overrides honoured: DISTILL_COMPANY_ETC, DISTILL_COMPANY_OPT, DISTILL_COMPANY_BACKUPS (never under /etc or /opt),
+# DISTILL_DOCKER, DISTILL_PROJECT (Compose project), DISTILL_RELEASE_DIR and DISTILL_RELEASE_BASE.
 
 set -euo pipefail
 shopt -s inherit_errexit
 umask 077
 
-etc_dir="${DISTILL_COMPANY_ETC:-/etc/distill-company}"
-opt_dir="${DISTILL_COMPANY_OPT:-/opt/distill-company}"
-backup_dir="${DISTILL_COMPANY_BACKUPS:-/srv/distill-company/backups}"
-docker_bin="${DISTILL_DOCKER:-docker}"
 test_mode="${DISTILL_TEST_MODE:-0}"
+etc_dir="/etc/distill-company"
+opt_dir="/opt/distill-company"
+backup_dir="/srv/distill-company/backups"
+docker_bin="docker"
+project="distill"
+release_dir=""
+release_base="https://github.com/HeribertG/Klacks.Distill/releases/download"
+if [[ "$test_mode" == "1" ]]; then
+  etc_dir="${DISTILL_COMPANY_ETC:-$etc_dir}"
+  opt_dir="${DISTILL_COMPANY_OPT:-$opt_dir}"
+  backup_dir="${DISTILL_COMPANY_BACKUPS:-$backup_dir}"
+  docker_bin="${DISTILL_DOCKER:-$docker_bin}"
+  project="${DISTILL_PROJECT:-$project}"
+  release_dir="${DISTILL_RELEASE_DIR:-}"
+  release_base="${DISTILL_RELEASE_BASE:-$release_base}"
+  for moved in "$etc_dir" "$opt_dir" "$backup_dir"; do
+    [[ "$moved" != /etc/* && "$moved" != /opt/* ]] || { echo "Test mode refuses $moved (under /etc or /opt)." >&2; exit 1; }
+  done
+fi
+readonly test_mode etc_dir opt_dir backup_dir docker_bin project release_dir release_base
 
 readonly app_uid=1654
 readonly name_shape='^[a-z][a-z0-9]{1,19}$'
@@ -46,13 +63,21 @@ readonly line="=================================================================
 
 die() { echo "$*" >&2; exit 1; }
 need_root() { [[ "$test_mode" == "1" || $EUID -eq 0 ]] || die "Run as root."; }
-own() { [[ "$test_mode" == "1" ]] || chown "$@"; }
+own() { [[ "$test_mode" == "1" && $EUID -ne 0 ]] || chown "$@"; }
 valid_name() { [[ "$1" =~ $name_shape ]]; }
 valid_host() { [[ ${#1} -le 253 && "$1" =~ $host_shape ]]; }
 setting() { [[ -f "$1" ]] && sed -n "s|^$2=||p" "$1" | tail -n1 | tr -d '\r'; }
 instance_dir() { echo "$etc_dir/instances/$1"; }
 instance_env() { echo "$etc_dir/instances/$1/instance.env"; }
-instance_names() { local file; for file in "$etc_dir"/instances/*/instance.env; do [[ -f "$file" ]] && basename "$(dirname "$file")"; done; return 0; }
+instance_names() {
+  local file name
+  for file in "$etc_dir"/instances/*/instance.env; do
+    [[ -f "$file" ]] || continue
+    name="$(basename "$(dirname "$file")")"
+    if valid_name "$name"; then echo "$name"; fi
+  done
+  return 0
+}
 known() { valid_name "${1:-}" && [[ -f "$(instance_env "$1")" ]] || die "No instance '${1:-}' (distill-instance list)."; }
 
 subnet_of() {
@@ -112,7 +137,7 @@ compose() {
   local -a files=(-f "$opt_dir/current/templates/compose.base.yaml")
   local file
   for file in "$opt_dir"/instances/*.yaml; do [[ -f "$file" ]] && files+=(-f "$file"); done
-  DISTILL_COMPANY_ETC="$etc_dir" "$docker_bin" compose --project-name distill --project-directory "$opt_dir" \
+  DISTILL_COMPANY_ETC="$etc_dir" "$docker_bin" compose --project-name "$project" --project-directory "$opt_dir" \
     --env-file "$etc_dir/server.env" "${files[@]}" "$@"
 }
 
@@ -403,7 +428,7 @@ backup_one() {
     return 1
   fi
   if ! "$docker_bin" run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-      -v "distill_data_$name:/backup/data:ro" -v "$dir/keyring:/backup/certificate:ro" \
+      -v "${project}_data_$name:/backup/data:ro" -v "$dir/keyring:/backup/certificate:ro" \
       -v "$dir/secrets/Security__KeyRingCertificatePassword:/backup/certificate-password:ro" \
       --entrypoint tar "$image" -C /backup -cf - data/keyring certificate certificate-password \
     | age --encrypt --recipients-file "$recipient" --output "$keyring.partial"; then
@@ -466,8 +491,8 @@ cmd_remove() {
   reload_postgres
   compose up -d --remove-orphans > /dev/null
   reload_caddy
-  "$docker_bin" volume rm "distill_data_$name" > /dev/null 2>&1 || true
-  for kind in proxy db stt egress; do "$docker_bin" network rm "distill_${name}_$kind" > /dev/null 2>&1 || true; done
+  "$docker_bin" volume rm "${project}_data_$name" > /dev/null 2>&1 || true
+  for kind in proxy db stt egress; do "$docker_bin" network rm "${project}_${name}_$kind" > /dev/null 2>&1 || true; done
   echo "Instance $name removed.${backup:+ Its encrypted backup: $backup (and the .keyring.tar.age next to it, with the key ring certificate and its password); the company decides who receives it.}"
 }
 
@@ -479,8 +504,6 @@ readonly release_max_bytes=104857600
 release_work=""
 readonly copy_margin_percent=20
 readonly copy_margin_minimum_bytes=1073741824
-release_base="${DISTILL_RELEASE_BASE:-https://github.com/HeribertG/Klacks.Distill/releases/download}"
-release_dir="${DISTILL_RELEASE_DIR:-}"
 copies_made=()
 update_names=()
 update_version=""
