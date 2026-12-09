@@ -195,6 +195,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("check icon");
         text.ShouldContain("5 minutes");
         text.ShouldContain("Any other message cancels it");
+        text.ShouldContain("no usable AI model) leaves the card open");
         text.ShouldContain("undo icon");
         text.ShouldContain("30 days");
         text.ShouldContain("changed meanwhile");
