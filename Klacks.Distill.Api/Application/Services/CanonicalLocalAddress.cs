@@ -17,6 +17,7 @@ public static class CanonicalLocalAddress
 {
     private const int DynamicPort = 0;
 
+    /// <summary>The canonical address of this installation, or null when requests for <c>localhost</c> are not forwarded.</summary>
     /// <param name="options">The section <c>Distill:Deployment</c> with the listening URLs filled in</param>
     /// <param name="allowedHosts">The host names the host filtering accepts (<c>AllowedHosts</c>); <c>*</c> accepts every host</param>
     /// <returns>The canonical address without a trailing slash, or null when nothing is forwarded</returns>

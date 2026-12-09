@@ -14,8 +14,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 public static class DeploymentDefaults
 {
     public const string AllowedHostsKey = "AllowedHosts";
-    public const string LocalAllowedHosts = "localhost;127.0.0.1";
     public const string LocalhostName = "localhost";
+    public const string LocalAllowedHosts = LocalhostName + ";127.0.0.1";
     public const int ForwardLimit = 1;
     public const int HstsMaxAgeDays = 365;
     public const int MinTrustedProxyPrefixLengthIPv4 = 16;
