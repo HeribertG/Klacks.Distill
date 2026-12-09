@@ -12,7 +12,10 @@
  * (button "Kanal mit Hilfe hinzufügen", the welcome of the greeting); continueGuide resumes it (the greeting's reminder); a request
  * of the assistant to open the guide continues at the first open kind, or shows the selection when no kind is open (no write). For the
  * current kind it opens the settings at the accounts and asks the accounts card, through pendingAdd, to open the add dialog of that
- * kind. accountsChanged (the card's account list changed) reloads the state and moves on; the last kind finishes the guide. A navigate
+ * kind. accountsChanged (the card's account list changed) reloads the state and moves on; the last kind finishes the guide. The end
+ * shows no card: when every chosen kind is connected the guide just closes; when a chosen kind is still not connected (skipped, or
+ * left open by "Später" or the close icon) it shows the view "later", one line naming those kinds, which the bubble closes at the
+ * owner's next click or key. A navigate
  * request of the assistant only opens the dialog of that kind. The service never sees a credential. A failure of a call the owner
  * started sets errorKey and unfolds the assistant bar, so the bubble shows it even while the guide is closed; a new call or close
  * clears it. The automatic offer after a key and the reminder's load fail quietly. A 401 shows no error: the session interceptor
@@ -22,6 +25,7 @@
  * @param view - What the bubble at the assistant bar shows
  * @param current - The kind the guide walks now, null when none
  * @param progress - Position of the current kind among the chosen ones
+ * @param unconnected - The chosen kinds that are not connected (skipped or still open), named by the view "later"
  * @param pendingAdd - The kind whose add dialog the accounts card shall open, null when none
  * @param busy - A call runs
  * @param errorKey - Text key of the last failure, null when none
@@ -36,6 +40,7 @@ import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step.type';
 import { ChannelGuideProgress } from '../../domain/models/channel-setup/channel-guide-progress.interface';
 import { ChannelGuideView } from '../../domain/models/channel-setup/channel-guide-view.type';
+import { ChannelSetupEntry } from '../../domain/models/channel-setup/channel-setup-entry.interface';
 import { ChannelSetupOverview } from '../../domain/models/channel-setup/channel-setup-overview.interface';
 import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import { DataChannelSetupService } from '../../infrastructure/api/data-channel-setup.service';
@@ -49,6 +54,7 @@ const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
 const FIRST_POSITION = 1;
 const SILENT = true;
 const CLOSED_VIEW: ChannelGuideView = 'closed';
+const LATER_VIEW: ChannelGuideView = 'later';
 
 @Injectable({ providedIn: 'root' })
 export class ChannelSetupGuideService {
@@ -72,6 +78,9 @@ export class ChannelSetupGuideService {
   readonly busy = this.running.asReadonly();
   readonly errorKey = this.failure.asReadonly();
   readonly current = computed<SourceKind | null>(() => this.state()?.open.find(isSourceKind) ?? null);
+  readonly unconnected = computed<readonly ChannelSetupEntry[]>(
+    () => this.state()?.channels.filter((channel) => channel.chosen && !channel.done) ?? [],
+  );
   readonly progress = computed<ChannelGuideProgress>(() => {
     const chosen = this.state()?.channels.filter((channel) => channel.chosen) ?? [];
     const handled = chosen.filter((channel) => channel.done || channel.skipped).length;
@@ -118,7 +127,7 @@ export class ChannelSetupGuideService {
   }
 
   postpone(): void {
-    this.call(this.api.postpone(), () => this.shown.set('closed'));
+    this.call(this.api.postpone(), () => this.endOrNameTheRest());
   }
 
   close(): void {
@@ -194,7 +203,7 @@ export class ChannelSetupGuideService {
 
   private walkOrFinish(): void {
     if ((this.state()?.open.length ?? 0) === 0) {
-      this.call(this.api.finish(), () => this.show('finished'));
+      this.call(this.api.finish(), () => this.endOrNameTheRest());
       return;
     }
     if (this.current() === null) {
@@ -203,6 +212,11 @@ export class ChannelSetupGuideService {
     }
     this.show('channel');
     this.reopenCurrent();
+  }
+
+  private endOrNameTheRest(): void {
+    if (this.unconnected().length > 0) this.show(LATER_VIEW);
+    else this.shown.set(CLOSED_VIEW);
   }
 
   private openKind(kind: SourceKind): void {

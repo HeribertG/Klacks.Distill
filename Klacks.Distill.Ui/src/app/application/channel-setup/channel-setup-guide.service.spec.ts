@@ -260,7 +260,34 @@ describe('ChannelSetupGuideService', () => {
     guide.accountsChanged();
 
     expect(calls[calls.length - 1]).toBe('finish');
-    expect(guide.view()).toBe('finished');
+    expect(guide.view()).toBe('closed');
+  });
+
+  it('the end shows the line "later" when a chosen kind was skipped, naming the chosen kinds that are not connected', () => {
+    startWalking();
+    const skipped = channelSetupEntryOf({ kind: 'Telegram', nameKey: 'account-kind.telegram', chosen: true, skipped: true });
+    overviews.push({ ...walking([]), channels: [channelSetupEntryOf({ chosen: true, done: true }), skipped] });
+    expand.mockClear();
+
+    guide.skipCurrent();
+
+    expect(calls[calls.length - 1]).toBe('finish');
+    expect(guide.view()).toBe('later');
+    expect(guide.unconnected().map((channel) => channel.kind)).toEqual(['Telegram']);
+    expect(expand).toHaveBeenCalled();
+  });
+
+  it('later with chosen kinds still open shows the line "later" that names them', () => {
+    overviews.push({
+      ...walking(['Telegram']),
+      channels: [channelSetupEntryOf({ chosen: true, done: true }), channelSetupEntryOf({ kind: 'Telegram', chosen: true })],
+    });
+    guide.choose(['Imap', 'Telegram']);
+
+    guide.postpone();
+
+    expect(guide.view()).toBe('later');
+    expect(guide.unconnected().map((channel) => channel.kind)).toEqual(['Telegram']);
   });
 
   it('the current kind skips a kind the client does not know, and is none when only such kinds are open', () => {

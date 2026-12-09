@@ -92,11 +92,8 @@
             </button>
           </div>
         }
-        @case ('finished') {
-          <p>{{ 'channel-setup.finished' | translate: { connected: namesOf(connectedKeys()), skipped: namesOf(skippedKeys()) } }}</p>
-          <div class="channel-buttons">
-            <button type="button" class="btn btn-sm btn-primary channel-close" (click)="guide.close()">{{ 'channel-setup.close' | translate }}</button>
-          </div>
+        @case ('later') {
+          <p class="channel-later-note">{{ 'channel-setup.later-note' | translate: { names: laterNames() } }}</p>
         }
       }
       @if (guide.errorKey(); as key) {

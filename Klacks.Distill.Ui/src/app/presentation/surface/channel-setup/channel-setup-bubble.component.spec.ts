@@ -8,6 +8,7 @@ import { SignalHelperInstallService } from '../../../application/linked-devices/
 import { SetupPlaybookRunService } from '../../../application/setup-playbook/setup-playbook-run.service';
 import { ChannelGuideProgress } from '../../../domain/models/channel-setup/channel-guide-progress.interface';
 import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
+import { ChannelSetupEntry } from '../../../domain/models/channel-setup/channel-setup-entry.interface';
 import { ChannelSetupOverview } from '../../../domain/models/channel-setup/channel-setup-overview.interface';
 import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
@@ -34,6 +35,7 @@ describe('ChannelSetupBubbleComponent', () => {
   let progress: WritableSignal<ChannelGuideProgress>;
   let busy: WritableSignal<boolean>;
   let errorKey: WritableSignal<string | null>;
+  let unconnected: WritableSignal<readonly ChannelSetupEntry[]>;
   let guide: Record<'choose' | 'postpone' | 'reopenCurrent' | 'skipCurrent' | 'close' | 'loadOverview', ReturnType<typeof vi.fn>>;
   let installing: WritableSignal<boolean>;
   let resultKey: WritableSignal<string | null>;
@@ -48,7 +50,7 @@ describe('ChannelSetupBubbleComponent', () => {
       imports: [ChannelSetupBubbleComponent],
       providers: [
         englishTranslation(),
-        { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, ...guide } },
+        { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, unconnected, ...guide } },
         { provide: SignalHelperInstallService, useValue: { installing, resultKey, succeeded, installs, install, reset } },
         { provide: SetupPlaybookRunService, useValue: { run: playbookRun, pick: vi.fn(), aiReady: signal(true) } },
       ],
@@ -69,6 +71,7 @@ describe('ChannelSetupBubbleComponent', () => {
     progress = signal<ChannelGuideProgress>({ index: 1, total: 0 });
     busy = signal(false);
     errorKey = signal<string | null>(null);
+    unconnected = signal<readonly ChannelSetupEntry[]>([]);
     guide = { choose: vi.fn(), postpone: vi.fn(), reopenCurrent: vi.fn(), skipCurrent: vi.fn(), close: vi.fn(), loadOverview: vi.fn() };
     installing = signal(false);
     resultKey = signal<string | null>(null);
@@ -240,12 +243,14 @@ describe('ChannelSetupBubbleComponent', () => {
     expect(guide['close']).not.toHaveBeenCalled();
   });
 
-  it('the finished view has no close icon, only its close button', async () => {
+  it('the line "later" has no close icon and no button', async () => {
     overview.set(channelSetupOverviewOf());
-    view.set('finished');
+    unconnected.set([TELEGRAM]);
+    view.set('later');
     await render();
 
     expect(host.querySelector('#channel-setup-close')).toBeNull();
+    expect(host.querySelector('#channel-setup-bubble button')).toBeNull();
   });
 
   it('the channel view shows progress, the help text of the current kind and the three buttons', async () => {
@@ -277,28 +282,39 @@ describe('ChannelSetupBubbleComponent', () => {
     expect(host.querySelector('.channel-help')?.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(panel.compareDocumentPosition(host.querySelector('.channel-buttons') as HTMLElement)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
-    for (const other of ['selection', 'finished', 'closed'] as const) {
+    for (const other of ['selection', 'later', 'closed'] as const) {
       view.set(other);
       await settle(fixture);
       expect(host.querySelector('app-setup-playbook-panel')).toBeNull();
     }
   });
 
-  it('the finished view names connected and skipped kinds and closes', async () => {
-    overview.set(
-      channelSetupOverviewOf({
-        channels: [channelSetupEntryOf({ chosen: true, done: true }), { ...TELEGRAM, chosen: true, skipped: true }],
-      }),
-    );
-    view.set('finished');
+  it('the line "later" names the chosen kinds that are not connected and goes away at the next click or key', async () => {
+    unconnected.set([channelSetupEntryOf({ kind: 'Slack', nameKey: 'account-kind.slack' }), TELEGRAM]);
+    view.set('later');
     await render();
 
-    expect(textOf(host.querySelector('.channel-bubble p'))).toBe('Done. Connected: Mailbox (e-mail). Skipped: Telegram.');
-    button('button.channel-close').click();
+    expect(textOf(host.querySelector('.channel-later-note'))).toBe('You can still connect Slack and Telegram later.');
+    expect(guide['close']).not.toHaveBeenCalled();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(guide['close']).toHaveBeenCalledTimes(1);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
+    expect(guide['close']).toHaveBeenCalledTimes(2);
   });
 
-  it('the progress and the finished view follow a language change while the bubble is open', async () => {
+  it('a click or key outside the line "later" leaves every other view alone', async () => {
+    overview.set(channelSetupOverviewOf());
+    view.set('channel');
+    current.set('Telegram');
+    await render();
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
+
+    expect(guide['close']).not.toHaveBeenCalled();
+  });
+
+  it('the progress and the line "later" follow a language change while the bubble is open', async () => {
     overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf({ chosen: true, done: true })] }));
     view.set('channel');
     current.set('Imap');
@@ -310,17 +326,10 @@ describe('ChannelSetupBubbleComponent', () => {
     await settle(fixture);
     expect(textOf(host.querySelector('.channel-progress'))).toBe('Kanal 1 von 1: Postfach (E-Mail)');
 
-    view.set('finished');
+    unconnected.set([channelSetupEntryOf({ kind: 'Slack', nameKey: 'account-kind.slack' }), TELEGRAM]);
+    view.set('later');
     await settle(fixture);
-    expect(textOf(host.querySelector('.channel-bubble p'))).toBe('Fertig. Verbunden: Postfach (E-Mail). Übersprungen: keine.');
-  });
-
-  it('the finished view says "none" when nothing was skipped', async () => {
-    overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf({ chosen: true, done: true })] }));
-    view.set('finished');
-    await render();
-
-    expect(textOf(host.querySelector('.channel-bubble p'))).toBe('Done. Connected: Mailbox (e-mail). Skipped: none.');
+    expect(textOf(host.querySelector('.channel-later-note'))).toBe('Später kannst du noch Slack und Telegram anbinden.');
   });
 
   it('a server key outside the guide\'s prefixes is not translated', async () => {

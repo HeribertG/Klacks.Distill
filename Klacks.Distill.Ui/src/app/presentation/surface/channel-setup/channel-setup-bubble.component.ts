@@ -8,11 +8,13 @@
  * again after a success, so the kind becomes selectable; a limitation is shown under its kind; the services that come by mail are named under the list; "Los" sends the picked
  * kinds, "Später" postpones. In the selection and the channel view a close icon (X) at the top counts like "Später": it postpones, so
  * a guide that opened by itself comes back once at the next start. Channel: the progress, the help text of the current kind, the setup playbook of that kind (its own panel) and the word buttons "Dialog öffnen",
- * "Überspringen" and "Später". Finished: what is connected and what was skipped, and a close button. A failed call the owner started
+ * "Überspringen" and "Später". Later: one line naming the chosen kinds that are not connected ("Später kannst du noch … anbinden"),
+ * without a button; the owner's next click or key anywhere closes it. A failed call the owner started
  * is shown also while the guide is closed, with a close button. All texts are fixed translations; a key from the server is used only
  * through channelTextKey; an unknown reason shows the fallback text. The bubble sits in a status region that is always there, so a screen reader announces a change.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
@@ -31,6 +33,7 @@ import {
 } from '../../../domain/constants/channel-setup.constants';
 import { SIGNAL_KIND } from '../../../domain/constants/source-kinds.constants';
 import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
+import { nameList } from '../../../domain/helpers/name-list.helper';
 import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
 import { ChannelSetupEntry } from '../../../domain/models/channel-setup/channel-setup-entry.interface';
 import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
@@ -39,8 +42,8 @@ import { IconCommandDirective } from '../../shared/icon-command/icon-command.dir
 import { CHANNEL_SETUP_ICONS } from './channel-setup-icons.constants';
 import { SetupPlaybookPanelComponent } from './setup-playbook-panel/setup-playbook-panel.component';
 
-const CHANNEL_SETUP_NONE_KEY = 'channel-setup.none';
 const CLOSED_VIEW: ChannelGuideView = 'closed';
+const LATER_VIEW: ChannelGuideView = 'later';
 const CLOSABLE_VIEWS: readonly ChannelGuideView[] = ['selection', 'channel'];
 
 @Component({
@@ -49,6 +52,10 @@ const CLOSABLE_VIEWS: readonly ChannelGuideView[] = ['selection', 'channel'];
   templateUrl: './channel-setup-bubble.component.html',
   styleUrl: './channel-setup-bubble.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:pointerdown)': 'dismissLater()',
+    '(document:keydown)': 'dismissLater()',
+  },
 })
 export class ChannelSetupBubbleComponent {
   protected readonly guide = inject(ChannelSetupGuideService);
@@ -62,12 +69,16 @@ export class ChannelSetupBubbleComponent {
   protected readonly updateAvailableKey = SIGNAL_HELPER_UPDATE_AVAILABLE_KEY;
   private readonly translate = inject(TranslateService);
   private readonly picked = signal<ReadonlySet<SourceKind>>(new Set());
+  private readonly languageChange = toSignal(this.translate.onLangChange, { initialValue: null });
 
   protected readonly channels = computed<readonly ChannelSetupEntry[]>(() => this.guide.overview()?.channels ?? []);
   protected readonly mailServices = computed(() => (this.guide.overview()?.mailRouteServices ?? []).join(CHANNEL_NAME_SEPARATOR));
   protected readonly currentEntry = computed(() => this.channels().find((channel) => channel.kind === this.guide.current()) ?? null);
-  protected readonly connectedKeys = computed(() => this.channels().filter((channel) => channel.chosen && channel.done).map((channel) => channel.nameKey));
-  protected readonly skippedKeys = computed(() => this.channels().filter((channel) => channel.chosen && channel.skipped).map((channel) => channel.nameKey));
+  protected readonly laterNames = computed(() => {
+    this.languageChange();
+    const names = this.guide.unconnected().map((channel) => this.translate.instant(channelTextKey(channel.nameKey)));
+    return nameList(names, this.translate.currentLang);
+  });
   protected readonly canGo = computed(() => this.picked().size > 0 && !this.guide.busy());
   protected readonly closable = computed(() => CLOSABLE_VIEWS.includes(this.guide.view()));
 
@@ -115,9 +126,7 @@ export class ChannelSetupBubbleComponent {
     return entry === null ? '' : this.translate.instant(channelTextKey(entry.nameKey));
   }
 
-  protected namesOf(keys: readonly string[]): string {
-    return keys.length === 0
-      ? this.translate.instant(CHANNEL_SETUP_NONE_KEY)
-      : keys.map((key) => this.translate.instant(channelTextKey(key))).join(CHANNEL_NAME_SEPARATOR);
+  protected dismissLater(): void {
+    if (this.guide.view() === LATER_VIEW) this.guide.close();
   }
 }
