@@ -6,7 +6,10 @@
 # (Go, linux/amd64, the flags of Klacks.Distill.Helpers/scripts/build-release.ps1, with the toolchain pinned in go.mod, downloaded
 # into the work folder and checked against go.dev's SHA-256), and Klacks.Stt at the tag of deploy/stt-version. The result is
 # <work>/out/distill-<version>.tar.gz plus a .sha256 file; RELEASE inside names the commit, the versions and the SHA-256 of the
-# helper. Klacks.Stt must be exactly the commit of deploy/stt-commit (a moved tag stops the build). The UI packages install with
+# helper. The channel vault's browser extension is built (npm ci --ignore-scripts, npm run build) and packed as
+# api/vault-extension/distill-vault-extension.zip (manifest.json at the top of the zip, outside wwwroot, so only the owner's route
+# GET /api/vault/extension hands it out); RELEASE names its SHA-256. Klacks.Stt must be exactly the commit of deploy/stt-commit (a
+# moved tag stops the build). The UI packages install with
 # --ignore-scripts (no install script of a dependency runs on the runner). The Go archive is checked against the SHA-256 that go.dev
 # lists (trust in go.dev, not a pinned hash). Called by deploy/deploy.ps1 under the runner's heavy lock; the source comes from a git bundle (the branch is never pushed).
 # The Signal helper distill-sm is not built here: deploy.ps1 brings the linux-amd64 binary and its notices from the sm-build
@@ -67,6 +70,23 @@ dotnet publish "$src/Klacks.Distill.Api/Klacks.Distill.Api.csproj" -c Release -r
   -p:UseAppHost=false -o "$stage/api" -v quiet -nologo
 rm -f "$stage/api/appsettings.Development.json"
 
+echo "== Vault extension"
+extension_zip="$stage/api/vault-extension/distill-vault-extension.zip"
+( cd "$src/Klacks.Distill.Extension" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error && npm run build --silent )
+[[ -s "$src/Klacks.Distill.Extension/dist/manifest.json" ]] || { echo "The extension build left no manifest.json." >&2; exit 1; }
+mkdir -p "$(dirname "$extension_zip")"
+python3 - "$src/Klacks.Distill.Extension/dist" "$extension_zip" <<'PY'
+import os, sys, zipfile
+root, target = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
+    for folder, folders, files in os.walk(root):
+        folders.sort()
+        for name in sorted(files):
+            path = os.path.join(folder, name)
+            archive.write(path, os.path.relpath(path, root).replace(os.sep, '/'))
+PY
+extension_sha="$(sha256sum "$extension_zip" | cut -d' ' -f1)"
+
 echo "== WhatsApp helper"
 ( cd "$src/Klacks.Distill.Helpers" \
   && env GOTOOLCHAIN=local CGO_ENABLED=0 GOFLAGS= GOOS=linux GOARCH=amd64 GOAMD64=v1 PATH="$go_root/bin:$PATH" \
@@ -104,6 +124,7 @@ go $go_version
 distill-wa-sha256 $helper_sha
 distill-sm-tag $sm_tag
 distill-sm-sha256 $sm_sha
+vault-extension-sha256 $extension_sha
 EOF
 
 tar -C "$out" -czf "$out/distill-$version.tar.gz" "distill-$version"
