@@ -146,20 +146,77 @@ public class SetupPlaybookRecorderTests
         _store.Read(run => run!.Finished).ShouldBeTrue();
     }
 
-    [Test]
-    public void Either_of_two_mailboxes_saved_in_the_run_finishes_it()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Either_of_two_mailboxes_saved_in_the_run_finishes_it(bool theFirst)
     {
         StartMail();
         var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
         _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
         _recorder.MailboxSaved(first);
         _recorder.ConnectionTested(first, SourceConnectionTestResult.Failure(SourceConnectionTestKind.AuthenticationFailed));
         _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
-        _recorder.MailboxSaved(Guid.NewGuid());
+        _recorder.MailboxSaved(second);
+        _recorder.ConnectionTested(second, SourceConnectionTestResult.Failure(SourceConnectionTestKind.AuthenticationFailed));
+        _store.Read(run => run!.Finished).ShouldBeFalse();
 
-        _recorder.ConnectionTested(first, SourceConnectionTestResult.ConnectedWithoutCount());
+        _recorder.ConnectionTested(theFirst ? first : second, SourceConnectionTestResult.ConnectedWithoutCount());
 
         _store.Read(run => run!.Finished).ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_finished_mail_run_is_not_moved_again_by_a_dialog_opened_afterwards()
+    {
+        StartMail();
+        var mailbox = Guid.NewGuid();
+        _recorder.ProviderRecognised(Proposal("anna@example.org"));
+        _recorder.MailboxSaved(mailbox);
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.ConnectedWithoutCount());
+
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
+        _recorder.MailboxSaved(Guid.NewGuid());
+
+        _store.Read(run => run!.Finished).ShouldBeTrue();
+        _store.Read(run => run!.AwaitsCheck).ShouldBeFalse();
+        Key().ShouldBe("mail-generic");
+        Catalogue.OfferedTo(_store.Read(run => run!)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void A_microsoft_sign_in_completed_in_a_run_that_holds_a_failed_mailbox_finishes_it_and_nothing_is_awaited()
+    {
+        StartMail();
+        var mailbox = Guid.NewGuid();
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+        _recorder.MailboxSaved(mailbox);
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.AuthenticationFailed));
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
+
+        _recorder.MicrosoftCompleted(CompleteMicrosoftSignInResult.Completed);
+
+        _store.Read(run => run!.Finished).ShouldBeTrue();
+        _store.Read(run => run!.AwaitsCheck).ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_removed_mailbox_is_no_longer_awaited_and_the_run_stays_where_it_is()
+    {
+        StartMail();
+        var mailbox = Guid.NewGuid();
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+        _recorder.MailboxSaved(mailbox);
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.ServerUnreachable));
+
+        _recorder.AccountRemoved(Guid.NewGuid());
+        _store.Read(run => run!.AwaitsCheck).ShouldBeTrue();
+
+        _recorder.AccountRemoved(mailbox);
+
+        _store.Read(run => run!.AwaitsCheck).ShouldBeFalse();
+        StepId().ShouldBe("check");
     }
 
     [Test]

@@ -84,6 +84,58 @@ public class SetupPlaybookRunTests
     }
 
     [Test]
+    public void A_finished_run_stays_finished_whatever_is_reported_to_it()
+    {
+        var run = Mail();
+        var mailbox = Guid.NewGuid();
+        run.Signal(SetupSignalKind.ProviderRecognised);
+        run.Saved(mailbox);
+        run.Finish();
+
+        run.Reenter(SetupSignalKind.ProviderRecognised);
+        run.Signal(SetupSignalKind.AccountSaved);
+        run.SwitchTo(Catalogue.Get("mail-hostpoint"));
+        run.Saved(Guid.NewGuid());
+
+        run.Finished.ShouldBeTrue();
+        run.Playbook.Key.ShouldBe("mail-generic");
+        run.AwaitsCheck.ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_run_finished_by_its_last_signal_awaits_no_check_any_more()
+    {
+        var run = new SetupPlaybookRun(Catalogue.Get("mail-microsoft"));
+        run.Saved(Guid.NewGuid());
+        run.AwaitsCheck.ShouldBeTrue();
+
+        run.Signal(SetupSignalKind.SignInCompleted);
+
+        run.Finished.ShouldBeTrue();
+        run.AwaitsCheck.ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_forgotten_mailbox_is_no_longer_awaited()
+    {
+        var run = Mail();
+        var removed = Guid.NewGuid();
+        var kept = Guid.NewGuid();
+        run.Saved(removed);
+        run.Saved(kept);
+
+        run.Forget(removed);
+
+        run.Holds(removed).ShouldBeFalse();
+        run.AwaitsCheck.ShouldBeTrue();
+
+        run.Forget(kept);
+
+        run.AwaitsCheck.ShouldBeFalse();
+        run.Finished.ShouldBeFalse();
+    }
+
+    [Test]
     public void A_run_starts_at_the_first_step()
     {
         var run = Mail();

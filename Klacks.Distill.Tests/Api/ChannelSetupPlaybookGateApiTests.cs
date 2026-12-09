@@ -76,6 +76,35 @@ public class ChannelSetupPlaybookGateApiTests
     }
 
     [Test]
+    public async Task A_dialog_opened_after_the_run_finished_does_not_hold_mail_again()
+    {
+        _tester.Result = SourceConnectionTestResult.ConnectedWithoutCount();
+        await _client.PostAsJsonAsync(RunPath, new { kind = Mail });
+        await _client.PostAsJsonAsync(ProposalPath, new { address = "anna@gmail.com" });
+        var mailbox = await CreateMailboxAsync();
+        await _client.PostAsync($"{AccountsPath}/{mailbox}/test", null);
+        (await OpenAsync()).ShouldBeEmpty();
+
+        await _client.PostAsJsonAsync(ProposalPath, new { address = "anna@gmail.com" });
+
+        (await OpenAsync()).ShouldBeEmpty();
+        (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath))!.Finished.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Removing_the_mailbox_the_run_awaits_lets_an_older_account_of_this_guide_count_again()
+    {
+        await CreateMailboxAsync();
+        await _client.PostAsJsonAsync(RunPath, new { kind = Mail });
+        var failed = await CreateMailboxAsync("second");
+        (await OpenAsync()).ShouldBe([Mail]);
+
+        (await _client.DeleteAsync($"{AccountsPath}/{failed}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await OpenAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task Without_a_run_a_saved_mailbox_finishes_the_kind_as_before()
     {
         await CreateMailboxAsync();
@@ -131,11 +160,11 @@ public class ChannelSetupPlaybookGateApiTests
         (await OpenAsync()).ShouldBeEmpty();
     }
 
-    private async Task<Guid> CreateMailboxAsync()
+    private async Task<Guid> CreateMailboxAsync(string userName = "me")
     {
         var created = await _client.PostAsJsonAsync(AccountsPath, new
         {
-            displayName = "Private", host = "imap.example.org", port = 993, useSsl = true, userName = "me", password = "a-mailbox-password",
+            displayName = "Private", host = "imap.example.org", port = 993, useSsl = true, userName, password = "a-mailbox-password",
         });
         created.StatusCode.ShouldBe(HttpStatusCode.OK);
         return await created.Content.ReadFromJsonAsync<Guid>();

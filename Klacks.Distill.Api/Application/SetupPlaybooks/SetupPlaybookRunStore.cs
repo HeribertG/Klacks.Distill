@@ -7,7 +7,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// dialog. Every read and change happens under one lock, so the run itself needs none. <see cref="Decide{TResult}"/> checks and
 /// changes in one step, for a caller whose change depends on what the run is right now. A run nobody moved for longer than
 /// <see cref="SetupPlaybookDefaults.RunIdleMinutes"/> is gone: a tab closed in the middle of the guide never ends its run, and the
-/// assistant must not read a step nobody stands at. A start, a change and a decision count as moving it, a read does not. A start
+/// assistant must not read a step nobody stands at. A start, a change and a decision count as moving it, also when the
+/// change or the decision leaves the run as it was (a report that does not concern it, a refused pick); a read does not. A start
 /// keeps the run it finds when that run is of the same kind and awaits the check of a mailbox saved in it (a reloaded page must not
 /// lose what holds the channel guide at the kind); any other run is replaced.
 /// </summary>

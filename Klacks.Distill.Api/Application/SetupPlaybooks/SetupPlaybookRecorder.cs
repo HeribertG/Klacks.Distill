@@ -13,7 +13,7 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// Microsoft sign-in and a link move only a run of their own kind. A password mailbox saved in a mail run is remembered by its id, and
 /// only the connection test of such a mailbox moves and counts: a green one finishes the run wherever it stands (the owner may have
 /// entered the address again or picked a provider meanwhile), any other result is a failure of the current step. The test of a
-/// mailbox the run did not save is ignored. <see cref="Failed"/> is the single place a failure enters the run.
+/// mailbox the run did not save is ignored, and a mailbox that was removed is no longer awaited. <see cref="Failed"/> is the single place a failure enters the run.
 /// </summary>
 /// <param name="store">Holds the run</param>
 /// <param name="chooser">Chooses the mail playbook for a proposal</param>
@@ -57,6 +57,8 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
         run.Saved(accountId);
         run.Signal(SetupSignalKind.AccountSaved);
     });
+
+    public void AccountRemoved(Guid accountId) => store.Change(run => run.Forget(accountId));
 
     public void ConnectionTested(Guid accountId, SourceConnectionTestResult result)
     {

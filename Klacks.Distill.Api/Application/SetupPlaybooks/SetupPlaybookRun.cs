@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// wherever the run stood; a failure counts the identical errors in a row and all failures of the step, and a success or another step
 /// resets both; a finished run records no failure. Switching to another playbook of the same kind keeps the place after the first step.
 /// The run remembers the ids of the mailboxes saved in it: until it is finished it awaits their check, which holds the channel guide
-/// at the kind, and <see cref="Finish"/> ends it wherever it stands. The run holds no address, no host and no credential. It is not thread-safe by itself; <see cref="SetupPlaybookRunStore"/> guards it.
+/// at the kind, and <see cref="Finish"/> ends it wherever it stands. A finished run stays finished: no signal, re-entry, switch or
+/// saved mailbox moves it again, so a dialog opened later cannot make it await a check anew. The run holds no address, no host and no credential. It is not thread-safe by itself; <see cref="SetupPlaybookRunStore"/> guards it.
 /// </summary>
 /// <param name="playbook">The playbook the run starts with</param>
 public sealed class SetupPlaybookRun(SetupPlaybook playbook)
@@ -39,9 +40,17 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
 
     public bool AwaitsCheck => !Finished && _saved.Count > 0;
 
-    public void Saved(Guid accountId) => _saved.Add(accountId);
+    public void Saved(Guid accountId)
+    {
+        if (!Finished)
+        {
+            _saved.Add(accountId);
+        }
+    }
 
     public bool Holds(Guid accountId) => _saved.Contains(accountId);
+
+    public void Forget(Guid accountId) => _saved.Remove(accountId);
 
     public void Finish()
     {
@@ -56,7 +65,7 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
             throw new InvalidOperationException($"The playbook '{other.Key}' is of another kind than the run.");
         }
 
-        if (other.Key == Playbook.Key)
+        if (Finished || other.Key == Playbook.Key)
         {
             return;
         }
@@ -84,6 +93,11 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
 
     public void Reenter(SetupSignalKind kind)
     {
+        if (Finished)
+        {
+            return;
+        }
+
         for (var index = 0; index < Playbook.Steps.Count; index++)
         {
             if (Playbook.Steps[index].DoneOn != kind)

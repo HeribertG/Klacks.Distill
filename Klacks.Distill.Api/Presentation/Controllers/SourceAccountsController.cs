@@ -154,6 +154,7 @@ public sealed class SourceAccountsController(IMediator mediator, ISetupPlaybookR
             return NotFound();
         }
 
+        recorder.AccountRemoved(id);
         if (outcome.RemoteLogout != RemoteLogoutResult.NotNeeded)
         {
             Response.Headers[RemoteLogoutHeaders.HeaderName] =

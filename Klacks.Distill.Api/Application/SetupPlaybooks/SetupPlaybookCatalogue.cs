@@ -59,7 +59,7 @@ public sealed class SetupPlaybookCatalogue
         [.. All.Where(playbook => playbook.Kind == kind && playbook.Pickable)];
 
     public IReadOnlyList<SetupPlaybook> OfferedTo(SetupPlaybookRun run) =>
-        run.Playbook.Provider is null && run.StepIndex > 0 ? PickableOf(run.Playbook.Kind) : [];
+        run.Playbook.Provider is null && run.StepIndex > 0 && !run.Finished ? PickableOf(run.Playbook.Kind) : [];
 
     internal static SetupPlaybook Read(Stream stream, string name)
     {

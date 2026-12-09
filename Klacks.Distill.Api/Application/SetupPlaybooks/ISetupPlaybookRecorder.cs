@@ -8,7 +8,7 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// <summary>
 /// What the controllers of the add dialogs report to the run of a setup playbook after their answer. Without a run every call does
 /// nothing. No call carries an address the run keeps, a host or a credential. A new password mailbox is reported with its id
-/// (<see cref="MailboxSaved"/>), an account of a chat kind with its kind.
+/// (<see cref="MailboxSaved"/>), an account of a chat kind with its kind, a removed account of any kind with its id.
 /// </summary>
 public interface ISetupPlaybookRecorder
 {
@@ -17,6 +17,8 @@ public interface ISetupPlaybookRecorder
     void AccountSaved(SourceKind kind);
 
     void MailboxSaved(Guid accountId);
+
+    void AccountRemoved(Guid accountId);
 
     void ConnectionTested(Guid accountId, SourceConnectionTestResult result);
 

@@ -67,6 +67,25 @@ public class SetupPlaybookControllerReportsTests
     }
 
     [Test]
+    public async Task A_removed_account_is_reported_and_an_unknown_one_is_not()
+    {
+        var controller = WithContext(new SourceAccountsController(_mediator, _recorder));
+        var account = Guid.NewGuid();
+        Answers(new DeleteSourceAccountOutcome(true, RemoteLogoutResult.NotNeeded));
+
+        await controller.Delete(account, CancellationToken.None);
+
+        _recorder.ReceivedCalls().Count().ShouldBe(1);
+        _recorder.Received(1).AccountRemoved(account);
+        _recorder.ClearReceivedCalls();
+        Answers(new DeleteSourceAccountOutcome(false, RemoteLogoutResult.NotNeeded));
+
+        await controller.Delete(account, CancellationToken.None);
+
+        _recorder.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task A_connection_test_reports_its_result_and_an_unknown_account_reports_nothing()
     {
         var controller = new SourceAccountsController(_mediator, _recorder);
