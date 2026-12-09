@@ -7,6 +7,7 @@ import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
+import { WAIT } from '../../../application/polling/wait.token';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { formatTimestamp } from '../../../domain/helpers/date-format.helper';
 import { AssistantActionCard } from '../../../domain/models/assistant/assistant-action-card.interface';
@@ -14,6 +15,7 @@ import { StartGreetingAnswer } from '../../../domain/models/assistant/start-gree
 import { AssistantErrorCode } from '../../../domain/models/assistant/assistant-error-code.type';
 import { VoiceStatus } from '../../../domain/models/speech/voice-status.interface';
 import { settle, textOf } from '../../../testing/dom.testing';
+import { ManualWait } from '../../../testing/manual-wait.testing';
 import { startGreetingOf } from '../../../testing/start-greeting.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AssistantTranscriptComponent } from './assistant-transcript.component';
@@ -43,7 +45,7 @@ describe('AssistantTranscriptComponent', () => {
   const open = async (): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [AssistantTranscriptComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation(), { provide: WAIT, useValue: new ManualWait().wait }],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);

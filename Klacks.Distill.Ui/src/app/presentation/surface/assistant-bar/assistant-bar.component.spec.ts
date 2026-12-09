@@ -11,12 +11,14 @@ import { AssistantMicrophoneService } from '../../../application/assistant/assis
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
+import { WAIT } from '../../../application/polling/wait.token';
 import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
 import { TestPhase } from '../../../domain/models/speech/test-phase.type';
 import { AssistantHistoryItem } from '../../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantStreamEvent } from '../../../domain/models/assistant/assistant-stream-event.type';
 import { DataAssistantStreamService } from '../../../infrastructure/api/data-assistant-stream.service';
 import { settle, textOf, typeInto } from '../../../testing/dom.testing';
+import { ManualWait } from '../../../testing/manual-wait.testing';
 import { startGreetingOf } from '../../../testing/start-greeting.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AssistantBarComponent } from './assistant-bar.component';
@@ -107,6 +109,7 @@ describe('AssistantBarComponent', () => {
         { provide: DataAssistantStreamService, useValue: { open } },
         { provide: AssistantSpeechService, useValue: speech },
         { provide: AssistantMicrophoneService, useValue: mic },
+        { provide: WAIT, useValue: new ManualWait().wait },
       ],
     });
     useEnglish();

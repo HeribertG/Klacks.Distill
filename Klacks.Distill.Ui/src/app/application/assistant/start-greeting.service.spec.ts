@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { finalize, Subject } from 'rxjs';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
-import { START_GREETING_WAIT_MS } from '../../domain/constants/start-greeting.constants';
+import { START_GREETING_HIDE_AFTER_MS, START_GREETING_WAIT_MS } from '../../domain/constants/start-greeting.constants';
 import { StartGreetingAnswer } from '../../domain/models/assistant/start-greeting-answer.interface';
 import { ChannelSetupOverview } from '../../domain/models/channel-setup/channel-setup-overview.interface';
 import { StartGreetingRequest } from '../../domain/models/assistant/start-greeting-request.interface';
@@ -297,6 +297,48 @@ describe('StartGreetingService', () => {
       expect(greeting.text()).toBe('Welcome back.');
     });
 
+    it('closes by itself after a while and keeps the sentence for the overlay line', () => {
+      vi.advanceTimersByTime(START_GREETING_HIDE_AFTER_MS - 1);
+      TestBed.tick();
+      expect(greeting.bubbleOpen()).toBe(true);
+
+      vi.advanceTimersByTime(1);
+      TestBed.tick();
+
+      expect(greeting.bubbleOpen()).toBe(false);
+      expect(greeting.text()).toBe('Welcome back.');
+    });
+
+    it('stays while the voice reads it and closes the full time after the voice stopped', () => {
+      speaking.set(true);
+      TestBed.tick();
+      vi.advanceTimersByTime(START_GREETING_HIDE_AFTER_MS * 2);
+      TestBed.tick();
+      expect(greeting.bubbleOpen()).toBe(true);
+
+      speaking.set(false);
+      TestBed.tick();
+      vi.advanceTimersByTime(START_GREETING_HIDE_AFTER_MS - 1);
+      TestBed.tick();
+      expect(greeting.bubbleOpen()).toBe(true);
+      vi.advanceTimersByTime(1);
+      TestBed.tick();
+
+      expect(greeting.bubbleOpen()).toBe(false);
+    });
+  });
+
+  it.each([
+    ['the welcome asks to lead to the AI', factsOf({ firstStep: 'ConnectAi' })],
+    ['the reminder of the channel guide', factsOf({ firstStep: 'ContinueChannelSetup', newNotes: 2 })],
+  ])('does not close by itself while %s', (_, facts) => {
+    greeting.start();
+    arrive(startGreetingOf({ facts }));
+
+    vi.advanceTimersByTime(START_GREETING_HIDE_AFTER_MS * 2);
+    TestBed.tick();
+
+    expect(greeting.bubbleOpen()).toBe(true);
   });
 
   it('does not open the bubble for a greeting that arrives after the owner started to type or ask', () => {

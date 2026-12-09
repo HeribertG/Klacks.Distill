@@ -9,7 +9,9 @@
  * greeting is built here from the day part, the kind and the facts out of the fixed texts of the language in use, so it follows a
  * change of the language. The text is plain text: it is only ever put into the page by interpolation, never as markup or as a link.
  * The bubble closes by dismiss (the close icon, Esc, typing, asking, and opening the overlay, which then shows the greeting as its
- * first line; dismiss does not stop a voice that is reading it, stopSpeaking does); it is never stored in the thread. The voice reads it
+ * first line; dismiss does not stop a voice that is reading it, stopSpeaking does); it is never stored in the thread. It also closes
+ * by itself 15 seconds after it is shown, counted again after the voice stopped reading it, but never while the voice reads it or is
+ * about to, and never while it asks something (the welcome's question or the reminder of the channel guide). The voice reads it
  * on a click (speak). It also starts by itself, once, when the greeting arrives with its bubble open, but only when the browser reports
  * a user activation on this page (a click such as "Sign in" in the same view; none after a reload, and none in a browser without
  * user activation), spoken replies are on and the voice is ready (the state of the voice is waited for while it is still being asked),
@@ -33,7 +35,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
 import { catchError, of, Subscription, timeout } from 'rxjs';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
-import { START_GREETING_WAIT_MS } from '../../domain/constants/start-greeting.constants';
+import { START_GREETING_HIDE_AFTER_MS, START_GREETING_WAIT_MS } from '../../domain/constants/start-greeting.constants';
 import { greetingPartsOf, nextGreetingVariant } from '../../domain/helpers/start-greeting-template.helper';
 import { seenMarkOf } from '../../domain/helpers/seen-mark.helper';
 import { ShownGreeting } from '../../domain/models/assistant/shown-greeting.interface';
@@ -47,6 +49,7 @@ import { PreferenceStorageService } from '../../infrastructure/storage/preferenc
 import { ChannelSetupGuideService } from '../channel-setup/channel-setup-guide.service';
 import { LanguageService } from '../preferences/language.service';
 import { CLOCK } from '../polling/clock.token';
+import { WAIT } from '../polling/wait.token';
 import { USER_ACTIVATION } from './user-activation.token';
 import { AssistantSpeechService } from './assistant-speech.service';
 import { AssistantTurnService } from './assistant-turn.service';
@@ -65,6 +68,7 @@ export class StartGreetingService {
   private readonly turns = inject(AssistantTurnService);
   private readonly speech = inject(AssistantSpeechService);
   private readonly clock = inject(CLOCK);
+  private readonly wait = inject(WAIT);
   private readonly hasUserActivation = inject(USER_ACTIVATION);
   private readonly channelGuide = inject(ChannelSetupGuideService);
   private readonly shown = signal<ShownGreeting | null>(null);
@@ -99,9 +103,24 @@ export class StartGreetingService {
     return !this.reminderDeclined() && answer?.kind === 'Full' && answer.facts.firstStep === CHANNEL_REMINDER_STEP;
   });
 
+  private readonly hidesByItself = computed(
+    () =>
+      this.bubble() &&
+      this.text() !== null &&
+      !this.speaking() &&
+      !this.autoSpeakPending() &&
+      this.guideStep() === null &&
+      !this.channelReminder(),
+  );
+
   constructor() {
     effect(() => {
       if (this.turns.overlayOpen()) untracked(() => this.dismiss());
+    });
+    effect((onCleanup) => {
+      if (!this.hidesByItself()) return;
+      const hiding = this.wait(START_GREETING_HIDE_AFTER_MS).subscribe(() => this.dismiss());
+      onCleanup(() => hiding.unsubscribe());
     });
     effect(() => {
       if (!this.autoSpeakPending() || this.speech.refreshing()) return;

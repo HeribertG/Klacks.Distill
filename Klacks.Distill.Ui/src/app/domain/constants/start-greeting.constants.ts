@@ -6,8 +6,10 @@ import { GreetingVariantValue } from '../models/preferences/greeting-variant-val
 import { MILLISECONDS_PER_SECOND } from './time.constants';
 
 const REQUEST_WAIT_SECONDS = 10;
+const BUBBLE_SHOWN_SECONDS = 15;
 
 export const START_GREETING_WAIT_MS = REQUEST_WAIT_SECONDS * MILLISECONDS_PER_SECOND;
+export const START_GREETING_HIDE_AFTER_MS = BUBBLE_SHOWN_SECONDS * MILLISECONDS_PER_SECOND;
 export const START_GREETING_MAX_FACTS = 2;
 export const GREETING_VARIANTS: readonly GreetingVariantValue[] = ['0', '1', '2'];
 

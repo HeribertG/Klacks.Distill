@@ -3,9 +3,9 @@
 /**
  * The small bubble of the start greeting at the assistant bar: the sentence (plain text, put into the page by interpolation only,
  * so markup or a link in a text of the model is shown as it is and never works), the icon that reads it aloud, a text of a failed
- * spoken reply, and the icon that closes it. The bubble is a status region, so a screen reader says it once when it appears. It has no
- * timer: it stays until it is closed, Esc is pressed, the owner types or asks, or the overlay is opened (the overlay then shows
- * the greeting as its first line). Closing it also ends a voice that reads it. A welcome that names a first step also asks whether
+ * spoken reply, and the icon that closes it. The bubble is a status region, so a screen reader says it once when it appears. It stays
+ * until it is closed, Esc is pressed, the owner types or asks, the overlay is opened (the overlay then shows the greeting as its first
+ * line), or StartGreetingService closes it by itself after a while (never while it is read aloud or asks something). Closing it also ends a voice that reads it. A welcome that names a first step also asks whether
  * it should lead the owner there (for a first source: whether to start the channel guide), with two word buttons (an answer to a question, for which no icon really fits): "yes" closes the
  * bubble and opens the settings page at the AI, or for a first source the selection of the channel guide; "later" removes only the
  * question and puts the focus on the close icon. A greeting with the reminder of the channel guide loads the guide's state once and
