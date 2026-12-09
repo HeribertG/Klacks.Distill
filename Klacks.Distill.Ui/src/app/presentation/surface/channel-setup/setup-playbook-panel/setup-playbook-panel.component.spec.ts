@@ -127,4 +127,42 @@ describe('SetupPlaybookPanelComponent', () => {
     outside.querySelector('[data-testid="setup-playbook-details"]')?.remove();
     expect(outside.textContent).not.toContain('SourceConnectionTestKind');
   });
+
+  it('explains a failure with the text of the playbook and says how to go on', async () => {
+    run.set({ ...RUN, failure: { error: 'X.Y', count: 1, explain: 'Gmail rejected the sign-in.', next: 'Get an app password.', explainKey: null } });
+    await create();
+
+    expect(textOf(part('setup-playbook-problem')?.querySelector('.heading') ?? null)).toBe('That did not work');
+    expect(text('setup-playbook-explain')).toBe('Gmail rejected the sign-in.');
+    expect(text('setup-playbook-what-now')).toBe('How to go on Get an app password.');
+  });
+
+  it('explains a failure with the general text key and names no next step', async () => {
+    run.set({ ...RUN, failure: { error: 'X.Y', count: 1, explain: null, next: null, explainKey: 'connection-test.kind.slack-failed' } });
+    await create();
+
+    expect(text('setup-playbook-explain')).toContain('The check at Slack did not work.');
+    expect(part('setup-playbook-what-now')).toBeNull();
+  });
+
+  it('never translates a key with a prefix the guide does not know', async () => {
+    run.set({ ...RUN, failure: { error: 'X.Y', count: 1, explain: null, next: null, explainKey: 'errors.unreachable' } });
+    await create();
+
+    expect(text('setup-playbook-explain')).toBe('The text for this channel is missing.');
+  });
+
+  it('says so when there is no explanation yet', async () => {
+    run.set({ ...RUN, failure: { error: 'X.Y', count: 1, explain: null, next: null, explainKey: null } });
+    await create();
+
+    expect(text('setup-playbook-explain')).toBe('Distill has no explanation for this yet.');
+  });
+
+  it('keeps the error code out of the explanation', async () => {
+    run.set({ ...RUN, failure: { error: 'SourceConnectionTestKind.Failed', count: 1, explain: null, next: null, explainKey: 'connection-test.kind.failed' } });
+    await create();
+
+    expect(textOf(part('setup-playbook-problem'))).not.toContain('SourceConnectionTestKind');
+  });
 });

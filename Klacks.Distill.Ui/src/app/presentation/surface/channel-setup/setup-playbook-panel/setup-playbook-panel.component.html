@@ -31,6 +31,15 @@
       </button>
     }
     @if (current.failure; as failure) {
+      <div class="problem" data-testid="setup-playbook-problem">
+        <p class="heading">{{ 'setup-playbook.problem' | translate }}</p>
+        <p data-testid="setup-playbook-explain">{{ failure.explain ?? (explainKey(failure.explainKey) | translate) }}</p>
+        @if (failure.next; as next) {
+          <p data-testid="setup-playbook-what-now">
+            <span class="label">{{ 'setup-playbook.what-now' | translate }}</span> {{ next }}
+          </p>
+        }
+      </div>
       <details class="details" data-testid="setup-playbook-details">
         <summary>{{ 'setup-playbook.details' | translate }}</summary>
         <p>{{ 'setup-playbook.details-code' | translate: { code: failure.error, count: failure.count } }}</p>

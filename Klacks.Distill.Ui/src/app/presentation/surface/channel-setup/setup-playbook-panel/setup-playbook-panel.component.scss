@@ -40,3 +40,11 @@
 .pick {
   align-self: flex-start;
 }
+
+.problem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--cardBorderColor);
+}
