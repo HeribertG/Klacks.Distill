@@ -38,6 +38,17 @@ public class CanonicalLocalHostMiddlewareTests
         context.Response.Headers.Location.ToString().ShouldBe(Canonical + "/notes?q=%C3%A4%E2%82%AC%F0%9F%98%80&x=a%20b%09");
     }
 
+    [TestCase("?a=1#frag", "?a=1%23frag")]
+    [TestCase("?a=\r\nSet-Cookie:x=1", "?a=%0D%0ASet-Cookie:x=1")]
+    [TestCase("?a=\0b", "?a=%00b")]
+    [TestCase("?a=%zz&b=%41", "?a=%zz&b=%41")]
+    public async Task A_query_can_neither_start_a_fragment_nor_break_the_header(string raw, string expected)
+    {
+        var context = await InvokeAsync("localhost", "/notes", new QueryString(raw));
+
+        context.Response.Headers.Location.ToString().ShouldBe(Canonical + "/notes" + expected);
+    }
+
     [Test]
     public async Task A_path_outside_ascii_is_escaped()
     {
@@ -58,9 +69,9 @@ public class CanonicalLocalHostMiddlewareTests
     private static async Task<HttpContext> InvokeAsync(string host, string path, QueryString query)
     {
         var middleware = new CanonicalLocalHostMiddleware(
-            next =>
+            passed =>
             {
-                next.Response.StatusCode = StatusCodes.Status418ImATeapot;
+                passed.Response.StatusCode = StatusCodes.Status418ImATeapot;
                 return Task.CompletedTask;
             },
             Options.Create(new DeploymentOptions { ListeningUrls = Canonical }),
