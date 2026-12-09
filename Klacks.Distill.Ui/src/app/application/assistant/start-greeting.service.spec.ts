@@ -456,6 +456,21 @@ describe('StartGreetingService', () => {
       expect(greeting.guideStep()).toBeNull();
     });
 
+    it('trusts no state of the guide known before the welcome, and stops a voice reading it once a newer one says the AI is ready', () => {
+      guideOverview.set(channelSetupOverviewOf({ aiReady: true }));
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectAi' }) }));
+      TestBed.tick();
+      expect(greeting.text()).not.toBeNull();
+
+      speaking.set(true);
+      guideOverview.set(channelSetupOverviewOf({ aiReady: true }));
+      TestBed.tick();
+
+      expect(greeting.text()).toBeNull();
+      expect(stop).toHaveBeenCalledOnce();
+    });
+
     it('keeps every other greeting when the AI is ready', () => {
       greeting.start();
       arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectSource' }) }));

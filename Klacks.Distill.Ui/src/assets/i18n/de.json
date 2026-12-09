@@ -411,7 +411,7 @@
   "change-password.title": "Passwort ändern",
   "channel-setup.add-with-help": "Kanal mit Hilfe hinzufügen",
   "channel-setup.close": "Schliessen",
-  "channel-setup.close-later": "Schliessen (kommt beim nächsten Start einmal wieder)",
+  "channel-setup.close-later": "Schliessen (wie „Später“)",
   "channel-setup.connected": "verbunden",
   "channel-setup.error": "Distill konnte die Kanal-Führung nicht laden oder speichern. Versuche es noch einmal.",
   "channel-setup.finished": "Fertig. Verbunden: {{connected}}. Übersprungen: {{skipped}}.",

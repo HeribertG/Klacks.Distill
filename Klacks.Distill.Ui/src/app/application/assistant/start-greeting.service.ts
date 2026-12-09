@@ -15,8 +15,9 @@
  * user activation), spoken replies are on and the voice is ready (the state of the voice is waited for while it is still being asked),
  * and the audio really runs; otherwise it stays text with the play icon and never waits for a later gesture. reset (the bar goes
  * away) forgets the greeting and cancels a waiting request. A welcome that names the AI as the first step is dropped (bubble and the
- * overlay's first line) as soon as the channel guide's state from the server says the AI is ready, so it never shows an out-of-date
- * step after the owner saved a key in the same page view.
+ * overlay's first line) as soon as a state of the channel guide that the server sent after the welcome says the AI is ready (a state
+ * known before is not trusted, it may be out of date), and a voice reading it stops, so it never shows an out-of-date step after the
+ * owner saved a key in the same page view.
  * @param text - The sentence to show, null while there is no greeting
  * @param bubbleOpen - The bubble at the bar is shown
  * @param canSpeak - A greeting exists and the voice is ready with the switch for spoken replies on
@@ -104,7 +105,9 @@ export class StartGreetingService {
       untracked(() => this.autoSpeak());
     });
     effect(() => {
-      if (this.channelGuide.overview()?.aiReady !== true || this.shown()?.answer.facts.firstStep !== AI_STEP) return;
+      const overview = this.channelGuide.overview();
+      const shown = this.shown();
+      if (overview === shown?.guideState || overview?.aiReady !== true || shown?.answer.facts.firstStep !== AI_STEP) return;
       untracked(() => this.forget());
     });
   }
@@ -159,6 +162,7 @@ export class StartGreetingService {
   }
 
   private forget(): void {
+    if (this.speech.greetingSpoken()) this.speech.stop();
     this.shown.set(null);
     this.bubble.set(false);
     this.autoSpeakPending.set(false);
@@ -167,7 +171,7 @@ export class StartGreetingService {
   private accept(answer: StartGreetingAnswer): void {
     const variant = nextGreetingVariant(this.storage.read(StorageKeys.GREETING_VARIANT));
     if (answer.kind === 'Full' && !this.hasModelText(answer)) this.storage.write(StorageKeys.GREETING_VARIANT, variant);
-    this.shown.set({ answer, variant });
+    this.shown.set({ answer, variant, guideState: this.channelGuide.overview() });
     this.bubble.set(!this.dismissed && !this.turns.overlayOpen());
     this.autoSpeakPending.set(this.bubble() && this.hasUserActivation());
   }

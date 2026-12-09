@@ -233,7 +233,7 @@ describe('ChannelSetupBubbleComponent', () => {
     await render();
 
     const close = button('#channel-setup-close');
-    expect(close.getAttribute('aria-label')).toBe('Close (it comes back once at the next start)');
+    expect(close.getAttribute('aria-label')).toBe('Close (like Later)');
     close.click();
 
     expect(guide['postpone']).toHaveBeenCalledTimes(1);

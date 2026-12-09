@@ -411,7 +411,7 @@
   "change-password.title": "Cambia password",
   "channel-setup.add-with-help": "Aggiungi un canale con aiuto",
   "channel-setup.close": "Chiudi",
-  "channel-setup.close-later": "Chiudi (tornerà una volta al prossimo avvio)",
+  "channel-setup.close-later": "Chiudi (come Più tardi)",
   "channel-setup.connected": "collegato",
   "channel-setup.error": "Distill non è riuscito a caricare o salvare la guida ai canali. Riprova.",
   "channel-setup.finished": "Fatto. Collegati: {{connected}}. Saltati: {{skipped}}.",

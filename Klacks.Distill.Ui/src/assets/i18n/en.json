@@ -411,7 +411,7 @@
   "change-password.title": "Change password",
   "channel-setup.add-with-help": "Add a channel with help",
   "channel-setup.close": "Close",
-  "channel-setup.close-later": "Close (it comes back once at the next start)",
+  "channel-setup.close-later": "Close (like Later)",
   "channel-setup.connected": "connected",
   "channel-setup.error": "Distill could not load or save the channel guide. Try again.",
   "channel-setup.finished": "Done. Connected: {{connected}}. Skipped: {{skipped}}.",

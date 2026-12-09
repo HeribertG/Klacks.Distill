@@ -3,6 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AssistantBarCollapseService } from '../../../application/assistant/assistant-bar-collapse.service';
@@ -111,6 +112,7 @@ describe('AssistantBarComponent', () => {
     useEnglish();
     http = TestBed.inject(HttpTestingController);
     turns = TestBed.inject(AssistantTurnService);
+    TestBed.inject(Router).navigated = true;
     fixture = TestBed.createComponent(AssistantBarComponent);
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();

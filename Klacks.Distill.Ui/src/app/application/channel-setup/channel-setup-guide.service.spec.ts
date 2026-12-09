@@ -32,7 +32,7 @@ describe('ChannelSetupGuideService', () => {
   let navigations: Subject<SourceKind>;
   let guideOpenings: Subject<void>;
   let routerEvents: Subject<Event>;
-  let router: { url: string; events: Subject<Event> };
+  let router: { url: string; navigated: boolean; events: Subject<Event> };
   let navigationId: number;
 
   const writes = (): string[] => calls.filter((call) => call !== 'overview');
@@ -52,7 +52,7 @@ describe('ChannelSetupGuideService', () => {
     navigations = new Subject<SourceKind>();
     guideOpenings = new Subject<void>();
     routerEvents = new Subject<Event>();
-    router = { url: '/dashboard', events: routerEvents };
+    router = { url: '/dashboard', navigated: true, events: routerEvents };
     navigationId = 0;
     TestBed.configureTestingModule({
       providers: [
@@ -138,6 +138,31 @@ describe('ChannelSetupGuideService', () => {
 
     expect(calls).toEqual(['claim:true']);
     expect(guide.view()).toBe('selection');
+  });
+
+  it('a start before the first navigation has ended waits for that page and asks nothing while it is the settings page', () => {
+    router.url = '/';
+    router.navigated = false;
+
+    guide.offerAtStart();
+    navigateTo('/settings#ai');
+
+    expect(calls).toEqual([]);
+
+    navigateTo('/notes');
+
+    expect(calls).toEqual(['claim:true']);
+  });
+
+  it('a later start on another page clears a start that waited on the settings page', () => {
+    router.url = '/settings';
+    guide.offerAtStart();
+    router.url = '/notes';
+    guide.offerAtStart();
+    navigateTo('/settings');
+    navigateTo('/dashboard');
+
+    expect(calls).toEqual(['claim:true', 'claim:false']);
   });
 
   it('leaving the settings page later asks without the start, and moving between other pages asks nothing', () => {
