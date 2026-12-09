@@ -17,9 +17,7 @@ public sealed partial class SourceKindUiMirrorTests
     [Test]
     public void The_ui_union_names_every_enum_value_and_nothing_else()
     {
-        var path = Path.Combine(
-            Path.GetDirectoryName(RepositoryPaths.ApiRoot())!, "Klacks.Distill.Ui", "src", "app", "domain", "models", "mailboxes",
-            "source-kind.type.ts");
+        var path = RepositoryPaths.UiAppFile("domain", "models", "mailboxes", "source-kind.type.ts");
 
         var names = Quoted().Matches(File.ReadAllText(path)).Select(match => match.Groups[1].Value).ToList();
 
