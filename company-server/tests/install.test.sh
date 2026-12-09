@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
-# Argument checks of install-server.sh (it stops before touching the system).
+# Argument checks of install-server.sh (it stops before touching the system); its test mode needs every path and refuses system paths.
 # shellcheck source=company-server/tests/lib.sh
 source "$(dirname "$0")/lib.sh"
 installer="$repo/company-server/install-server.sh"
@@ -40,6 +40,23 @@ test_the_check_only_mode_writes_nothing() (
   assert_eq "$(<"$STUB_CALLS")" "" "no docker call"
 )
 
+test_test_mode_needs_every_path_and_refuses_system_paths() (
+  new_root
+  local -a good=(--base-domain distill.firma.ch --certificate http --acme-email it@firma.ch)
+  local variable moved
+  for variable in DISTILL_COMPANY_ETC DISTILL_COMPANY_OPT DISTILL_BACKUP_IDENTITY; do
+    ! env -u "$variable" DISTILL_INSTALL_CHECK_ONLY=1 bash "$installer" "${good[@]}" > /dev/null 2>&1 || assert_eq accepted refused "$variable unset"
+    for moved in /etc/distill-company /opt/x //etc/x "$root/../../../../../../etc/x" relative/x /root/distill-company-backup-identity.txt /usr/local/sbin/x; do
+      ! env "$variable=$moved" DISTILL_INSTALL_CHECK_ONLY=1 bash "$installer" "${good[@]}" > /dev/null 2>&1 || assert_eq accepted refused "$variable at $moved"
+    done
+  done
+  ! DISTILL_INSTALL_HOST_INTEGRATION=yes DISTILL_INSTALL_CHECK_ONLY=1 bash "$installer" "${good[@]}" > /dev/null 2>&1 \
+    || assert_eq accepted refused "host integration must be 0 or 1"
+  env -u DISTILL_INSTALL_HOST_INTEGRATION DISTILL_INSTALL_CHECK_ONLY=1 bash "$installer" "${good[@]}" > /dev/null 2>&1 \
+    || assert_eq refused accepted "the paths of the test root"
+)
+
 test_refuses_missing_or_bad_arguments
 test_the_check_only_mode_writes_nothing
+test_test_mode_needs_every_path_and_refuses_system_paths
 finish

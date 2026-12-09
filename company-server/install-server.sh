@@ -14,7 +14,8 @@
 #          [--subnet-base 10.213.0.0] [--speech-models yes|no]
 #
 # Tests only (DISTILL_TEST_MODE=1): DISTILL_COMPANY_ETC, DISTILL_COMPANY_OPT, DISTILL_PROJECT and DISTILL_BACKUP_IDENTITY move the
-# paths and the Compose project; DISTILL_INSTALL_HOST_INTEGRATION=0 skips the commands in /usr/local/sbin and the systemd units.
+# paths and the Compose project (all paths required, never /etc, /opt, /root, /usr or the real folders); DISTILL_INSTALL_HOST_INTEGRATION=1
+# installs the commands in /usr/local/sbin and the systemd units also in test mode (default 0).
 # DISTILL_INSTALL_CHECK_ONLY=1 checks the arguments and stops.
 
 set -euo pipefail
@@ -29,11 +30,21 @@ project="distill"
 identity="/root/distill-company-backup-identity.txt"
 host_integration=1
 if [[ "${DISTILL_TEST_MODE:-0}" == "1" ]]; then
-  etc_dir="${DISTILL_COMPANY_ETC:-$etc_dir}"
-  opt_dir="${DISTILL_COMPANY_OPT:-$opt_dir}"
+  system_dirs=(/etc /opt /root /usr /srv/distill-company "$etc_dir" "$opt_dir")
+  etc_dir="${DISTILL_COMPANY_ETC:?test mode needs DISTILL_COMPANY_ETC}"
+  opt_dir="${DISTILL_COMPANY_OPT:?test mode needs DISTILL_COMPANY_OPT}"
   project="${DISTILL_PROJECT:-$project}"
-  identity="${DISTILL_BACKUP_IDENTITY:-$identity}"
-  host_integration="${DISTILL_INSTALL_HOST_INTEGRATION:-1}"
+  identity="${DISTILL_BACKUP_IDENTITY:?test mode needs DISTILL_BACKUP_IDENTITY}"
+  host_integration="${DISTILL_INSTALL_HOST_INTEGRATION:-0}"
+  [[ "$host_integration" =~ ^[01]$ ]] || { echo "DISTILL_INSTALL_HOST_INTEGRATION must be 0 or 1." >&2; exit 1; }
+  for moved in "$etc_dir" "$opt_dir" "$identity"; do
+    [[ "$moved" == /* ]] || { echo "Test mode needs an absolute path, not $moved." >&2; exit 1; }
+    resolved="$(realpath -m -- "$moved")"
+    while [[ "$resolved" == //* ]]; do resolved="${resolved#/}"; done
+    for system_dir in "${system_dirs[@]}"; do
+      [[ "$resolved" != "$system_dir" && "$resolved" != "$system_dir"/* ]] || { echo "Test mode refuses $moved (it is $system_dir or below)." >&2; exit 1; }
+    done
+  done
 fi
 readonly etc_dir opt_dir project identity host_integration
 readonly app_uid=1654

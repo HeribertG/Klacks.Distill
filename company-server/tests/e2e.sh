@@ -11,7 +11,7 @@
 #   in-cluster copy of a database of that size (the [check] of Task 19); 0 (default) skips it.
 set -uo pipefail
 
-readonly image="${1:?distill image}" stt_image="${2:?stt image}" work="${3:?work folder}"
+readonly image="${1:?distill image}" stt_image="${2:?stt image}" work_given="${3:?work folder}"
 readonly base="${4:-10.247.0.0}" client_subnet="${5:-10.248.0.0/24}"
 readonly project="distill-d1e2e"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,7 +35,13 @@ expect() { local what="$1"; shift; if "$@"; then pass "$what"; else fail "$what"
 expect_not() { local what="$1"; shift; if "$@"; then fail "$what"; else pass "$what"; fi; }
 
 [[ $EUID -eq 0 ]] || { note "Run as root."; exit 2; }
-[[ "$work" == /* ]] || { note "The work folder must be an absolute path."; exit 2; }
+[[ "$work_given" == /* && "$work_given" != *..* ]] || { note "The work folder must be an absolute path without '..'."; exit 2; }
+work="$(realpath -m -- "$work_given")"
+readonly work
+[[ "$work" == /*/* ]] || { note "The work folder must not be / or a folder right below it."; exit 2; }
+for system_dir in /etc /opt /root /usr /srv/distill-company; do
+  [[ "$work" != "$system_dir" && "$work" != "$system_dir"/* ]] || { note "The work folder must not be $system_dir or below."; exit 2; }
+done
 [[ ! -e "$work" && ! -L "$work" ]] || { note "$work exists; give a new work folder."; exit 2; }
 [[ "$big_database_mb" =~ ^(0|[1-9][0-9]{0,4})$ ]] || { note "E2E_BIG_DATABASE_MB must be whole megabytes."; exit 2; }
 for command in docker jq age age-keygen openssl curl iptables flock ip ss realpath; do
@@ -298,7 +304,7 @@ expect "bob's database and role are gone" test "$(superuser "SELECT count(*) FRO
 expect "bob's pg_hba line and site are gone" bash -c "! grep -q 'distill_$bob' '$work/etc/postgres/hba/pg_hba.conf' && [[ ! -e '$work/etc/caddy/conf/sites/$bob.caddy' ]]"
 
 note "== 9 interruption of anna while carol is created"
-note "Compose recreates Caddy when carol's network is added; the e2e client network is no Compose network, so it is attached to the new Caddy again at once (the gap below includes that attach, at most about 0.2 s)."
+note "Compose recreates Caddy when carol's network is added; the e2e client network is no Compose network, so it is attached to the new Caddy again at once; the gap through Caddy below includes that attach (polled every 0.2 s), so it is an upper bound."
 ( while true; do
     id="$(compose ps -q caddy 2> /dev/null)"
     if [[ -n "$id" ]] && ! grep -q "\"$client_network\"" <<< "$(docker inspect "$id" -f '{{json .NetworkSettings.Networks}}' 2> /dev/null)"; then
