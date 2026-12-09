@@ -3,7 +3,8 @@
 /**
  * Builds the vault extension into dist/, the folder that is loaded unpacked in the browser: removes the old output, compiles src/ with
  * the TypeScript compiler (run as a child process of this Node, without a shell and without a bundler) and copies static/ (manifest,
- * translations, pages) next to the compiled modules. Any failure ends the process with a non-zero exit code.
+ * translations, pages, and the icons drawn from the Distill logo) next to the compiled modules. Any failure ends the process with a
+ * non-zero exit code.
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, rmSync } from 'node:fs';

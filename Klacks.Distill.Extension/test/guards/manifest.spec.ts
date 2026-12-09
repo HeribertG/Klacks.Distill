@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ERROR_TEXT_KEYS, FAILED_TEXT_KEY, SERVICE_TEXT_PREFIX, STATE_TEXT_KEYS } from '../../src/pages/page-texts.js';
 import { LOGIN_PRESETS } from '../../src/shared/login-presets.js';
 import { VAULT_SERVICE_KEYS } from '../../src/shared/vault-service-keys.js';
-import { listFiles, readText } from './project-files';
+import { listFiles, readBytes, readText } from './project-files';
 
 const MANIFEST_FILE = 'static/manifest.json';
 const LOCALES = ['de', 'en', 'fr', 'it'];
@@ -12,6 +12,11 @@ const FORBIDDEN_KEYS = ['host_permissions', 'externally_connectable', 'web_acces
 const MANIFEST_MESSAGE = /__MSG_([A-Za-z0-9_]+)__/g;
 const CODE_MESSAGE = /getMessage\(\s*'([A-Za-z0-9_]+)'/g;
 const PAGE_MESSAGE = /data-i18n(?:-[a-z]+)?="([A-Za-z0-9_]+)"/g;
+
+const ICONS = { '16': 'icons/icon-16.png', '32': 'icons/icon-32.png', '48': 'icons/icon-48.png', '128': 'icons/icon-128.png' };
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const PNG_WIDTH_OFFSET = 16;
+const PNG_HEIGHT_OFFSET = 20;
 
 const manifest = JSON.parse(readText(MANIFEST_FILE)) as Record<string, unknown>;
 
@@ -43,7 +48,7 @@ describe('manifest', () => {
 
   it('runs a module service worker, a popup and an options page', () => {
     expect(manifest['background']).toEqual({ service_worker: 'background/service-worker.js', type: 'module' });
-    expect(manifest['action']).toEqual({ default_popup: 'pages/popup.html', default_title: '__MSG_extName__' });
+    expect(manifest['action']).toEqual({ default_popup: 'pages/popup.html', default_title: '__MSG_extName__', default_icon: ICONS });
     expect(manifest['options_page']).toBe('pages/manage.html');
     expect(manifest['commands']).toEqual({
       'fill-current-tab': { suggested_key: { default: 'Alt+Shift+L' }, description: '__MSG_commandFill__' },
@@ -54,6 +59,19 @@ describe('manifest', () => {
     expect(manifest['content_security_policy']).toEqual({
       extension_pages: "script-src 'self'; object-src 'none'; base-uri 'none'",
     });
+  });
+});
+
+describe('icons', () => {
+  it('shows the Distill icon in the toolbar and on the extensions page, in every planned size', () => {
+    expect(manifest['icons']).toEqual(ICONS);
+  });
+
+  it.each(Object.entries(ICONS))('has a PNG of %s pixels at %s', (size, file) => {
+    const bytes = readBytes(`static/${file}`);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(Array.from(bytes.subarray(0, PNG_SIGNATURE.length))).toEqual(PNG_SIGNATURE);
+    expect([view.getUint32(PNG_WIDTH_OFFSET), view.getUint32(PNG_HEIGHT_OFFSET)]).toEqual([Number(size), Number(size)]);
   });
 });
 
