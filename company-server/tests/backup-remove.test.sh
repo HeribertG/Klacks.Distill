@@ -13,6 +13,10 @@ test_backup_writes_an_encrypted_dump_and_key_ring_per_instance() (
   ls "$DISTILL_COMPANY_BACKUPS"/anna-manual-*.keyring.tar.age > /dev/null 2>&1 || assert_eq none present "key ring"
   assert_contains "$(<"$STUB_CALLS")" "age --encrypt --recipients-file $DISTILL_COMPANY_ETC/backup-recipient.txt" "public key only"
   assert_contains "$(<"$STUB_CALLS")" "pg_dump --format=custom --no-owner --no-privileges --dbname=distill_anna" "own database"
+  assert_contains "$(<"$STUB_CALLS")" "-v $DISTILL_COMPANY_ETC/instances/anna/keyring:/backup/certificate:ro" "key ring certificate in the backup"
+  assert_contains "$(<"$STUB_CALLS")" "Security__KeyRingCertificatePassword:/backup/certificate-password:ro" "its password in the backup"
+  assert_not_contains "$(<"$STUB_CALLS")" "ConnectionStrings__Default:/backup" "no other secret in the backup"
+  assert_contains "$(<"$STUB_CALLS")" "run --rm --pull never --network none --read-only --cap-drop ALL" "locked-down tar container"
   assert_no_plain_dump
 )
 
@@ -39,7 +43,9 @@ test_a_failed_dump_stops_remove_before_anything_is_deleted() (
   : > "$STUB_CALLS"
   ! STUB_DUMP_FAILS=1 DISTILL_CONFIRM=anna bash "$tool" remove anna < /dev/null > /dev/null 2>&1 || assert_eq removed refused "dump failed"
   assert_not_contains "$(<"$STUB_CALLS")" "DROP DATABASE" "database kept"
-  assert_not_contains "$(<"$STUB_CALLS")" " stop " "instance not stopped"
+  (( $(grep -n " stop distill-anna" "$STUB_CALLS" | head -n1 | cut -d: -f1) < $(grep -n "pg_dump" "$STUB_CALLS" | head -n1 | cut -d: -f1) )) \
+    || assert_eq dumped-first stopped-first "stopped before the backup"
+  assert_contains "$(tail -n1 "$STUB_CALLS")" "up -d distill-anna" "started again after the failed backup"
   [[ -e "$DISTILL_COMPANY_ETC/instances/anna" ]] || assert_eq gone present "secrets of anna kept"
   [[ -z "$(ls "$DISTILL_COMPANY_BACKUPS"/*.age 2>/dev/null)" ]] || assert_eq written none "no backup claimed"
 )
@@ -71,7 +77,32 @@ test_backup_refuses_an_unknown_kind_and_a_missing_public_key() (
   ! bash "$tool" backup anna manual > /dev/null 2>&1 || assert_eq accepted refused "no public key"
 )
 
+test_retention_removes_only_old_nightly_backups_and_none_after_a_failure() (
+  new_root
+  bash "$tool" create anna anna.distill.test < /dev/null > /dev/null 2>&1
+  local old
+  for old in anna-nightly-20200101T000000Z.dump.age anna-manual-20200101T000000Z.dump.age anna-pre-remove-20200101T000000Z.dump.age; do
+    touch -d '30 days ago' "$DISTILL_COMPANY_BACKUPS/$old"
+  done
+  ! STUB_DUMP_FAILS=1 bash "$tool" backup --all nightly > /dev/null 2>&1 || assert_eq succeeded failed "failed run"
+  [[ -e "$DISTILL_COMPANY_BACKUPS/anna-nightly-20200101T000000Z.dump.age" ]] || assert_eq pruned kept "nothing pruned after a failure"
+  bash "$tool" backup --all nightly > /dev/null 2>&1
+  [[ ! -e "$DISTILL_COMPANY_BACKUPS/anna-nightly-20200101T000000Z.dump.age" ]] || assert_eq kept pruned "old nightly pruned"
+  [[ -e "$DISTILL_COMPANY_BACKUPS/anna-manual-20200101T000000Z.dump.age" ]] || assert_eq pruned kept "manual kept"
+  [[ -e "$DISTILL_COMPANY_BACKUPS/anna-pre-remove-20200101T000000Z.dump.age" ]] || assert_eq pruned kept "pre-remove kept"
+)
+
+test_remove_refuses_while_a_preupdate_copy_exists_unless_discarded() (
+  new_root
+  bash "$tool" create anna anna.distill.test < /dev/null > /dev/null 2>&1
+  local out; out="$(STUB_PREUPDATE_EXISTS=anna DISTILL_CONFIRM=anna bash "$tool" remove anna < /dev/null 2>&1)" && assert_eq removed refused "copy exists"
+  assert_contains "$out" "distill_anna_preupdate" "the message names the copy"
+  [[ -e "$DISTILL_COMPANY_ETC/instances/anna" ]] || assert_eq gone present "anna kept"
+)
+
 test_backup_writes_an_encrypted_dump_and_key_ring_per_instance
+test_retention_removes_only_old_nightly_backups_and_none_after_a_failure
+test_remove_refuses_while_a_preupdate_copy_exists_unless_discarded
 test_remove_needs_the_name_backs_up_then_deletes_everything_of_the_instance
 test_a_failed_dump_stops_remove_before_anything_is_deleted
 test_a_failed_key_ring_copy_stops_remove_before_anything_is_deleted

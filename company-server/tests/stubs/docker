@@ -3,7 +3,8 @@
 #
 # Stub of docker for the distill-instance tests: records every call (and the stdin of psql/pg_restore) in $STUB_CALLS and answers
 # the few reads the tool makes. STUB_SESSION, STUB_UP_FAILS (a text of server.env that makes "up" fail), STUB_PREUPDATE_EXISTS
-# (instance names whose _preupdate copy exists), STUB_DB_BYTES (summed database size), STUB_FREE_KB (free space of the PostgreSQL
+# (instance names whose _preupdate copy exists; the copies the tool creates are remembered in $STUB_CALLS.copy.<name>, except for the
+# instance named in STUB_LOSE_COPY), STUB_DB_BYTES (summed database size), STUB_FREE_KB (free space of the PostgreSQL
 # volume), STUB_COPY_FAILS (instance whose database copy fails), STUB_DUMP_FAILS (1 or the instance whose pg_dump fails), STUB_TAR_FAILS
 # (the key ring copy fails) and STUB_CADDY_FAILS (caddy validate refuses) change the answers. The stdin of --set-ai-key (the AI key) is read
 # and dropped, never recorded.
@@ -17,13 +18,20 @@ case "$args" in
   *" caddy validate "*) [[ -z "${STUB_CADDY_FAILS:-}" ]] || exit 1 ;;
   *" psql "*"-tAq"*"_preupdate"*)
     name="$(sed -n "s/.*datname = 'distill_\([a-z0-9]*\)_preupdate'.*/\1/p" <<< "$*")"
-    if [[ " ${STUB_PREUPDATE_EXISTS:-} " == *" $name "* ]]; then echo 1; else echo 0; fi ;;
+    if [[ " ${STUB_PREUPDATE_EXISTS:-} " == *" $name "* || -e "$STUB_CALLS.copy.$name" ]]; then echo 1; else echo 0; fi ;;
   *" psql "*"-tAq"*"pg_database_size"*) echo "${STUB_DB_BYTES:-104857600}" ;;
   *" df -Pk "*) printf 'Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/x 104857600 1 %s 1%% /var/lib/postgresql\n' "${STUB_FREE_KB:-52428800}" ;;
   *" psql "*)
     input="$(cat)"
     printf -- '--- stdin\n%s\n' "$input" >> "$STUB_CALLS"
-    [[ -z "${STUB_COPY_FAILS:-}" || "$input" != *"TEMPLATE distill_${STUB_COPY_FAILS} "* ]] || exit 1 ;;
+    [[ -z "${STUB_COPY_FAILS:-}" || "$input" != *"TEMPLATE distill_${STUB_COPY_FAILS} "* ]] || exit 1
+    while read -r copy; do
+      [[ -z "$copy" || "$copy" == "${STUB_LOSE_COPY:-}" ]] || : > "$STUB_CALLS.copy.$copy"
+    done < <(sed -n 's/^CREATE DATABASE distill_\([a-z0-9]*\)_preupdate .*/\1/p' <<< "$input")
+    while read -r copy; do
+      [[ -z "$copy" ]] || rm -f "$STUB_CALLS.copy.$copy"
+    done < <(sed -n -e 's/^DROP DATABASE \(IF EXISTS \)\{0,1\}distill_\([a-z0-9]*\)_preupdate.*/\2/p' \
+                    -e 's/^ALTER DATABASE distill_\([a-z0-9]*\)_preupdate RENAME.*/\1/p' <<< "$input") ;;
   *" pg_dump "*)
     [[ -z "${STUB_DUMP_FAILS:-}" || ( "$STUB_DUMP_FAILS" != 1 && "$args" != *" --dbname=distill_${STUB_DUMP_FAILS} "* ) ]] || exit 1
     printf 'PGDMP-%s' "$RANDOM" ;;

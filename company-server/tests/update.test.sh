@@ -53,7 +53,8 @@ test_a_failed_update_renames_every_copy_back_and_starts_the_old_digest() (
   ! STUB_UP_FAILS="broken" bash "$tool" update 2027.02.1 > /dev/null 2>&1 || assert_eq succeeded failed "the update must fail"
   local calls; calls="$(<"$STUB_CALLS")"
   for name in anna bob; do
-    assert_contains "$calls" "DROP DATABASE IF EXISTS distill_${name} WITH (FORCE);" "broken $name dropped"
+    assert_contains "$calls" "ALTER DATABASE distill_${name} RENAME TO distill_${name}_failedupdate;" "broken $name renamed aside"
+    assert_contains "$calls" "DROP DATABASE distill_${name}_failedupdate WITH (FORCE);" "broken $name dropped after the rename"
     assert_contains "$calls" "ALTER DATABASE distill_${name}_preupdate RENAME TO distill_${name};" "copy of $name renamed back"
     assert_not_contains "$calls" "DROP DATABASE distill_${name}_preupdate;" "the copy of $name is kept, never dropped"
   done
@@ -127,6 +128,33 @@ test_a_bundle_that_does_not_match_its_checksum_is_refused() (
   assert_not_contains "$(<"$STUB_CALLS")" " stop " "nothing stopped"
 )
 
+test_a_rollback_keeps_the_live_database_when_its_copy_is_missing() (
+  with_two
+  fake_release 2027.02.1 "img:broken@sha256:$(printf '%064d' 9)"
+  local out; out="$(STUB_UP_FAILS="broken" STUB_LOSE_COPY=bob bash "$tool" update 2027.02.1 2>&1)" && assert_eq succeeded failed "the update must fail"
+  local calls; calls="$(<"$STUB_CALLS")"
+  assert_contains "$calls" "ALTER DATABASE distill_anna_preupdate RENAME TO distill_anna;" "anna taken back"
+  assert_not_contains "$calls" "RENAME TO distill_bob_failedupdate" "bob's live database untouched"
+  assert_contains "$out" "the copy of bob could not be taken back" "the message names bob"
+)
+
+test_a_release_with_a_bad_image_value_is_refused_before_anything_stops() (
+  with_two
+  fake_release 2027.02.1 "img@sha256:$(printf '%064d' 7)|e"
+  ! bash "$tool" update 2027.02.1 > /dev/null 2>&1 || assert_eq updated refused "bad image value"
+  assert_not_contains "$(<"$STUB_CALLS")" " stop " "nothing stopped"
+  assert_contains "$(<"$DISTILL_COMPANY_ETC/server.env")" "DISTILL_VERSION=2027.01.1" "release unchanged"
+)
+
+test_a_bundle_with_a_link_is_refused() (
+  with_two
+  fake_release 2027.02.1 "img@sha256:$(printf '%064d' 7)"
+  ln -s /etc/passwd "$root/releases/distill-company-2027.02.1/passwd"
+  pack_release 2027.02.1
+  ! bash "$tool" update 2027.02.1 > /dev/null 2>&1 || assert_eq updated refused "link in the bundle"
+  [[ ! -e "$DISTILL_COMPANY_OPT/releases/2027.02.1" ]] || assert_eq unpacked refused "nothing unpacked"
+)
+
 test_drop_preupdate_needs_the_name_and_drops_only_that_copy() (
   with_two
   ! DISTILL_CONFIRM=bob bash "$tool" drop-preupdate anna < /dev/null > /dev/null 2>&1 || assert_eq dropped refused "wrong name"
@@ -152,4 +180,7 @@ test_a_postgres_major_change_is_refused_before_anything_stops
 test_a_bundle_that_does_not_match_its_checksum_is_refused
 test_drop_preupdate_needs_the_name_and_drops_only_that_copy
 test_remove_also_drops_a_leftover_copy_before_the_role
+test_a_rollback_keeps_the_live_database_when_its_copy_is_missing
+test_a_release_with_a_bad_image_value_is_refused_before_anything_stops
+test_a_bundle_with_a_link_is_refused
 finish

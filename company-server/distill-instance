@@ -388,12 +388,13 @@ cmd_allow() {
 backup_written=""
 
 backup_one() {
-  local name="$1" kind="$2" stamp image recipient="$etc_dir/backup-recipient.txt" target keyring
+  local name="$1" kind="$2" stamp image recipient="$etc_dir/backup-recipient.txt" target keyring dir
   [[ -s "$recipient" ]] || { echo "The backup public key $recipient is missing." >&2; return 1; }
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   target="$backup_dir/$name-$kind-$stamp.dump.age"
   keyring="$backup_dir/$name-$kind-$stamp.keyring.tar.age"
   image="$(setting "$etc_dir/server.env" DISTILL_IMAGE)"
+  dir="$(instance_dir "$name")"
   install -d -m 0700 "$backup_dir"
   if ! compose exec -T -u postgres postgres pg_dump --format=custom --no-owner --no-privileges --dbname="distill_$name" \
     | age --encrypt --recipients-file "$recipient" --output "$target.partial"; then
@@ -401,7 +402,10 @@ backup_one() {
     echo "The database of $name could not be backed up." >&2
     return 1
   fi
-  if ! "$docker_bin" run --rm --network none --read-only -v "distill_data_$name:/data:ro" --entrypoint tar "$image" -C /data -cf - keyring \
+  if ! "$docker_bin" run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+      -v "distill_data_$name:/backup/data:ro" -v "$dir/keyring:/backup/certificate:ro" \
+      -v "$dir/secrets/Security__KeyRingCertificatePassword:/backup/certificate-password:ro" \
+      --entrypoint tar "$image" -C /backup -cf - data/keyring certificate certificate-password \
     | age --encrypt --recipients-file "$recipient" --output "$keyring.partial"; then
     rm -f "$target.partial" "$keyring.partial"
     echo "The key ring of $name could not be backed up." >&2
@@ -417,12 +421,16 @@ cmd_backup() {
   local -a names failed=()
   case "$kind" in nightly|manual|pre-remove) ;; *) die "Kind: nightly, manual or pre-remove." ;; esac
   if [[ "$target" == "--all" ]]; then mapfile -t names < <(instance_names); else known "$target"; names=("$target"); fi
+  [[ -s "$etc_dir/backup-recipient.txt" ]] || die "The backup public key $etc_dir/backup-recipient.txt is missing."
+  install -d -m 0700 "$backup_dir"
   for name in "${names[@]}"; do
     if backup_one "$name" "$kind"; then echo "Backup written: $backup_written"; else failed+=("$name"); fi
   done
-  find "$backup_dir" -maxdepth 1 -type f -name '*.age' -mtime "+$(( backup_retention_days - 1 ))" -delete
   find "$backup_dir" -maxdepth 1 -type f -name '*.partial' -mmin +60 -delete
-  (( ${#failed[@]} == 0 )) || die "No backup of: ${failed[*]} (distill-instance list; distill-instance logs <name>)."
+  (( ${#failed[@]} == 0 )) || die "No backup of: ${failed[*]}; no older backup was deleted (distill-instance list; distill-instance logs <name>)."
+  if [[ "$kind" == "nightly" ]]; then
+    find "$backup_dir" -maxdepth 1 -type f -name '*-nightly-*.age' -mtime "+$(( backup_retention_days - 1 ))" -delete
+  fi
 }
 
 confirm_name() {
@@ -438,7 +446,12 @@ cmd_remove() {
   [[ -z "$discard" || "$discard" == "--discard" ]] || die "Usage: distill-instance remove <name> [--discard]"
   confirm_name "$name"
   if [[ "$discard" != "--discard" ]]; then
-    backup_one "$name" pre-remove || die "Instance $name was not removed: its backup failed."
+    ! copy_exists "$name" || die "distill_$name$copy_suffix exists (an interrupted update); its state is not in a backup. Check it first (docs/company-server.md, \"Interrupted update\"), then remove it with distill-instance drop-preupdate $name, or remove the instance with --discard."
+    compose stop "distill-$name" > /dev/null
+    if ! backup_one "$name" pre-remove; then
+      compose up -d "distill-$name" > /dev/null 2>&1 || true
+      die "Instance $name was not removed: its backup failed. It runs again."
+    fi
     backup="$backup_written"
   fi
   compose stop "distill-$name" > /dev/null 2>&1 || true
@@ -455,11 +468,15 @@ cmd_remove() {
   reload_caddy
   "$docker_bin" volume rm "distill_data_$name" > /dev/null 2>&1 || true
   for kind in proxy db stt egress; do "$docker_bin" network rm "distill_${name}_$kind" > /dev/null 2>&1 || true; done
-  echo "Instance $name removed.${backup:+ Its encrypted backup: $backup (and the .keyring.tar.age next to it); the company decides who receives it.}"
+  echo "Instance $name removed.${backup:+ Its encrypted backup: $backup (and the .keyring.tar.age next to it, with the key ring certificate and its password); the company decides who receives it.}"
 }
 
 readonly version_shape='^[0-9]{4}\.[0-9]{2}\.[0-9]+$'
 readonly copy_suffix="_preupdate"
+readonly failed_suffix="_failedupdate"
+readonly image_shape='^[A-Za-z0-9._:/@-]+$'
+readonly release_max_bytes=104857600
+release_work=""
 readonly copy_margin_percent=20
 readonly copy_margin_minimum_bytes=1073741824
 release_base="${DISTILL_RELEASE_BASE:-https://github.com/HeribertG/Klacks.Distill/releases/download}"
@@ -472,24 +489,29 @@ update_previous=""
 update_saved_env=""
 
 fetch_release() {
-  local version="$1" folder="$opt_dir/releases/$1" work bundle="distill-company-$1.tar.gz"
+  local version="$1" folder="$opt_dir/releases/$1" bundle="distill-company-$1.tar.gz"
+  [[ ! -L "$folder" ]] || die "$folder is a link; remove it. Nothing was changed."
   [[ ! -d "$folder" ]] || { echo "$folder"; return 0; }
-  work="$(mktemp -d)"
+  release_work="$(mktemp -d)"
+  trap 'rm -rf "$release_work"' EXIT
   if [[ -n "$release_dir" ]]; then
-    cp "$release_dir/$bundle" "$work/"; cp "$release_dir/SHA256SUMS-$version" "$work/SHA256SUMS"
+    cp "$release_dir/$bundle" "$release_work/"; cp "$release_dir/SHA256SUMS-$version" "$release_work/SHA256SUMS"
   else
-    curl -fsSL --proto '=https' --tlsv1.2 -o "$work/SHA256SUMS" "$release_base/distill-v$version/SHA256SUMS"
-    curl -fsSL --proto '=https' --tlsv1.2 -o "$work/$bundle" "$release_base/distill-v$version/$bundle"
+    curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --max-filesize "$release_max_bytes" \
+      -o "$release_work/SHA256SUMS" "$release_base/distill-v$version/SHA256SUMS"
+    curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --max-filesize "$release_max_bytes" \
+      -o "$release_work/$bundle" "$release_base/distill-v$version/$bundle"
   fi
-  ( cd "$work" && grep -E "  $bundle\$" SHA256SUMS | sha256sum --check --quiet - ) > /dev/null 2>&1 \
-    || { rm -rf "$work"; die "$bundle does not match SHA256SUMS. Nothing was changed."; }
-  tar -xzf "$work/$bundle" -C "$work" --no-same-owner
-  [[ -f "$work/distill-company-$version/images.env" ]] || { rm -rf "$work"; die "$bundle is no release bundle. Nothing was changed."; }
+  ( cd "$release_work" && grep -E "  $bundle\$" SHA256SUMS | sha256sum --check --quiet - ) > /dev/null 2>&1 \
+    || die "$bundle does not match SHA256SUMS. Nothing was changed."
+  [[ "$(tar -tvzf "$release_work/$bundle" | cut -c1 | sort -u | tr -d '\n')" =~ ^[-d]*$ ]] \
+    || die "$bundle holds links or special files. Nothing was changed."
+  tar -xzf "$release_work/$bundle" -C "$release_work" --no-same-owner --no-same-permissions
+  [[ -f "$release_work/distill-company-$version/images.env" ]] || die "$bundle is no release bundle. Nothing was changed."
   install -d -m 0755 "$opt_dir/releases"
-  mv "$work/distill-company-$version" "$folder"
+  mv "$release_work/distill-company-$version" "$folder"
   own -R root:root "$folder"
-  chmod -R go-w "$folder"
-  rm -rf "$work"
+  chmod -R go-w,ug-s "$folder"
   echo "$folder"
 }
 
@@ -497,7 +519,8 @@ postgres_major() { sed -n 's|^DISTILL_POSTGRES_IMAGE=postgres:\([0-9]*\).*|\1|p'
 
 set_server_setting() {
   local file="$etc_dir/server.env"
-  if grep -q "^$1=" "$file"; then sed -i "s|^$1=.*|$1=$2|" "$file"; else echo "$1=$2" >> "$file"; fi
+  { grep -v "^$1=" "$file" || true; echo "$1=$2"; } > "$file.partial"
+  mv -f "$file.partial" "$file"
 }
 
 switch_current() { ln -sfn "$1" "$opt_dir/current.next"; mv -T "$opt_dir/current.next" "$opt_dir/current"; }
@@ -510,6 +533,10 @@ render_all() {
 
 check_release() {
   local old new
+  local key
+  for key in DISTILL_VERSION DISTILL_IMAGE DISTILL_STT_IMAGE DISTILL_CADDY_IMAGE DISTILL_POSTGRES_IMAGE; do
+    [[ "$(setting "$1/images.env" "$key")" =~ $image_shape ]] || die "images.env of this release has no valid $key. Nothing was changed."
+  done
   old="$(postgres_major "$etc_dir/server.env")"; new="$(postgres_major "$1/images.env")"
   [[ -z "$old" || "$old" == "$new" ]] || die "This release changes PostgreSQL from $old to $new; a major upgrade is not done by distill-instance update. Nothing was changed."
 }
@@ -551,6 +578,7 @@ drop_copies_made() {
 
 resume_after_abort() {
   set +e
+  trap '' INT TERM HUP
   echo "The update stopped before the switch; the instances are started again on the installed version." >&2
   drop_copies_made
   compose up -d --remove-orphans > /dev/null 2>&1
@@ -562,8 +590,12 @@ copy_database() {
 }
 
 take_copy_back() {
-  printf '%s\n' "DROP DATABASE IF EXISTS distill_$1 WITH (FORCE);" \
-    "ALTER DATABASE distill_$1$copy_suffix RENAME TO distill_$1;" | superuser_sql
+  copy_exists "$1" || return 1
+  printf '%s\n' "DROP DATABASE IF EXISTS distill_$1$failed_suffix WITH (FORCE);" "BEGIN;" \
+    "ALTER DATABASE distill_$1 RENAME TO distill_$1$failed_suffix;" \
+    "ALTER DATABASE distill_$1$copy_suffix RENAME TO distill_$1;" "COMMIT;" | superuser_sql || return 1
+  echo "DROP DATABASE distill_$1$failed_suffix WITH (FORCE);" | superuser_sql \
+    || echo "distill_$1$failed_suffix (the database of the failed version) is left; remove it by hand." >&2
 }
 
 apply_release() {
@@ -583,12 +615,13 @@ all_healthy() { local name; for name in "$@"; do healthy "$name" || { echo "dist
 
 roll_back_update() {
   set +e
+  trap '' INT TERM HUP
   local name failed=()
   local -a services=("${update_names[@]/#/distill-}")
   echo "Version $update_version failed; switching every instance back to $update_current." >&2
   (( ${#services[@]} == 0 )) || compose stop "${services[@]}" > /dev/null
   for name in "${update_names[@]}"; do take_copy_back "$name" || failed+=("$name"); done
-  printf '%s\n' "$update_saved_env" > "$etc_dir/server.env"
+  printf '%s\n' "$update_saved_env" > "$etc_dir/server.env.partial" && mv -f "$etc_dir/server.env.partial" "$etc_dir/server.env"
   switch_current "$update_previous"
   render_all
   compose up -d --remove-orphans > /dev/null
@@ -615,11 +648,12 @@ cmd_update() {
 
   update_saved_env="$(<"$etc_dir/server.env")"
   update_previous="$(readlink -f "$opt_dir/current")"
+  trap '' INT TERM HUP
   trap resume_after_abort EXIT
   (( ${#services[@]} == 0 )) || compose stop "${services[@]}" > /dev/null
   for name in "${update_names[@]}"; do
-    copy_database "$name" || die "The copy of $name failed; the copies made so far are removed and the instances run on $update_current again."
     copies_made+=("$name")
+    copy_database "$name" || die "The copy of $name failed; the copies made so far are removed and the instances run on $update_current again."
   done
   trap roll_back_update EXIT
   apply_release "$release"
@@ -632,6 +666,7 @@ cmd_update() {
     echo "DROP DATABASE distill_$name$copy_suffix;" | superuser_sql || echo "Could not remove distill_$name$copy_suffix; remove it with: distill-instance drop-preupdate $name" >&2
   done
   copies_made=()
+  trap - INT TERM HUP
   echo "Every instance runs version $version."
 }
 
