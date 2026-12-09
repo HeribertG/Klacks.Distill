@@ -14,8 +14,9 @@ namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
 /// The routes of the setup playbook run on the real application: the session, the start per kind, the refusal of unknown kinds, the
-/// add dialog's address proposal that moves the run to the provider's playbook, the texts per language, the pick of Hostpoint, and a
-/// Microsoft mailbox while the Microsoft sign-in is switched off (the test host knows no application id) and switched on.
+/// add dialog's address proposal that moves the run to the provider's playbook, the texts per language, the pick of Hostpoint, a
+/// Microsoft mailbox while the Microsoft sign-in is switched off (the test host knows no application id) and switched on, and the
+/// explanation of a failure: the playbook's own stumble in the asked language, else the text key of the general part, else nothing.
 /// </summary>
 [TestFixture]
 public class SetupPlaybookApiTests
@@ -255,5 +256,49 @@ public class SetupPlaybookApiTests
         view!.PlaybookKey.ShouldBe("mail-microsoft");
         view.Step!.Id.ShouldBe("code");
         view.NextTitle.ShouldBe("Code bei Microsoft eingeben");
+    }
+
+    private void Fail(string error) =>
+        _factory.Services.GetRequiredService<SetupPlaybookRunStore>().Change(run => run.Fail(error));
+
+    [Test]
+    public async Task A_stumble_of_the_playbook_explains_the_failure_in_the_asked_language()
+    {
+        await _client.PostAsJsonAsync(RunPath, new { kind = "Imap" });
+        await _client.PostAsJsonAsync(ProposalPath, new { address = "anna@gmail.com" });
+        Fail("SourceConnectionTestKind.AuthenticationFailed");
+
+        var failure = (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath + "?language=en"))!.Failure!;
+
+        failure.Explain.ShouldNotBeNull();
+        failure.Explain.ShouldStartWith("Gmail rejected the sign-in.");
+        failure.Next.ShouldNotBeNullOrWhiteSpace();
+        failure.ExplainKey.ShouldBeNull();
+        failure.Count.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Without_a_stumble_the_general_part_names_the_text_key()
+    {
+        await _client.PostAsJsonAsync(RunPath, new { kind = "Slack" });
+        Fail("SourceConnectionTestKind.Failed");
+
+        var failure = (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath))!.Failure!;
+
+        failure.Explain.ShouldBeNull();
+        failure.Next.ShouldBeNull();
+        failure.ExplainKey.ShouldBe("connection-test.kind.slack-failed");
+    }
+
+    [Test]
+    public async Task An_error_kind_nobody_explains_has_neither_text_nor_key()
+    {
+        await _client.PostAsJsonAsync(RunPath, new { kind = "Slack" });
+        Fail("Something.New");
+
+        var failure = (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath))!.Failure!;
+
+        failure.Explain.ShouldBeNull();
+        failure.ExplainKey.ShouldBeNull();
     }
 }

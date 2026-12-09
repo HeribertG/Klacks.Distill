@@ -38,4 +38,5 @@ public enum DistillKnowledgeTopic
     SignalHelperInstall,
     SetupPlaybooks,
     ChannelVault,
+    SetupSafetyNet,
 }

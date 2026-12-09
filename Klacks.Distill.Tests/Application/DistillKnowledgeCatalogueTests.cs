@@ -661,4 +661,28 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("older vault state");
         text.ShouldNotContain("key icon");
     }
+
+    [Test]
+    public void The_playbook_nugget_names_the_labels_of_a_failure_and_points_to_the_safety_net()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks);
+
+        text.ShouldContain("Das hat nicht geklappt");
+        text.ShouldContain("So geht es weiter");
+        text.ShouldContain("Details");
+        text.ShouldContain("when a setup playbook does not get further");
+    }
+
+    [Test]
+    public void The_safety_net_nugget_says_that_every_error_kind_is_explained_and_codes_stand_under_details()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupSafetyNet);
+
+        text.ShouldStartWith("# When a setup playbook does not get further");
+        text.ShouldContain("Das hat nicht geklappt");
+        text.ShouldContain("So geht es weiter");
+        text.ShouldContain("Details");
+        text.ShouldContain("every error kind");
+        text.ShouldContain("no explanation for this yet");
+    }
 }

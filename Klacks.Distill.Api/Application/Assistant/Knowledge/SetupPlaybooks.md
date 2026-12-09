@@ -8,6 +8,8 @@ The owner's mail address chooses the playbook. A Hotmail or Outlook address goes
 
 The owner types every password, code and sign-in himself, in the dialog or on the provider's page. The assistant never sees a password, a code or a token, and it types nothing into a dialog. With get_setup_playbook the assistant reads the playbook the owner is in, the current step and the last errors, or any other playbook by its key, and answers questions about it.
 
+When something fails, the bubble says so under "Das hat nicht geklappt" in plain words and, where the playbook knows it, how to go on ("So geht es weiter"); the error code stands only under "Details" (see "when a setup playbook does not get further").
+
 Facts about a provider (which password it wants, where its server is) carry their source and the day they were checked. A fact that is not verified against the provider's own page is marked "not verified"; the assistant then says "as far as known" and points to the provider's own guide instead of stating it as certain.
 
 The playbook is shown only inside the guide, while the guide stands at that channel; when the account exists, the guide moves on to the next channel. An account added without the guide works the same way, without the step display.

@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// Reads the run of a setup playbook as the guide's bubble shows it, in one language (English for an unknown one). The provider picks
 /// are offered only after the address step and only while the address chose no provider. While the Microsoft sign-in is switched off,
 /// the step that would show a code is replaced by the playbook's step for that case, read at every call, and no next step is named
-/// after it. The explanation of a failure stays empty here. <see cref="Current"/> gives the assistant's read skill a copy of where the
+/// after it. A failure carries its explanation: the texts of the playbook's own stumble in the asked language, else the key of the
+/// general text the browser translates, else nothing (<see cref="SetupExplanations"/>). <see cref="Current"/> gives the assistant's read skill a copy of where the
 /// run stands, so the skill needs no access to the store.
 /// </summary>
 /// <param name="store">Holds the run</param>
@@ -55,6 +56,18 @@ public sealed class SetupPlaybookRunReader(
             steps.Count,
             run.Finished,
             picks,
-            run.LastErrorCode is { } error ? new SetupPlaybookFailureView(error, run.SameErrorCount, null, null, null) : null);
+            Failure(run, language));
+    }
+
+    private static SetupPlaybookFailureView? Failure(SetupPlaybookRun run, string? language)
+    {
+        if (run.LastErrorCode is not { } error)
+        {
+            return null;
+        }
+
+        return SetupExplanations.StumbleOf(run.Playbook, error) is { } stumble
+            ? new SetupPlaybookFailureView(error, run.SameErrorCount, stumble.Explain.In(language), stumble.Next.In(language), null)
+            : new SetupPlaybookFailureView(error, run.SameErrorCount, null, null, SetupExplanationKeys.Find(run.Playbook.Kind, error));
     }
 }
