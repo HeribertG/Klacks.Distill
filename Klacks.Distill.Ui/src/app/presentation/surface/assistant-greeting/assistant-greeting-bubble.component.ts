@@ -98,6 +98,13 @@ export class AssistantGreetingBubbleComponent {
     this.focusClose();
   }
 
+  protected onFocusOut(event: FocusEvent): void {
+    const bubble = event.currentTarget as HTMLElement;
+    const next = event.relatedTarget;
+    if (next instanceof Node && bubble.contains(next)) return;
+    this.greeting.focusWithin(false);
+  }
+
   private focusClose(): void {
     afterNextRender(() => this.closeButton()?.nativeElement.focus(), { injector: this.injector });
   }

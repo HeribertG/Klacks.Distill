@@ -400,6 +400,21 @@ describe('StartGreetingService', () => {
     expect(greeting.text()).toBe('Welcome back.');
   });
 
+  it.each([
+    ['dismiss', (): void => greeting.dismiss()],
+    ['reset', (): void => greeting.reset()],
+  ])('%s forgets that the owner was at the bubble', (_, end) => {
+    greeting.start();
+    arrive(startGreetingOf({ kind: 'Short' }));
+    greeting.pointerOver(true);
+    greeting.focusWithin(true);
+    expect(greeting.ownerAtBubble()).toBe(true);
+
+    end();
+
+    expect(greeting.ownerAtBubble()).toBe(false);
+  });
+
   it('forgets the greeting when the bar goes away', () => {
     greeting.start();
     arrive(startGreetingOf({ kind: 'Short' }));
@@ -544,6 +559,18 @@ describe('StartGreetingService', () => {
       expect(greeting.text()).toBeNull();
       expect(greeting.bubbleOpen()).toBe(false);
       expect(greeting.guideStep()).toBeNull();
+    });
+
+    it('forgets that the owner was at the bubble when it is dropped', () => {
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectAi' }) }));
+      greeting.pointerOver(true);
+      greeting.focusWithin(true);
+
+      guideOverview.set(channelSetupOverviewOf({ aiReady: true }));
+      TestBed.tick();
+
+      expect(greeting.ownerAtBubble()).toBe(false);
     });
 
     it('trusts no state of the guide known before the welcome, and stops a voice reading it once a newer one says the AI is ready', () => {

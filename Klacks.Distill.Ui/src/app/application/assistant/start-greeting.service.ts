@@ -26,6 +26,8 @@
  * @param bubbleOpen - The bubble at the bar is shown
  * @param canSpeak - A greeting exists and the voice is ready with the switch for spoken replies on
  * @param speaking - The greeting is being read aloud
+ * @param ownerAtBubble - The pointer is over the bubble or the focus is inside it, so it does not close by itself; dismiss,
+ *   reset and dropping the greeting clear it
  * @param guideStep - The first step a welcome names, which the bubble offers to lead the owner to; null for any other greeting and
  *   after declineGuide ("later"), which holds until reset, also when the bar is folded and unfolded
  * @param channelReminder - A full greeting carries the reminder of the channel guide (ContinueChannelSetup), shown apart from the
@@ -106,14 +108,15 @@ export class StartGreetingService {
     return !this.reminderDeclined() && answer?.kind === 'Full' && answer.facts.firstStep === CHANNEL_REMINDER_STEP;
   });
 
+  readonly ownerAtBubble = computed(() => this.pointerInside() || this.focusInside());
+
   private readonly hidesByItself = computed(
     () =>
       this.bubble() &&
       this.text() !== null &&
       !this.speaking() &&
       !this.autoSpeakPending() &&
-      !this.pointerInside() &&
-      !this.focusInside() &&
+      !this.ownerAtBubble() &&
       this.guideStep() === null &&
       !this.channelReminder(),
   );
@@ -158,8 +161,7 @@ export class StartGreetingService {
     this.dismissed = true;
     this.bubble.set(false);
     this.autoSpeakPending.set(false);
-    this.pointerInside.set(false);
-    this.focusInside.set(false);
+    this.clearAttention();
   }
 
   pointerOver(inside: boolean): void {
@@ -196,6 +198,7 @@ export class StartGreetingService {
     this.guideDeclined.set(false);
     this.reminderDeclined.set(false);
     this.dismissed = false;
+    this.clearAttention();
   }
 
   private forget(): void {
@@ -203,6 +206,12 @@ export class StartGreetingService {
     this.shown.set(null);
     this.bubble.set(false);
     this.autoSpeakPending.set(false);
+    this.clearAttention();
+  }
+
+  private clearAttention(): void {
+    this.pointerInside.set(false);
+    this.focusInside.set(false);
   }
 
   private accept(answer: StartGreetingAnswer): void {

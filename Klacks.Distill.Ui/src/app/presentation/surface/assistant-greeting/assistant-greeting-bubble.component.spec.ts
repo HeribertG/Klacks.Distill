@@ -403,5 +403,52 @@ describe('AssistantGreetingBubbleComponent', () => {
       await settle(fixture);
       expect(bubble()).toBeNull();
     });
+
+    it('keeps the timer off while the focus moves from the play icon to the close icon inside the bubble', async () => {
+      await show(startGreetingOf({ kind: 'Short' }));
+
+      (playButton() as HTMLButtonElement).focus();
+      await settle(fixture);
+      (playButton() as HTMLButtonElement).dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: closeButton() }));
+      (closeButton() as HTMLButtonElement).focus();
+      await settle(fixture);
+
+      expect(greeting.ownerAtBubble()).toBe(true);
+      expect(wait.pendingCount).toBe(0);
+      expect(bubble()).not.toBeNull();
+    });
+
+    it('counts the focus as gone when it leaves to nowhere (the focused element was removed or the page lost it)', async () => {
+      await show(startGreetingOf({ kind: 'Short' }));
+      (closeButton() as HTMLButtonElement).focus();
+      await settle(fixture);
+
+      (closeButton() as HTMLButtonElement).dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+      await settle(fixture);
+
+      expect(greeting.ownerAtBubble()).toBe(false);
+      expect(wait.pendingCount).toBe(1);
+    });
+
+    it('after "later" and the pointer leaving, waits while the focus sits on the close icon and closes the full time after the focus left', async () => {
+      await show(welcome('ConnectSource'));
+      (bubble() as HTMLElement).dispatchEvent(new Event('pointerenter'));
+      laterButton()?.click();
+      await settle(fixture);
+      expect(document.activeElement).toBe(closeButton());
+
+      (bubble() as HTMLElement).dispatchEvent(new Event('pointerleave'));
+      await settle(fixture);
+      expect(wait.pendingCount).toBe(0);
+
+      (closeButton() as HTMLButtonElement).blur();
+      await settle(fixture);
+      expect(wait.pendingCount).toBe(1);
+      expect(bubble()).not.toBeNull();
+
+      wait.elapse();
+      await settle(fixture);
+      expect(bubble()).toBeNull();
+    });
   });
 });

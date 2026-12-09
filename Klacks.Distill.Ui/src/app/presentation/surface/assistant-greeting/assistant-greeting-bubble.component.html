@@ -6,7 +6,7 @@
       (pointerenter)="greeting.pointerOver(true)"
       (pointerleave)="greeting.pointerOver(false)"
       (focusin)="greeting.focusWithin(true)"
-      (focusout)="greeting.focusWithin(false)"
+      (focusout)="onFocusOut($event)"
     >
       <div class="greeting-body">
         <p class="greeting-text" id="assistant-greeting-text">{{ text }}</p>
