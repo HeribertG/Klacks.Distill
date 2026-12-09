@@ -80,6 +80,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<VaultDevice> VaultDevices => Set<VaultDevice>();
 
+    public DbSet<SetupFallbackUse> SetupFallbackUses => Set<SetupFallbackUse>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDbFunction(typeof(PostgresFunctions).GetMethod(nameof(PostgresFunctions.Md5))!)
@@ -500,6 +502,21 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.Property(device => device.Id).ValueGeneratedNever();
             entity.Property(device => device.TokenHash).IsFixedLength();
             entity.HasIndex(device => device.TokenHash).IsUnique().HasDatabaseName(VaultCheckConstraints.DeviceTokenHashIndexName);
+        });
+
+        modelBuilder.Entity<SetupFallbackUse>(entity =>
+        {
+            entity.ToTable(SetupFallbackCheckConstraints.TableUse, table =>
+            {
+                table.HasCheckConstraint(SetupFallbackCheckConstraints.UseKindName, SetupFallbackCheckConstraints.UseKind);
+                table.HasCheckConstraint(SetupFallbackCheckConstraints.UseReasonName, SetupFallbackCheckConstraints.UseReason);
+                table.HasCheckConstraint(SetupFallbackCheckConstraints.UseUsesName, SetupFallbackCheckConstraints.UseUses);
+            });
+            entity.Property(use => use.PlaybookKey).HasMaxLength(FieldLimits.SetupPlaybookKeyLength);
+            entity.Property(use => use.Error).HasMaxLength(FieldLimits.SetupErrorLength);
+            entity.HasIndex(use => new { use.Kind, use.PlaybookKey, use.Error, use.Reason })
+                .IsUnique()
+                .HasDatabaseName(SetupFallbackCheckConstraints.UseKeyIndexName);
         });
     }
 }

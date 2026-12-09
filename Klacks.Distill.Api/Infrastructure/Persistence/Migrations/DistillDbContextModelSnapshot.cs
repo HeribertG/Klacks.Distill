@@ -1455,6 +1455,60 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SetupFallbackUse", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Error")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("error");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("LastUsedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_utc");
+
+                    b.Property<string>("PlaybookKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("playbook_key");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("integer")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("Uses")
+                        .HasColumnType("integer")
+                        .HasColumnName("uses");
+
+                    b.HasKey("Id")
+                        .HasName("pk_setup_fallback_use");
+
+                    b.HasIndex("Kind", "PlaybookKey", "Error", "Reason")
+                        .IsUnique()
+                        .HasDatabaseName("ix_setup_fallback_use_key");
+
+                    b.ToTable("setup_fallback_use", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_setup_fallback_use_kind", "kind IN (0, 1, 2, 3, 4, 5, 6, 7, 8)");
+
+                            t.HasCheckConstraint("ck_setup_fallback_use_reason", "reason IN (0, 1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("ck_setup_fallback_use_uses", "uses > 0");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SignInEvent", b =>
                 {
                     b.Property<Guid>("Id")

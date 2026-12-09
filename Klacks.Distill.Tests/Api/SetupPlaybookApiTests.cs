@@ -2,6 +2,7 @@
 
 using System.Net;
 using System.Net.Http.Json;
+using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.SetupPlaybooks;
@@ -23,6 +24,7 @@ public class SetupPlaybookApiTests
 {
     private const string RunPath = "/api/setup-playbook/run";
     private const string ProviderPath = "/api/setup-playbook/run/provider";
+    private const string FallbackUsesPath = "/api/setup-playbook/fallback-uses";
     private const string ProposalPath = "/api/mailbox-settings/proposal";
     private const string OwnApplicationId = "an-own-application-id";
 
@@ -268,26 +270,32 @@ public class SetupPlaybookApiTests
         await _client.PostAsJsonAsync(ProposalPath, new { address = "anna@gmail.com" });
         Fail("SourceConnectionTestKind.AuthenticationFailed");
 
-        var failure = (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath + "?language=en"))!.Failure!;
+        var english = (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath + "?language=en"))!.Failure!;
+        var german = (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath + "?language=de"))!.Failure!;
 
-        failure.Explain.ShouldNotBeNull();
-        failure.Explain.ShouldStartWith("Gmail rejected the sign-in.");
-        failure.Next.ShouldNotBeNullOrWhiteSpace();
-        failure.ExplainKey.ShouldBeNull();
-        failure.Count.ShouldBe(1);
+        english.Explain.ShouldNotBeNull();
+        english.Explain.ShouldStartWith("Gmail rejected the sign-in.");
+        english.Next.ShouldNotBeNullOrWhiteSpace();
+        english.ExplainKey.ShouldBeNull();
+        english.Count.ShouldBe(1);
+        german.Explain.ShouldNotBeNull();
+        german.Explain.ShouldStartWith("Gmail hat die Anmeldung abgelehnt.");
+        german.Next.ShouldNotBe(english.Next);
     }
 
-    [Test]
-    public async Task Without_a_stumble_the_general_part_names_the_text_key()
+    [TestCase("Imap", "SourceConnectionTestKind.TlsFailed", "connection-test.kind.tls-failed")]
+    [TestCase("Slack", "SourceConnectionTestKind.Failed", "connection-test.kind.slack-failed")]
+    public async Task Without_a_stumble_the_general_part_names_the_text_key_and_a_key_of_the_kind_wins(
+        string kind, string error, string expectedKey)
     {
-        await _client.PostAsJsonAsync(RunPath, new { kind = "Slack" });
-        Fail("SourceConnectionTestKind.Failed");
+        await _client.PostAsJsonAsync(RunPath, new { kind });
+        Fail(error);
 
         var failure = (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath))!.Failure!;
 
         failure.Explain.ShouldBeNull();
         failure.Next.ShouldBeNull();
-        failure.ExplainKey.ShouldBe("connection-test.kind.slack-failed");
+        failure.ExplainKey.ShouldBe(expectedKey);
     }
 
     [Test]
@@ -300,5 +308,26 @@ public class SetupPlaybookApiTests
 
         failure.Explain.ShouldBeNull();
         failure.ExplainKey.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_fallback_uses_need_a_session_and_list_a_counted_use_without_any_content()
+    {
+        using var anonymous = _factory.CreateGuardedClient();
+        var used = new DateTime(2026, 12, 8, 9, 0, 0, DateTimeKind.Utc);
+
+        (await anonymous.GetAsync(FallbackUsesPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await _client.GetFromJsonAsync<List<SetupFallbackUseView>>(FallbackUsesPath))!.ShouldBeEmpty();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ISetupFallbackUseRepository>().CountAsync(
+                SourceKind.Imap, "mail-gmail", "SourceConnectionTestKind.ServerUnreachable", SetupFallbackReason.Loop, used, CancellationToken.None);
+        }
+
+        var uses = await _client.GetFromJsonAsync<List<SetupFallbackUseView>>(FallbackUsesPath);
+
+        uses!.ShouldHaveSingleItem().ShouldBe(
+            new SetupFallbackUseView("Imap", "mail-gmail", "SourceConnectionTestKind.ServerUnreachable", "Loop", 1, used));
     }
 }

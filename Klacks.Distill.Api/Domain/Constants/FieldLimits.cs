@@ -41,4 +41,6 @@ public static class FieldLimits
     public const int McpTokenHashLength = 64;
     public const int McpToolNameLength = 64;
     public const int MicrosoftClientIdLength = 100;
+    public const int SetupPlaybookKeyLength = 64;
+    public const int SetupErrorLength = 128;
 }
