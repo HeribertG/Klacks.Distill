@@ -1,9 +1,12 @@
-@if (speech.messageSpoken() === messageKey()) {
-  <button appIconCommand type="button" class="message-speak" tone="attention" [label]="'assistant.message.stop' | translate" (click)="speech.stop()">
-    <fa-icon [icon]="icons.stopSpeaking" aria-hidden="true" />
-  </button>
-} @else if (speech.enabled()) {
-  <button appIconCommand type="button" class="message-speak" [label]="'assistant.message.play' | translate" (click)="speech.readMessage(messageKey(), text())">
-    <fa-icon [icon]="icons.speak" aria-hidden="true" />
+@if (reading() || speech.enabled()) {
+  <button
+    appIconCommand
+    type="button"
+    class="message-speak"
+    [tone]="reading() ? 'attention' : 'default'"
+    [label]="(reading() ? 'assistant.message.stop' : 'assistant.message.play') | translate"
+    (click)="toggle()"
+  >
+    <fa-icon [icon]="reading() ? icons.stopSpeaking : icons.speak" aria-hidden="true" />
   </button>
 }
