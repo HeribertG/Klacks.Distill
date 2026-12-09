@@ -74,6 +74,7 @@ export class StartGreetingService {
   private readonly reminderDeclined = signal(false);
   private requested = false;
   private dismissed = false;
+  private autoSpeaking = false;
   private request: Subscription | null = null;
 
   readonly bubbleOpen = this.bubble.asReadonly();
@@ -162,7 +163,7 @@ export class StartGreetingService {
   }
 
   private forget(): void {
-    if (this.speech.greetingSpoken()) this.speech.stop();
+    if (this.autoSpeaking || this.speech.greetingSpoken()) this.speech.stop();
     this.shown.set(null);
     this.bubble.set(false);
     this.autoSpeakPending.set(false);
@@ -180,7 +181,8 @@ export class StartGreetingService {
     this.autoSpeakPending.set(false);
     const text = this.text();
     if (text === null || !this.bubble() || !this.speech.enabled()) return;
-    void this.speech.speakGreetingAutomatically(text);
+    this.autoSpeaking = true;
+    void this.speech.speakGreetingAutomatically(text).finally(() => (this.autoSpeaking = false));
   }
 
   private hasModelText(answer: StartGreetingAnswer): boolean {

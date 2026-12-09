@@ -471,6 +471,23 @@ describe('StartGreetingService', () => {
       expect(stop).toHaveBeenCalledOnce();
     });
 
+    it('stops a voice that is still being started when a newer state of the guide says the AI is ready', async () => {
+      let started: () => void = () => undefined;
+      speakAutomatically.mockImplementation(() => new Promise<boolean>((resolve) => (started = () => resolve(true))));
+      activated = true;
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectAi' }) }));
+      TestBed.tick();
+      expect(speakAutomatically).toHaveBeenCalledOnce();
+
+      guideOverview.set(channelSetupOverviewOf({ aiReady: true }));
+      TestBed.tick();
+
+      expect(stop).toHaveBeenCalledOnce();
+      started();
+      await Promise.resolve();
+    });
+
     it('keeps every other greeting when the AI is ready', () => {
       greeting.start();
       arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectSource' }) }));

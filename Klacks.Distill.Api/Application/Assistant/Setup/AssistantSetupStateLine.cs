@@ -12,8 +12,8 @@ namespace Klacks.Distill.Api.Application.Assistant.Setup;
 /// <summary>
 /// Composes the setup line of a turn: null once a channel is connected and the channel setup guide has no open kind (nothing to lead
 /// to, so nothing is spent); otherwise the connected kinds with their counts, the guide's state in words (with its one comeback while it
-/// is still due, which needs an installation without any channel), the open and the skipped kinds, and the rule that leads "how do I go on" to open_channel_setup. A turn only runs with
-/// a model, so the AI is named ready. Built from states, kind names and counts only.
+/// is still due, which needs an installation without any channel), the open and the skipped kinds, and the rule that leads "how do I
+/// go on" to open_channel_setup. A turn only runs with a model, so the AI is named ready. Built from states, kind names and counts only.
 /// </summary>
 public static class AssistantSetupStateLine
 {
