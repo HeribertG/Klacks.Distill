@@ -46,12 +46,18 @@ import { routeErrorCodeOf } from '../../domain/helpers/route-error-code.helper';
 import { DataAssistantActionsService } from '../../infrastructure/api/data-assistant-actions.service';
 import { DataAssistantHistoryService } from '../../infrastructure/api/data-assistant-history.service';
 import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
+import { CLOCK } from '../polling/clock.token';
 import { LanguageService } from '../preferences/language.service';
 import { SessionExpiryService } from '../session/session-expiry.service';
 import { statusOf } from '../shared/http-status.helper';
 
 const LOCAL_KEY_PREFIX = 'local-';
-const fromHistory = (item: AssistantHistoryItem): AssistantMessage => ({ key: item.id, role: item.role, content: item.content });
+const fromHistory = (item: AssistantHistoryItem): AssistantMessage => ({
+  key: item.id,
+  role: item.role,
+  content: item.content,
+  createdUtc: item.createdUtc,
+});
 
 const failureOf = (error: unknown): AssistantErrorCode => {
   const status = statusOf(error);
@@ -67,6 +73,7 @@ export class AssistantTurnService {
   private readonly actions = inject(DataAssistantActionsService);
   private readonly language = inject(LanguageService);
   private readonly translate = inject(TranslateService);
+  private readonly clock = inject(CLOCK);
 
   readonly messages = signal<readonly AssistantMessage[]>([]);
   readonly running = signal(false);
@@ -341,9 +348,10 @@ export class AssistantTurnService {
     return this.addLine({ role, content });
   }
 
-  private addLine(line: Omit<AssistantMessage, 'key'>): string {
+  private addLine(line: Omit<AssistantMessage, 'key' | 'createdUtc'>): string {
     const key = LOCAL_KEY_PREFIX + String(++this.localCounter);
-    this.messages.update((lines) => [...lines, { key, ...line }]);
+    const createdUtc = new Date(this.clock()).toISOString();
+    this.messages.update((lines) => [...lines, { key, createdUtc, ...line }]);
     return key;
   }
 }

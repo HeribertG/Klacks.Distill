@@ -712,7 +712,7 @@ describe('AssistantBarComponent', () => {
 
   it('forgets the thread when it goes away', async () => {
     await create();
-    turns.messages.set([{ key: '1', role: 'User', content: 'Secret question' }]);
+    turns.messages.set([{ key: '1', role: 'User', content: 'Secret question', createdUtc: '2026-12-09T08:30:00Z' }]);
     turns.overlayOpen.set(true);
 
     fixture.destroy();

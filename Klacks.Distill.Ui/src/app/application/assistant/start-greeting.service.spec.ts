@@ -263,6 +263,14 @@ describe('StartGreetingService', () => {
       expect(greeting.bubbleOpen()).toBe(true);
     });
 
+    it('keeps the time the greeting arrived for the overlay line', () => {
+      expect(greeting.shownUtc()).toBe(new Date(NOW).toISOString());
+
+      greeting.reset();
+
+      expect(greeting.shownUtc()).toBeNull();
+    });
+
     it('closes on dismiss and keeps the sentence for the overlay line, which is shown even later', () => {
       greeting.dismiss();
 

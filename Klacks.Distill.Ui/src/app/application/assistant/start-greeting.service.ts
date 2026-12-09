@@ -19,6 +19,7 @@
  * known before is not trusted, it may be out of date), and a voice reading it stops, so it never shows an out-of-date step after the
  * owner saved a key in the same page view.
  * @param text - The sentence to show, null while there is no greeting
+ * @param shownUtc - When the greeting arrived (UTC ISO 8601, the time of this browser), null while there is no greeting
  * @param bubbleOpen - The bubble at the bar is shown
  * @param canSpeak - A greeting exists and the voice is ready with the switch for spoken replies on
  * @param speaking - The greeting is being read aloud
@@ -84,6 +85,7 @@ export class StartGreetingService {
     const greeting = this.shown();
     return greeting === null ? null : this.sentenceOf(greeting);
   });
+  readonly shownUtc = computed(() => this.shown()?.shownUtc ?? null);
   readonly canSpeak = computed(() => this.text() !== null && this.speech.enabled());
   readonly speaking = this.speech.greetingSpoken;
   readonly guideStep = computed<GuidedFirstStep | null>(() => {
@@ -172,7 +174,7 @@ export class StartGreetingService {
   private accept(answer: StartGreetingAnswer): void {
     const variant = nextGreetingVariant(this.storage.read(StorageKeys.GREETING_VARIANT));
     if (answer.kind === 'Full' && !this.hasModelText(answer)) this.storage.write(StorageKeys.GREETING_VARIANT, variant);
-    this.shown.set({ answer, variant, guideState: this.channelGuide.overview() });
+    this.shown.set({ answer, variant, guideState: this.channelGuide.overview(), shownUtc: new Date(this.clock()).toISOString() });
     this.bubble.set(!this.dismissed && !this.turns.overlayOpen());
     this.autoSpeakPending.set(this.bubble() && this.hasUserActivation());
   }

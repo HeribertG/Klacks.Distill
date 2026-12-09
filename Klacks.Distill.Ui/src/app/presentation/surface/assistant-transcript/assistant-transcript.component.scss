@@ -37,18 +37,75 @@
   overflow-y: auto;
 }
 
+$avatar-size: 32px;
+$bubble-radius: 16px;
+$bubble-tail-radius: 4px;
+$hint-size: 28px;
+
 .line {
-  margin-bottom: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block-end: 12px;
 }
 
-.line-role {
-  display: block;
-  font-size: var(--fontSizeSmall);
+.line-user {
+  flex-direction: row-reverse;
+}
+
+.line-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $avatar-size;
+  height: $avatar-size;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 50%;
+  background-color: var(--backgroundColorCard);
   color: var(--colorLabel);
+  font-size: var(--fontSizeSmall);
 }
 
-.line-user .line-role {
-  color: var(--accentColor);
+.line-user .line-avatar {
+  border-color: var(--assistantOwnBubbleBackground);
+  background-color: var(--assistantOwnBubbleBackground);
+  color: var(--assistantOwnBubbleText);
+}
+
+.line-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  max-width: 85%;
+}
+
+.line-user .line-content {
+  align-items: flex-end;
+}
+
+.line-assistant app-assistant-action-card {
+  align-self: stretch;
+}
+
+.line-bubble {
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: $bubble-radius;
+  border-start-start-radius: $bubble-tail-radius;
+  background-color: var(--backgroundColorCard);
+  color: var(--standartTextColor);
+}
+
+.line-user .line-bubble {
+  border-color: var(--assistantOwnBubbleBackground);
+  border-radius: $bubble-radius;
+  border-start-end-radius: $bubble-tail-radius;
+  background-color: var(--assistantOwnBubbleBackground);
+  color: var(--assistantOwnBubbleText);
 }
 
 .line-text {
@@ -57,12 +114,40 @@
   overflow-wrap: anywhere;
 }
 
+.line-time {
+  display: block;
+  margin-block-start: 4px;
+  font-size: var(--fontSizeXSmall);
+  color: var(--colorLabel);
+  text-align: end;
+}
+
+.line-user .line-time {
+  color: inherit;
+}
+
+.line-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .without-lookup {
-  display: inline-block;
-  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $hint-size;
+  height: $hint-size;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 50%;
   font-size: var(--fontSizeSmall);
   color: var(--colorLabel);
   cursor: help;
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
 }
 
 .empty,

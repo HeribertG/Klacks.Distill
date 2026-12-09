@@ -9,12 +9,15 @@ import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-an
 import { AssistantHistoryItem } from '../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-stream-event.type';
 import { DataAssistantStreamService } from '../../infrastructure/api/data-assistant-stream.service';
+import { CLOCK } from '../polling/clock.token';
 import { SessionExpiryService } from '../session/session-expiry.service';
 import { AssistantTurnService } from './assistant-turn.service';
 
 const HISTORY_URL = '/api/assistant/history';
 const ACTIONS_URL = '/api/assistant/actions';
 const PAUSE = String.fromCharCode(10).repeat(2);
+const NOW_UTC = '2026-12-09T08:30:00.000Z';
+const NOW_MS = Date.parse(NOW_UTC);
 
 const proposedCard = (pendingId: string): AssistantActionCard => ({
   pendingId,
@@ -67,6 +70,7 @@ describe('AssistantTurnService', () => {
         provideHttpClientTesting(),
         { provide: DataAssistantStreamService, useValue: { open: fake.open } },
         { provide: SessionExpiryService, useValue: { end: endSession } },
+        { provide: CLOCK, useValue: () => NOW_MS },
       ],
     });
     service = TestBed.inject(AssistantTurnService);
@@ -178,6 +182,14 @@ describe('AssistantTurnService', () => {
       await fake.push({ kind: 'done' }, null);
       await second;
       expect(service.errorCode()).toBeNull();
+    });
+
+    it('stamps the question and the answer of this session with the time of this browser', async () => {
+      const turn = service.send('Hi');
+      await fake.push({ kind: 'content', text: 'A' }, { kind: 'done' });
+      await turn;
+
+      expect(service.messages().map((line) => line.createdUtc)).toEqual([NOW_UTC, NOW_UTC]);
     });
 
     it('stops reading after done and after an error, lets a later event change nothing and releases the stream', async () => {
@@ -320,8 +332,8 @@ describe('AssistantTurnService', () => {
       http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(items);
 
       expect(service.messages()).toEqual([
-        { key: 'a', role: 'User', content: 'Hello' },
-        { key: 'b', role: 'Assistant', content: '<b>Hi</b>' },
+        { key: 'a', role: 'User', content: 'Hello', createdUtc: '2026-12-02T08:00:00Z' },
+        { key: 'b', role: 'Assistant', content: '<b>Hi</b>', createdUtc: '2026-12-02T08:00:01Z' },
       ]);
     });
 

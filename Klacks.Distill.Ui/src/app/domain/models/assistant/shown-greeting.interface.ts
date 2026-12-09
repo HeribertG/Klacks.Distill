@@ -8,4 +8,5 @@ export interface ShownGreeting {
   readonly answer: StartGreetingAnswer;
   readonly variant: GreetingVariantValue;
   readonly guideState: ChannelSetupOverview | null;
+  readonly shownUtc: string;
 }

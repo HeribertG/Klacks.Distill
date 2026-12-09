@@ -18,38 +18,58 @@
   </header>
   <div class="transcript-body" id="assistant-log" role="log" aria-live="polite" #body>
     @if (greeting.text(); as greetingText) {
-      <div class="line" id="assistant-greeting-line">
-        <span class="line-role">{{ 'assistant.role.assistant' | translate }}</span>
-        <p class="line-text">{{ greetingText }}</p>
-        <app-assistant-greeting-speak />
+      <div class="line line-assistant" id="assistant-greeting-line">
+        <span class="line-avatar" aria-hidden="true"><fa-icon [icon]="icons.assistant" /></span>
+        <div class="line-content">
+          <span class="line-role visually-hidden">{{ 'assistant.role.assistant' | translate }}</span>
+          <div class="line-bubble">
+            <p class="line-text">{{ greetingText }}</p>
+            @if (greeting.shownUtc(); as shownUtc) {
+              <time class="line-time" [attr.datetime]="shownUtc">{{ shownUtc | timestamp: language() }}</time>
+            }
+          </div>
+          <div class="line-actions">
+            <app-assistant-greeting-speak />
+          </div>
+        </div>
       </div>
     }
     @for (line of turns.messages(); track line.key) {
-      <div class="line" [class.line-user]="line.role === 'User'">
-        <span class="line-role">{{ roleKey(line) | translate }}</span>
-        @if (line.action; as card) {
-          <app-assistant-action-card
-            [card]="card"
-            [busy]="turns.actionBusy() || turns.running()"
-            (confirmed)="turns.confirmCard(line.key)"
-            (cancelled)="turns.cancelCard(line.key)"
-            (undone)="turns.undoCard(line.key)"
-          />
-        } @else {
-          <p class="line-text">{{ line.content }}</p>
-        }
-        @if (line.withoutLookup) {
-          <span
-            class="without-lookup"
-            role="img"
-            tabindex="0"
-            [attr.aria-label]="'assistant.hint.without-lookup' | translate"
-            [ngbTooltip]="'assistant.hint.without-lookup' | translate"
-            placement="top-start"
-          >
-            <fa-icon [icon]="icons.withoutLookup" aria-hidden="true" />
-          </span>
-        }
+      @let own = line.role === 'User';
+      <div class="line" [class.line-user]="own" [class.line-assistant]="!own">
+        <span class="line-avatar" aria-hidden="true"><fa-icon [icon]="own ? icons.owner : icons.assistant" /></span>
+        <div class="line-content">
+          <span class="line-role visually-hidden">{{ roleKey(line) | translate }}</span>
+          @if (line.action; as card) {
+            <app-assistant-action-card
+              [card]="card"
+              [busy]="turns.actionBusy() || turns.running()"
+              (confirmed)="turns.confirmCard(line.key)"
+              (cancelled)="turns.cancelCard(line.key)"
+              (undone)="turns.undoCard(line.key)"
+            />
+            <time class="line-time" [attr.datetime]="line.createdUtc">{{ line.createdUtc | timestamp: language() }}</time>
+          } @else {
+            <div class="line-bubble">
+              <p class="line-text">{{ line.content }}</p>
+              <time class="line-time" [attr.datetime]="line.createdUtc">{{ line.createdUtc | timestamp: language() }}</time>
+            </div>
+          }
+          @if (line.withoutLookup) {
+            <div class="line-actions">
+              <span
+                class="without-lookup"
+                role="img"
+                tabindex="0"
+                [attr.aria-label]="'assistant.hint.without-lookup' | translate"
+                [ngbTooltip]="'assistant.hint.without-lookup' | translate"
+                placement="top-start"
+              >
+                <fa-icon [icon]="icons.withoutLookup" aria-hidden="true" />
+              </span>
+            </div>
+          }
+        </div>
       </div>
     } @empty {
       @if (!turns.running() && greeting.text() === null) {
