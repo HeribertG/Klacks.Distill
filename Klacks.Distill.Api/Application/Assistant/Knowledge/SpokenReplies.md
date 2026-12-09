@@ -6,7 +6,7 @@ Local only: the text to speak goes from Distill's server to the local speech ser
 
 What is read automatically: only answers of questions asked in this page view, never the history, never an error text. It reads the answer as shown, after the pseudonyms were put back with their real names. A token that could not be put back (NAME-0003 and the like) is never read out; it is spoken as "unknown" in the language of the voice. The language of the voice is the page language (de, en, fr, it); an answer in another language is read with that voice anyway.
 
-Read an answer later: each finished answer in the conversation, also an older one from the history, has a small round speaker icon below its bubble (tooltip "Read this answer aloud"). A click reads that text as shown and the icon becomes a stop icon while it speaks. It shows only while the voice is ready and spoken replies are on, and not while an answer is still coming. One answer speaks at a time: starting another ends the first.
+Read an answer later: each finished answer in the conversation, also from the history, has a small round speaker icon below its bubble (tooltip "Read this answer aloud"). A click reads that text as shown and its icon is a stop icon while it speaks (not one read live). It shows only while the voice is ready and spoken replies are on, and not while an answer is still coming. One answer speaks at a time: starting another ends the first.
 
 The start greeting is the one text that is not an answer: it is read by the play icon of its bubble, or by itself only when the browser already allowed sound; never when the voice is not ready.
 
