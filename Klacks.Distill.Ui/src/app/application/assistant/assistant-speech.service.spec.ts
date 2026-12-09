@@ -387,6 +387,113 @@ describe('AssistantSpeechService', () => {
     });
   });
 
+  describe('readMessage', () => {
+    const FIRST = 'Du hast heute drei neue Notizen erhalten.';
+    const SECOND = 'Zwei davon betreffen die Offerte.';
+    const TEXT = FIRST + ' ' + SECOND;
+
+    it('reads the text sentence by sentence in the page language, names the message being read and is neither an answer nor the greeting', async () => {
+      enable();
+
+      speech.readMessage('7', TEXT);
+      await settle();
+      await play(calls[0]);
+      await settle();
+
+      expect(calls.map((call) => [call.text, call.language])).toEqual([
+        [FIRST, 'de'],
+        [SECOND, 'de'],
+      ]);
+      expect(speech.messageSpoken()).toBe('7');
+      expect(speech.answering()).toBe(false);
+      expect(speech.greetingSpoken()).toBe(false);
+      expect(speech.explanationSpoken()).toBeNull();
+    });
+
+    it('opens the audio in the call itself, so the click handler that calls it starts the sound', () => {
+      enable();
+
+      speech.readMessage('7', TEXT);
+
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(context().resume).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the switch for spoken replies is off', { ...READY, spokenReplies: false }],
+      ['the voice is not ready', { ...READY, ready: false, reason: 'VoiceNotInstalled' }],
+    ])('does nothing when %s', async (_name, status) => {
+      enable(status);
+
+      speech.readMessage('7', TEXT);
+      await settle();
+
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(FakeAudioContext.instances).toEqual([]);
+      expect(speech.messageSpoken()).toBeNull();
+    });
+
+    it('does nothing for a text of white space only', async () => {
+      enable();
+
+      speech.readMessage('7', '   ');
+      await settle();
+
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(speech.messageSpoken()).toBeNull();
+    });
+
+    it('hands over to another message and stops the first one', async () => {
+      enable();
+      speech.readMessage('7', TEXT);
+      await settle();
+
+      speech.readMessage('8', SECOND);
+      await settle();
+
+      expect(speech.messageSpoken()).toBe('8');
+      expect(calls[0].answer.observed).toBe(false);
+    });
+
+    it('ends on the stop command and when a question is prepared', async () => {
+      enable();
+      speech.readMessage('7', TEXT);
+      await settle();
+      speech.stop();
+      expect(speech.messageSpoken()).toBeNull();
+
+      speech.readMessage('7', TEXT);
+      await settle();
+      speech.prepare();
+      expect(speech.messageSpoken()).toBeNull();
+    });
+
+    it('releases the audio when the last sentence was played, and no longer names the message', async () => {
+      enable();
+      speech.readMessage('7', 'Nur ein kurzer Satz hier.');
+      await settle();
+      await play(calls[0]);
+      context().sources[0].onended?.();
+      await settle();
+
+      expect(speech.messageSpoken()).toBeNull();
+      expect(context().closed).toBe(true);
+    });
+
+    it('stops when an answer begins without a prepared question, so the two never run into one another', async () => {
+      enable();
+      speech.readMessage('7', TEXT);
+      await settle();
+
+      turns.answerEvents.next({ kind: 'begin' });
+      turns.answerEvents.next({ kind: 'text', text: 'Eine neue Antwort kommt jetzt. ' });
+      await settle();
+
+      expect(speech.messageSpoken()).toBeNull();
+      expect(calls.map((call) => call.text)).toEqual([FIRST]);
+    });
+  });
+
   describe('speakGreetingAutomatically', () => {
     const FIRST = 'Guten Morgen, schön dass du da bist.';
     const SECOND = 'Drei neue Notizen warten auf dich.';
