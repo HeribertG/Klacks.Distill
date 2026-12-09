@@ -62,6 +62,21 @@ describe('SetupPlaybookPanelComponent', () => {
     expect(part('setup-playbook')).toBeNull();
   });
 
+  it('shows the step count as a label above its own thin bar, never on the grey Bootstrap .progress', async () => {
+    run.set(RUN);
+    await create();
+
+    const label = part('setup-playbook-progress') as HTMLElement;
+    const bar = part('setup-playbook-progress-bar') as HTMLProgressElement;
+    expect(label.classList.contains('progress')).toBe(false);
+    expect(label.closest('.progress')).toBeNull();
+    expect(bar.tagName).toBe('PROGRESS');
+    expect(bar.value).toBe(2);
+    expect(bar.max).toBe(3);
+    expect(bar.getAttribute('aria-labelledby')).toBe(label.id);
+    expect(label.compareDocumentPosition(bar)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('shows what to have ready, the step, the reason and what comes next', async () => {
     run.set(RUN);
     await create();

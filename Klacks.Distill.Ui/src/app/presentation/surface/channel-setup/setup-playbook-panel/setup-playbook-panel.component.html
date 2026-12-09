@@ -11,9 +11,18 @@
     @if (current.finished) {
       <p class="done" data-testid="setup-playbook-done">{{ 'setup-playbook.done' | translate }}</p>
     } @else if (current.step; as step) {
-      <p class="progress" data-testid="setup-playbook-progress">
-        {{ 'setup-playbook.step' | translate: { number: current.stepNumber, count: current.stepCount } }}
-      </p>
+      <div class="step-count">
+        <p class="step-count-label" id="setup-playbook-progress-label" data-testid="setup-playbook-progress">
+          {{ 'setup-playbook.step' | translate: { number: current.stepNumber, count: current.stepCount } }}
+        </p>
+        <progress
+          class="step-count-bar"
+          data-testid="setup-playbook-progress-bar"
+          aria-labelledby="setup-playbook-progress-label"
+          [value]="current.stepNumber"
+          [max]="current.stepCount"
+        ></progress>
+      </div>
       <p class="step-title" data-testid="setup-playbook-step-title">{{ step.title }}</p>
       <p class="step-text" data-testid="setup-playbook-step-text">{{ step.text }}</p>
       <p class="step-why" data-testid="setup-playbook-step-why">

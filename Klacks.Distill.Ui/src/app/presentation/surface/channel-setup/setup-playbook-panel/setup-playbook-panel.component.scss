@@ -23,10 +23,46 @@
 
 .prepare {
   margin: 0;
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 
-.progress,
+.step-count {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.step-count-label {
+  color: var(--standartTextColor);
+  font-size: var(--fontSizeSmall);
+}
+
+.step-count-bar {
+  display: block;
+  inline-size: 100%;
+  block-size: 4px;
+  border: none;
+  border-radius: 2px;
+  appearance: none;
+  background-color: var(--cardBorderColor);
+  color: var(--iconSelectedColor);
+
+  &::-webkit-progress-bar {
+    border-radius: 2px;
+    background-color: var(--cardBorderColor);
+  }
+
+  &::-webkit-progress-value {
+    border-radius: 2px;
+    background-color: var(--iconSelectedColor);
+  }
+
+  &::-moz-progress-bar {
+    border-radius: 2px;
+    background-color: var(--iconSelectedColor);
+  }
+}
+
 .next,
 .details,
 .fallback {
