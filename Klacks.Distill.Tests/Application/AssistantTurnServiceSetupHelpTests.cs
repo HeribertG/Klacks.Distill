@@ -64,6 +64,20 @@ public class AssistantTurnServiceSetupHelpTests
     }
 
     [Test]
+    public async Task A_setup_line_that_cannot_be_read_leaves_the_turn_answered_without_it()
+    {
+        var provider = new RoundScriptProvider(["Next: the channels."]);
+        var harness = HarnessWithOneReadAndOneActionSkill(provider);
+        harness.SetupState.ReadLineAsync(Arg.Any<CancellationToken>()).Returns(Task.FromException<string?>(new InvalidOperationException("db down")));
+
+        (await harness.RunAsync("weiter")).ShouldBeNull();
+
+        provider.Requests.ShouldHaveSingleItem().VolatileSystemPrompt.ShouldBe("Today's date: 2026-12-01.");
+        harness.Sink.Names[^1].ShouldBe(AssistantSseEvents.Done);
+        harness.Logs.Entries.ShouldContain(entry => entry.Message.Contains(nameof(InvalidOperationException)) && !entry.Message.Contains("db down"));
+    }
+
+    [Test]
     public async Task A_setup_help_turn_carries_its_brief_and_not_the_setup_line()
     {
         var provider = new RoundScriptProvider(["Here is what to do."]);

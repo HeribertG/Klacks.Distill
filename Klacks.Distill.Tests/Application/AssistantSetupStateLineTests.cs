@@ -51,6 +51,18 @@ public class AssistantSetupStateLineTests
     }
 
     [Test]
+    public void A_postponed_guide_of_an_installation_with_a_channel_promises_no_comeback()
+    {
+        var guide = Guide(ChannelSetupState.Postponed, autoOpened: true, new ChannelSetupChoice { Kind = SourceKind.Telegram, ChosenUtc = Chosen });
+        SourceKindStat[] stats = [new(SourceKind.Imap, 1, Chosen.AddMinutes(1))];
+
+        var line = AssistantSetupStateLine.Compose(guide, stats, null).ShouldNotBeNull();
+
+        line.ShouldContain("open in the guide: Telegram");
+        line.ShouldNotContain("once more");
+    }
+
+    [Test]
     public void Open_and_skipped_kinds_are_named_while_the_guide_still_has_open_kinds()
     {
         var guide = Guide(ChannelSetupState.Guiding, autoOpened: true,

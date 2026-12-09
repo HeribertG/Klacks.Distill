@@ -28,7 +28,7 @@
 /// @param navigation - The navigation the skills asked for in the turn
 /// @param setupHelp - Reads the run of the setup playbook for the turn: the brief of a setup-help turn, the count of a question
 /// @param setupState - The setup line of a normal turn (where the setup stands while it is incomplete), carried in the volatile prompt
-///   of every round like the brief, never stored; a setup-help turn carries its brief instead
+///   of every round like the brief, never stored; a setup-help turn carries its brief instead; a failed read only leaves it out
 /// </summary>
 
 using System.Text;
@@ -198,12 +198,25 @@ public sealed class AssistantTurnService(
             outcome.Code is { } code ? AssistantStreamEvent.Error(code) : AssistantStreamEvent.Done(outcome.SkillsUsed), sink, cancellationToken);
     }
 
+    private async Task<string?> SetupLineAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await setupState.ReadLineAsync(cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The setup line of an assistant turn could not be read: {ExceptionType}", exception.GetType().Name);
+            return null;
+        }
+    }
+
     private async Task<TurnOutcome> RunRoundsAsync(
         string message, string? language, AssistantLlm llm, string? turnContext, Func<AssistantStreamEvent, Task> emit,
         CancellationToken cancellationToken)
     {
         var session = llm.Session;
-        turnContext ??= await setupState.ReadLineAsync(cancellationToken);
+        turnContext ??= await SetupLineAsync(cancellationToken);
         var running = await LoadHistoryAsync(session, cancellationToken);
         var current = session.PseudonymizeText(RawText(message));
         var functionChars = JsonSerializer.Serialize(catalogue.Functions).Length;

@@ -78,13 +78,17 @@ public sealed record AssistantStreamEvent(string Name, IReadOnlyDictionary<strin
     public static AssistantStreamEvent Navigate(AssistantNavigationRequest request) =>
         new(
             AssistantSseEvents.Navigate,
-            request is { Target: AssistantNavigationTarget.AddAccount, Kind: { } kind }
-                ? new Dictionary<string, object>
+            request switch
+            {
+                { Target: AssistantNavigationTarget.AddAccount, Kind: { } kind } => new Dictionary<string, object>
                 {
                     [AssistantSseEvents.TargetField] = AssistantSseEvents.AddAccountTarget,
                     [AssistantSseEvents.KindField] = kind.ToString(),
-                }
-                : new Dictionary<string, object> { [AssistantSseEvents.TargetField] = AssistantSseEvents.ChannelSetupTarget });
+                },
+                { Target: AssistantNavigationTarget.ChannelSetup, Kind: null } =>
+                    new Dictionary<string, object> { [AssistantSseEvents.TargetField] = AssistantSseEvents.ChannelSetupTarget },
+                _ => throw new ArgumentOutOfRangeException(nameof(request)),
+            });
 
     public static AssistantStreamEvent Error(AssistantErrorCode code) =>
         new(AssistantSseEvents.Error, new Dictionary<string, object> { [AssistantSseEvents.CodeField] = code.ToString() });
