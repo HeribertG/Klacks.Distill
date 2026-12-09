@@ -19,6 +19,8 @@ test_refuses_missing_or_bad_arguments() (
               "--base-domain distill.firma.ch --certificate http --acme-email it@firma.ch --subnet-base 8.8.0.0" \
               "--base-domain distill.firma.ch --certificate http --acme-email it@firma.ch --speech-models maybe" \
               "--base-domain distill.firma.ch --certificate http --acme-email it@firma.ch --unknown x" \
+              "--base-domain distill.firma.ch --certificate http --acme-email it\$(id)@firma.ch" \
+              "--base-domain distill.firma.ch --certificate dns --acme-email it@firma.ch --caddy-image x}y@sha256:$(printf '%064d' 1) --dns-env $dns" \
               "--base-domain distill.firma.ch --certificate http --acme-email"; do
     # shellcheck disable=SC2086
     ! DISTILL_INSTALL_CHECK_ONLY=1 bash "$installer" $args > /dev/null 2>&1 || assert_eq accepted refused "args: $args"
