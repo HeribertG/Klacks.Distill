@@ -9,7 +9,8 @@
  * kinds, "Später" postpones. In the selection and the channel view a close icon (X) at the top counts like "Später": it postpones, so
  * a guide that opened by itself comes back once at the next start. Channel: the progress, the help text of the current kind, the setup playbook of that kind (its own panel) and the word buttons "Dialog öffnen",
  * "Überspringen" and "Später". Later: one line naming the chosen kinds that are not connected ("Später kannst du noch … anbinden"),
- * without a button; the owner's next click or key anywhere closes it. A failed call the owner started
+ * without a button; the owner's next click or deliberate key anywhere closes it (Escape, Enter or a character; not Tab, Shift,
+ * the other modifiers or the arrows, so moving the focus or a screen reader does not lose it). A failed call the owner started
  * is shown also while the guide is closed, with a close button. All texts are fixed translations; a key from the server is used only
  * through channelTextKey; an unknown reason shows the fallback text. The bubble sits in a status region that is always there, so a screen reader announces a change.
  */
@@ -35,6 +36,7 @@ import {
 } from '../../../domain/constants/channel-setup.constants';
 import { SIGNAL_KIND } from '../../../domain/constants/source-kinds.constants';
 import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
+import { isDeliberateKey } from '../../../domain/helpers/deliberate-key.helper';
 import { nameList } from '../../../domain/helpers/name-list.helper';
 import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
 import { ChannelSetupEntry } from '../../../domain/models/channel-setup/channel-setup-entry.interface';
@@ -54,7 +56,7 @@ const CLOSABLE_VIEWS: readonly ChannelGuideView[] = ['selection', 'channel'];
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:pointerdown)': 'dismissLater()',
-    '(document:keydown)': 'dismissLater()',
+    '(document:keydown)': 'dismissLaterOnKey($event)',
   },
 })
 export class ChannelSetupBubbleComponent {
@@ -128,5 +130,9 @@ export class ChannelSetupBubbleComponent {
 
   protected dismissLater(): void {
     if (this.guide.view() === CHANNEL_GUIDE_LATER_VIEW) this.guide.close();
+  }
+
+  protected dismissLaterOnKey(event: KeyboardEvent): void {
+    if (isDeliberateKey(event)) this.dismissLater();
   }
 }

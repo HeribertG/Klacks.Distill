@@ -298,8 +298,25 @@ describe('ChannelSetupBubbleComponent', () => {
     expect(guide['close']).not.toHaveBeenCalled();
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(guide['close']).toHaveBeenCalledTimes(1);
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
     expect(guide['close']).toHaveBeenCalledTimes(2);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'x' }));
+    expect(guide['close']).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the line "later" while the owner only moves the focus: Tab, Shift, modifiers, arrows and focus changes', async () => {
+    unconnected.set([channelSetupEntryOf({ kind: 'Slack', nameKey: 'account-kind.slack' })]);
+    view.set('later');
+    await render();
+
+    for (const key of ['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'ArrowDown']) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key }));
+    }
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'c', ctrlKey: true }));
+    document.body.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+
+    expect(guide['close']).not.toHaveBeenCalled();
+    expect(textOf(host.querySelector('.channel-later-note'))).toContain('Slack');
   });
 
   it('a click or key outside the line "later" leaves every other view alone', async () => {
