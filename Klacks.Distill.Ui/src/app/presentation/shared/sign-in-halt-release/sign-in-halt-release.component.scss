@@ -1,0 +1,14 @@
+:host {
+  display: block;
+}
+
+.release {
+  margin-top: 4px;
+}
+
+.message {
+  margin: 4px 0 0;
+  color: var(--colorInactive);
+  font-size: var(--fontSizeSmall);
+  overflow-wrap: anywhere;
+}

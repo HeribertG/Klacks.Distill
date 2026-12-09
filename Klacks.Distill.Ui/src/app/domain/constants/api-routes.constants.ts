@@ -116,6 +116,7 @@ export const noteKeptOpenUrl = (messageRefId: string): string => `${ApiRoutes.NO
 export const noteOpenLinkUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/open-link`;
 export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
 export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;
+export const sourceAccountHaltReleaseUrl = (id: string): string => `${sourceAccountUrl(id)}/sign-in-halt/release`;
 export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceAccountUrl(id)}/processing-mode`;
 export const sourceAccountDisplayNameUrl = (id: string): string => `${sourceAccountUrl(id)}/display-name`;
 export const sourceAccountIconUrl = (id: string): string => `${sourceAccountUrl(id)}/icon`;

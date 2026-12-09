@@ -28,7 +28,8 @@
 
 .progress,
 .next,
-.details {
+.details,
+.fallback {
   color: var(--colorInactive);
   font-size: var(--fontSizeSmall);
 }

@@ -82,7 +82,11 @@ describe('AssistantTurnService', () => {
 
       expect(service.running()).toBe(true);
       expect(service.overlayOpen()).toBe(true);
-      expect(fake.open).toHaveBeenCalledWith('What is open?', expect.any(AbortSignal), { confirmsPendingId: null, language: expect.any(String) });
+      expect(fake.open).toHaveBeenCalledWith('What is open?', expect.any(AbortSignal), {
+        confirmsPendingId: null,
+        language: expect.any(String),
+        setupHelp: false,
+      });
 
       await fake.push({ kind: 'content', text: 'Three ' }, { kind: 'content', text: 'notes.' });
       expect(service.messages().map((line) => [line.role, line.content])).toEqual([
@@ -414,7 +418,37 @@ describe('AssistantTurnService', () => {
       const next = service.send('ja');
       await fake.push({ kind: 'done' });
       await next;
-      expect(fake.open).toHaveBeenLastCalledWith('ja', expect.any(AbortSignal), { confirmsPendingId: 'p-1', language: expect.any(String) });
+      expect(fake.open).toHaveBeenLastCalledWith('ja', expect.any(AbortSignal), {
+        confirmsPendingId: 'p-1',
+        language: expect.any(String),
+        setupHelp: false,
+      });
+    });
+
+    it('asks for setup help with the fixed sentence, marked as setup help and without the id of the open card', async () => {
+      await propose('p-1');
+
+      const asked = service.askSetupHelp();
+      await fake.push({ kind: 'done' });
+
+      expect(await asked).toBe(true);
+      expect(fake.open).toHaveBeenLastCalledWith('setup-playbook.fallback.ask', expect.any(AbortSignal), {
+        confirmsPendingId: null,
+        language: expect.any(String),
+        setupHelp: true,
+      });
+      expect(service.messages().some((line) => line.role === 'User' && line.content === 'setup-playbook.fallback.ask')).toBe(true);
+    });
+
+    it('does not ask for setup help while a turn runs', async () => {
+      const turn = service.send('What is open?');
+      await fake.push({ kind: 'start' });
+
+      expect(await service.askSetupHelp()).toBe(false);
+      expect(fake.open).toHaveBeenCalledTimes(1);
+
+      await fake.push({ kind: 'done' });
+      await turn;
     });
 
     it('updates the card with the same id from a result, adds a card for a direct action, and a newer proposal replaces the open one', async () => {

@@ -39,11 +39,15 @@
             <span class="label">{{ 'setup-playbook.what-now' | translate }}</span> {{ next }}
           </p>
         }
+        <app-sign-in-halt-release [outcomeKey]="failure.explainKey" [accountId]="current.halted ? current.haltedAccountId : null" />
       </div>
       <details class="details" data-testid="setup-playbook-details">
         <summary>{{ 'setup-playbook.details' | translate }}</summary>
         <p>{{ 'setup-playbook.details-code' | translate: { code: failure.error, count: failure.count } }}</p>
       </details>
+    }
+    @if (current.fallback; as fallback) {
+      <p class="fallback" data-testid="setup-playbook-fallback">{{ fallbackKey(fallback) | translate }}</p>
     }
   </section>
 }

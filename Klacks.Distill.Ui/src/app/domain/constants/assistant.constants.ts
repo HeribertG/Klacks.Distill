@@ -1,14 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Names and limits of the assistant: the events of the stream, the longest question the API accepts, and the translation keys
- * of the read and action skills (shown while one runs) and of every error code.
+ * Names and limits of the assistant: the events of the stream, the longest question the API accepts, the translation key of the
+ * fixed sentence that asks for help where a setup playbook ends, and the translation keys of the read and action skills (shown
+ * while one runs) and of every error code.
  */
 import { AssistantErrorCode } from '../models/assistant/assistant-error-code.type';
 
 export const ASSISTANT_MESSAGE_MAX_CHARS = 2000;
 
 export const ASSISTANT_STREAM_MAX_PENDING_CHARS = 256 * 1024;
+
+export const SETUP_HELP_ASK_KEY = 'setup-playbook.fallback.ask';
 
 export const AssistantEventNames = {
   STREAM_START: 'stream_start',

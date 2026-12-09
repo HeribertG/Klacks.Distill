@@ -50,7 +50,7 @@ describe('ChannelSetupBubbleComponent', () => {
         englishTranslation(),
         { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, ...guide } },
         { provide: SignalHelperInstallService, useValue: { installing, resultKey, succeeded, installs, install, reset } },
-        { provide: SetupPlaybookRunService, useValue: { run: playbookRun, pick: vi.fn() } },
+        { provide: SetupPlaybookRunService, useValue: { run: playbookRun, pick: vi.fn(), aiReady: signal(true) } },
       ],
     });
     useEnglish();

@@ -269,7 +269,11 @@ describe('AssistantBarComponent', () => {
 
     await press('Enter');
 
-    expect(open).toHaveBeenCalledWith('What did Anna want?', expect.any(AbortSignal), { confirmsPendingId: null, language: expect.any(String) });
+    expect(open).toHaveBeenCalledWith('What did Anna want?', expect.any(AbortSignal), {
+      confirmsPendingId: null,
+      language: expect.any(String),
+      setupHelp: false,
+    });
     expect(input().value).toBe('');
     expect(turns.overlayOpen()).toBe(true);
     expect(host.querySelector('app-assistant-transcript')).not.toBeNull();

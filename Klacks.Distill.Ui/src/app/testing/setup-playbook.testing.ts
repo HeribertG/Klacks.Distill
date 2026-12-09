@@ -18,5 +18,8 @@ export const setupPlaybookRunOf = (overrides: Partial<SetupPlaybookRun> = {}): S
   finished: false,
   picks: [],
   failure: null,
+  halted: false,
+  haltedAccountId: null,
+  fallback: null,
   ...overrides,
 });

@@ -2,6 +2,7 @@
 
 import { SourceKind } from '../mailboxes/source-kind.type';
 import { SetupPlaybookFailure } from './setup-playbook-failure.interface';
+import { SetupPlaybookFallback } from './setup-playbook-fallback.interface';
 import { SetupPlaybookPick } from './setup-playbook-pick.interface';
 import { SetupPlaybookStep } from './setup-playbook-step.interface';
 
@@ -17,4 +18,7 @@ export interface SetupPlaybookRun {
   readonly finished: boolean;
   readonly picks: readonly SetupPlaybookPick[];
   readonly failure: SetupPlaybookFailure | null;
+  readonly halted: boolean;
+  readonly haltedAccountId: string | null;
+  readonly fallback: SetupPlaybookFallback | null;
 }

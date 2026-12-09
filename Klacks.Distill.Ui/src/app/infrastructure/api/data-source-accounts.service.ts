@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * HTTP client of the source accounts (mailboxes and chat accounts): list, create a password mailbox, connection test,
+ * HTTP client of the source accounts (mailboxes and chat accounts): list, create a password mailbox, connection test, the release
+ * of one more try after the sign-in halt,
  * delete, password change, the processing mode of a chat account, the name, the icon and the step-back switch of any account and the server
  * proposal for a mail address. Secrets are
  * only sent, never received. remove reads the header X-Distill-Remote-Logout of a removed Telegram account (none, done or failed).
@@ -12,6 +13,7 @@ import { map, Observable } from 'rxjs';
 import {
   ApiRoutes,
   sourceAccountDisplayNameUrl,
+  sourceAccountHaltReleaseUrl,
   sourceAccountIconUrl,
   sourceAccountPasswordUrl,
   sourceAccountProcessingModeUrl,
@@ -51,6 +53,10 @@ export class DataSourceAccountsService {
 
   test(id: string): Observable<ConnectionTestResult> {
     return this.http.post<ConnectionTestResult>(sourceAccountTestUrl(id), null);
+  }
+
+  releaseSignInHalt(id: string): Observable<void> {
+    return this.http.post<void>(sourceAccountHaltReleaseUrl(id), null);
   }
 
   remove(id: string): Observable<RemoteLogout> {

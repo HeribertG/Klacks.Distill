@@ -45,7 +45,12 @@ export class DataAssistantStreamService {
         method: 'POST',
         credentials: SAME_ORIGIN_CREDENTIALS,
         headers: { [CONTENT_TYPE_HEADER_NAME]: JSON_MEDIA_TYPE, [REQUEST_GUARD_HEADER_NAME]: REQUEST_GUARD_HEADER_VALUE },
-        body: JSON.stringify({ message, confirmsPendingId: context.confirmsPendingId, language: context.language }),
+        body: JSON.stringify({
+          message,
+          confirmsPendingId: context.confirmsPendingId,
+          language: context.language,
+          setupHelp: context.setupHelp,
+        }),
         signal,
       });
     } catch {

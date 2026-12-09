@@ -706,6 +706,22 @@ describe('MailboxAddDialogComponent', () => {
       });
     });
 
+    it('offers the deliberate release of the new mailbox after the sign-in halt', async () => {
+      const request = await createMailbox();
+      request.flush(NEW_ID);
+      http.expectOne(TEST_URL).flush({ ok: false, kind: 'SignInHalted', messageCount: null });
+      answerList();
+      await settle(fixture);
+
+      expect(textOf(el('.result'))).toContain('The provider rejected the password three times.');
+      await click('[data-testid="sign-in-halt-release"]');
+      http.expectOne({ method: 'POST', url: `/api/source-accounts/${NEW_ID}/sign-in-halt/release` }).flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+
+      expect(textOf(host)).toContain('One more try is released.');
+      expect(el('[data-testid="sign-in-halt-release"]')).toBeNull();
+    });
+
     it('offers no password change after another failure', async () => {
       const request = await createMailbox();
       request.flush(NEW_ID);

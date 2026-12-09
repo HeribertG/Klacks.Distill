@@ -59,6 +59,17 @@ describe('DataSourceAccountsService', () => {
     expect(result).toEqual({ ok: false, kind: 'TlsFailed', messageCount: null });
   });
 
+  it('releases one more try with POST /api/source-accounts/{id}/sign-in-halt/release and no body', () => {
+    let released = false;
+    service.releaseSignInHalt('a-1').subscribe(() => (released = true));
+
+    const request = http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/sign-in-halt/release' });
+    expect(request.request.body).toBeNull();
+    request.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(released).toBe(true);
+  });
+
   it('deletes with DELETE /api/source-accounts/{id} and reads no log-out header as "none"', () => {
     let logout: string | undefined;
     service.remove('a-1').subscribe((value) => (logout = value));

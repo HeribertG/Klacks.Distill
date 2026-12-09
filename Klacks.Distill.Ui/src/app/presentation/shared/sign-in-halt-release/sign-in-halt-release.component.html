@@ -1,0 +1,8 @@
+@if (offered()) {
+  <button type="button" class="btn btn-sm normal-btn release" data-testid="sign-in-halt-release" [disabled]="busy()" (click)="release()">
+    {{ keys.release | translate }}
+  </button>
+}
+@if (messageKey(); as key) {
+  <p class="message" data-testid="sign-in-halt-message">{{ key | translate }}</p>
+}

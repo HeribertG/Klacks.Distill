@@ -4,21 +4,32 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { ChannelGuideView } from '../../domain/models/channel-setup/channel-guide-view.type';
+import { ChannelSetupOverview } from '../../domain/models/channel-setup/channel-setup-overview.interface';
 import { SourceKind } from '../../domain/models/mailboxes/source-kind.type';
 import { UiLanguage } from '../../domain/models/preferences/ui-language.type';
 import { SetupPlaybookRun } from '../../domain/models/setup-playbook/setup-playbook-run.interface';
 import { DataSetupPlaybookService } from '../../infrastructure/api/data-setup-playbook.service';
 import { setupPlaybookRunOf } from '../../testing/setup-playbook.testing';
+import { AssistantTurnService } from '../assistant/assistant-turn.service';
 import { ChannelSetupGuideService } from '../channel-setup/channel-setup-guide.service';
 import { LanguageService } from '../preferences/language.service';
 import { SetupPlaybookRunService } from './setup-playbook-run.service';
 
 const RUN = setupPlaybookRunOf();
 const SECOND_STEP = 2;
+const WITH_AI = { aiReady: true } as ChannelSetupOverview;
+const WITHOUT_AI = { aiReady: false } as ChannelSetupOverview;
+const handedOver = (serial: number, pending = true, reason = 'Loop'): SetupPlaybookRun =>
+  setupPlaybookRunOf({ fallback: { reason, serial, pending } });
 
 describe('SetupPlaybookRunService', () => {
   let service: SetupPlaybookRunService;
-  let guide: { view: ReturnType<typeof signal<ChannelGuideView>>; current: ReturnType<typeof signal<SourceKind | null>> };
+  let guide: {
+    view: ReturnType<typeof signal<ChannelGuideView>>;
+    current: ReturnType<typeof signal<SourceKind | null>>;
+    overview: ReturnType<typeof signal<ChannelSetupOverview | null>>;
+  };
+  let turns: { askSetupHelp: ReturnType<typeof vi.fn<() => Promise<boolean>>>; running: ReturnType<typeof signal<boolean>> };
   let language: ReturnType<typeof signal<UiLanguage>>;
   let api: {
     start: ReturnType<typeof vi.fn<(kind: SourceKind, language: string) => Observable<SetupPlaybookRun>>>;
@@ -34,7 +45,12 @@ describe('SetupPlaybookRunService', () => {
   };
 
   beforeEach(() => {
-    guide = { view: signal<ChannelGuideView>('closed'), current: signal<SourceKind | null>(null) };
+    guide = {
+      view: signal<ChannelGuideView>('closed'),
+      current: signal<SourceKind | null>(null),
+      overview: signal<ChannelSetupOverview | null>(WITH_AI),
+    };
+    turns = { askSetupHelp: vi.fn(() => Promise.resolve(true)), running: signal(false) };
     language = signal<UiLanguage>('de');
     api = {
       start: vi.fn(() => of(RUN)),
@@ -47,6 +63,7 @@ describe('SetupPlaybookRunService', () => {
         { provide: ChannelSetupGuideService, useValue: guide },
         { provide: DataSetupPlaybookService, useValue: api },
         { provide: LanguageService, useValue: { language } },
+        { provide: AssistantTurnService, useValue: turns },
       ],
     });
     service = TestBed.inject(SetupPlaybookRunService);
@@ -237,6 +254,7 @@ describe('SetupPlaybookRunService', () => {
         { provide: ChannelSetupGuideService, useValue: guide },
         { provide: DataSetupPlaybookService, useValue: api },
         { provide: LanguageService, useValue: { language } },
+        { provide: AssistantTurnService, useValue: turns },
       ],
     });
 
@@ -278,5 +296,107 @@ describe('SetupPlaybookRunService', () => {
 
     expect(service.run()).toEqual(RUN);
     expect(api.run).not.toHaveBeenCalled();
+  });
+
+  describe('the handover to the assistant', () => {
+    const readRun = async (run: SetupPlaybookRun): Promise<void> => {
+      api.run.mockImplementation(() => of({ ...run }));
+      service.refresh();
+      TestBed.tick();
+      await Promise.resolve();
+      TestBed.tick();
+    };
+
+    it('asks nothing while the run handed nothing over', async () => {
+      arriveAt('Imap');
+
+      await readRun(setupPlaybookRunOf());
+
+      expect(service.aiReady()).toBe(true);
+      expect(turns.askSetupHelp).not.toHaveBeenCalled();
+    });
+
+    it('asks the assistant once for a pending fallback when the AI is ready, and reads the run again when the turn ended', async () => {
+      arriveAt('Imap');
+
+      await readRun(handedOver(1));
+      const readsAfterTheTurn = api.run.mock.calls.length;
+      await readRun(handedOver(1));
+
+      expect(turns.askSetupHelp).toHaveBeenCalledTimes(1);
+      expect(readsAfterTheTurn).toBe(2);
+    });
+
+    it('asks again for a new trigger', async () => {
+      arriveAt('Imap');
+
+      await readRun(handedOver(1));
+      await readRun(handedOver(2, true, 'UnknownProvider'));
+
+      expect(turns.askSetupHelp).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask without an AI key, asks once the AI is ready, and not for a fallback that was taken', async () => {
+      guide.overview.set(WITHOUT_AI);
+      arriveAt('Imap');
+
+      await readRun(handedOver(1));
+      expect(service.aiReady()).toBe(false);
+      expect(turns.askSetupHelp).not.toHaveBeenCalled();
+
+      guide.overview.set(WITH_AI);
+      TestBed.tick();
+      await Promise.resolve();
+      expect(turns.askSetupHelp).toHaveBeenCalledTimes(1);
+
+      await readRun(handedOver(2, false));
+      expect(turns.askSetupHelp).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask while the overview of the guide is not loaded', async () => {
+      guide.overview.set(null);
+      arriveAt('Imap');
+
+      await readRun(handedOver(1));
+
+      expect(turns.askSetupHelp).not.toHaveBeenCalled();
+    });
+
+    it('waits while another turn runs and asks when it ended', async () => {
+      turns.running.set(true);
+      arriveAt('Imap');
+
+      await readRun(handedOver(1));
+      expect(turns.askSetupHelp).not.toHaveBeenCalled();
+
+      turns.running.set(false);
+      TestBed.tick();
+      await Promise.resolve();
+
+      expect(turns.askSetupHelp).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not read the run in a circle when the question could not be sent, and asks again at the next change', async () => {
+      turns.askSetupHelp.mockResolvedValueOnce(false);
+      arriveAt('Imap');
+
+      await readRun(handedOver(1));
+      expect(turns.askSetupHelp).toHaveBeenCalledTimes(1);
+      expect(api.run).toHaveBeenCalledTimes(1);
+
+      await readRun(handedOver(1));
+      expect(turns.askSetupHelp).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again for the first handover of a new run', async () => {
+      arriveAt('Imap');
+      await readRun(handedOver(1));
+
+      guide.current.set('Slack');
+      TestBed.tick();
+      await readRun(setupPlaybookRunOf({ kind: 'Slack', fallback: { reason: 'MissingExplanation', serial: 1, pending: true } }));
+
+      expect(turns.askSetupHelp).toHaveBeenCalledTimes(2);
+    });
   });
 });

@@ -2,6 +2,8 @@
 
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { SignInHaltReleaseService } from '../../../../application/mailboxes/sign-in-halt-release.service';
 import { SetupPlaybookRunService } from '../../../../application/setup-playbook/setup-playbook-run.service';
 import { SetupPlaybookRun } from '../../../../domain/models/setup-playbook/setup-playbook-run.interface';
 import { settle, textOf } from '../../../../testing/dom.testing';
@@ -24,11 +26,17 @@ describe('SetupPlaybookPanelComponent', () => {
   let host: HTMLElement;
   let run: WritableSignal<SetupPlaybookRun | null>;
   let pick: ReturnType<typeof vi.fn>;
+  let aiReady: WritableSignal<boolean>;
+  let release: ReturnType<typeof vi.fn>;
 
   const create = async (): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [SetupPlaybookPanelComponent],
-      providers: [englishTranslation(), { provide: SetupPlaybookRunService, useValue: { run, pick } }],
+      providers: [
+        englishTranslation(),
+        { provide: SetupPlaybookRunService, useValue: { run, pick, aiReady } },
+        { provide: SignInHaltReleaseService, useValue: { release } },
+      ],
     });
     useEnglish();
     fixture = TestBed.createComponent(SetupPlaybookPanelComponent);
@@ -42,6 +50,8 @@ describe('SetupPlaybookPanelComponent', () => {
   beforeEach(() => {
     run = signal<SetupPlaybookRun | null>(null);
     pick = vi.fn();
+    aiReady = signal(true);
+    release = vi.fn(() => of(undefined));
   });
 
   afterEach(() => TestBed.resetTestingModule());
@@ -164,5 +174,78 @@ describe('SetupPlaybookPanelComponent', () => {
     await create();
 
     expect(textOf(part('setup-playbook-problem'))).not.toContain('SourceConnectionTestKind');
+  });
+
+  describe('the sign-in halt and the handover', () => {
+    const HALT = { error: 'SourceConnectionTestKind.SignInHalted', count: 1, explain: null, next: null, explainKey: 'connection-test.kind.sign-in-halted' };
+    const releaseButton = (): HTMLButtonElement | null => host.querySelector<HTMLButtonElement>('[data-testid="sign-in-halt-release"]');
+
+    it('shows the halt with the release while the run is halted, and releases the halted mailbox on the click', async () => {
+      run.set({ ...RUN, halted: true, haltedAccountId: 'a1', failure: HALT });
+      await create();
+
+      expect(text('setup-playbook-explain')).toContain('The provider rejected the password three times.');
+      expect(text('setup-playbook-explain')).toContain('wait a quarter of an hour');
+      expect(textOf(releaseButton())).toBe('Try once more anyway');
+      expect(release).not.toHaveBeenCalled();
+
+      releaseButton()?.click();
+      await settle(fixture);
+
+      expect(release).toHaveBeenCalledWith('a1');
+      expect(text('sign-in-halt-message')).toContain('One more try is released.');
+    });
+
+    it('offers no release once the halt is released, although the last error is still the halt', async () => {
+      run.set({ ...RUN, halted: false, haltedAccountId: 'a1', failure: HALT });
+      await create();
+
+      expect(releaseButton()).toBeNull();
+    });
+
+    it('offers no release for another failure', async () => {
+      run.set({
+        ...RUN,
+        halted: true,
+        haltedAccountId: 'a1',
+        failure: { ...HALT, error: 'SourceConnectionTestKind.AuthenticationFailed', explainKey: 'connection-test.kind.authentication-failed' },
+      });
+      await create();
+
+      expect(releaseButton()).toBeNull();
+    });
+
+    it('shows no handover line while the run handed nothing over', async () => {
+      run.set(RUN);
+      await create();
+
+      expect(part('setup-playbook-fallback')).toBeNull();
+    });
+
+    it('says that the assistant takes over when the AI is ready', async () => {
+      run.set({ ...RUN, fallback: { reason: 'Loop', serial: 1, pending: false } });
+      await create();
+
+      expect(text('setup-playbook-fallback')).toBe(
+        'The playbook does not get further here. The assistant is looking at it; its answer is in the conversation.',
+      );
+    });
+
+    it('says the same while the question to the assistant is still on its way', async () => {
+      run.set({ ...RUN, fallback: { reason: 'Loop', serial: 1, pending: true } });
+      await create();
+
+      expect(text('setup-playbook-fallback')).toContain('The assistant is looking at it');
+    });
+
+    it('shows the hint to set up the AI when there is no AI key', async () => {
+      aiReady.set(false);
+      run.set({ ...RUN, fallback: { reason: 'Loop', serial: 1, pending: true } });
+      await create();
+
+      expect(text('setup-playbook-fallback')).toBe(
+        'The playbook does not get further here. With an AI key the assistant could help you now; you set it up under Settings › AI.',
+      );
+    });
   });
 });

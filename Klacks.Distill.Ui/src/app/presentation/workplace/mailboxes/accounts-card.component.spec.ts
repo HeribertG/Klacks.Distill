@@ -453,6 +453,30 @@ describe('AccountsCardComponent', () => {
       expect(rows()[0].querySelector('.result.result-failed')).not.toBeNull();
     });
 
+    it('offers the deliberate release after the sign-in halt, and no release after another failure', async () => {
+      await open();
+
+      await clickTest();
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' }).flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      answerList();
+      await settle(fixture);
+      expect(rows()[0].querySelector('[data-testid="sign-in-halt-release"]')).toBeNull();
+
+      await clickTest();
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' }).flush({ ok: false, kind: 'SignInHalted', messageCount: null });
+      answerList();
+      await settle(fixture);
+
+      expect(rowStatus(rows()[0])).toContain('The provider rejected the password three times.');
+      const release = rows()[0].querySelector<HTMLButtonElement>('[data-testid="sign-in-halt-release"]');
+      expect(textOf(release)).toBe('Try once more anyway');
+      release?.click();
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/sign-in-halt/release' }).flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      expect(rowStatus(rows()[0])).toContain('One more try is released.');
+      expect(rows()[0].querySelector('[data-testid="sign-in-halt-release"]')).toBeNull();
+    });
+
     it('says that Distill does not answer when the test request fails', async () => {
       await open();
 

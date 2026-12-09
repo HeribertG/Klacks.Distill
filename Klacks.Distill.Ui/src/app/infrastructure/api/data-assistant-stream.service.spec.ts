@@ -6,7 +6,7 @@ import { AssistantStreamEvent } from '../../domain/models/assistant/assistant-st
 import { DataAssistantStreamService } from './data-assistant-stream.service';
 
 const encoder = new TextEncoder();
-const NO_CARD = { confirmsPendingId: null, language: 'de' } as const;
+const NO_CARD = { confirmsPendingId: null, language: 'de', setupHelp: false } as const;
 const NEWLINE = String.fromCharCode(10);
 
 const streamOf = (chunks: readonly Uint8Array[]): ReadableStream<Uint8Array> =>
@@ -51,16 +51,25 @@ describe('DataAssistantStreamService', () => {
     expect(init.credentials).toBe('same-origin');
     expect(init.signal).toBe(controller.signal);
     expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Distill-Request': '1' });
-    expect(JSON.parse(init.body as string)).toEqual({ message: 'Which notes are open?', confirmsPendingId: null, language: 'de' });
+    expect(JSON.parse(init.body as string)).toEqual({ message: 'Which notes are open?', confirmsPendingId: null, language: 'de', setupHelp: false });
   });
 
   it('sends the id of the open action card and the page language with the question', async () => {
     fetchMock.mockResolvedValue(okResponse([encoder.encode('event: done' + NEWLINE + 'data: {}' + NEWLINE + NEWLINE)]));
 
-    await collect(service.open('ja', new AbortController().signal, { confirmsPendingId: 'card-1', language: 'fr' }));
+    await collect(service.open('ja', new AbortController().signal, { confirmsPendingId: 'card-1', language: 'fr', setupHelp: false }));
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({ message: 'ja', confirmsPendingId: 'card-1', language: 'fr' });
+    expect(JSON.parse(init.body as string)).toEqual({ message: 'ja', confirmsPendingId: 'card-1', language: 'fr', setupHelp: false });
+  });
+
+  it('marks the turn the guide sends where a setup playbook ends as setup help', async () => {
+    fetchMock.mockResolvedValue(okResponse([encoder.encode('event: done' + NEWLINE + 'data: {}' + NEWLINE + NEWLINE)]));
+
+    await collect(service.open('Help me.', new AbortController().signal, { confirmsPendingId: null, language: 'it', setupHelp: true }));
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ message: 'Help me.', confirmsPendingId: null, language: 'it', setupHelp: true });
   });
 
   it('reads the events from pieces that split an event, a line and a multi-byte character', async () => {

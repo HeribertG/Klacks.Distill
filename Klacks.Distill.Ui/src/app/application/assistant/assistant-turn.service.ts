@@ -13,7 +13,9 @@
  * adds one for a direct action); confirmCard, cancelCard and undoCard act on a card by its line key, one at a time (actionBusy). An
  * undo that the server refuses for good (changed meanwhile, not undoable, gone) ends the undo offer; any other failure keeps it and
  * shows the failure code.
- * Cards are not part of the stored thread: after a reload only their fixed lines remain.
+ * Cards are not part of the stored thread: after a reload only their fixed lines remain. askSetupHelp sends the fixed sentence
+ * that asks for help where a setup playbook ends, marked as setup help (it carries no card to confirm); it answers false while
+ * another turn runs.
  * @param messages - The lines of the thread, oldest first
  * @param running - A turn is running
  * @param currentSkill - The name of the skill the assistant uses at this moment, else null
@@ -27,7 +29,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject, Subscription } from 'rxjs';
 import { ASSISTANT_ACTION_QUESTION_KEY, ASSISTANT_ACTION_SPOKEN_PAUSE, AssistantActionErrorCodes } from '../../domain/constants/assistant-action.constants';
-import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../domain/constants/assistant.constants';
+import { ASSISTANT_MESSAGE_MAX_CHARS, SETUP_HELP_ASK_KEY } from '../../domain/constants/assistant.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { AssistantActionCard } from '../../domain/models/assistant/assistant-action-card.interface';
 import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-answer-event.type';
@@ -83,7 +85,7 @@ export class AssistantTurnService {
   private loading: Subscription | null = null;
   private clearingRequest: Subscription | null = null;
 
-  async send(text: string): Promise<boolean> {
+  async send(text: string, setupHelp = false): Promise<boolean> {
     const message = text.trim();
     if (this.running() || message === '' || message.length > ASSISTANT_MESSAGE_MAX_CHARS) return false;
     const controller = new AbortController();
@@ -99,7 +101,8 @@ export class AssistantTurnService {
     let answerKey: string | null = null;
     let ended = false;
     try {
-      const context = { confirmsPendingId: this.openCard()?.pendingId ?? null, language: this.language.language() };
+      const confirmsPendingId = setupHelp ? null : (this.openCard()?.pendingId ?? null);
+      const context = { confirmsPendingId, language: this.language.language(), setupHelp };
       for await (const event of this.stream.open(message, controller.signal, context)) {
         if (controller.signal.aborted) break;
         answerKey = this.apply(event, answerKey);
@@ -118,6 +121,10 @@ export class AssistantTurnService {
       }
     }
     return true;
+  }
+
+  askSetupHelp(): Promise<boolean> {
+    return this.send(this.translate.instant(SETUP_HELP_ASK_KEY), true);
   }
 
   stop(): void {

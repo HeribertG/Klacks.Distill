@@ -53,6 +53,7 @@ import { mailboxIdentity } from '../../../../domain/helpers/secret-identity.help
 import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
 import { MailboxServerDraft } from '../../../../domain/models/mailboxes/mailbox-server-draft.interface';
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
+import { SignInHaltReleaseComponent } from '../../../shared/sign-in-halt-release/sign-in-halt-release.component';
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { MailboxAddResult } from './mailbox-add-result.type';
 import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
@@ -69,7 +70,7 @@ const STEP_FOCUS_IDS: Partial<Record<MailboxAddStep, string>> = {
 
 @Component({
   selector: 'app-mailbox-add-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent, SignInHaltReleaseComponent],
   providers: [MailboxAddFlowService],
   templateUrl: './mailbox-add-dialog.component.html',
   styleUrl: './mailbox-add-dialog.component.scss',
