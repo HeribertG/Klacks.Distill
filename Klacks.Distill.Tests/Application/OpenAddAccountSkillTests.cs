@@ -46,7 +46,7 @@ public class OpenAddAccountSkillTests
         MemberNames(first).ShouldBe(["Kind", "Note"], ignoreOrder: true);
         second.Success.ShouldBeFalse();
         second.ErrorCode.ShouldBe(AssistantSkillErrors.OneNavigationPerTurn);
-        _navigation.TakePending().ShouldBe(SourceKind.Telegram);
+        _navigation.TakePending().ShouldBe(AssistantNavigationRequest.AddAccount(SourceKind.Telegram));
         _navigation.TakePending().ShouldBeNull();
     }
 

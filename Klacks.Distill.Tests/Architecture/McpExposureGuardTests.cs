@@ -13,7 +13,7 @@ namespace Klacks.Distill.Tests.Architecture;
 /// Every assistant skill states explicitly whether it is visible over MCP. The interface member has no default implementation, so a
 /// new skill cannot be written without choosing. A read-only skill is <c>Read</c> or <c>Hidden</c>, an action skill is <c>Propose</c> or
 /// <c>Hidden</c>, and today's values are pinned: eleven read skills are <c>Read</c>, <c>list_owner_notifications</c> is <c>Hidden</c> (its counts
-/// would include deadlines of notes a tool must not see) and <c>get_channel_setup</c>, <c>open_add_account</c> and <c>get_setup_playbook</c> are <c>Hidden</c> (the channel guide and its playbook run are a part of Distill's own pages), the nine action skills are <c>Propose</c>.
+/// would include deadlines of notes a tool must not see) and <c>get_channel_setup</c>, <c>open_add_account</c>, <c>open_channel_setup</c> and <c>get_setup_playbook</c> are <c>Hidden</c> (the channel guide and its playbook run are a part of Distill's own pages), the nine action skills are <c>Propose</c>.
 /// Proven by a read skill marked <c>Propose</c> and an action skill marked <c>Read</c>.
 /// </summary>
 [TestFixture]
@@ -28,7 +28,8 @@ public class McpExposureGuardTests
     ];
 
     private static readonly string[] HiddenSkillNames =
-        [AssistantSkillNames.ListOwnerNotifications, AssistantSkillNames.GetChannelSetup, AssistantSkillNames.OpenAddAccount, AssistantSkillNames.GetSetupPlaybook];
+        [AssistantSkillNames.ListOwnerNotifications, AssistantSkillNames.GetChannelSetup, AssistantSkillNames.OpenAddAccount, AssistantSkillNames.GetSetupPlaybook,
+         AssistantSkillNames.OpenChannelSetup];
 
     private static readonly string[] ActionSkillNames =
     [

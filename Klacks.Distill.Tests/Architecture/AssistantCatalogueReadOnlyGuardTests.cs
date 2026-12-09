@@ -24,7 +24,7 @@ namespace Klacks.Distill.Tests.Architecture;
 /// facing read repository, the usage reader, the settings provider, the clock, the availability reader of the channel kinds, the knowledge catalogue, the navigation state of the turn (it records one kind to open, never data), the shipped setup playbooks and the reader of the playbook run (embedded files and a copy of in-memory state; the skill gets no access to the store that changes the run) and the handler of a query
 /// (a request type of <c>Application.Queries</c>, never of <c>Application.Commands</c>). Each allowed interface has reader-named
 /// methods only (List, Search, Find, Count, Get, and the single method ReadAsync of the availability reader), so a write method added later to one of them fails here. The count of skill types
-/// is pinned to the nine of delivery 1 plus count_notes and get_assistant_state (delivery 3) and list_owner_notifications (delivery 5) plus get_channel_setup and open_add_account (channel guide) plus get_setup_playbook (setup playbooks); another read skill is a conscious change of
+/// is pinned to the nine of delivery 1 plus count_notes and get_assistant_state (delivery 3) and list_owner_notifications (delivery 5) plus get_channel_setup, open_add_account and open_channel_setup (channel guide) plus get_setup_playbook (setup playbooks); another read skill is a conscious change of
 /// this test. The action skills (<see cref="IAssistantActionSkill"/>, delivery 3) say honestly that they are not read-only and take
 /// nothing but the proposer: never the executor, the mediator, a command handler or a write repository; a read skill may not take the
 /// proposer. Proven by bad samples (a skill that
@@ -35,7 +35,7 @@ namespace Klacks.Distill.Tests.Architecture;
 [TestFixture]
 public class AssistantCatalogueReadOnlyGuardTests
 {
-    private const int ReadSkillCount = 15;
+    private const int ReadSkillCount = 16;
     private const int ActionSkillCount = 9;
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 

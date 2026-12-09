@@ -2,6 +2,7 @@
 
 using System.Text;
 using Klacks.Distill.Api.Application.Assistant.Actions;
+using Klacks.Distill.Api.Application.Assistant.Navigation;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 
@@ -74,14 +75,16 @@ public sealed record AssistantStreamEvent(string Name, IReadOnlyDictionary<strin
                 [AssistantSseEvents.OutcomeField] = AssistantActionOutcome.Cancelled.ToString(),
             });
 
-    public static AssistantStreamEvent NavigateToAddAccount(SourceKind kind) =>
+    public static AssistantStreamEvent Navigate(AssistantNavigationRequest request) =>
         new(
             AssistantSseEvents.Navigate,
-            new Dictionary<string, object>
-            {
-                [AssistantSseEvents.TargetField] = AssistantSseEvents.AddAccountTarget,
-                [AssistantSseEvents.KindField] = kind.ToString(),
-            });
+            request is { Target: AssistantNavigationTarget.AddAccount, Kind: { } kind }
+                ? new Dictionary<string, object>
+                {
+                    [AssistantSseEvents.TargetField] = AssistantSseEvents.AddAccountTarget,
+                    [AssistantSseEvents.KindField] = kind.ToString(),
+                }
+                : new Dictionary<string, object> { [AssistantSseEvents.TargetField] = AssistantSseEvents.ChannelSetupTarget });
 
     public static AssistantStreamEvent Error(AssistantErrorCode code) =>
         new(AssistantSseEvents.Error, new Dictionary<string, object> { [AssistantSseEvents.CodeField] = code.ToString() });

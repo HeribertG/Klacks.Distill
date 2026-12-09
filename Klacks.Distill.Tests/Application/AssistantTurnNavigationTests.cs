@@ -47,6 +47,23 @@ public class AssistantTurnNavigationTests
     }
 
     [Test]
+    public async Task A_successful_open_channel_setup_sends_one_navigate_event_with_the_guide_target_only()
+    {
+        var navigation = new AssistantNavigationTurnState();
+        var harness = new AssistantTurnHarness(
+            new RoundScriptProvider([ToolCall(AssistantSkillNames.OpenChannelSetup, "{}")], ["Die Kanal-Führung ist offen."]),
+            null,
+            new OpenChannelSetupSkill(navigation)) { Navigation = navigation };
+
+        (await harness.RunAsync("weiter")).ShouldBeNull();
+
+        var data = harness.Sink.Events.Single(entry => entry.Name == AssistantSseEvents.Navigate).Data;
+        data.Count.ShouldBe(1);
+        data[AssistantSseEvents.TargetField].ShouldBe(AssistantSseEvents.ChannelSetupTarget);
+        AssistantSseEvents.ChannelSetupTarget.ShouldBe("channel_setup");
+    }
+
+    [Test]
     public async Task A_refused_open_add_account_sends_no_navigate_event()
     {
         var harness = Harness(new RoundScriptProvider(

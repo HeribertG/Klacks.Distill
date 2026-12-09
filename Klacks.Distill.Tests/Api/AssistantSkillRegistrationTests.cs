@@ -23,7 +23,7 @@ namespace Klacks.Distill.Tests.Api;
 [TestFixture]
 public class AssistantSkillRegistrationTests
 {
-    private const int ReadSkillCount = 15;
+    private const int ReadSkillCount = 16;
     private const int ActionSkillCount = 9;
 
     private DistillApiFactory _factory = null!;
@@ -81,7 +81,7 @@ public class AssistantSkillRegistrationTests
             new Dictionary<string, object?> { [AssistantSkillParameterNames.Kind] = nameof(SourceKind.Telegram) }, CancellationToken.None);
 
         result.Success.ShouldBeTrue();
-        scope.ServiceProvider.GetRequiredService<AssistantNavigationTurnState>().TakePending().ShouldBe(SourceKind.Telegram);
+        scope.ServiceProvider.GetRequiredService<AssistantNavigationTurnState>().TakePending().ShouldBe(AssistantNavigationRequest.AddAccount(SourceKind.Telegram));
     }
 
     [Test]

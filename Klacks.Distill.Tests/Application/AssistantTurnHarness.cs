@@ -36,6 +36,7 @@ internal sealed class AssistantTurnHarness
         Skills = skills;
         SetupRuns = new SetupPlaybookRunStore(Time);
         _resolver.ResolveAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<AssistantLlm?>(new AssistantLlm(Provider, Session, ModelId)));
+        SetupState.ReadLineAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<string?>(null));
         Settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(new EffectiveDistillSettings("en", Budget, StartGreetingMode.Model)));
     }
 
@@ -69,6 +70,8 @@ internal sealed class AssistantTurnHarness
     internal AssistantTurnGate Gate { get; } = new();
 
     internal IDistillSettingsProvider Settings { get; } = Substitute.For<IDistillSettingsProvider>();
+
+    internal IAssistantSetupStateReader SetupState { get; } = Substitute.For<IAssistantSetupStateReader>();
 
     internal MovableClock Clock { get; } = new(new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc));
 
@@ -107,5 +110,6 @@ internal sealed class AssistantTurnHarness
         new CapturingLogger<AssistantTurnService>(Logs),
         new AssistantTurnActionSteps(Actions.Store, Actions.Service(), Actions.Turn),
         Navigation,
-        new SetupHelpTurns(SetupRuns, FallbackUses, Clock, new CapturingLogger<SetupHelpTurns>(Logs)));
+        new SetupHelpTurns(SetupRuns, FallbackUses, Clock, new CapturingLogger<SetupHelpTurns>(Logs)),
+        SetupState);
 }

@@ -5,14 +5,15 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Application.Assistant.Navigation;
 
 /// <summary>
-/// What the navigation skill asked for in the running turn (one per request scope): at most one "open the add dialog of this kind"
-/// per turn. It holds a kind only, never a free target, and changes no data; the turn sends it as the event <c>navigate</c>.
+/// What the navigation skills asked for in the running turn (one per request scope): at most one navigation per turn, either "open the
+/// add dialog of this kind" or "open the channel setup guide". It holds a fixed target only, never a free one, and changes no data; the
+/// turn sends it as the event <c>navigate</c>.
 /// </summary>
 public sealed class AssistantNavigationTurnState
 {
     private bool _used;
 
-    private SourceKind? _pending;
+    private AssistantNavigationRequest? _pending;
 
     public void Reset()
     {
@@ -20,7 +21,18 @@ public sealed class AssistantNavigationTurnState
         _pending = null;
     }
 
-    public bool TryRequestAddAccount(SourceKind kind)
+    public bool TryRequestAddAccount(SourceKind kind) => TryRequest(AssistantNavigationRequest.AddAccount(kind));
+
+    public bool TryRequestChannelSetup() => TryRequest(AssistantNavigationRequest.ChannelSetup);
+
+    public AssistantNavigationRequest? TakePending()
+    {
+        var pending = _pending;
+        _pending = null;
+        return pending;
+    }
+
+    private bool TryRequest(AssistantNavigationRequest request)
     {
         if (_used)
         {
@@ -28,14 +40,7 @@ public sealed class AssistantNavigationTurnState
         }
 
         _used = true;
-        _pending = kind;
+        _pending = request;
         return true;
-    }
-
-    public SourceKind? TakePending()
-    {
-        var pending = _pending;
-        _pending = null;
-        return pending;
     }
 }

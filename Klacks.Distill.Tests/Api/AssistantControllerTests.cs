@@ -38,7 +38,7 @@ public class AssistantControllerTests
     private const string Question = "What is open?";
     private const string FallbackUsesPath = "/api/setup-playbook/fallback-uses";
     private const string UnexplainedError = "Something.New";
-    private const int ReadAndNavigationSkillCount = 15;
+    private const int ReadAndNavigationSkillCount = 16;
     private static readonly TimeSpan StuckTurnLimit = TimeSpan.FromSeconds(20);
 
     private readonly FakeAssistantLlmResolver _resolver = new();

@@ -3,7 +3,7 @@
 namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
-/// The names of the assistant skills, as the model calls them: the fourteen read skills, the one navigation skill and the nine action skills.
+/// The names of the assistant skills, as the model calls them: the fourteen read skills, the two navigation skills and the nine action skills.
 /// </summary>
 public static class AssistantSkillNames
 {
@@ -22,6 +22,7 @@ public static class AssistantSkillNames
     public const string GetChannelSetup = "get_channel_setup";
     public const string GetSetupPlaybook = "get_setup_playbook";
     public const string OpenAddAccount = "open_add_account";
+    public const string OpenChannelSetup = "open_channel_setup";
     public const string StartFetchNow = "start_fetch_now";
     public const string SetNotesDone = "set_notes_done";
     public const string SetNotesKeptOpen = "set_notes_kept_open";

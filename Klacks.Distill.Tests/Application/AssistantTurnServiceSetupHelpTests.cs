@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using Shouldly;
 using static Klacks.Distill.Tests.Application.RoundScriptProvider;
 
@@ -25,6 +26,7 @@ public class AssistantTurnServiceSetupHelpTests
     private const string UnexplainedError = "Something.New";
     private const string ActionSkillName = "do_one";
     private const string SwitchAiOff = "{\"tokens\":0}";
+    private const string SetupLine = "Setup state: connected channels: none.";
 
     private static readonly SetupPlaybookCatalogue Catalogue = new();
 
@@ -45,6 +47,34 @@ public class AssistantTurnServiceSetupHelpTests
 
     private static AssistantTurnHarness HarnessWithARealAction(RoundScriptProvider provider, ActionTestWorld world) =>
         new(provider, null, PlaybookSkill(), new SetDailyTokenLimitSkill(world.Proposer())) { Actions = world };
+
+    [Test]
+    public async Task A_normal_turn_carries_the_setup_line_in_every_round_and_never_stores_it()
+    {
+        var provider = new RoundScriptProvider([ToolCall(AssistantSkillNames.GetSetupPlaybook, "{}")], ["Next: the channels."]);
+        var harness = HarnessWithOneReadAndOneActionSkill(provider);
+        harness.SetupState.ReadLineAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<string?>(SetupLine));
+
+        (await harness.RunAsync("weiter")).ShouldBeNull();
+
+        provider.Requests.Count.ShouldBe(2);
+        provider.Requests.ShouldAllBe(request => request.VolatileSystemPrompt!.EndsWith(AssistantSystemPrompt.TurnContextSeparator + SetupLine));
+        harness.History.Stored.ShouldAllBe(message => !message.Content.Contains(SetupLine));
+        await harness.SetupState.Received(1).ReadLineAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_setup_help_turn_carries_its_brief_and_not_the_setup_line()
+    {
+        var provider = new RoundScriptProvider(["Here is what to do."]);
+        var harness = HarnessWithOneReadAndOneActionSkill(provider);
+        harness.SetupState.ReadLineAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult<string?>(SetupLine));
+        harness.SetupRuns.Start(StuckRun());
+
+        (await harness.AskSetupHelpAsync()).ShouldBeNull();
+
+        provider.Requests.ShouldHaveSingleItem().VolatileSystemPrompt!.ShouldNotContain(SetupLine);
+    }
 
     [Test]
     public async Task Without_a_model_a_setup_help_turn_is_refused_as_no_model_and_the_trigger_stays_pending()

@@ -27,6 +27,8 @@
 /// @param actions - The action steps of the turn
 /// @param navigation - The navigation the skills asked for in the turn
 /// @param setupHelp - Reads the run of the setup playbook for the turn: the brief of a setup-help turn, the count of a question
+/// @param setupState - The setup line of a normal turn (where the setup stands while it is incomplete), carried in the volatile prompt
+///   of every round like the brief, never stored; a setup-help turn carries its brief instead
 /// </summary>
 
 using System.Text;
@@ -62,7 +64,8 @@ public sealed class AssistantTurnService(
     ILogger<AssistantTurnService> logger,
     AssistantTurnActionSteps actions,
     AssistantNavigationTurnState navigation,
-    SetupHelpTurns setupHelp) : IAssistantTurnService
+    SetupHelpTurns setupHelp,
+    IAssistantSetupStateReader setupState) : IAssistantTurnService
 {
     private readonly AssistantUsageMeter _meter = new(usage, settings, breaker, clock, logger);
     private readonly AssistantToolRunner _tools = new(catalogue, logger, () => actions.ProposalMade);
@@ -200,6 +203,7 @@ public sealed class AssistantTurnService(
         CancellationToken cancellationToken)
     {
         var session = llm.Session;
+        turnContext ??= await setupState.ReadLineAsync(cancellationToken);
         var running = await LoadHistoryAsync(session, cancellationToken);
         var current = session.PseudonymizeText(RawText(message));
         var functionChars = JsonSerializer.Serialize(catalogue.Functions).Length;
@@ -274,9 +278,9 @@ public sealed class AssistantTurnService(
                 await emit(executed);
             }
 
-            if (navigation.TakePending() is { } kind)
+            if (navigation.TakePending() is { } requested)
             {
-                await emit(AssistantStreamEvent.NavigateToAddAccount(kind));
+                await emit(AssistantStreamEvent.Navigate(requested));
             }
 
             if (actions.ProposalMade)

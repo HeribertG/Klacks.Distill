@@ -578,7 +578,22 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
-    public void The_assistant_nugget_names_the_two_channel_guide_skills()
+    public void The_guide_nugget_explains_the_wait_on_the_settings_the_close_icon_the_one_comeback_and_the_assistant_lead()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelSetupGuide);
+
+        text.ShouldContain("when he leaves that page or at the next start of Distill");
+        text.ShouldContain("the close icon (X)");
+        text.ShouldContain("comes back by itself once more at the next start of Distill");
+        text.ShouldContain("\"Überspringen\" (skip) drops a kind for good");
+        text.ShouldContain(AssistantSkillNames.OpenChannelSetup);
+        text.ShouldContain("\"weiter\"");
+        _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain(AssistantSkillNames.OpenChannelSetup);
+        _knowledge.Read(DistillKnowledgeTopic.StartGreeting).ShouldContain("never shows an out-of-date step");
+    }
+
+    [Test]
+    public void The_assistant_nugget_names_the_channel_guide_skills()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo);
 

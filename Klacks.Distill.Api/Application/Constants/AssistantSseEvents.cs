@@ -42,4 +42,6 @@ public static class AssistantSseEvents
     public const string TargetField = "target";
 
     public const string AddAccountTarget = "add_account";
+
+    public const string ChannelSetupTarget = "channel_setup";
 }
