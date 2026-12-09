@@ -359,6 +359,8 @@
   "assistant.hint.without-lookup": "Risposta data senza consultare nulla: i suoi numeri non sono stati verificati nei tuoi dati.",
   "assistant.input.label": "Domanda all'assistente",
   "assistant.input.placeholder": "Chiedi delle tue note, dei tuoi account o del budget di token",
+  "assistant.message.play": "Leggi questa risposta ad alta voce",
+  "assistant.message.stop": "Interrompi la lettura ad alta voce",
   "assistant.microphone.level": "Livello di ingresso",
   "assistant.microphone.listening": "In ascolto: parla per fermare la voce",
   "assistant.microphone.nothing-recognised": "Non è stato riconosciuto nulla. Parla di nuovo o scrivi la domanda.",

@@ -359,6 +359,8 @@
   "assistant.hint.without-lookup": "Réponse donnée sans rien consulter : ses chiffres n'ont pas été vérifiés dans vos données.",
   "assistant.input.label": "Question à l'assistant",
   "assistant.input.placeholder": "Posez une question sur vos notes, vos comptes ou le budget de tokens",
+  "assistant.message.play": "Lire cette réponse à voix haute",
+  "assistant.message.stop": "Arrêter la lecture à voix haute",
   "assistant.microphone.level": "Niveau d'entrée",
   "assistant.microphone.listening": "À l'écoute : parlez pour arrêter la voix",
   "assistant.microphone.nothing-recognised": "Rien n'a été reconnu. Parlez encore une fois ou écrivez la question.",

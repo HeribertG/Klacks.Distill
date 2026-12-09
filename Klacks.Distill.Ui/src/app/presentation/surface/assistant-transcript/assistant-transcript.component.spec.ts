@@ -12,6 +12,7 @@ import { formatTimestamp } from '../../../domain/helpers/date-format.helper';
 import { AssistantActionCard } from '../../../domain/models/assistant/assistant-action-card.interface';
 import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
 import { AssistantErrorCode } from '../../../domain/models/assistant/assistant-error-code.type';
+import { VoiceStatus } from '../../../domain/models/speech/voice-status.interface';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { startGreetingOf } from '../../../testing/start-greeting.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
@@ -90,6 +91,95 @@ describe('AssistantTranscriptComponent', () => {
     expect(icons[0].closest('.line')?.querySelector('.line-text')?.textContent).toBe('You have 12 notes.');
     expect(icons[0].getAttribute('aria-label')).toBe('Answered without looking anything up: the numbers in it were not checked against your data.');
     expect(icons[0].getAttribute('tabindex')).toBe('0');
+  });
+
+  describe('the speaker icon below an answer', () => {
+    const READY_VOICE: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' };
+    const thread = async (): Promise<void> => {
+      await open();
+      TestBed.inject(AssistantSpeechService).status.set(READY_VOICE);
+      turns.messages.set([
+        { key: '1', role: 'User', createdUtc: LINE_UTC, content: 'How many notes?' },
+        { key: '2', role: 'Assistant', createdUtc: LINE_UTC, content: 'You have 12 notes.', withoutLookup: true },
+        { key: '3', role: 'Assistant', createdUtc: LINE_UTC, content: 'You have 3 mails.' },
+      ]);
+      await settle(fixture);
+    };
+    const speakers = (): HTMLButtonElement[] => Array.from(host.querySelectorAll('button.message-speak'));
+
+    it('sits below each answer bubble in the action row, and not on the line of the owner', async () => {
+      await thread();
+
+      expect(speakers().length).toBe(2);
+      expect(speakers().map((button) => button.closest('.line')?.querySelector('.line-text')?.textContent)).toEqual(['You have 12 notes.', 'You have 3 mails.']);
+      expect(speakers().every((button) => button.closest('.line-actions') !== null)).toBe(true);
+      expect(host.querySelector('.line-user .message-speak')).toBeNull();
+    });
+
+    it('comes before the info icon in the same row', async () => {
+      await thread();
+
+      const row = host.querySelector('.line-actions') as HTMLElement;
+      expect(Array.from(row.children).map((child) => child.tagName.toLowerCase())).toEqual(['app-assistant-message-speak', 'span']);
+    });
+
+    it('reads the line it belongs to on a click', async () => {
+      await thread();
+      const readMessage = vi.spyOn(TestBed.inject(AssistantSpeechService), 'readMessage').mockImplementation(() => undefined);
+
+      speakers()[1].click();
+
+      expect(readMessage).toHaveBeenCalledExactlyOnceWith('3', 'You have 3 mails.');
+    });
+
+    it('is not shown while the voice is not ready or spoken replies are off, and leaves no empty action row', async () => {
+      await thread();
+      TestBed.inject(AssistantSpeechService).status.set({ ...READY_VOICE, spokenReplies: false });
+      await settle(fixture);
+
+      expect(speakers()).toEqual([]);
+      expect(host.querySelectorAll('.line-actions').length).toBe(1);
+
+      TestBed.inject(AssistantSpeechService).status.set({ ...READY_VOICE, ready: false, reason: 'VoiceNotInstalled' });
+      await settle(fixture);
+      expect(speakers()).toEqual([]);
+    });
+
+    it('is not shown while a turn runs, so an answer that is still coming has none', async () => {
+      await thread();
+      turns.running.set(true);
+      await settle(fixture);
+
+      expect(speakers()).toEqual([]);
+
+      turns.running.set(false);
+      await settle(fixture);
+      expect(speakers().length).toBe(2);
+    });
+
+    it('is not shown on an action card or an empty line', async () => {
+      await open();
+      TestBed.inject(AssistantSpeechService).status.set(READY_VOICE);
+      const card: AssistantActionCard = {
+        pendingId: 'p1',
+        logId: null,
+        kind: 'DailyTokenLimit',
+        state: 'pending',
+        count: 0,
+        notes: [],
+        value: '0',
+        before: '40000',
+        canUndo: false,
+      };
+      turns.messages.set([
+        { key: '5', role: 'Assistant', createdUtc: LINE_UTC, content: '   ' },
+        { key: '6', role: 'Assistant', createdUtc: LINE_UTC, content: 'Set the limit?', action: card },
+      ]);
+      await settle(fixture);
+
+      expect(host.querySelectorAll('.line').length).toBe(2);
+      expect(speakers()).toEqual([]);
+    });
   });
 
   it('shows a hint instead of lines while there is no thread, and not while an answer is coming', async () => {

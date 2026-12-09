@@ -359,6 +359,8 @@
   "assistant.hint.without-lookup": "Answered without looking anything up: the numbers in it were not checked against your data.",
   "assistant.input.label": "Question to the assistant",
   "assistant.input.placeholder": "Ask about your notes, accounts or token budget",
+  "assistant.message.play": "Read this answer aloud",
+  "assistant.message.stop": "Stop reading aloud",
   "assistant.microphone.level": "Input level",
   "assistant.microphone.listening": "Listening: speak to stop the voice",
   "assistant.microphone.nothing-recognised": "Nothing was recognised. Speak again or type the question.",

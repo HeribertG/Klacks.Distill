@@ -55,18 +55,24 @@
               <time class="line-time" [attr.datetime]="line.createdUtc">{{ line.createdUtc | timestamp: language() }}</time>
             </div>
           }
-          @if (line.withoutLookup) {
+          @let readable = speech.enabled() && isReadable(line);
+          @if (readable || line.withoutLookup) {
             <div class="line-actions">
-              <span
-                class="without-lookup"
-                role="img"
-                tabindex="0"
-                [attr.aria-label]="'assistant.hint.without-lookup' | translate"
-                [ngbTooltip]="'assistant.hint.without-lookup' | translate"
-                placement="top-start"
-              >
-                <fa-icon [icon]="icons.withoutLookup" aria-hidden="true" />
-              </span>
+              @if (readable) {
+                <app-assistant-message-speak [messageKey]="line.key" [text]="line.content" />
+              }
+              @if (line.withoutLookup) {
+                <span
+                  class="without-lookup"
+                  role="img"
+                  tabindex="0"
+                  [attr.aria-label]="'assistant.hint.without-lookup' | translate"
+                  [ngbTooltip]="'assistant.hint.without-lookup' | translate"
+                  placement="top-start"
+                >
+                  <fa-icon [icon]="icons.withoutLookup" aria-hidden="true" />
+                </span>
+              }
             </div>
           }
         </div>

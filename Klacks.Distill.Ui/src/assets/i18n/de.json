@@ -359,6 +359,8 @@
   "assistant.hint.without-lookup": "Ohne Nachschlagen beantwortet: Die Zahlen darin wurden nicht an deinen Daten geprüft.",
   "assistant.input.label": "Frage an den Assistenten",
   "assistant.input.placeholder": "Frag nach deinen Notizen, Konten oder dem Token-Budget",
+  "assistant.message.play": "Antwort vorlesen",
+  "assistant.message.stop": "Vorlesen beenden",
   "assistant.microphone.level": "Eingangspegel",
   "assistant.microphone.listening": "Hört mit: Reinreden stoppt die Stimme",
   "assistant.microphone.nothing-recognised": "Es wurde nichts erkannt. Sprich noch einmal oder tippe die Frage.",

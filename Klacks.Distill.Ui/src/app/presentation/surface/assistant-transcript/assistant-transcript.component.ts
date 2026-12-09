@@ -8,7 +8,9 @@
  * uses), a small info icon with a tooltip on an answer that holds a number although no skill ran in its turn, the text of the last
  * failure by its code, the text of a failed spoken reply, an icon to delete the whole thread (after a confirmation), the start
  * greeting as the first line when there is one (outside the thread: it is not stored and not counted), an action card for each
- * proposed or executed action of this session, and an icon to hide the overlay. It is not a chat window and takes no input; the
+ * proposed or executed action of this session, and an icon to hide the overlay. Below the bubble of each finished answer sits a
+ * round speaker icon that reads it aloud (only while the voice is ready and spoken replies are on, and not while a turn runs, so
+ * an answer that is still coming has none). It is not a chat window and takes no input; the
  * bar below it does.
  * @param turns - The state of the assistant
  */
@@ -30,6 +32,7 @@ import { IconCommandDirective } from '../../shared/icon-command/icon-command.dir
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { AssistantActionCardComponent } from '../assistant-action-card/assistant-action-card.component';
 import { AssistantGreetingSpeakComponent } from '../assistant-greeting/assistant-greeting-speak.component';
+import { AssistantMessageSpeakComponent } from './assistant-message-speak.component';
 import { ASSISTANT_TRANSCRIPT_ICONS } from './assistant-transcript-icons.constants';
 
 const CLEAR_TITLE_KEY = 'assistant.clear.title';
@@ -41,7 +44,7 @@ const OWNER_ROLE: AssistantRole = 'User';
 
 @Component({
   selector: 'app-assistant-transcript',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, NgbTooltip, TimestampPipe, AssistantActionCardComponent, AssistantGreetingSpeakComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, NgbTooltip, TimestampPipe, AssistantActionCardComponent, AssistantGreetingSpeakComponent, AssistantMessageSpeakComponent],
   templateUrl: './assistant-transcript.component.html',
   styleUrl: './assistant-transcript.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,6 +77,10 @@ export class AssistantTranscriptComponent {
 
   protected isOwn(line: AssistantMessage): boolean {
     return line.role === OWNER_ROLE;
+  }
+
+  protected isReadable(line: AssistantMessage): boolean {
+    return !this.isOwn(line) && line.action === undefined && line.content.trim() !== '' && !this.turns.running();
   }
 
   protected roleKey(line: AssistantMessage): string {
