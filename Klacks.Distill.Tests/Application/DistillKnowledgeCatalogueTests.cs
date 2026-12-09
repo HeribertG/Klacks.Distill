@@ -822,4 +822,17 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("the answer stands in the conversation");
         text.ShouldContain("An action card that was still open is dropped");
     }
+
+    [Test]
+    public void The_local_address_nugget_says_that_localhost_is_forwarded_and_browser_settings_stay()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.LocalAddress);
+
+        text.ShouldContain("http://127.0.0.1:5080");
+        text.ShouldContain("localhost is forwarded");
+        text.ShouldContain("colour theme");
+        text.ShouldContain("stay");
+        text.ShouldContain("pair the browser extension again");
+        _knowledge.NameOf(DistillKnowledgeTopic.LocalAddress).ShouldBe("local_address");
+    }
 }

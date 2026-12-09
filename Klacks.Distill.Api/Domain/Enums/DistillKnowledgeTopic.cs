@@ -39,4 +39,5 @@ public enum DistillKnowledgeTopic
     SetupPlaybooks,
     ChannelVault,
     SetupSafetyNet,
+    LocalAddress,
 }
