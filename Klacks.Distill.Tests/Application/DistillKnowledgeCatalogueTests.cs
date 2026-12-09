@@ -296,6 +296,18 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_spoken_replies_nugget_explains_the_speaker_icon_below_each_finished_answer()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SpokenReplies);
+
+        text.ShouldContain("small round speaker icon below its bubble");
+        text.ShouldContain("Read this answer aloud");
+        text.ShouldContain("stop icon while it speaks");
+        text.ShouldContain("not while an answer is still coming");
+        text.ShouldContain("One answer speaks at a time");
+    }
+
+    [Test]
     public void The_microphone_nugget_names_the_toggle_the_limit_and_that_the_owner_sends()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.MicrophoneInput);
