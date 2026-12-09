@@ -47,7 +47,7 @@ public sealed class SourceAccountsController(IMediator mediator, ISetupPlaybookR
         var outcome = await mediator.Send(new CreateSourceAccountCommand(input), cancellationToken);
         if (outcome.Result == CreateSourceAccountResult.Created)
         {
-            recorder.AccountSaved(SourceKind.Imap);
+            recorder.MailboxSaved(outcome.AccountId!.Value);
         }
 
         return outcome.Result switch

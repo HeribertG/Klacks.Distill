@@ -17,7 +17,7 @@ public sealed class ChannelSetupProgressTests
     {
         var guide = Guide(ChannelSetupState.Guiding, Choice(SourceKind.Telegram));
 
-        ChannelSetupProgress.OpenKinds(guide, []).ShouldBe([SourceKind.Telegram]);
+        ChannelSetupProgress.OpenKinds(guide, [], null).ShouldBe([SourceKind.Telegram]);
     }
 
     [Test]
@@ -25,7 +25,7 @@ public sealed class ChannelSetupProgressTests
     {
         var guide = Guide(ChannelSetupState.Guiding, Choice(SourceKind.Telegram));
 
-        ChannelSetupProgress.OpenKinds(guide, [new SourceKindStat(SourceKind.Telegram, 1, Chosen)]).ShouldBeEmpty();
+        ChannelSetupProgress.OpenKinds(guide, [new SourceKindStat(SourceKind.Telegram, 1, Chosen)], null).ShouldBeEmpty();
     }
 
     [Test]
@@ -33,7 +33,7 @@ public sealed class ChannelSetupProgressTests
     {
         var guide = Guide(ChannelSetupState.Guiding, Choice(SourceKind.Imap));
 
-        ChannelSetupProgress.OpenKinds(guide, [new SourceKindStat(SourceKind.Imap, 1, Chosen.AddMinutes(-1))])
+        ChannelSetupProgress.OpenKinds(guide, [new SourceKindStat(SourceKind.Imap, 1, Chosen.AddMinutes(-1))], null)
             .ShouldBe([SourceKind.Imap]);
     }
 
@@ -42,7 +42,7 @@ public sealed class ChannelSetupProgressTests
     {
         var guide = Guide(ChannelSetupState.Guiding, Choice(SourceKind.Signal, skipped: true));
 
-        ChannelSetupProgress.OpenKinds(guide, []).ShouldBeEmpty();
+        ChannelSetupProgress.OpenKinds(guide, [], null).ShouldBeEmpty();
     }
 
     [Test]
@@ -50,7 +50,7 @@ public sealed class ChannelSetupProgressTests
     {
         var guide = Guide(ChannelSetupState.Guiding, Choice(SourceKind.Discourse), Choice(SourceKind.Imap), Choice(SourceKind.Telegram));
 
-        ChannelSetupProgress.OpenKinds(guide, []).ShouldBe([SourceKind.Imap, SourceKind.Telegram, SourceKind.Discourse]);
+        ChannelSetupProgress.OpenKinds(guide, [], null).ShouldBe([SourceKind.Imap, SourceKind.Telegram, SourceKind.Discourse]);
     }
 
     [TestCase(ChannelSetupState.Postponed, true)]
@@ -62,8 +62,31 @@ public sealed class ChannelSetupProgressTests
     {
         var guide = Guide(state, Choice(SourceKind.Mastodon));
 
-        ChannelSetupProgress.NeedsReminder(guide, []).ShouldBe(expected);
-        ChannelSetupProgress.NeedsReminder(Guide(state), []).ShouldBeFalse();
+        ChannelSetupProgress.NeedsReminder(guide, [], null).ShouldBe(expected);
+        ChannelSetupProgress.NeedsReminder(Guide(state), [], null).ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_kind_whose_playbook_run_awaits_the_check_of_a_saved_mailbox_stays_open_and_asks_for_a_reminder()
+    {
+        var guide = Guide(ChannelSetupState.Guiding, Choice(SourceKind.Imap), Choice(SourceKind.Telegram));
+        SourceKindStat[] stats = [new(SourceKind.Imap, 1, Chosen), new(SourceKind.Telegram, 1, Chosen)];
+
+        ChannelSetupProgress.OpenKinds(guide, stats, SourceKind.Imap).ShouldBe([SourceKind.Imap]);
+        ChannelSetupProgress.IsDone(guide.Choices.First(), stats, SourceKind.Imap).ShouldBeFalse();
+        ChannelSetupProgress.NeedsReminder(guide, stats, SourceKind.Imap).ShouldBeTrue();
+        ChannelSetupProgress.OpenKinds(guide, stats, null).ShouldBeEmpty();
+        ChannelSetupProgress.NeedsReminder(guide, stats, null).ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_run_that_awaits_a_check_does_not_bring_back_a_skipped_kind_or_one_that_was_not_chosen()
+    {
+        var guide = Guide(ChannelSetupState.Guiding, Choice(SourceKind.Imap, skipped: true));
+        SourceKindStat[] stats = [new(SourceKind.Imap, 1, Chosen)];
+
+        ChannelSetupProgress.OpenKinds(guide, stats, SourceKind.Imap).ShouldBeEmpty();
+        ChannelSetupProgress.OpenKinds(Guide(ChannelSetupState.Guiding), stats, SourceKind.Imap).ShouldBeEmpty();
     }
 
     private static ChannelSetupGuide Guide(ChannelSetupState state, params ChannelSetupChoice[] choices) =>

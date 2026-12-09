@@ -627,4 +627,14 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("setup playbook");
         text.ShouldContain("Bereithalten");
     }
+
+    [Test]
+    public void The_guide_nugget_says_that_the_guide_stays_at_a_mailbox_until_its_connection_test_is_green()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelSetupGuide);
+
+        text.ShouldContain("until its connection test is green");
+        text.ShouldNotContain("It is done even if the first reading of the new account fails");
+        _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks).ShouldContain("until its connection test is green");
+    }
 }

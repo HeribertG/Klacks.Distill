@@ -9,7 +9,8 @@ namespace Klacks.Distill.Tests.Application;
 /// <summary>
 /// The run of a setup playbook as a pure state machine: the signal of a step moves on, a later signal skips ahead, a recognised
 /// provider switches the playbook and keeps the place after the address, and identical errors in one step are counted until a success
-/// or another step resets them.
+/// or another step resets them. A finished run records no failure. The run remembers the mailboxes saved in it: until it is finished it
+/// awaits their check, which is what holds the channel guide at the kind.
 /// </summary>
 [TestFixture]
 public class SetupPlaybookRunTests
@@ -20,6 +21,67 @@ public class SetupPlaybookRunTests
     private static readonly SetupPlaybookCatalogue Catalogue = new();
 
     private static SetupPlaybookRun Mail() => new(Catalogue.DefaultOf(SourceKind.Imap));
+
+    [Test]
+    public void A_failure_after_the_last_step_is_not_recorded()
+    {
+        var run = Mail();
+        run.Signal(SetupSignalKind.ConnectionVerified);
+        run.Finished.ShouldBeTrue();
+
+        run.Fail(Rejected);
+
+        run.LastErrorCode.ShouldBeNull();
+        run.FailuresInStep.ShouldBe(0);
+        run.RecentErrorCodes.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void A_run_awaits_the_check_from_the_first_saved_mailbox_until_it_is_finished()
+    {
+        var run = Mail();
+        var mailbox = Guid.NewGuid();
+        run.AwaitsCheck.ShouldBeFalse();
+        run.Holds(mailbox).ShouldBeFalse();
+
+        run.Saved(mailbox);
+
+        run.AwaitsCheck.ShouldBeTrue();
+        run.Holds(mailbox).ShouldBeTrue();
+        run.Holds(Guid.NewGuid()).ShouldBeFalse();
+
+        run.Finish();
+
+        run.AwaitsCheck.ShouldBeFalse();
+    }
+
+    [Test]
+    public void Finishing_ends_the_run_wherever_it_stands_and_forgets_the_last_error()
+    {
+        var run = Mail();
+        run.Signal(SetupSignalKind.ProviderRecognised);
+        run.Fail(Rejected);
+
+        run.Finish();
+
+        run.Finished.ShouldBeTrue();
+        run.Step.ShouldBeNull();
+        run.LastErrorCode.ShouldBeNull();
+    }
+
+    [Test]
+    public void Switching_the_playbook_keeps_the_saved_mailboxes()
+    {
+        var run = Mail();
+        var mailbox = Guid.NewGuid();
+        run.Signal(SetupSignalKind.ProviderRecognised);
+        run.Saved(mailbox);
+
+        run.SwitchTo(Catalogue.Get("mail-hostpoint"));
+
+        run.Holds(mailbox).ShouldBeTrue();
+        run.AwaitsCheck.ShouldBeTrue();
+    }
 
     [Test]
     public void A_run_starts_at_the_first_step()

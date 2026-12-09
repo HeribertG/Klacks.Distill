@@ -67,8 +67,7 @@ public sealed class GetSetupPlaybookSkill(SetupPlaybookRunReader runs, SetupPlay
             playbook.Kind.ToString(),
             playbook.Name.En,
             [.. playbook.Prepare.Select(line => line.En)],
-            [.. playbook.Steps.Select(step => runs.StepShown(playbook, step))
-                .Select(step => new AssistantSetupPlaybookStep(step.Id, step.Title.En, step.Text.En, step.Why.En))],
+            [.. runs.StepsShown(playbook).Select(step => new AssistantSetupPlaybookStep(step.Id, step.Title.En, step.Text.En, step.Why.En))],
             currentStep,
             lastErrors,
             [.. playbook.Stumbles.Select(stumble => new AssistantSetupPlaybookStumble(stumble.Error, stumble.Explain.En, stumble.Next.En))],

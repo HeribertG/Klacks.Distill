@@ -46,11 +46,13 @@ public class SetupPlaybookControllerReportsTests
     public async Task A_new_password_mailbox_reports_a_saved_mail_account()
     {
         var controller = new SourceAccountsController(_mediator, _recorder);
-        Answers(new CreateSourceAccountOutcome(CreateSourceAccountResult.Created, Guid.NewGuid()));
+        var mailbox = Guid.NewGuid();
+        Answers(new CreateSourceAccountOutcome(CreateSourceAccountResult.Created, mailbox));
 
         await controller.Create(new SourceAccountInput(), CancellationToken.None);
 
-        _recorder.Received(1).AccountSaved(SourceKind.Imap);
+        _recorder.ReceivedCalls().Count().ShouldBe(1);
+        _recorder.Received(1).MailboxSaved(mailbox);
     }
 
     [Test]

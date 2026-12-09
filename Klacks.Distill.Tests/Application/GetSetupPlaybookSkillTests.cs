@@ -163,7 +163,30 @@ public class GetSetupPlaybookSkillTests
         var result = await ReadAsync(Call());
 
         result.CurrentStep.ShouldBe("switched-off");
-        result.Steps.Select(step => step.Id).ShouldBe(["address", "switched-off", "confirm"]);
+        result.Steps.Select(step => step.Id).ShouldBe(["address", "switched-off"]);
+    }
+
+    [Test]
+    public async Task A_run_that_stood_behind_the_code_when_the_microsoft_sign_in_was_switched_off_names_the_step_for_that()
+    {
+        var run = new SetupPlaybookRun(Catalogue.Get(SetupPlaybookKeys.MailMicrosoft));
+        run.Signal(SetupSignalKind.CodeShown);
+        _store.Start(run);
+        _microsoftSignIn.ClientId = string.Empty;
+
+        var result = await ReadAsync(Call());
+
+        result.CurrentStep.ShouldBe("switched-off");
+    }
+
+    [Test]
+    public async Task With_the_microsoft_sign_in_switched_off_a_playbook_read_by_key_ends_at_the_step_for_that()
+    {
+        _microsoftSignIn.ClientId = string.Empty;
+
+        var result = await ReadAsync(Call((AssistantSkillParameterNames.Playbook, SetupPlaybookKeys.MailMicrosoft)));
+
+        result.Steps.Select(step => step.Id).ShouldBe(["address", "switched-off"]);
     }
 
     [Test]

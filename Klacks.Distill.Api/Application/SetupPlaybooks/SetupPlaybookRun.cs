@@ -9,13 +9,15 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// a signal ends the first step from the current one on that waits for it (so a signal of a later step skips ahead, and one no step
 /// waits for is ignored); <see cref="Reenter"/> is for a step the owner does again in a new dialog and goes to the place after it
 /// wherever the run stood; a failure counts the identical errors in a row and all failures of the step, and a success or another step
-/// resets both. Switching to another playbook of the same kind keeps the place after the first step. The run holds no address, no host
-/// and no credential. It is not thread-safe by itself; <see cref="SetupPlaybookRunStore"/> guards it.
+/// resets both; a finished run records no failure. Switching to another playbook of the same kind keeps the place after the first step.
+/// The run remembers the ids of the mailboxes saved in it: until it is finished it awaits their check, which holds the channel guide
+/// at the kind, and <see cref="Finish"/> ends it wherever it stands. The run holds no address, no host and no credential. It is not thread-safe by itself; <see cref="SetupPlaybookRunStore"/> guards it.
 /// </summary>
 /// <param name="playbook">The playbook the run starts with</param>
 public sealed class SetupPlaybookRun(SetupPlaybook playbook)
 {
     private readonly List<string> _recent = [];
+    private readonly HashSet<Guid> _saved = [];
 
     public SetupPlaybook Playbook { get; private set; } = playbook;
 
@@ -34,6 +36,18 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
     public int FailuresInStep { get; private set; }
 
     public IReadOnlyList<string> RecentErrorCodes => _recent;
+
+    public bool AwaitsCheck => !Finished && _saved.Count > 0;
+
+    public void Saved(Guid accountId) => _saved.Add(accountId);
+
+    public bool Holds(Guid accountId) => _saved.Contains(accountId);
+
+    public void Finish()
+    {
+        StepIndex = Playbook.Steps.Count;
+        ResetCounters();
+    }
 
     public void SwitchTo(SetupPlaybook other)
     {
@@ -89,6 +103,11 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
 
     public void Fail(string code)
     {
+        if (Finished)
+        {
+            return;
+        }
+
         SameErrorCount = code == LastErrorCode ? SameErrorCount + 1 : 1;
         LastErrorCode = code;
         FailuresInStep++;

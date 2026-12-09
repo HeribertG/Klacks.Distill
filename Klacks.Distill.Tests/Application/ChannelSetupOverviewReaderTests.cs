@@ -3,9 +3,12 @@
 using System.Text.Json;
 using Klacks.Distill.Api.Application.ChannelSetup;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -144,7 +147,10 @@ public sealed class ChannelSetupOverviewReaderTests
         await _sources.DidNotReceive().ListAsync(Arg.Any<CancellationToken>());
     }
 
-    private ChannelSetupOverviewReader Reader() => new(_guides, _sources, _availability, _llmSettings);
+    private ChannelSetupOverviewReader Reader() => new(
+        _guides, _sources, _availability, _llmSettings,
+        new SetupPlaybookRunReader(
+            new SetupPlaybookRunStore(TimeProvider.System), new SetupPlaybookCatalogue(), Options.Create(new MicrosoftSignInOptions())));
 
     private void Guide(ChannelSetupGuide guide) =>
         _guides.FindAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(guide));

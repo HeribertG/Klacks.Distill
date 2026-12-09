@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
@@ -53,7 +54,10 @@ public class StartGreetingServiceTests
     private ILlmSettingsRepository _llmSettings = null!;
     private ISourceAccountRepository _sources = null!;
     private IChannelSetupRepository _channelSetup = null!;
+    private static readonly SetupPlaybookCatalogue PlaybookCatalogue = new();
+
     private ChannelSetupGuide _guide = null!;
+    private SetupPlaybookRunStore _playbookRuns = null!;
     private List<SourceAccount> _accounts = null!;
     private bool _quiet;
     private InMemoryOwnerNotificationDispatchStore _situations = null!;
@@ -105,6 +109,7 @@ public class StartGreetingServiceTests
             .Select(group => new SourceKindStat(group.Key, group.Count(), group.Max(account => account.CreatedUtc)))
             .ToList()));
         _guide = new ChannelSetupGuide { State = ChannelSetupState.NotStarted };
+        _playbookRuns = new SetupPlaybookRunStore(TimeProvider.System);
         _channelSetup = Substitute.For<IChannelSetupRepository>();
         _channelSetup.FindAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(_guide));
     }
@@ -141,6 +146,30 @@ public class StartGreetingServiceTests
                 new ChannelSetupChoice { Kind = SourceKind.Telegram, ChosenUtc = chosen },
             ],
         };
+
+        (await Service.ComposeAsync(English, null, CancellationToken.None)).ShouldNotBeNull().Facts.FirstStep
+            .ShouldBe(StartGreetingFirstStep.None);
+    }
+
+    [Test]
+    public async Task A_connected_mail_choice_whose_playbook_run_awaits_the_check_still_brings_the_reminder()
+    {
+        _quiet = true;
+        var chosen = _clock.UtcNow;
+        _accounts = [new SourceAccount { Id = Guid.NewGuid(), Kind = SourceKind.Imap, CreatedUtc = chosen.AddMinutes(1) }];
+        _guide = new ChannelSetupGuide
+        {
+            State = ChannelSetupState.Guiding,
+            Choices = [new ChannelSetupChoice { Kind = SourceKind.Imap, ChosenUtc = chosen }],
+        };
+        var run = new SetupPlaybookRun(PlaybookCatalogue.DefaultOf(SourceKind.Imap));
+        run.Saved(_accounts[0].Id);
+        _playbookRuns.Start(run);
+
+        (await Service.ComposeAsync(English, null, CancellationToken.None)).ShouldNotBeNull().Facts.FirstStep
+            .ShouldBe(StartGreetingFirstStep.ContinueChannelSetup);
+
+        _playbookRuns.End();
 
         (await Service.ComposeAsync(English, null, CancellationToken.None)).ShouldNotBeNull().Facts.FirstStep
             .ShouldBe(StartGreetingFirstStep.None);
@@ -809,7 +838,9 @@ public class StartGreetingServiceTests
     private StartGreetingService Create() => new(
         _resolver,
         new StartGreetingFactsReader(_notes, new ListOpenOwnerNotificationsQueryHandler(_situations, _situations, _clock, Options.Create(new DeploymentOptions())), _clock),
-        new StartGreetingFirstStepReader(_llmSettings, _sources, _channelSetup),
+        new StartGreetingFirstStepReader(
+            _llmSettings, _sources, _channelSetup,
+            new SetupPlaybookRunReader(_playbookRuns, PlaybookCatalogue, Options.Create(new MicrosoftSignInOptions()))),
         _ledger,
         _settings,
         _usage,

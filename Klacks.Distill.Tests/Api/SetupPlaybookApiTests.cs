@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -213,6 +215,32 @@ public class SetupPlaybookApiTests
         view.Step.Text.ShouldContain("Einstellungen › Konten › «Erweitert»");
         view.NextTitle.ShouldBeNull();
         view.StepNumber.ShouldBe(2);
+        view.StepCount.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task With_the_microsoft_sign_in_switched_off_the_steps_end_at_the_step_that_says_so_from_the_first_step_on()
+    {
+        await _client.PostAsJsonAsync(RunPath, new { kind = "Imap" });
+        await _client.PostAsJsonAsync(ProposalPath, new { address = "anna@hotmail.com" });
+        var store = _factory.Services.GetRequiredService<SetupPlaybookRunStore>();
+        store.Change(run => run.Reenter(SetupSignalKind.CodeShown));
+        store.Read(run => run!.Step!.Id).ShouldBe("confirm");
+
+        var behind = await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath + "?language=de");
+
+        behind!.Step!.Id.ShouldBe("switched-off");
+        behind.StepNumber.ShouldBe(2);
+        behind.StepCount.ShouldBe(2);
+        behind.NextTitle.ShouldBeNull();
+
+        store.Start(new SetupPlaybookRun(_factory.Services.GetRequiredService<SetupPlaybookCatalogue>().Get(SetupPlaybookKeys.MailMicrosoft)));
+        var first = await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath + "?language=de");
+
+        first!.Step!.Id.ShouldBe("address");
+        first.StepNumber.ShouldBe(1);
+        first.StepCount.ShouldBe(2);
+        first.NextTitle.ShouldBe(behind.Step.Title);
     }
 
     [Test]

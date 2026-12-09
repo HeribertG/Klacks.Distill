@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Domain.Enums;
 using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Application.SetupPlaybooks;
@@ -23,16 +24,25 @@ public sealed class SetupPlaybookRunReader(
 
     public SetupPlaybookRunState? Current() => store.Read(run => run is null
         ? null
-        : new SetupPlaybookRunState(run.Playbook, run.Step is { } step ? StepShown(run.Playbook, step).Id : null, [.. run.RecentErrorCodes]));
+        : new SetupPlaybookRunState(run.Playbook, Shown(run)?.Id, [.. run.RecentErrorCodes]));
 
-    public SetupPlaybookStep StepShown(SetupPlaybook playbook, SetupPlaybookStep step) =>
-        playbook.StepShown(step, microsoftSignIn.Value.IsConfigured);
+    public SourceKind? KindAwaitingCheck() => store.Read(run => run is { AwaitsCheck: true } ? run.Playbook.Kind : (SourceKind?)null);
+
+    public IReadOnlyList<SetupPlaybookStep> StepsShown(SetupPlaybook playbook) => playbook.StepsShown(microsoftSignIn.Value.IsConfigured);
+
+    private SetupPlaybookStep? Shown(SetupPlaybookRun run)
+    {
+        var steps = StepsShown(run.Playbook);
+        return run.Finished ? null : steps[Math.Min(run.StepIndex, steps.Count - 1)];
+    }
 
     private SetupPlaybookRunView View(SetupPlaybookRun run, string? language)
     {
         var playbook = run.Playbook;
-        var shown = run.Step is { } current ? StepShown(playbook, current) : null;
-        var next = ReferenceEquals(shown, run.Step) && run.Next is { } following ? StepShown(playbook, following) : null;
+        var steps = StepsShown(playbook);
+        var index = Math.Min(run.StepIndex, steps.Count - 1);
+        var shown = run.Finished ? null : steps[index];
+        var next = !run.Finished && index + 1 < steps.Count ? steps[index + 1] : null;
         var picks = catalogue.OfferedTo(run).Select(pick => new SetupPlaybookPickView(pick.Key, pick.Name.In(language))).ToList();
         return new SetupPlaybookRunView(
             playbook.Kind.ToString(),
@@ -41,8 +51,8 @@ public sealed class SetupPlaybookRunReader(
             [.. playbook.Prepare.Select(line => line.In(language))],
             shown is null ? null : new SetupPlaybookStepView(shown.Id, shown.Title.In(language), shown.Text.In(language), shown.Why.In(language)),
             next?.Title.In(language),
-            Math.Min(run.StepIndex + 1, playbook.Steps.Count),
-            playbook.Steps.Count,
+            index + 1,
+            steps.Count,
             run.Finished,
             picks,
             run.LastErrorCode is { } error ? new SetupPlaybookFailureView(error, run.SameErrorCount, null, null, null) : null);

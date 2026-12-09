@@ -169,10 +169,9 @@ public partial class SetupPlaybookCatalogueGuardTests
         playbook.Steps.Select(step => step.Id).ShouldNotContain(off.Id);
         off.DoneOn.ShouldBe(SetupSignalKind.CodeShown);
         var replaced = playbook.Steps.Single(step => step.DoneOn == off.DoneOn);
-        playbook.StepShown(replaced, microsoftSignInOn: false).ShouldBeSameAs(off);
-        playbook.StepShown(replaced, microsoftSignInOn: true).ShouldBeSameAs(replaced);
-        playbook.Steps.Where(step => step != replaced)
-            .ShouldAllBe(step => ReferenceEquals(playbook.StepShown(step, false), step));
+        var before = playbook.Steps.TakeWhile(step => step != replaced).ToList();
+        playbook.StepsShown(microsoftSignInOn: true).ShouldBe(playbook.Steps);
+        playbook.StepsShown(microsoftSignInOn: false).ShouldBe([.. before, off]);
     }
 
     [TestCaseSource(nameof(Playbooks))]

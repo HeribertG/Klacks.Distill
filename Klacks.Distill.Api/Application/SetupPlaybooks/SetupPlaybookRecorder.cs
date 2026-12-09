@@ -10,9 +10,10 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// Turns the answers of the add dialogs into signals and failures of the run. An address proposal chooses the mail playbook (a picked
 /// playbook stays while the address names no provider) and goes to the place after the address; a Microsoft sign-in switches a mail
 /// run to the Microsoft playbook; a link is recorded once when it ended, however often it is polled. A saved account, a proposal, a
-/// Microsoft sign-in and a link move only a run of their own kind, and a connection test moves and counts only in a mail run (no
-/// other playbook has a step or a stumble for it; the test does not say which kind of account it tested); a green test ends the check
-/// step only while the run stands at it, so the test of another mailbox cannot skip the steps before. <see cref="Failed"/> is the single place a failure enters the run.
+/// Microsoft sign-in and a link move only a run of their own kind. A password mailbox saved in a mail run is remembered by its id, and
+/// only the connection test of such a mailbox moves and counts: a green one finishes the run wherever it stands (the owner may have
+/// entered the address again or picked a provider meanwhile), any other result is a failure of the current step. The test of a
+/// mailbox the run did not save is ignored. <see cref="Failed"/> is the single place a failure enters the run.
 /// </summary>
 /// <param name="store">Holds the run</param>
 /// <param name="chooser">Chooses the mail playbook for a proposal</param>
@@ -46,22 +47,29 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
         }
     });
 
+    public void MailboxSaved(Guid accountId) => store.Change(run =>
+    {
+        if (run.Playbook.Kind != SourceKind.Imap)
+        {
+            return;
+        }
+
+        run.Saved(accountId);
+        run.Signal(SetupSignalKind.AccountSaved);
+    });
+
     public void ConnectionTested(Guid accountId, SourceConnectionTestResult result)
     {
         store.Change(run =>
         {
-            if (run.Playbook.Kind != SourceKind.Imap)
+            if (run.Playbook.Kind != SourceKind.Imap || !run.Holds(accountId))
             {
                 return;
             }
 
             if (result.Kind == SourceConnectionTestKind.Connected)
             {
-                if (run.Step?.DoneOn == SetupSignalKind.ConnectionVerified)
-                {
-                    run.Signal(SetupSignalKind.ConnectionVerified);
-                }
-
+                run.Finish();
                 return;
             }
 
