@@ -191,13 +191,17 @@ describe('SlackAddDialogComponent', () => {
 
       const steps = [...host.querySelectorAll('ol.instructions > li')].map((item) => textOf(item));
       expect(steps.length).toBe(5);
+      expect(steps[0]).toContain('Sign in to Slack in this browser first; otherwise the page shows only an empty sign-in page.');
       expect(steps[0]).toContain('click "Create New App"');
-      expect(steps[1]).toBe('Choose "Paste a manifest".');
-      expect(steps[2]).toContain('Click the tab "YAML" (Slack first selects "JSON"). Replace the text there with this text.');
+      expect(steps[1]).toBe(
+        'In the window "Create new app", choose "Paste a manifest". You need neither the templates "AI agent" and "Starter app" nor the box for a coding agent.',
+      );
+      expect(steps[2]).toContain('Click the tab "YAML" (Slack first selects "JSON"). Delete the sample text there completely and paste this text instead.');
       expect(steps[2]).toContain('It tells Slack that the app is called "Distill (nur lesen)" and what it may read.');
       expect(steps[2]).toContain('Copy text');
       expect(steps[3]).toBe('Choose your workspace.');
       expect(steps[4]).toBe('Click "Create and Install". Slack creates the app and installs it in one go.');
+      expect(textOf(el('.app-name-hint'))).toContain('for example to "Distill Server (nur lesen)"');
       expect(textOf(el('.older-flow'))).toBe(
         'If Slack shows "From a manifest" or "Create" instead, and then "Install to Workspace" and "Allow" under "OAuth & Permissions", it is the same way.',
       );
@@ -297,7 +301,7 @@ describe('SlackAddDialogComponent', () => {
       expect(textOf(el('.step-count'))).toBe('Step 3 of 4');
       const steps = [...host.querySelectorAll('ol.instructions > li')].map((item) => textOf(item));
       expect(steps).toEqual([
-        'Slack shows a window "… is ready!". Click "Go to App Settings" there.',
+        'Slack then shows a window for developers with steps for the "Slack CLI". Close it; you do not need to install anything. (If Slack shows "… is ready!" instead, click "Go to App Settings" there.)',
         'The page can stay white for one to two minutes. Do not reload, wait.',
         'If the app has to be approved first, Slack tells you. Then wait until it is approved and continue here.',
       ]);
@@ -333,7 +337,7 @@ describe('SlackAddDialogComponent', () => {
       await toTokenStep();
 
       expect(textOf(el('#slack-add-token-where'))).toBe(
-        'At Slack, in the app\'s settings, click "OAuth & Permissions" on the left. Copy the "User OAuth Token" there (it starts with "xoxp-") with "Copy" and paste it here.',
+        'At Slack, in the app\'s settings, click "OAuth & Permissions" (or "Install App") on the left. Copy the "User OAuth Token" there (it starts with "xoxp-") with "Copy" and paste it here. Never take the "Bot User OAuth Token" (it starts with "xoxb-"). You need neither the keys under "Basic Information" nor an "App-Level Token": do not create one.',
       );
     });
 
