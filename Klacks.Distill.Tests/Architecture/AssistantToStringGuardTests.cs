@@ -47,6 +47,7 @@ public class AssistantToStringGuardTests
         ["AssistantStateResult.ReplyVoice"] = "one of the ten fixed voice ids",
         ["AssistantOwnerNotificationsResult.QuietHours"] = "the fixed quiet hours of the installation, a Distill constant (22:00-07:00), no message content",
         ["AssistantNavigationResult.Note"] = "the fixed sentence of the navigation skill, a Distill constant, no message content",
+        ["AssistantGuideOpenedResult.Note"] = "the fixed sentence of the skill that opens the channel setup guide, a Distill constant, no message content",
     };
 
     [Test]

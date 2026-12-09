@@ -11,7 +11,7 @@ namespace Klacks.Distill.Tests.Application;
 public class AssistantSkillCatalogueTests
 {
     private const int ActionSkillCount = 9;
-    private const int ReadAndNavigationSkillCount = 15;
+    private const int ReadAndNavigationSkillCount = 16;
 
     private static FakeSkill Skill(string name, bool readOnly = true, params SkillParameter[] parameters) =>
         new(name, readOnly, parameters);
