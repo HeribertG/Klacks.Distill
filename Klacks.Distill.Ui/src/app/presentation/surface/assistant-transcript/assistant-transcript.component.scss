@@ -122,6 +122,10 @@ $hint-size: 28px;
   text-align: end;
 }
 
+.line-content > .line-time {
+  align-self: flex-end;
+}
+
 .line-user .line-time {
   color: inherit;
 }

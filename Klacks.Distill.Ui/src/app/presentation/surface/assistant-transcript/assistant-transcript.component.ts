@@ -3,11 +3,13 @@
 /**
  * The overlay over the page that shows the thread with the assistant as chat bubbles: the lines of the assistant on the start
  * side with the robot avatar, the lines of the owner on the end side with the person avatar in the accent colour, every line as
- * escaped plain text (never as HTML) with its date and time in the UI language (the role is kept as hidden text for screen readers;
- * the round icons of a line sit below its bubble), a hint
- * while the assistant answers (with the skill it uses), a small info icon with a tooltip on an answer that holds a number although no
- * skill ran in its turn, the text of the last failure by its code, the text of a failed spoken reply, an icon to delete the whole thread
- * (after a confirmation), the start greeting as the first line when there is one (outside the thread: it is not stored and not counted), an action card for each proposed or executed action of this session, and an icon to hide the overlay. It is not a chat window and takes no input; the bar below it does.
+ * escaped plain text (never as HTML) with its date and time in the UI language (the role is kept as hidden text for screen
+ * readers; the round icons of a line sit below its bubble). It also shows a hint while the assistant answers (with the skill it
+ * uses), a small info icon with a tooltip on an answer that holds a number although no skill ran in its turn, the text of the last
+ * failure by its code, the text of a failed spoken reply, an icon to delete the whole thread (after a confirmation), the start
+ * greeting as the first line when there is one (outside the thread: it is not stored and not counted), an action card for each
+ * proposed or executed action of this session, and an icon to hide the overlay. It is not a chat window and takes no input; the
+ * bar below it does.
  * @param turns - The state of the assistant
  */
 import { ChangeDetectionStrategy, Component, afterRenderEffect, computed, ElementRef, inject, Injector, viewChild } from '@angular/core';
@@ -16,16 +18,16 @@ import { NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
-import { LanguageService } from '../../../application/preferences/language.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
+import { LanguageService } from '../../../application/preferences/language.service';
 import { ASSISTANT_ERROR_KEYS, ASSISTANT_SKILL_FALLBACK_KEY, ASSISTANT_SKILL_KEYS } from '../../../domain/constants/assistant.constants';
 import { AssistantMessage } from '../../../domain/models/assistant/assistant-message.interface';
 import { AssistantRole } from '../../../domain/models/assistant/assistant-role.type';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
-import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
 import { AssistantActionCardComponent } from '../assistant-action-card/assistant-action-card.component';
 import { AssistantGreetingSpeakComponent } from '../assistant-greeting/assistant-greeting-speak.component';
 import { ASSISTANT_TRANSCRIPT_ICONS } from './assistant-transcript-icons.constants';

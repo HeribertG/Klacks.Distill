@@ -282,6 +282,8 @@ describe('AssistantTranscriptComponent', () => {
     const avatarIcon = (line: HTMLElement): string | null =>
       line.querySelector('.line-avatar svg')?.getAttribute('data-icon') ?? null;
 
+    afterEach(() => globalThis.localStorage.clear());
+
     beforeEach(async () => {
       await open();
       turns.messages.set([
@@ -346,7 +348,6 @@ describe('AssistantTranscriptComponent', () => {
       expect(greetingLine.querySelector('.line-bubble time.line-time')?.getAttribute('datetime')).toBe(shownUtc);
       expect(greetingLine.querySelector('.line-actions app-assistant-greeting-speak')).not.toBeNull();
       expect(greetingLine.querySelector('.line-bubble app-assistant-greeting-speak')).toBeNull();
-      globalThis.localStorage.clear();
     });
   });
 });
