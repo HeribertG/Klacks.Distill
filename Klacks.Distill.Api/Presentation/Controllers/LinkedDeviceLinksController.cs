@@ -43,7 +43,7 @@ public sealed class LinkedDeviceLinksController(IMediator mediator, ISetupPlaybo
     public async Task<IActionResult> Start([FromBody] StartLinkInput input, CancellationToken cancellationToken)
     {
         var outcome = await mediator.Send(new StartLinkCommand(input), cancellationToken);
-        recorder.LinkStarted(outcome.Result);
+        recorder.LinkStarted(outcome.Result, outcome.LinkId);
         return Answer(outcome);
     }
 

@@ -17,8 +17,9 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// What the controllers of the add dialogs report to the run of a setup playbook: a new account of each kind, the connection test, the
 /// Microsoft sign-in of a new mailbox and the link of a new device. The start of a renewal or a re-link, a finished renewal, a finished
-/// re-link, the open links and a refused request of the chat kinds report nothing. A renewal or a re-link that failed is reported like a
-/// new one: its answer does not say which it was.
+/// re-link, the open links and a refused request of the chat kinds report nothing. A started sign-in and a started link are reported
+/// with their id and the end of a sign-in with the id that was asked, so the run records only the one that was started in it. A
+/// release of the sign-in halt is reported with its mailbox, and only when it happened.
 /// </summary>
 [TestFixture]
 public class SetupPlaybookControllerReportsTests
@@ -117,7 +118,7 @@ public class SetupPlaybookControllerReportsTests
 
         await controller.Start(new MicrosoftSignInInput(), CancellationToken.None);
 
-        _recorder.Received(1).MicrosoftStarted(StartMicrosoftSignInResult.ClientRejected);
+        _recorder.Received(1).MicrosoftStarted(StartMicrosoftSignInResult.ClientRejected, null);
     }
 
     [TestCase(CompleteMicrosoftSignInResult.Pending, false, true)]
@@ -128,14 +129,15 @@ public class SetupPlaybookControllerReportsTests
         CompleteMicrosoftSignInResult result, bool renewed, bool reported)
     {
         var controller = new MicrosoftSignInsController(_mediator, _recorder);
+        var signIn = Guid.NewGuid();
         Answers(new CompleteMicrosoftSignInOutcome(result, Guid.NewGuid(), renewed));
 
-        await controller.Complete(Guid.NewGuid(), CancellationToken.None);
+        await controller.Complete(signIn, CancellationToken.None);
 
         _recorder.ReceivedCalls().Count().ShouldBe(reported ? 1 : 0);
         if (reported)
         {
-            _recorder.Received(1).MicrosoftCompleted(result);
+            _recorder.Received(1).MicrosoftCompleted(signIn, result);
         }
     }
 
@@ -151,7 +153,7 @@ public class SetupPlaybookControllerReportsTests
 
         await controller.Start(new StartLinkInput(), CancellationToken.None);
 
-        _recorder.Received(1).LinkStarted(StartLinkResult.LinkPending);
+        _recorder.Received(1).LinkStarted(StartLinkResult.LinkPending, null);
     }
 
     [Test]
@@ -300,5 +302,49 @@ public class SetupPlaybookControllerReportsTests
         await controller.SubmitPassword(Guid.NewGuid(), new TelegramPasswordInput(), CancellationToken.None);
 
         _recorder.Received(1).AccountSaved(SourceKind.Telegram);
+    }
+
+    [Test]
+    public async Task A_started_microsoft_sign_in_of_a_new_mailbox_reports_its_id()
+    {
+        var controller = new MicrosoftSignInsController(_mediator, _recorder);
+        var signIn = Guid.NewGuid();
+        var started = new MicrosoftSignInStarted(signIn, "A-USER-CODE", "https://example.org/device", DateTime.UtcNow, IntervalSeconds: 5);
+        Answers(new StartMicrosoftSignInOutcome(StartMicrosoftSignInResult.Started, started));
+
+        await controller.Start(new MicrosoftSignInInput(), CancellationToken.None);
+
+        _recorder.Received(1).MicrosoftStarted(StartMicrosoftSignInResult.Started, signIn);
+    }
+
+    [Test]
+    public async Task A_started_link_of_a_new_device_reports_its_id()
+    {
+        var controller = new LinkedDeviceLinksController(_mediator, _recorder);
+        var link = Guid.NewGuid();
+        Answers(new StartLinkOutcome(StartLinkResult.Started, link, DateTime.UtcNow, null));
+
+        await controller.Start(new StartLinkInput(), CancellationToken.None);
+
+        _recorder.Received(1).LinkStarted(StartLinkResult.Started, link);
+    }
+
+    [TestCase(ReleaseSignInHaltResult.Released, true)]
+    [TestCase(ReleaseSignInHaltResult.NotHalted, false)]
+    [TestCase(ReleaseSignInHaltResult.UnknownAccount, false)]
+    public async Task A_release_of_the_sign_in_halt_is_reported_with_its_mailbox_only_when_it_happened(
+        ReleaseSignInHaltResult result, bool reported)
+    {
+        var controller = new SourceAccountsController(_mediator, _recorder);
+        var mailbox = Guid.NewGuid();
+        Answers(result);
+
+        await controller.ReleaseSignInHalt(mailbox, CancellationToken.None);
+
+        _recorder.ReceivedCalls().Count().ShouldBe(reported ? 1 : 0);
+        if (reported)
+        {
+            _recorder.Received(1).HaltReleased(mailbox);
+        }
     }
 }

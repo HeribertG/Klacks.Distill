@@ -8,7 +8,9 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// <summary>
 /// What the controllers of the add dialogs report to the run of a setup playbook after their answer. Without a run every call does
 /// nothing. No call carries an address the run keeps, a host or a credential. A new password mailbox is reported with its id
-/// (<see cref="MailboxSaved"/>), an account of a chat kind with its kind, a removed account of any kind with its id.
+/// (<see cref="MailboxSaved"/>), an account of a chat kind with its kind, a removed account of any kind with its id. A code sign-in
+/// and a link are reported with their id when they started, so only the end of that one is recorded. The owner's release of the
+/// sign-in halt is reported with the mailbox it released.
 /// </summary>
 public interface ISetupPlaybookRecorder
 {
@@ -22,11 +24,13 @@ public interface ISetupPlaybookRecorder
 
     void ConnectionTested(Guid accountId, SourceConnectionTestResult result);
 
-    void MicrosoftStarted(StartMicrosoftSignInResult result);
+    void HaltReleased(Guid accountId);
 
-    void MicrosoftCompleted(CompleteMicrosoftSignInResult result);
+    void MicrosoftStarted(StartMicrosoftSignInResult result, Guid? signInId);
 
-    void LinkStarted(StartLinkResult result);
+    void MicrosoftCompleted(Guid signInId, CompleteMicrosoftSignInResult result);
+
+    void LinkStarted(StartLinkResult result, Guid? linkId);
 
     void LinkPolled(Guid linkId, LinkPhase phase, LinkFailureReason? reason);
 }

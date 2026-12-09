@@ -109,7 +109,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator, ISetupPlayboo
         var outcome = await mediator.Send(new CompleteMicrosoftSignInCommand(signInId), cancellationToken);
         if (outcome.Result != CompleteMicrosoftSignInResult.Completed || !outcome.Renewed)
         {
-            recorder.MicrosoftCompleted(outcome.Result);
+            recorder.MicrosoftCompleted(signInId, outcome.Result);
         }
 
         return outcome.Result switch
@@ -133,7 +133,7 @@ public sealed class MicrosoftSignInsController(IMediator mediator, ISetupPlayboo
         var outcome = await mediator.Send(command, cancellationToken);
         if (fromAddDialog)
         {
-            recorder.MicrosoftStarted(outcome.Result);
+            recorder.MicrosoftStarted(outcome.Result, outcome.Started?.SignInId);
         }
 
         return outcome.Result switch

@@ -9,11 +9,14 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// <summary>
 /// Turns the answers of the add dialogs into signals and failures of the run. An address proposal chooses the mail playbook (a picked
 /// playbook stays while the address names no provider) and goes to the place after the address; a Microsoft sign-in switches a mail
-/// run to the Microsoft playbook; a link is recorded once when it ended, however often it is polled. A saved account, a proposal, a
-/// Microsoft sign-in and a link move only a run of their own kind. A password mailbox saved in a mail run is remembered by its id, and
+/// run to the Microsoft playbook. The run remembers the id of the code sign-in or link started in it, and only the end of that one
+/// is recorded, once, however often it is polled: a renewal, a re-link or the open-link sign-in of an existing account never counts.
+/// A saved account, a proposal, a Microsoft sign-in and a link move only a run of their own kind. A password mailbox saved in a mail run is remembered by its id, and
 /// only the connection test of such a mailbox moves and counts: a green one finishes the run wherever it stands (the owner may have
 /// entered the address again or picked a provider meanwhile), any other result is a failure of the current step. The test of a
-/// mailbox the run did not save is ignored, and a mailbox that was removed is no longer awaited. <see cref="Failed"/> is the single place a failure enters the run.
+/// mailbox the run did not save is ignored, and a mailbox that was removed is no longer awaited (the run then forgets its failure and
+/// its halt). A failure carries the mailbox it belongs to, so the sign-in halt and the owner's release are kept per mailbox.
+/// <see cref="Failed"/> is the single place a failure enters the run; it also tells the run whether anybody explains the error.
 /// </summary>
 /// <param name="store">Holds the run</param>
 /// <param name="chooser">Chooses the mail playbook for a proposal</param>
@@ -21,8 +24,6 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlaybookChooser chooser, SetupPlaybookCatalogue catalogue)
     : ISetupPlaybookRecorder
 {
-    private Guid _lastEndedLink;
-
     public void ProviderRecognised(MailboxProposal proposal) => store.Change(run =>
     {
         if (run.Playbook.Kind != SourceKind.Imap)
@@ -75,11 +76,13 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
                 return;
             }
 
-            Failed(run, SetupErrorCodes.Of(result.Kind));
+            Failed(run, SetupErrorCodes.Of(result.Kind), accountId);
         });
     }
 
-    public void MicrosoftStarted(StartMicrosoftSignInResult result) => store.Change(run =>
+    public void HaltReleased(Guid accountId) => store.Change(run => run.ReleaseHalt(accountId));
+
+    public void MicrosoftStarted(StartMicrosoftSignInResult result, Guid? signInId) => store.Change(run =>
     {
         if (run.Playbook.Kind != SourceKind.Imap)
         {
@@ -89,6 +92,7 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
         run.SwitchTo(catalogue.Get(SetupPlaybookKeys.MailMicrosoft));
         if (result == StartMicrosoftSignInResult.Started)
         {
+            Began(run, signInId);
             run.Signal(SetupSignalKind.CodeShown);
             return;
         }
@@ -96,27 +100,24 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
         Failed(run, SetupErrorCodes.Of(result));
     });
 
-    public void MicrosoftCompleted(CompleteMicrosoftSignInResult result) => store.Change(run =>
+    public void MicrosoftCompleted(Guid signInId, CompleteMicrosoftSignInResult result) => store.Change(run =>
     {
-        if (run.Playbook.Kind != SourceKind.Imap)
+        if (run.Playbook.Kind != SourceKind.Imap || !run.IsAttempt(signInId) || result == CompleteMicrosoftSignInResult.Pending)
         {
             return;
         }
 
-        switch (result)
+        run.EndAttempt();
+        if (result == CompleteMicrosoftSignInResult.Completed)
         {
-            case CompleteMicrosoftSignInResult.Pending:
-                return;
-            case CompleteMicrosoftSignInResult.Completed:
-                run.Signal(SetupSignalKind.SignInCompleted);
-                return;
-            default:
-                Failed(run, SetupErrorCodes.Of(result));
-                return;
+            run.Signal(SetupSignalKind.SignInCompleted);
+            return;
         }
+
+        Failed(run, SetupErrorCodes.Of(result));
     });
 
-    public void LinkStarted(StartLinkResult result) => store.Change(run =>
+    public void LinkStarted(StartLinkResult result, Guid? linkId) => store.Change(run =>
     {
         if (!SourceAccountKinds.IsLinkedDeviceKind(run.Playbook.Kind))
         {
@@ -125,6 +126,7 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
 
         if (result == StartLinkResult.Started)
         {
+            Began(run, linkId);
             run.Signal(SetupSignalKind.CodeShown);
             return;
         }
@@ -136,12 +138,12 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
     {
         if (!SourceAccountKinds.IsLinkedDeviceKind(run.Playbook.Kind)
             || phase is not (LinkPhase.Done or LinkPhase.Failed)
-            || linkId == _lastEndedLink)
+            || !run.IsAttempt(linkId))
         {
             return;
         }
 
-        _lastEndedLink = linkId;
+        run.EndAttempt();
         if (phase == LinkPhase.Done)
         {
             run.Signal(SetupSignalKind.ConnectionVerified);
@@ -151,5 +153,14 @@ public sealed class SetupPlaybookRecorder(SetupPlaybookRunStore store, SetupPlay
         Failed(run, reason is { } known ? SetupErrorCodes.Of(known) : SetupErrorCodes.Of(LinkFailureReason.HelperFailed));
     });
 
-    private static void Failed(SetupPlaybookRun run, string code) => run.Fail(code);
+    private static void Began(SetupPlaybookRun run, Guid? attemptId)
+    {
+        if (attemptId is { } id)
+        {
+            run.Started(id);
+        }
+    }
+
+    private static void Failed(SetupPlaybookRun run, string code, Guid? accountId = null) =>
+        run.Fail(code, SetupExplanations.Explains(run.Playbook, code), accountId);
 }

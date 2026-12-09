@@ -56,7 +56,10 @@ public sealed class SetupPlaybookRunReader(
             steps.Count,
             run.Finished,
             picks,
-            Failure(run, language));
+            Failure(run, language),
+            run.Halted,
+            run.HaltedAccountId,
+            run.LastFallback is { } reason ? new SetupPlaybookFallbackView(reason.ToString(), run.FallbackSerial, run.PendingFallback is not null) : null);
     }
 
     private static SetupPlaybookFailureView? Failure(SetupPlaybookRun run, string? language)

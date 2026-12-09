@@ -12,13 +12,25 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// resets both; a finished run records no failure. Switching to another playbook of the same kind keeps the place after the first step.
 /// The run remembers the ids of the mailboxes saved in it: until it is finished it awaits their check, which holds the channel guide
 /// at the kind, and <see cref="Finish"/> ends it wherever it stands. A finished run stays finished: no signal, re-entry, switch or
-/// saved mailbox moves it again, so a dialog opened later cannot make it await a check anew. The run holds no address, no host and no credential. It is not thread-safe by itself; <see cref="SetupPlaybookRunStore"/> guards it.
+/// saved mailbox moves it again, so a dialog opened later cannot make it await a check anew. A failure can raise the fallback (the free AI
+/// takes over), once per step and reason and never while another one waits to be taken: an error nobody explains, the same error
+/// <see cref="SetupPlaybookDefaults.LoopLimit"/> times in a row, <see cref="SetupPlaybookDefaults.UnknownProviderFailureLimit"/>
+/// failures of the general mail playbook beside rejected passwords, and a rejected password of the mailbox whose sign-in halt the
+/// owner released. The sign-in halt itself raises nothing: it marks the run as halted for one mailbox until that mailbox is
+/// released, forgotten or the step ends. Forgetting a mailbox also forgets the failure it caused. The run remembers the id of the
+/// last code sign-in or link started in it, so the end of another one is not taken for its own. The run holds no address, no host
+/// and no credential. It is not thread-safe by itself; <see cref="SetupPlaybookRunStore"/> guards it.
 /// </summary>
 /// <param name="playbook">The playbook the run starts with</param>
 public sealed class SetupPlaybookRun(SetupPlaybook playbook)
 {
     private readonly List<string> _recent = [];
     private readonly HashSet<Guid> _saved = [];
+    private readonly HashSet<(SetupFallbackReason Reason, string StepId)> _raised = [];
+    private string? _pendingCode;
+    private int _failuresBesideSignIn;
+    private Guid? _failedAccount;
+    private Guid? _attempt;
 
     public SetupPlaybook Playbook { get; private set; } = playbook;
 
@@ -40,6 +52,18 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
 
     public bool AwaitsCheck => !Finished && _saved.Count > 0;
 
+    public bool Halted { get; private set; }
+
+    public Guid? HaltedAccountId { get; private set; }
+
+    public bool HaltReleased { get; private set; }
+
+    public SetupFallbackReason? PendingFallback { get; private set; }
+
+    public SetupFallbackReason? LastFallback { get; private set; }
+
+    public int FallbackSerial { get; private set; }
+
     public void Saved(Guid accountId)
     {
         if (!Finished)
@@ -50,7 +74,35 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
 
     public bool Holds(Guid accountId) => _saved.Contains(accountId);
 
-    public void Forget(Guid accountId) => _saved.Remove(accountId);
+    public void Forget(Guid accountId)
+    {
+        if (!_saved.Remove(accountId))
+        {
+            return;
+        }
+
+        if (accountId == HaltedAccountId)
+        {
+            LiftHalt();
+        }
+
+        if (accountId == _failedAccount)
+        {
+            ResetCounters();
+        }
+    }
+
+    public void Started(Guid attemptId)
+    {
+        if (!Finished)
+        {
+            _attempt = attemptId;
+        }
+    }
+
+    public bool IsAttempt(Guid attemptId) => _attempt == attemptId;
+
+    public void EndAttempt() => _attempt = null;
 
     public void Finish()
     {
@@ -115,7 +167,7 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
         }
     }
 
-    public void Fail(string code)
+    public void Fail(string code, bool explained = true, Guid? accountId = null)
     {
         if (Finished)
         {
@@ -125,11 +177,92 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
         SameErrorCount = code == LastErrorCode ? SameErrorCount + 1 : 1;
         LastErrorCode = code;
         FailuresInStep++;
+        _failedAccount = accountId;
         _recent.Add(code);
         if (_recent.Count > SetupPlaybookDefaults.RecentErrorLimit)
         {
             _recent.RemoveAt(0);
         }
+
+        if (code == SetupErrorCodes.SignInHalted)
+        {
+            Halted = true;
+            HaltReleased = false;
+            HaltedAccountId = accountId ?? HaltedAccountId;
+            return;
+        }
+
+        if (code != SetupErrorCodes.AuthenticationFailed)
+        {
+            _failuresBesideSignIn++;
+        }
+        else if (HaltReleased && accountId == HaltedAccountId)
+        {
+            HaltReleased = false;
+            Halted = true;
+            Raise(SetupFallbackReason.SignInHaltPassed, code);
+            return;
+        }
+
+        if (!explained)
+        {
+            Raise(SetupFallbackReason.MissingExplanation, code);
+            return;
+        }
+
+        if (SameErrorCount >= SetupPlaybookDefaults.LoopLimit)
+        {
+            Raise(SetupFallbackReason.Loop, code);
+            return;
+        }
+
+        if (Playbook.Key == SetupPlaybookKeys.MailGeneric && _failuresBesideSignIn >= SetupPlaybookDefaults.UnknownProviderFailureLimit)
+        {
+            Raise(SetupFallbackReason.UnknownProvider, code);
+        }
+    }
+
+    public void ReleaseHalt(Guid accountId)
+    {
+        if (!Halted || accountId != HaltedAccountId)
+        {
+            return;
+        }
+
+        Halted = false;
+        HaltReleased = true;
+    }
+
+    public SetupFallbackTaken? TakeFallback()
+    {
+        if (PendingFallback is not { } reason || _pendingCode is not { } code)
+        {
+            return null;
+        }
+
+        PendingFallback = null;
+        _pendingCode = null;
+        return new SetupFallbackTaken(reason, code);
+    }
+
+    private void Raise(SetupFallbackReason reason, string code)
+    {
+        if (PendingFallback is not null || !_raised.Add((reason, Step?.Id ?? string.Empty)))
+        {
+            return;
+        }
+
+        PendingFallback = reason;
+        LastFallback = reason;
+        _pendingCode = code;
+        FallbackSerial++;
+    }
+
+    private void LiftHalt()
+    {
+        Halted = false;
+        HaltReleased = false;
+        HaltedAccountId = null;
     }
 
     private void ResetCounters()
@@ -137,5 +270,11 @@ public sealed class SetupPlaybookRun(SetupPlaybook playbook)
         LastErrorCode = null;
         SameErrorCount = 0;
         FailuresInStep = 0;
+        PendingFallback = null;
+        LastFallback = null;
+        _pendingCode = null;
+        _failuresBesideSignIn = 0;
+        _failedAccount = null;
+        LiftHalt();
     }
 }

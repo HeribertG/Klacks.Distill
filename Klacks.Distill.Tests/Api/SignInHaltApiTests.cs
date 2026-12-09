@@ -15,12 +15,18 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// The sign-in halt through the real routes: the third rejected password of a mailbox answers the halt, the next test does not
 /// reach the mail server, and only the owner's release (session and request guard header needed; 404 for an unknown account, 409
-/// for a mailbox that is not halted) lets exactly one more test through.
+/// for a mailbox that is not halted) lets exactly one more test through. In a run of the mail playbook the halt shows with the
+/// mailbox it belongs to and raises no fallback; the release lifts it, and the rejected try after the release hands over to the
+/// free AI and halts again.
 /// </summary>
 [TestFixture]
 public class SignInHaltApiTests
 {
     private const string AccountsPath = "/api/source-accounts";
+    private const string ChoosePath = "/api/channel-setup/choose";
+    private const string RunPath = "/api/setup-playbook/run";
+    private const string ProposalPath = "/api/mailbox-settings/proposal";
+    private const string Mail = "Imap";
 
     private FakeSourceConnectionTester _tester = null!;
     private DistillApiFactory _factory = null!;
@@ -100,4 +106,37 @@ public class SignInHaltApiTests
         (await TestAsync(mailbox)).ShouldBe(SourceConnectionTestKind.SignInHalted);
         _tester.TestedAccountIds.ShouldBe([mailbox]);
     }
+
+    [Test]
+    public async Task In_a_run_the_halt_shows_with_its_mailbox_and_the_rejected_try_after_the_release_hands_over()
+    {
+        (await _client.PostAsJsonAsync(ChoosePath, new { kinds = new[] { Mail } })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await _client.PostAsJsonAsync(RunPath, new { kind = Mail });
+        await _client.PostAsJsonAsync(ProposalPath, new { address = "anna@gmail.com" });
+        var mailbox = await CreateMailboxAsync();
+        await TestAsync(mailbox);
+        await TestAsync(mailbox);
+        (await RunAsync()).Halted.ShouldBeFalse();
+
+        (await TestAsync(mailbox)).ShouldBe(SourceConnectionTestKind.SignInHalted);
+
+        var halted = await RunAsync();
+        halted.Halted.ShouldBeTrue();
+        halted.HaltedAccountId.ShouldBe(mailbox);
+        halted.Fallback.ShouldBeNull();
+        halted.Failure!.Error.ShouldBe("SourceConnectionTestKind.SignInHalted");
+        halted.Failure.ExplainKey.ShouldBe("connection-test.kind.sign-in-halted");
+
+        (await _client.PostAsync(ReleasePath(mailbox), null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await RunAsync()).Halted.ShouldBeFalse();
+
+        (await TestAsync(mailbox)).ShouldBe(SourceConnectionTestKind.AuthenticationFailed);
+
+        var passed = await RunAsync();
+        passed.Halted.ShouldBeTrue();
+        passed.HaltedAccountId.ShouldBe(mailbox);
+        passed.Fallback.ShouldBe(new SetupPlaybookFallbackView("SignInHaltPassed", 1, true));
+    }
+
+    private async Task<SetupPlaybookRunView> RunAsync() => (await _client.GetFromJsonAsync<SetupPlaybookRunView>(RunPath))!;
 }

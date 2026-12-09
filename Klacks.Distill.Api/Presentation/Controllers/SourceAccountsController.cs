@@ -150,6 +150,11 @@ public sealed class SourceAccountsController(IMediator mediator, ISetupPlaybookR
     public async Task<IActionResult> ReleaseSignInHalt(Guid id, CancellationToken cancellationToken)
     {
         var result = await mediator.Send(new ReleaseSignInHaltCommand(id), cancellationToken);
+        if (result == ReleaseSignInHaltResult.Released)
+        {
+            recorder.HaltReleased(id);
+        }
+
         return result switch
         {
             ReleaseSignInHaltResult.Released => NoContent(),

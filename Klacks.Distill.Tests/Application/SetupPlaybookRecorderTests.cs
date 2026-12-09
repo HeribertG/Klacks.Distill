@@ -12,12 +12,18 @@ namespace Klacks.Distill.Tests.Application;
 /// What the dialogs report to the run: the address proposal chooses the mail playbook and goes to the place after the address, a
 /// saved account, a shown code, a finished sign-in and a green connection test end their steps, and every failure is counted with its
 /// error code. Without a run nothing is recorded; an account of another kind than the run's does not move it, and a connection test
-/// moves and counts only in a mail run (no other playbook has a step or a stumble for it).
+/// moves and counts only in a mail run (no other playbook has a step or a stumble for it). Only the code sign-in and the link started
+/// in the run are recorded when they end, each once. A halted connection test marks the run with its mailbox, only the release of
+/// that mailbox lifts the halt, and removing the mailbox forgets its halt and its failure. An error nobody explains raises the fallback.
 /// </summary>
 [TestFixture]
 public class SetupPlaybookRecorderTests
 {
+    private const SourceConnectionTestKind UnknownTestKind = (SourceConnectionTestKind)999;
+
     private static readonly SetupPlaybookCatalogue Catalogue = new();
+    private static readonly Guid SignIn = Guid.NewGuid();
+    private static readonly Guid Link = Guid.NewGuid();
 
     private SetupPlaybookRunStore _store = null!;
     private SetupPlaybookRecorder _recorder = null!;
@@ -44,9 +50,9 @@ public class SetupPlaybookRecorderTests
         _recorder.AccountSaved(SourceKind.Imap);
         _recorder.MailboxSaved(Guid.NewGuid());
         _recorder.ConnectionTested(Guid.NewGuid(), SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed));
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
-        _recorder.MicrosoftCompleted(CompleteMicrosoftSignInResult.Completed);
-        _recorder.LinkStarted(StartLinkResult.Started);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
+        _recorder.MicrosoftCompleted(SignIn, CompleteMicrosoftSignInResult.Completed);
+        _recorder.LinkStarted(StartLinkResult.Started, Link);
         _recorder.LinkPolled(Guid.NewGuid(), LinkPhase.Done, null);
 
         Key().ShouldBeNull();
@@ -58,7 +64,7 @@ public class SetupPlaybookRecorderTests
     public void A_connection_test_moves_and_counts_only_in_a_mail_run(SourceKind kind)
     {
         _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(kind)));
-        _recorder.LinkStarted(StartLinkResult.Started);
+        _recorder.LinkStarted(StartLinkResult.Started, Link);
         var step = StepId();
 
         _recorder.ConnectionTested(Guid.NewGuid(), SourceConnectionTestResult.ConnectedWithoutCount());
@@ -138,7 +144,7 @@ public class SetupPlaybookRecorderTests
         var mailbox = Guid.NewGuid();
         _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
         _recorder.MailboxSaved(mailbox);
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
         Key().ShouldBe("mail-microsoft");
 
         _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.ConnectedWithoutCount());
@@ -176,7 +182,7 @@ public class SetupPlaybookRecorderTests
         _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.ConnectedWithoutCount());
 
         _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
         _recorder.MailboxSaved(Guid.NewGuid());
 
         _store.Read(run => run!.Finished).ShouldBeTrue();
@@ -193,9 +199,9 @@ public class SetupPlaybookRecorderTests
         _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
         _recorder.MailboxSaved(mailbox);
         _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.AuthenticationFailed));
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
 
-        _recorder.MicrosoftCompleted(CompleteMicrosoftSignInResult.Completed);
+        _recorder.MicrosoftCompleted(SignIn, CompleteMicrosoftSignInResult.Completed);
 
         _store.Read(run => run!.Finished).ShouldBeTrue();
         _store.Read(run => run!.AwaitsCheck).ShouldBeFalse();
@@ -314,7 +320,7 @@ public class SetupPlaybookRecorderTests
         _recorder.ProviderRecognised(Proposal("anna@a-company.example"));
         Key().ShouldBe(SetupPlaybookKeys.MailGeneric);
 
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
 
         Key().ShouldBe(SetupPlaybookKeys.MailMicrosoft);
         StepId().ShouldBe("confirm");
@@ -325,9 +331,9 @@ public class SetupPlaybookRecorderTests
     {
         _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(SourceKind.WhatsApp)));
 
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.MicrosoftUnavailable);
-        _recorder.MicrosoftCompleted(CompleteMicrosoftSignInResult.Declined);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.MicrosoftUnavailable, null);
+        _recorder.MicrosoftCompleted(SignIn, CompleteMicrosoftSignInResult.Declined);
 
         Key().ShouldBe("whatsapp");
         StepId().ShouldBe("start");
@@ -385,9 +391,9 @@ public class SetupPlaybookRecorderTests
     {
         StartMail();
         _recorder.ProviderRecognised(Proposal("anna@hotmail.com"));
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
 
-        _recorder.MicrosoftCompleted(result);
+        _recorder.MicrosoftCompleted(SignIn, result);
 
         StepId().ShouldBe(expectedStep);
         _store.Read(run => run!.LastErrorCode).ShouldBe(expectedError);
@@ -398,9 +404,9 @@ public class SetupPlaybookRecorderTests
     {
         StartMail();
         _recorder.ProviderRecognised(Proposal("anna@hotmail.com"));
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
 
-        _recorder.MicrosoftCompleted(CompleteMicrosoftSignInResult.Completed);
+        _recorder.MicrosoftCompleted(SignIn, CompleteMicrosoftSignInResult.Completed);
 
         _store.Read(run => run!.Finished).ShouldBeTrue();
     }
@@ -411,7 +417,7 @@ public class SetupPlaybookRecorderTests
         StartMail();
         _recorder.ProviderRecognised(Proposal("anna@hotmail.com"));
 
-        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.ClientRejected);
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.ClientRejected, null);
 
         StepId().ShouldBe("code");
         _store.Read(run => run!.LastErrorCode).ShouldBe("StartMicrosoftSignInResult.ClientRejected");
@@ -421,20 +427,146 @@ public class SetupPlaybookRecorderTests
     public void A_link_is_recorded_once_per_link_however_often_it_is_polled()
     {
         _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(SourceKind.WhatsApp)));
-        var link = Guid.NewGuid();
 
-        _recorder.LinkStarted(StartLinkResult.Started);
+        _recorder.LinkStarted(StartLinkResult.Started, Link);
         StepId().ShouldBe("link");
 
-        _recorder.LinkPolled(link, LinkPhase.Waiting, null);
-        _recorder.LinkPolled(link, LinkPhase.Failed, LinkFailureReason.Expired);
-        _recorder.LinkPolled(link, LinkPhase.Failed, LinkFailureReason.Expired);
+        _recorder.LinkPolled(Link, LinkPhase.Waiting, null);
+        _recorder.LinkPolled(Link, LinkPhase.Failed, LinkFailureReason.Expired);
+        _recorder.LinkPolled(Link, LinkPhase.Failed, LinkFailureReason.Expired);
 
         _store.Read(run => run!.SameErrorCount).ShouldBe(1);
         _store.Read(run => run!.LastErrorCode).ShouldBe("LinkFailureReason.Expired");
 
-        _recorder.LinkPolled(Guid.NewGuid(), LinkPhase.Done, null);
+        var second = Guid.NewGuid();
+        _recorder.LinkStarted(StartLinkResult.Started, second);
+        _recorder.LinkPolled(second, LinkPhase.Done, null);
         _store.Read(run => run!.Finished).ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_link_that_was_not_started_in_this_run_neither_counts_nor_finishes_it()
+    {
+        _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(SourceKind.WhatsApp)));
+        _recorder.LinkStarted(StartLinkResult.Started, Link);
+
+        _recorder.LinkPolled(Guid.NewGuid(), LinkPhase.Failed, LinkFailureReason.Expired);
+        _recorder.LinkPolled(Guid.NewGuid(), LinkPhase.Done, null);
+
+        StepId().ShouldBe("link");
+        _store.Read(run => run!.LastErrorCode).ShouldBeNull();
+    }
+
+    [Test]
+    public void The_end_of_a_microsoft_sign_in_that_was_not_started_in_this_run_neither_counts_nor_finishes_it()
+    {
+        StartMail();
+        _recorder.ProviderRecognised(Proposal("anna@hotmail.com"));
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
+
+        _recorder.MicrosoftCompleted(Guid.NewGuid(), CompleteMicrosoftSignInResult.Declined);
+        _recorder.MicrosoftCompleted(Guid.NewGuid(), CompleteMicrosoftSignInResult.Completed);
+
+        StepId().ShouldBe("confirm");
+        _store.Read(run => run!.LastErrorCode).ShouldBeNull();
+    }
+
+    [Test]
+    public void Without_a_sign_in_started_in_the_run_a_failed_renewal_is_not_recorded()
+    {
+        StartMail();
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+
+        _recorder.MicrosoftCompleted(Guid.NewGuid(), CompleteMicrosoftSignInResult.Declined);
+
+        Key().ShouldBe("mail-gmail");
+        _store.Read(run => run!.LastErrorCode).ShouldBeNull();
+    }
+
+    [Test]
+    public void A_microsoft_sign_in_that_ended_is_counted_once_however_often_it_is_asked_again()
+    {
+        StartMail();
+        _recorder.ProviderRecognised(Proposal("anna@hotmail.com"));
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
+
+        _recorder.MicrosoftCompleted(SignIn, CompleteMicrosoftSignInResult.Pending);
+        _recorder.MicrosoftCompleted(SignIn, CompleteMicrosoftSignInResult.Expired);
+        _recorder.MicrosoftCompleted(SignIn, CompleteMicrosoftSignInResult.UnknownSignIn);
+
+        _store.Read(run => run!.FailuresInStep).ShouldBe(1);
+        _store.Read(run => run!.LastErrorCode).ShouldBe("CompleteMicrosoftSignInResult.Expired");
+    }
+
+    [Test]
+    public void A_halted_connection_test_marks_the_run_with_the_mailbox_and_only_its_release_lifts_the_halt()
+    {
+        StartMail();
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+        var mailbox = Guid.NewGuid();
+        _recorder.MailboxSaved(mailbox);
+
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInHalted));
+
+        _store.Read(run => run!.Halted).ShouldBeTrue();
+        _store.Read(run => run!.HaltedAccountId).ShouldBe(mailbox);
+
+        _recorder.HaltReleased(Guid.NewGuid());
+        _store.Read(run => run!.Halted).ShouldBeTrue();
+
+        _recorder.HaltReleased(mailbox);
+        _store.Read(run => run!.Halted).ShouldBeFalse();
+    }
+
+    [Test]
+    public void The_rejected_try_after_the_release_hands_over_to_the_free_ai()
+    {
+        StartMail();
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+        var mailbox = Guid.NewGuid();
+        _recorder.MailboxSaved(mailbox);
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.AuthenticationFailed));
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.AuthenticationFailed));
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInHalted));
+        _store.Read(run => run!.PendingFallback).ShouldBeNull();
+        _recorder.HaltReleased(mailbox);
+
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.AuthenticationFailed));
+
+        _store.Read(run => run!.PendingFallback).ShouldBe(SetupFallbackReason.SignInHaltPassed);
+        _store.Read(run => run!.Halted).ShouldBeTrue();
+    }
+
+    [Test]
+    public void Removing_the_halted_mailbox_lifts_the_halt_and_forgets_its_failure()
+    {
+        StartMail();
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+        var mailbox = Guid.NewGuid();
+        _recorder.MailboxSaved(mailbox);
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInHalted));
+
+        _recorder.AccountRemoved(mailbox);
+
+        _store.Read(run => run!.Halted).ShouldBeFalse();
+        _store.Read(run => run!.HaltedAccountId).ShouldBeNull();
+        _store.Read(run => run!.LastErrorCode).ShouldBeNull();
+        StepId().ShouldBe("check");
+    }
+
+    [Test]
+    public void An_error_kind_nobody_explains_raises_the_fallback_and_an_explained_one_does_not()
+    {
+        StartMail();
+        _recorder.ProviderRecognised(Proposal("anna@gmail.com"));
+        var mailbox = Guid.NewGuid();
+        _recorder.MailboxSaved(mailbox);
+
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(SourceConnectionTestKind.ServerUnreachable));
+        _store.Read(run => run!.PendingFallback).ShouldBeNull();
+
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(UnknownTestKind));
+        _store.Read(run => run!.PendingFallback).ShouldBe(SetupFallbackReason.MissingExplanation);
     }
 
     [Test]
@@ -442,7 +574,7 @@ public class SetupPlaybookRecorderTests
     {
         _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(SourceKind.Signal)));
 
-        _recorder.LinkStarted(StartLinkResult.HelperUnavailable);
+        _recorder.LinkStarted(StartLinkResult.HelperUnavailable, null);
 
         StepId().ShouldBe("start");
         _store.Read(run => run!.LastErrorCode).ShouldBe("StartLinkResult.HelperUnavailable");
@@ -453,11 +585,106 @@ public class SetupPlaybookRecorderTests
     {
         StartMail();
 
-        _recorder.LinkStarted(StartLinkResult.HelperUnavailable);
+        _recorder.LinkStarted(StartLinkResult.HelperUnavailable, null);
         _recorder.LinkPolled(Guid.NewGuid(), LinkPhase.Failed, LinkFailureReason.Expired);
         _recorder.LinkPolled(Guid.NewGuid(), LinkPhase.Done, null);
 
         StepId().ShouldBe("address");
         _store.Read(run => run!.LastErrorCode).ShouldBeNull();
+    }
+
+    private void EveryFailureIsExplained()
+    {
+        _store.Read(run => run!.LastErrorCode).ShouldNotBeNull();
+        _store.Read(run => SetupExplanations.Explains(run!.Playbook, run.LastErrorCode!)).ShouldBeTrue();
+        _store.Read(run => run!.PendingFallback).ShouldNotBe(SetupFallbackReason.MissingExplanation);
+    }
+
+    [Test]
+    public void Every_result_of_a_connection_test_the_recorder_counts_has_an_explanation(
+        [Values] SourceConnectionTestKind kind)
+    {
+        if (kind == SourceConnectionTestKind.Connected)
+        {
+            return;
+        }
+
+        StartMail();
+        var mailbox = Guid.NewGuid();
+        _recorder.MailboxSaved(mailbox);
+
+        _recorder.ConnectionTested(mailbox, SourceConnectionTestResult.Failure(kind));
+
+        EveryFailureIsExplained();
+    }
+
+    [Test]
+    public void Every_refused_start_of_the_microsoft_sign_in_has_an_explanation([Values] StartMicrosoftSignInResult result)
+    {
+        if (result == StartMicrosoftSignInResult.Started)
+        {
+            return;
+        }
+
+        StartMail();
+
+        _recorder.MicrosoftStarted(result, null);
+
+        EveryFailureIsExplained();
+    }
+
+    [Test]
+    public void Every_failed_end_of_the_microsoft_sign_in_has_an_explanation([Values] CompleteMicrosoftSignInResult result)
+    {
+        if (result is CompleteMicrosoftSignInResult.Completed or CompleteMicrosoftSignInResult.Pending)
+        {
+            return;
+        }
+
+        StartMail();
+        _recorder.MicrosoftStarted(StartMicrosoftSignInResult.Started, SignIn);
+
+        _recorder.MicrosoftCompleted(SignIn, result);
+
+        EveryFailureIsExplained();
+    }
+
+    [Test]
+    public void Every_refused_start_of_a_link_has_an_explanation(
+        [Values] StartLinkResult result, [Values(SourceKind.WhatsApp, SourceKind.Signal)] SourceKind kind)
+    {
+        if (result == StartLinkResult.Started)
+        {
+            return;
+        }
+
+        _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(kind)));
+
+        _recorder.LinkStarted(result, null);
+
+        EveryFailureIsExplained();
+    }
+
+    [Test]
+    public void Every_failed_link_has_an_explanation(
+        [Values] LinkFailureReason reason, [Values(SourceKind.WhatsApp, SourceKind.Signal)] SourceKind kind)
+    {
+        _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(kind)));
+        _recorder.LinkStarted(StartLinkResult.Started, Link);
+
+        _recorder.LinkPolled(Link, LinkPhase.Failed, reason);
+
+        EveryFailureIsExplained();
+    }
+
+    [Test]
+    public void A_failed_link_without_a_reason_has_an_explanation()
+    {
+        _store.Start(new SetupPlaybookRun(Catalogue.DefaultOf(SourceKind.WhatsApp)));
+        _recorder.LinkStarted(StartLinkResult.Started, Link);
+
+        _recorder.LinkPolled(Link, LinkPhase.Failed, null);
+
+        EveryFailureIsExplained();
     }
 }
