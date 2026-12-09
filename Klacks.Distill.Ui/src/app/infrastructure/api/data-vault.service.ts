@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * HTTP client of the owner's channel vault routes: the overview (status and paired browsers), a new pairing code, disconnecting a
- * browser and deleting the vault. Nothing secret passes here except the pairing code, which is only in the answer of the create call
+ * HTTP client of the owner's channel vault routes: the overview (status and paired browsers), the packed browser extension (a zip),
+ * a new pairing code, disconnecting a browser and deleting the vault. Nothing secret passes here except the pairing code, which is only in the answer of the create call
  * and never in an address. The guard header comes from the interceptor; the fresh sign-in a pairing code or a deletion needs is
  * asked by the fresh-sign-in interceptor. Nothing is repeated: a repeated create would replace the code the owner just saw.
  * @param id - The id of the browser to disconnect
@@ -20,6 +20,10 @@ export class DataVaultService {
 
   overview(): Observable<VaultOverview> {
     return this.http.get<VaultOverview>(ApiRoutes.VAULT);
+  }
+
+  downloadExtension(): Observable<Blob> {
+    return this.http.get(ApiRoutes.VAULT_EXTENSION, { responseType: 'blob' });
   }
 
   createPairingCode(): Observable<VaultPairingCode> {

@@ -87,6 +87,7 @@ export const ApiRoutes = {
   SETUP_PLAYBOOK_PROVIDER: '/api/setup-playbook/run/provider',
   VAULT: '/api/vault',
   VAULT_PAIRING_CODE: '/api/vault/pairing-code',
+  VAULT_EXTENSION: '/api/vault/extension',
 } as const;
 
 export const ANONYMOUS_SESSION_ROUTES: readonly string[] = [

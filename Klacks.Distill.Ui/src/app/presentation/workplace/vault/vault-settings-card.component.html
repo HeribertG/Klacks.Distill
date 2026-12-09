@@ -39,8 +39,21 @@
     <app-explanation
       explanationId="vault-extension"
       [title]="'vault.extension-title' | translate"
-      [text]="'vault.extension' | translate: extensionParams"
+      [text]="'vault.extension' | translate"
     />
+    <div class="extension-download">
+      <button
+        appIconCommand
+        type="button"
+        id="vault-extension-download"
+        [label]="'vault.download.button' | translate"
+        [disabled]="busy()"
+        (click)="downloadExtension()"
+      >
+        <fa-icon [icon]="icons.download" aria-hidden="true" />
+      </button>
+      <span class="extension-download-hint">{{ 'vault.download.hint' | translate }}</span>
+    </div>
 
     <div class="load-state" role="status" aria-live="polite">
       @if (page.loading() && !page.answered()) {

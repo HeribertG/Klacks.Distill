@@ -25,6 +25,7 @@ import { VaultSettingsCardComponent } from './vault-settings-card.component';
 const VAULT_URL = '/api/vault';
 const PAIRING_CODE_URL = '/api/vault/pairing-code';
 const DEVICE_URL = '/api/vault/devices/device-1';
+const EXTENSION_URL = '/api/vault/extension';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const CREATED = { status: 201, statusText: 'Created' };
 const NOW = '2026-12-08T10:00:00Z';
@@ -120,9 +121,43 @@ describe('VaultSettingsCardComponent', () => {
 
       expect(textOf(field('vault-intro'))).toContain('browser extension "Distill Channel Vault"');
       expect(textOf(field('vault-intro'))).toContain('If you forget the vault password, the vault is lost');
-      expect(textOf(field('vault-extension'))).toContain('https://github.com/HeribertG/Klacks.Distill');
-      expect(textOf(field('vault-extension'))).toContain('Klacks.Distill.Extension');
-      expect(textOf(field('vault-extension'))).toContain('dist');
+      expect(textOf(field('vault-extension'))).toContain('chrome://extensions');
+      expect(textOf(field('vault-extension'))).toContain('Load unpacked');
+      expect(textOf(field('vault-extension'))).toContain('not the search field');
+      expect(textOf(field('vault-extension'))).toContain('puzzle');
+      expect(textOf(field('vault-extension'))).not.toContain('npm');
+    });
+
+    it('downloads the packed extension from its icon and saves it under its file name', async () => {
+      await create();
+      const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:vault-extension');
+      const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        expect(this.download).toBe('distill-vault-extension.zip');
+        expect(this.href).toBe('blob:vault-extension');
+      });
+
+      expect(field('vault-extension-download').getAttribute('title')).toBe('Download the extension (ZIP)');
+      field('vault-extension-download').click();
+      await settle(fixture);
+      http.expectOne({ method: 'GET', url: EXTENSION_URL }).flush(new Blob(['PK'], { type: 'application/zip' }));
+      await settle(fixture);
+
+      expect(created).toHaveBeenCalledOnce();
+      expect(clicked).toHaveBeenCalledOnce();
+      expect(revoked).toHaveBeenCalledWith('blob:vault-extension');
+      expect(field('vault-error').textContent?.trim()).toBe('');
+    });
+
+    it('says so when this installation has no packed extension', async () => {
+      await create();
+
+      field('vault-extension-download').click();
+      await settle(fixture);
+      http.expectOne({ method: 'GET', url: EXTENSION_URL }).flush(new Blob(), { status: 404, statusText: 'Not Found' });
+      await settle(fixture);
+
+      expect(textOf(field('vault-error'))).toContain('This installation has no extension package');
     });
 
     it('shows every command as an icon with a tooltip and no text', async () => {

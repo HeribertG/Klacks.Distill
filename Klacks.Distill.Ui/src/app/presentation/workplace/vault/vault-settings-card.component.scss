@@ -23,6 +23,17 @@
   @include page.settings-card-body;
 }
 
+.extension-download {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.extension-download-hint {
+  color: var(--colorLabel);
+}
+
 .status {
   margin: 0 0 12px;
   color: var(--colorLabel);

@@ -1,8 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Card "Channel vault" of the settings page: what the vault is (and that a forgotten vault password loses it), where the browser
- * extension comes from, the status (set up or not, how many logins are stored), the icon that creates a one-time pairing code, the
+ * Card "Channel vault" of the settings page: what the vault is (and that a forgotten vault password loses it), how to install the
+ * browser extension, an icon that downloads the packed extension of this installation as a zip (saved through a temporary object
+ * address that is revoked at once; a missing package is said in the error line), the status (set up or not, how many logins are stored), the icon that creates a one-time pairing code, the
  * list of paired browsers with an icon to disconnect an active one after a question, and an icon that deletes the vault after a
  * question. The pairing code lives only in one signal of this card, as the text of one element beside the address of Distill and the
  * time it stops working; it is set to null when that time passes, when a newer code replaces it and when the card is destroyed, and
@@ -23,7 +24,7 @@ import { finalize } from 'rxjs';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { WriteResult } from '../../../application/shared/write-result.interface';
 import { VaultSettingsPageService } from '../../../application/vault/vault-settings-page.service';
-import { SOURCE_CODE_URL } from '../../../domain/constants/source-code.constants';
+import { VAULT_EXTENSION_FILE_NAME } from '../../../domain/constants/vault.constants';
 import { formatShortTimestamp, formatTime, parseTimestamp } from '../../../domain/helpers/date-format.helper';
 import { VaultDeviceSummary } from '../../../domain/models/vault/vault-device-summary.interface';
 import { VaultPairingCode } from '../../../domain/models/vault/vault-pairing-code.interface';
@@ -63,8 +64,8 @@ export class VaultSettingsCardComponent implements OnInit {
   private readonly language = inject(LanguageService).language;
 
   protected readonly icons = VAULT_ICONS;
-  protected readonly address = inject(DOCUMENT).location.origin;
-  protected readonly extensionParams = { url: SOURCE_CODE_URL };
+  private readonly document = inject(DOCUMENT);
+  protected readonly address = this.document.location.origin;
   protected readonly pairTone = computed<IconCommandTone>(() =>
     this.page.answered() && this.page.overview()?.devices.every((device) => device.revokedUtc !== null) === true ? 'attention' : 'default',
   );
@@ -89,6 +90,26 @@ export class VaultSettingsCardComponent implements OnInit {
 
   protected expiresAt(code: VaultPairingCode): string {
     return formatTime(code.expiresUtc, this.language());
+  }
+
+  protected downloadExtension(): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.page
+      .downloadExtension()
+      .pipe(
+        finalize(() => this.busy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        if (result.sessionEnded) return;
+        if (result.file === null) {
+          this.errorKey.set(result.errorKey);
+          return;
+        }
+        this.save(result.file);
+      });
   }
 
   protected createCode(): void {
@@ -149,6 +170,15 @@ export class VaultSettingsCardComponent implements OnInit {
       () => this.sendDelete(),
       () => this.busy.set(false),
     );
+  }
+
+  private save(file: Blob): void {
+    const url = URL.createObjectURL(file);
+    const link = this.document.createElement('a');
+    link.href = url;
+    link.download = VAULT_EXTENSION_FILE_NAME;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   private showCode(code: VaultPairingCode): void {

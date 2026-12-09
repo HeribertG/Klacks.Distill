@@ -3,4 +3,5 @@
 export const VaultErrorKeys = {
   INVALID: 'vault.error.invalid',
   NOT_FOUND: 'vault.error.not-found',
+  EXTENSION_MISSING: 'vault.download.missing',
 } as const;

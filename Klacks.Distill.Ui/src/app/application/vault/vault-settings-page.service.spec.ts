@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { VAULT_PAIRING_CODE, emptyVaultOverview, vaultDeviceOf, vaultOverviewOf, vaultPairingCodeOf } from '../../testing/vault.testing';
 import { WriteResult } from '../shared/write-result.interface';
+import { VaultExtensionDownloadResult } from './vault-extension-download-result.interface';
 import { VaultPairingCodeResult } from './vault-pairing-code-result.interface';
 import { VaultSettingsPageService } from './vault-settings-page.service';
 
@@ -12,6 +13,7 @@ const VAULT_URL = '/api/vault';
 const PAIRING_CODE_URL = '/api/vault/pairing-code';
 const DEVICE_URL = '/api/vault/devices/device-1';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
+const EXTENSION_URL = '/api/vault/extension';
 
 describe('VaultSettingsPageService', () => {
   let http: HttpTestingController;
@@ -142,5 +144,29 @@ describe('VaultSettingsPageService', () => {
     expect(refused).toEqual({ errorKey: 'errors.generic', sessionEnded: false });
     expect(ended).toEqual({ errorKey: null, sessionEnded: true });
     http.expectNone({ method: 'GET', url: VAULT_URL });
+  });
+
+  it('downloads the packed extension as a blob', () => {
+    let result: VaultExtensionDownloadResult | null = null;
+    const zip = new Blob(['PK'], { type: 'application/zip' });
+
+    service.downloadExtension().subscribe((value) => (result = value));
+    http.expectOne({ method: 'GET', url: EXTENSION_URL }).flush(zip);
+
+    expect((result as VaultExtensionDownloadResult | null)?.file).toBeInstanceOf(Blob);
+    expect((result as VaultExtensionDownloadResult | null)?.errorKey).toBeNull();
+  });
+
+  it('says that this installation has no packed extension on a 404, and that the session ended on a 401', () => {
+    let missing: VaultExtensionDownloadResult | null = null;
+    let ended: VaultExtensionDownloadResult | null = null;
+
+    service.downloadExtension().subscribe((value) => (missing = value));
+    http.expectOne({ method: 'GET', url: EXTENSION_URL }).flush(new Blob(), { status: 404, statusText: 'Not Found' });
+    service.downloadExtension().subscribe((value) => (ended = value));
+    http.expectOne({ method: 'GET', url: EXTENSION_URL }).flush(new Blob(), { status: 401, statusText: 'Unauthorized' });
+
+    expect(missing).toEqual({ file: null, errorKey: 'vault.download.missing', sessionEnded: false });
+    expect(ended).toEqual({ file: null, errorKey: null, sessionEnded: true });
   });
 });
