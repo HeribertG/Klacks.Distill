@@ -185,6 +185,55 @@ describe('DeviceCodeDialogComponent', () => {
       });
     });
 
+    it('copies the code and opens Microsoft page in a new tab with one click on "Copy code and open Microsoft"', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      await withClipboard({ writeText }, async () => {
+        await startNew();
+        const both = el<HTMLAnchorElement>('#device-code-copy-and-open');
+        let opened = false;
+        both.addEventListener('click', (event) => {
+          opened = !event.defaultPrevented;
+          event.preventDefault();
+        });
+
+        both.click();
+        await flushPromises();
+
+        expect(textOf(both)).toBe('Copy code and open Microsoft (opens in a new tab)');
+        expect(both.getAttribute('href')).toBe('https://microsoft.com/devicelogin');
+        expect(both.getAttribute('target')).toBe('_blank');
+        expect(both.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(opened).toBe(true);
+        expect(writeText).toHaveBeenCalledWith('ABCD-EFGH');
+        expect(textOf(el('#device-code-copy'))).toBe('Copied');
+        expect(el('#device-code-link')).not.toBeNull();
+      });
+    });
+
+    it('still opens the page when the clipboard refuses, and says how to copy by hand', async () => {
+      await withClipboard({ writeText: () => Promise.reject(new Error('denied')) }, async () => {
+        await startNew();
+        const both = el<HTMLAnchorElement>('#device-code-copy-and-open');
+        let opened = false;
+        both.addEventListener('click', (event) => {
+          opened = !event.defaultPrevented;
+          event.preventDefault();
+        });
+
+        both.click();
+        await flushPromises();
+
+        expect(opened).toBe(true);
+        expect(textOf(el('.copy-failed'))).toContain('copy it by hand');
+      });
+    });
+
+    it('hints to type the address on Microsoft page instead of picking it from the account list', async () => {
+      await startNew();
+
+      expect(textOf(el('.picker-hint'))).toContain('type the address');
+    });
+
     it('says how to copy by hand when the clipboard refuses, and never says "Copied"', async () => {
       await withClipboard({ writeText: () => Promise.reject(new Error('denied')) }, async () => {
         await startNew();

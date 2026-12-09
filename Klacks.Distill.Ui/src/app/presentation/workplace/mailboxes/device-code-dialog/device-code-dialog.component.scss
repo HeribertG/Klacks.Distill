@@ -1,10 +1,14 @@
 @use "../../../../../assets/standard-styles/standard-modal.scss";
 
+.copy-and-open {
+  margin-block-end: 12px;
+}
+
 .steps {
   padding-inline-start: 1.25rem;
 
   li {
-    margin-bottom: 12px;
+    margin-block-end: 12px;
   }
 }
 

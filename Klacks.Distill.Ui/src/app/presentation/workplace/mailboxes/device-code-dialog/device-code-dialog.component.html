@@ -12,6 +12,17 @@
   }
   @if (signIn.started(); as started) {
     @if (showCode()) {
+      @if (verificationLink(); as link) {
+        <a
+          class="btn save-btn copy-and-open"
+          id="device-code-copy-and-open"
+          [href]="link"
+          target="_blank"
+          rel="noopener noreferrer"
+          (click)="copyCode()"
+          >{{ 'device-code.copy-and-open' | translate }}<span class="visually-hidden"> {{ 'device-code.new-tab' | translate }}</span></a
+        >
+      }
       <ol class="steps">
         <li>
           {{ 'device-code.step.open' | translate }}
@@ -38,6 +49,7 @@
       </ol>
       <p class="hint valid-until">{{ 'device-code.valid-until' | translate: { time: (started.expiresUtc | timeOfDay: language()) } }}</p>
       <p class="hint abandon-hint">{{ 'device-code.abandon-hint' | translate }}</p>
+      <p class="hint picker-hint" role="note">{{ 'device-code.picker-hint' | translate }}</p>
       @if (openLinks()) {
         <app-explanation
           explanationId="device-code-open-links-redirect-hint"

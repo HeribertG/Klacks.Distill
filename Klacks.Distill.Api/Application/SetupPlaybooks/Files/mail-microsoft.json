@@ -80,10 +80,10 @@
         "it": "Inserisci il codice presso Microsoft"
       },
       "text": {
-        "de": "Öffne den Link, gib den Code ein, melde dich bei Microsoft an und stimme zu. Distill wartet so lange und merkt selbst, wenn du fertig bist.",
-        "en": "Open the link, enter the code, sign in at Microsoft and agree. Distill waits meanwhile and notices by itself when you are done.",
-        "fr": "Ouvrez le lien, saisissez le code, connectez-vous à Microsoft et acceptez. Distill attend pendant ce temps et remarque de lui-même quand vous avez terminé.",
-        "it": "Apri il link, inserisci il codice, accedi a Microsoft e acconsenti. Distill intanto attende e si accorge da solo quando hai finito."
+        "de": "Öffne den Link, gib den Code ein, melde dich bei Microsoft an und stimme zu. Tipp deine Adresse dort selbst ein: Wählst du sie aus der Kontoauswahl von Microsoft, kann «Ihre Anforderung kann nicht abgeschlossen werden» kommen. Distill wartet so lange und merkt selbst, wenn du fertig bist.",
+        "en": "Open the link, enter the code, sign in at Microsoft and agree. Type your address there yourself: picking it from Microsoft's account list can end in a message that your request cannot be completed. Distill waits meanwhile and notices by itself when you are done.",
+        "fr": "Ouvrez le lien, saisissez le code, connectez-vous à Microsoft et acceptez. Saisissez-y vous-même votre adresse : si vous la choisissez dans la liste des comptes de Microsoft, un message peut indiquer que votre demande ne peut pas aboutir. Distill attend pendant ce temps et remarque de lui-même quand vous avez terminé.",
+        "it": "Apri il link, inserisci il codice, accedi a Microsoft e acconsenti. Digita tu lì il tuo indirizzo: se lo scegli dall'elenco degli account di Microsoft, può comparire un messaggio che la richiesta non può essere completata. Distill intanto attende e si accorge da solo quando hai finito."
       },
       "why": {
         "de": "Der Code verbindet deine Anmeldung bei Microsoft mit genau diesem Distill. Er gilt nur kurze Zeit.",

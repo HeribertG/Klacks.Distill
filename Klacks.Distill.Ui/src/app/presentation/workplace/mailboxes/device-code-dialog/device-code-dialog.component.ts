@@ -3,7 +3,10 @@
 /**
  * Dialog of the Microsoft sign-in by code: shows the code large and selectable with a copy button (a refused copy is
  * said, never reported as copied), Microsoft's page as a link only when it is an https address on a Microsoft sign-in
- * domain (anything else as plain text with a warning), the validity, and the status in a live region. It closes with the
+ * domain (anything else as plain text with a warning), the validity, and the status in a live region. For such a link it
+ * also offers "Code kopieren und Microsoft öffnen": one click copies the code and opens the page in a new tab (a link, so the
+ * browser opens it in the same gesture; Microsoft's answer has no address with the code filled in). A hint says to type the
+ * address on Microsoft's page rather than pick it from Microsoft's account list, which can fail there. It closes with the
  * result once Microsoft confirmed; in the open-links mode (the extra permission for "Open in Outlook" of an existing mailbox) it
  * explains that permission and the known first-pass message of Microsoft's page, and asks only for that permission; when the mailbox could not be checked it says so and offers the connection test.
  * Closing while waiting abandons the sign-in (the code simply runs out); while a question to the API is open, closing waits
