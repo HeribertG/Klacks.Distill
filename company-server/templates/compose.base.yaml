@@ -24,6 +24,7 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
+    pids_limit: 256
     security_opt: ["no-new-privileges:true"]
     networks:
       edge: {}
@@ -43,11 +44,12 @@ services:
     tmpfs: [/tmp, /var/run/postgresql]
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    pids_limit: 512
     security_opt: ["no-new-privileges:true"]
     networks:
       postgres_admin: {}
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 10s
 
   distill-stt:
@@ -63,6 +65,7 @@ services:
       - stt_models:/models
       - ${DISTILL_COMPANY_ETC:?}/stt/clients:/run/distill-stt:ro
     mem_limit: ${DISTILL_STT_MEMORY:-3g}
+    pids_limit: 256
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

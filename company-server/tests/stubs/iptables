@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+# Stub of iptables: records the call; "-C" (is the hook there?) answers yes only with STUB_IPTABLES_HOOKED=1; "-N" of an existing chain
+# is not modelled (always succeeds).
+set -euo pipefail
+echo "iptables $*" >> "$STUB_CALLS"
+case " $* " in
+  *" -C "*) [[ -n "${STUB_IPTABLES_HOOKED:-}" ]] ;;
+  *) ;;
+esac

@@ -25,6 +25,7 @@ services:
       - ${DISTILL_COMPANY_ETC:?}/instances/@@NAME@@/secrets:/run/distill-secrets:ro
       - ${DISTILL_COMPANY_ETC:?}/instances/@@NAME@@/keyring:/run/distill-keyring:ro
     mem_limit: ${DISTILL_API_MEMORY:-2g}
+    pids_limit: 512
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
