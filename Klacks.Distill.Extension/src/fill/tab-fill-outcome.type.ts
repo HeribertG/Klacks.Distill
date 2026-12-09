@@ -2,4 +2,4 @@
 
 import type { FillOutcome } from './fill-outcome.type.js';
 
-export type TabFillOutcome = FillOutcome | 'locked';
+export type TabFillOutcome = FillOutcome | 'locked' | 'no-entry' | 'not-allowed';

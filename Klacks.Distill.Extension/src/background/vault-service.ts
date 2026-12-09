@@ -8,7 +8,9 @@
  * encrypted or uploaded, and after every answer of the server the unlocked key is read again and must still be the same. Attempts to
  * unlock or to change the password run one at a time, so each wrong password is counted before the next attempt is looked at. A stored
  * password stays with its login address and sites: an empty password field keeps it only while both are unchanged. A refused device
- * token marks the pairing as refused. Answers carry fixed words, never a secret.
+ * token marks the pairing as refused. Answers carry fixed words, never a secret. When "fill this tab" finds no login for a page, the
+ * reason goes to the service worker console: the vault could not be opened (with its refusal word), or how many entries there are,
+ * how many could be read and their login origins, never a user name or a password.
  * @param chromeApi - The extension API (injected for tests)
  * @param lock - Keeps the unlocked vault key in session storage
  * @param backoff - Slows down wrong vault passwords
@@ -42,6 +44,7 @@ import {
 import type { PageCommandAnswer } from '../shared/page-command-answer.interface.js';
 import type { VaultStatus } from '../shared/vault-status.interface.js';
 import { VAULT_SERVICE_KEYS } from '../shared/vault-service-keys.js';
+import { logFillReason } from './fill-log.js';
 import type { LockController } from './lock-controller.js';
 import type { OpenVault } from './open-vault.interface.js';
 import type { SecretLookup } from './secret-lookup.type.js';
@@ -53,6 +56,10 @@ const CONTENT_SCRIPT_ID = 'distill-page';
 const CONTENT_SCRIPT_FILE = 'content/distill-page.js';
 const CONTENT_SCRIPT_RUN_AT = 'document_idle';
 const NO_PASSWORD = '';
+const VAULT_NOT_OPEN = 'vault-not-open';
+const NO_ENTRY_FOR_ORIGIN = 'no-entry';
+const ORIGIN_SEPARATOR = ', ';
+const NONE = '-';
 const NOT_STORED = 0;
 const OK: PageCommandAnswer = { ok: true };
 const SECRET_LOCKED: SecretLookup = { status: 'locked' };
@@ -60,6 +67,10 @@ const SECRET_REFUSED: SecretLookup = { status: 'refused' };
 
 function fail(error: string): PageCommandAnswer {
   return { ok: false, error };
+}
+
+function describeEntries(count: number, readableOrigins: readonly string[]): string {
+  return `entries ${count}, readable ${readableOrigins.length}, login origins ${readableOrigins.join(ORIGIN_SEPARATOR) || NONE}`;
 }
 
 function isStale(session: UnlockedSession, view: DeviceVaultView): boolean {
@@ -362,14 +373,22 @@ export class VaultService {
   async findEntryByOrigin(origin: string): Promise<string | null> {
     try {
       const opened = await this.openVault();
-      if (typeof opened === 'string') return null;
+      if (typeof opened === 'string') {
+        logFillReason(VAULT_NOT_OPEN, origin, opened);
+        return null;
+      }
+      const readableOrigins: string[] = [];
       for (const entry of opened.view.entries) {
         const secret = await this.decrypt(opened, entry);
-        if (secret !== null && toServiceOrigin(secret.loginUrl) === origin) return entry.id;
+        const entryOrigin = secret === null ? null : toServiceOrigin(secret.loginUrl);
+        if (entryOrigin === origin) return entry.id;
+        if (entryOrigin !== null) readableOrigins.push(entryOrigin);
       }
+      logFillReason(NO_ENTRY_FOR_ORIGIN, origin, describeEntries(opened.view.entries.length, readableOrigins));
       return null;
     } catch (error) {
-      await this.refusal(error);
+      const refusal = await this.refusal(error);
+      logFillReason(VAULT_NOT_OPEN, origin, refusal.error);
       return null;
     }
   }

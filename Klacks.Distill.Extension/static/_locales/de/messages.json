@@ -331,5 +331,20 @@
   },
   "lockedDone": {
     "message": "Tresor gesperrt."
+  },
+  "fillNoEntry": {
+    "message": "Nicht ausgefüllt: Für diese Seite ist keine Anmeldung gespeichert. Prüfe in der Verwaltung die Login-Adresse des Dienstes."
+  },
+  "fillWrongAddress": {
+    "message": "Nicht ausgefüllt: Die Seite liegt nicht auf der Adresse der gespeicherten Anmeldung."
+  },
+  "fillNoForm": {
+    "message": "Nicht ausgefüllt: Auf dieser Seite wurde kein Anmeldeformular gefunden."
+  },
+  "fillForeignForm": {
+    "message": "Nicht ausgefüllt: Das Formular würde die Anmeldung an eine andere Adresse schicken."
+  },
+  "fillNotAllowed": {
+    "message": "Nicht ausgefüllt: Der Browser hat der Erweiterung den Zugriff auf diese Seite nicht erlaubt. Speichere die Anmeldung in der Verwaltung einmal neu und erlaube den Zugriff."
   }
 }

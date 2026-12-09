@@ -367,12 +367,12 @@ describe('fill coordinator: fill this tab', () => {
     expect(pendingInStorage()).toBeUndefined();
   });
 
-  it('9b. injects nothing on a page without an entry and shows the refused sign', async () => {
-    expect(await fills.fillActiveTab({ id: 7, url: 'https://evil.example/' }, findEntry)).toBe('refused');
-    expect(await fills.fillActiveTab({ id: 7, url: `${HELP_ORIGIN}/article/1` }, findEntry)).toBe('refused');
-    expect(await fills.fillActiveTab({ id: 7, url: 'http://www.instagram.com/accounts/login/' }, findEntry)).toBe('refused');
-    expect(await fills.fillActiveTab({ id: 7, url: 'chrome://extensions/' }, findEntry)).toBe('refused');
-    expect(await fills.fillActiveTab({ id: 7 }, findEntry)).toBe('refused');
+  it('9b. injects nothing on a page without an entry, says so and shows the refused sign', async () => {
+    expect(await fills.fillActiveTab({ id: 7, url: 'https://evil.example/' }, findEntry)).toBe('no-entry');
+    expect(await fills.fillActiveTab({ id: 7, url: `${HELP_ORIGIN}/article/1` }, findEntry)).toBe('no-entry');
+    expect(await fills.fillActiveTab({ id: 7, url: 'http://www.instagram.com/accounts/login/' }, findEntry)).toBe('no-entry');
+    expect(await fills.fillActiveTab({ id: 7, url: 'chrome://extensions/' }, findEntry)).toBe('no-entry');
+    expect(await fills.fillActiveTab({ id: 7 }, findEntry)).toBe('no-entry');
     expect(fake.scripting.executed).toEqual([]);
     expect(fake.action.textOf(7)).toBe('×');
   });
@@ -393,5 +393,43 @@ describe('fill coordinator: fill this tab', () => {
   it('treats an unexpected answer of the page as no fill', async () => {
     fake.scripting.results.push({ outcome: 'filled' });
     expect(await fills.fillActiveTab({ id: 7, url: LOGIN_URL }, findEntry)).toBe('no-form');
+  });
+
+  it('says that the browser did not allow the injection, with the sign for a missing permission', async () => {
+    fake.scripting.results.push(new Error('Cannot access contents of the page.'));
+    expect(await fills.fillActiveTab({ id: 7, url: LOGIN_URL }, findEntry)).toBe('not-allowed');
+    expect(fake.action.textOf(7)).toBe('!');
+  });
+
+  it('says that the page is not on the address of the stored login when the entry belongs to another origin', async () => {
+    loadSecret.mockResolvedValueOnce({ ...secret, loginUrl: 'https://www.instagram.example/accounts/login/' });
+    expect(await fills.fillActiveTab({ id: 7, url: LOGIN_URL }, findEntry)).toBe('wrong-address');
+    expect(fake.scripting.executed).toEqual([]);
+    expect(fake.action.textOf(7)).toBe('×');
+  });
+
+  it('passes on the in-page answer that the page left the expected address', async () => {
+    fake.scripting.results.push('wrong-address');
+    expect(await fills.fillActiveTab({ id: 7, url: LOGIN_URL }, findEntry)).toBe('wrong-address');
+  });
+
+  it('writes the reason of every outcome to the service worker console, never a user name or password', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    fake.scripting.results.push('no-form', new Error('Cannot access contents of the page.'));
+    await fills.fillActiveTab({ id: 7, url: 'https://evil.example/' }, findEntry);
+    await fills.fillActiveTab({ id: 7, url: LOGIN_URL }, findEntry);
+    await fills.fillActiveTab({ id: 7, url: LOGIN_URL }, findEntry);
+    const logged = info.mock.calls.map((call) => call.join(' '));
+    expect(logged[0]).toContain('no-entry');
+    expect(logged[0]).toContain('https://evil.example');
+    expect(logged[1]).toContain('no-form');
+    expect(logged[1]).toContain(LOGIN_ORIGIN);
+    expect(logged.some((line) => line.includes('not-allowed') && line.includes('Cannot access contents of the page.'))).toBe(true);
+    expect(logged.at(-1)).toContain('not-allowed');
+    for (const line of logged) {
+      expect(line).not.toContain(secret.username);
+      expect(line).not.toContain(secret.password);
+    }
+    info.mockRestore();
   });
 });

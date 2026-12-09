@@ -75,11 +75,16 @@ export const ERROR_TEXT_KEYS: Readonly<Record<string, string>> = {
   ServiceKeyTaken: 'errorServiceTaken',
 };
 
-const REFUSED_OUTCOME_TEXT_KEY = 'badgeRefused';
-const OUTCOME_TEXT_KEYS: Readonly<Record<string, string>> = {
+export const REFUSED_OUTCOME_TEXT_KEY = 'badgeRefused';
+export const OUTCOME_TEXT_KEYS: Readonly<Record<string, string>> = {
   filled: 'badgeFilled',
   'username-only': 'badgeFilled',
   locked: 'badgeLocked',
+  'no-entry': 'fillNoEntry',
+  'wrong-address': 'fillWrongAddress',
+  'no-form': 'fillNoForm',
+  refused: 'fillForeignForm',
+  'not-allowed': 'fillNotAllowed',
 };
 
 export function outcomeTextKey(outcome: string | undefined): string {

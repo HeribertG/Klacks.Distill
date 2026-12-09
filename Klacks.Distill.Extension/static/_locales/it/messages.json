@@ -331,5 +331,20 @@
   },
   "lockedDone": {
     "message": "Cassaforte bloccata."
+  },
+  "fillNoEntry": {
+    "message": "Non compilato: per questo sito non è salvato alcun accesso. Controlla l'indirizzo di accesso del servizio nella pagina di gestione."
+  },
+  "fillWrongAddress": {
+    "message": "Non compilato: la pagina non si trova all'indirizzo dell'accesso salvato."
+  },
+  "fillNoForm": {
+    "message": "Non compilato: in questa pagina non è stato trovato alcun modulo di accesso."
+  },
+  "fillForeignForm": {
+    "message": "Non compilato: il modulo invierebbe l'accesso a un altro indirizzo."
+  },
+  "fillNotAllowed": {
+    "message": "Non compilato: il browser non ha consentito all'estensione di accedere a questa pagina. Salva di nuovo l'accesso nella pagina di gestione e consenti l'accesso."
   }
 }

@@ -110,7 +110,11 @@ describe('popup', () => {
     [{ ok: true, outcome: 'filled' }, 'badgeFilled'],
     [{ ok: true, outcome: 'username-only' }, 'badgeFilled'],
     [{ ok: false, outcome: 'locked' }, 'badgeLocked'],
-    [{ ok: false, outcome: 'refused' }, 'badgeRefused'],
+    [{ ok: false, outcome: 'refused' }, 'fillForeignForm'],
+    [{ ok: false, outcome: 'no-entry' }, 'fillNoEntry'],
+    [{ ok: false, outcome: 'wrong-address' }, 'fillWrongAddress'],
+    [{ ok: false, outcome: 'no-form' }, 'fillNoForm'],
+    [{ ok: false, outcome: 'not-allowed' }, 'fillNotAllowed'],
     [{ ok: false, outcome: 'constructor' }, 'badgeRefused'],
     [{ ok: false }, 'badgeRefused'],
   ])('says what filling the current tab led to: %j as %s', async (answer, text) => {
@@ -123,7 +127,7 @@ describe('popup', () => {
 
   it('locks, fills the current tab and opens the manage page from its icons', async () => {
     state = 'unlocked';
-    answers['fill-active-tab'] = { ok: false, outcome: 'no-form' };
+    answers['fill-active-tab'] = { ok: false, outcome: 'unknown-outcome' };
     await loadPage('popup');
     await press('fill-tab');
     expect(sentOf('fill-active-tab')).toEqual([{ type: 'fill-active-tab' }]);

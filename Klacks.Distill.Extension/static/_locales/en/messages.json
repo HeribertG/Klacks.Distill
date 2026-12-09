@@ -331,5 +331,20 @@
   },
   "lockedDone": {
     "message": "Vault locked."
+  },
+  "fillNoEntry": {
+    "message": "Not filled: no login is stored for this site. Check the login address of the service on the manage page."
+  },
+  "fillWrongAddress": {
+    "message": "Not filled: the page is not on the address of the stored login."
+  },
+  "fillNoForm": {
+    "message": "Not filled: no login form was found on this page."
+  },
+  "fillForeignForm": {
+    "message": "Not filled: the form would send the login to another address."
+  },
+  "fillNotAllowed": {
+    "message": "Not filled: the browser did not let the extension access this page. Save the login once more on the manage page and allow the access."
   }
 }

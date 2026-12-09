@@ -6,7 +6,9 @@ import {
   FAILED_TEXT_KEY,
   MANAGE_NEXT_TEXT_KEYS,
   MANAGE_TEXT_KEYS,
+  OUTCOME_TEXT_KEYS,
   POPUP_NEXT_TEXT_KEYS,
+  REFUSED_OUTCOME_TEXT_KEY,
   SERVICE_TEXT_PREFIX,
   STATE_TEXT_KEYS,
 } from '../../src/pages/page-texts.js';
@@ -113,6 +115,8 @@ describe('translations', () => {
       ...Object.values(MANAGE_NEXT_TEXT_KEYS),
       ...Object.values(POPUP_NEXT_TEXT_KEYS),
       ...Object.values(MANAGE_TEXT_KEYS),
+      ...Object.values(OUTCOME_TEXT_KEYS),
+      REFUSED_OUTCOME_TEXT_KEY,
       ...Object.values(ERROR_TEXT_KEYS),
       FAILED_TEXT_KEY,
     ];

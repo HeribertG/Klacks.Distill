@@ -2,7 +2,7 @@
 
 /**
  * Runs inside the login page (isolated world, top frame only) and fills one login form once: it re-checks that it is the top frame
- * and that the page origin is exactly the expected one, waits up to the given time for a visible, enabled password field (or, in the
+ * and that the page origin is exactly the expected one (otherwise it answers "wrong-address"), waits up to the given time for a visible, enabled password field (or, in the
  * first step of a two-step login, a username field alone), sets the values through the native value setter and fires input and change
  * events so frameworks notice. The fill can be limited to one path, the path of the stored login address, so a form on another page
  * of the same site is never taken for the login; the path is checked again on every look. A dry run looks for the form in the same way, reports what a fill
@@ -29,7 +29,7 @@ export async function fillInPage(request: FillRequest): Promise<FillOutcome> {
   const sameDocument = '';
   const hiddenVisibility = 'hidden';
 
-  if (window.top !== window || window.location.origin !== request.expectedOrigin) return 'refused';
+  if (window.top !== window || window.location.origin !== request.expectedOrigin) return 'wrong-address';
 
   const isUsable = (input: HTMLInputElement): boolean => {
     if (input.disabled || input.readOnly || input.type === hiddenType) return false;

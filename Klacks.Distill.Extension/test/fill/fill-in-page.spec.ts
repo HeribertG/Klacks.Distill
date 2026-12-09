@@ -151,10 +151,10 @@ describe('fillInPage', () => {
     expect(input('#p').value).toBe(request.password);
   });
 
-  it('7. refuses any other origin and sets nothing', async () => {
+  it('7. refuses any other origin as the wrong address and sets nothing', async () => {
     build('<form><input id="u" type="text"><input id="p" type="password"></form>');
     for (const expectedOrigin of ['https://instagram.com', 'https://www.instagram.com.evil.example', 'http://www.instagram.com', 'https://www.instagram.com:444', '']) {
-      expect(await fillInPage({ ...request, expectedOrigin })).toBe('refused');
+      expect(await fillInPage({ ...request, expectedOrigin })).toBe('wrong-address');
     }
     expect(input('#u').value).toBe('');
     expect(input('#p').value).toBe('');
@@ -165,7 +165,7 @@ describe('fillInPage', () => {
     const original = Object.getOwnPropertyDescriptor(window, 'top');
     Object.defineProperty(window, 'top', { configurable: true, get: () => ({}) });
     try {
-      expect(await fillInPage(request)).toBe('refused');
+      expect(await fillInPage(request)).toBe('wrong-address');
     } finally {
       if (original !== undefined) Object.defineProperty(window, 'top', original);
     }

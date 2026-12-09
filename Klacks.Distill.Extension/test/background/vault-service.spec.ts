@@ -663,6 +663,21 @@ describe('vault service: secrets for a fill', () => {
     expect(await service.findEntryByOrigin('https://instagram.com')).toBeNull();
     expect(await service.findEntryByOrigin('https://evil.example')).toBeNull();
   });
+
+  it('writes to the console why no entry was found: the readable login origins, or the refusal of the vault, never a secret', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await givenUnlocked();
+    await givenEntry('instagram', LOGIN_URL);
+    server.entries.push({ id: crypto.randomUUID(), serviceKey: 'discord', version: 0, encrypted: null });
+    expect(await service.findEntryByOrigin('https://github.com')).toBeNull();
+    server.failNext = new VaultApiError('network');
+    expect(await service.findEntryByOrigin('https://github.com')).toBeNull();
+    const logged = info.mock.calls.map((call) => call.join(' '));
+    expect(logged[0]).toContain('no-entry https://github.com entries 2, readable 1, login origins https://www.instagram.com');
+    expect(logged[1]).toContain('vault-not-open https://github.com network');
+    for (const line of logged) for (const secret of [PASSWORD, draft.username, draft.password, pairing.token]) expect(line).not.toContain(secret);
+    info.mockRestore();
+  });
 });
 
 describe('vault service: a session that no longer matches the server', () => {

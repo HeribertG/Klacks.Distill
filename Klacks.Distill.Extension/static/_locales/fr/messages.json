@@ -331,5 +331,20 @@
   },
   "lockedDone": {
     "message": "Coffre verrouillé."
+  },
+  "fillNoEntry": {
+    "message": "Non rempli : aucun identifiant n'est enregistré pour ce site. Vérifiez l'adresse de connexion du service dans la page de gestion."
+  },
+  "fillWrongAddress": {
+    "message": "Non rempli : la page ne se trouve pas à l'adresse de l'identifiant enregistré."
+  },
+  "fillNoForm": {
+    "message": "Non rempli : aucun formulaire de connexion n'a été trouvé sur cette page."
+  },
+  "fillForeignForm": {
+    "message": "Non rempli : le formulaire enverrait l'identifiant à une autre adresse."
+  },
+  "fillNotAllowed": {
+    "message": "Non rempli : le navigateur n'a pas autorisé l'extension à accéder à cette page. Enregistrez une nouvelle fois l'identifiant dans la page de gestion et autorisez l'accès."
   }
 }
