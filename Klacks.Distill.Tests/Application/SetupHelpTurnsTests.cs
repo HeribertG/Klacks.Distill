@@ -103,23 +103,6 @@ public class SetupHelpTurnsTests
     }
 
     [Test]
-    public void Only_a_setup_help_turn_without_a_pending_trigger_has_nothing_to_take_and_asking_changes_nothing()
-    {
-        _turns.HasNothingToTake(setupHelp: true).ShouldBeTrue();
-        _turns.HasNothingToTake(setupHelp: false).ShouldBeFalse();
-
-        var run = new SetupPlaybookRun(Catalogue.Get(Gmail));
-        run.Signal(SetupSignalKind.AccountSaved);
-        _store.Start(run);
-        _turns.HasNothingToTake(setupHelp: true).ShouldBeTrue();
-
-        run.Fail(UnexplainedError, explained: false);
-        _turns.HasNothingToTake(setupHelp: true).ShouldBeFalse();
-        _turns.HasNothingToTake(setupHelp: false).ShouldBeFalse();
-        run.PendingFallback.ShouldBe(SetupFallbackReason.MissingExplanation);
-    }
-
-    [Test]
     public async Task A_typed_question_leaves_a_pending_trigger_where_it_is()
     {
         var run = new SetupPlaybookRun(Catalogue.Get(Gmail));

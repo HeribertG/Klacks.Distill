@@ -10,9 +10,10 @@
 /// What happens with actions (confirmation before the model, cancel, cards, the stop at a proposal) is in AssistantTurnActionSteps.
 /// A navigation the skill asked for is sent as one navigate event after the skill calls of its round.
 /// A setup-help turn (the free AI steps in where a setup playbook ends) confirms no action, needs a pending fallback of the run
-/// (else it is refused as invalid before the stream starts and before an open action card is dropped), runs with read and
-/// navigation skills only and carries Distill's brief in the volatile prompt of every round; the brief is never stored. The model
-/// is resolved first, so without a model the fallback stays pending and nothing is counted.
+/// (else it is refused as invalid before the stream starts), runs with read and navigation skills only and carries Distill's brief
+/// in the volatile prompt of every round; the brief is never stored. The model is resolved first, so without a model the fallback
+/// stays pending and nothing is counted. An open action card is dropped only when the turn really starts: a turn refused before
+/// the stream (no model, nothing to take) leaves it open.
 /// @param resolver - Gives the default model with its masking session
 /// @param history - The stored thread
 /// @param catalogue - The skills offered to the model
@@ -91,12 +92,6 @@ public sealed class AssistantTurnService(
                 return null;
             }
 
-            if (setupHelp.HasNothingToTake(request.SetupHelp))
-            {
-                return AssistantErrorCode.InvalidRequest;
-            }
-
-            var cancelled = actions.CancelOpen();
             AssistantLlm? llm;
             try
             {
@@ -124,6 +119,7 @@ public sealed class AssistantTurnService(
                 catalogue.RestrictToReadAndNavigation();
             }
 
+            var cancelled = actions.CancelOpen();
             await sink.BeginAsync(cancellationToken);
             await RunStartedAsync(message, request.Language, cancelled, llm, help.Brief, sink, cancellationToken);
             return null;

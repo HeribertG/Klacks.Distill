@@ -181,6 +181,38 @@ public class AssistantTurnServiceSetupHelpTests
     }
 
     [Test]
+    public async Task A_turn_without_a_usable_model_leaves_the_open_action_card_open()
+    {
+        var world = new ActionTestWorld();
+        var provider = new RoundScriptProvider([ToolCall(AssistantSkillNames.SetDailyTokenLimit, SwitchAiOff)], ["unused"]);
+        var harness = HarnessWithARealAction(provider, world);
+        await harness.RunAsync("Switch the AI off");
+        var pending = world.Store.Current()!.Id;
+        harness.SetupRuns.Start(StuckRun());
+        harness.NoModel();
+
+        (await harness.AskSetupHelpAsync()).ShouldBe(AssistantErrorCode.NoModel);
+        (await harness.RunAsync("And now?")).ShouldBe(AssistantErrorCode.NoModel);
+
+        world.Store.Current()!.Id.ShouldBe(pending);
+    }
+
+    [Test]
+    public async Task A_setup_help_turn_that_fails_at_the_provider_has_used_the_trigger_and_is_counted_once()
+    {
+        var provider = new RoundScriptProvider([new InvalidOperationException("provider down")]);
+        var harness = new AssistantTurnHarness(provider);
+        harness.SetupRuns.Start(StuckRun());
+
+        (await harness.AskSetupHelpAsync()).ShouldBeNull();
+
+        harness.Sink.ErrorCode.ShouldBe(nameof(AssistantErrorCode.ProviderFailed));
+        harness.SetupRuns.Read(run => run!.PendingFallback).ShouldBeNull();
+        harness.FallbackUses.Calls.Count.ShouldBe(1);
+        (await harness.AskSetupHelpAsync()).ShouldBe(AssistantErrorCode.InvalidRequest);
+    }
+
+    [Test]
     public async Task A_typed_question_during_a_run_keeps_every_skill_has_no_brief_and_leaves_the_trigger()
     {
         var provider = new RoundScriptProvider(["x"]);

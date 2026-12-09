@@ -13,7 +13,6 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// </summary>
 public static class SetupHelpBrief
 {
-    public const string Separator = "\n\n";
     public const string NoError = "none";
     private const string ErrorSeparator = ", ";
     private const string Format =

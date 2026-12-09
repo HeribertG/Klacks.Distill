@@ -16,7 +16,6 @@
 
 using System.Globalization;
 using Klacks.Distill.Api.Application.Constants;
-using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Models.Assistant;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 
@@ -37,7 +36,7 @@ internal static class AssistantPromptBuilder
         SystemPrompt = AssistantSystemPrompt.Text,
         VolatileSystemPrompt = string.Format(
                 CultureInfo.InvariantCulture, AssistantSystemPrompt.TodayFormat, today.ToString(AssistantSkillConstants.IsoDateFormat, CultureInfo.InvariantCulture))
-            + (turnContext is null ? string.Empty : SetupHelpBrief.Separator + turnContext),
+            + (turnContext is null ? string.Empty : AssistantSystemPrompt.TurnContextSeparator + turnContext),
         Message = message,
         ConversationHistory = [.. history],
         AvailableFunctions = [.. functions],

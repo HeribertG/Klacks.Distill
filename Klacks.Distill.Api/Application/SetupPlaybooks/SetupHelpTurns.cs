@@ -8,9 +8,8 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 /// <summary>
 /// What a turn of the assistant does with the run of a setup playbook before the model is asked. A setup-help turn takes the pending
 /// fallback of the run (so it is used once), gets the brief for the model and is counted with the reason of the fallback; without a
-/// pending fallback it is refused, and the turn can ask for that beforehand without changing the run, so a refused turn touches
-/// nothing else. Any other turn while a playbook is still running (not after its last step) is a question of the owner: it is counted
-/// as such and changes nothing. A counter that fails stops no turn; the log names the type of the failure only.
+/// pending fallback it is refused. Any other turn while a playbook is still running (not after its last step) is a question of the
+/// owner: it is counted as such and changes nothing. A counter that fails stops no turn; the log names the type of the failure only.
 /// </summary>
 /// <param name="store">Holds the run</param>
 /// <param name="uses">Counts the fallback uses, without content</param>
@@ -19,8 +18,6 @@ namespace Klacks.Distill.Api.Application.SetupPlaybooks;
 public sealed class SetupHelpTurns(
     SetupPlaybookRunStore store, ISetupFallbackUseRepository uses, IDistillClock clock, ILogger<SetupHelpTurns> logger)
 {
-    public bool HasNothingToTake(bool setupHelp) => setupHelp && store.Read(run => run?.PendingFallback is null);
-
     public async Task<SetupHelpPreparation> PrepareAsync(bool setupHelp, CancellationToken cancellationToken)
     {
         if (!setupHelp)

@@ -51,5 +51,7 @@ public static class AssistantSystemPrompt
 
     public const string RoundSeparator = "\n\n";
 
+    public const string TurnContextSeparator = "\n\n";
+
     public const string UnknownSkillName = "unknown_skill";
 }

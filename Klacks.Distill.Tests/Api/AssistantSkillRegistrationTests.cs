@@ -57,6 +57,18 @@ public class AssistantSkillRegistrationTests
     }
 
     [Test]
+    public async Task The_restriction_of_a_setup_help_turn_stays_in_its_scope()
+    {
+        await using var restricted = _factory.Services.CreateAsyncScope();
+        await using var other = _factory.Services.CreateAsyncScope();
+
+        restricted.ServiceProvider.GetRequiredService<AssistantSkillCatalogue>().RestrictToReadAndNavigation();
+
+        restricted.ServiceProvider.GetRequiredService<AssistantSkillCatalogue>().Functions.Count.ShouldBe(ReadSkillCount);
+        other.ServiceProvider.GetRequiredService<AssistantSkillCatalogue>().Functions.Count.ShouldBe(ReadSkillCount + ActionSkillCount);
+    }
+
+    [Test]
     public async Task The_navigation_skill_and_the_turn_share_the_navigation_state_of_the_scope()
     {
         await using var scope = _factory.Services.CreateAsyncScope();
