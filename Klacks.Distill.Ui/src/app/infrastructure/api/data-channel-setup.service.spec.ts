@@ -28,14 +28,16 @@ describe('DataChannelSetupService', () => {
     expect(result).toEqual(overview);
   });
 
-  it('claims the self-opening', () => {
+  it('claims the self-opening and says whether the page has just started', () => {
     const answer = { claimed: true, overview: channelSetupOverviewOf({ state: 'Choosing', autoOpened: true }) };
     let result: unknown = 'none';
-    service.claimAutoOpen().subscribe((value) => (result = value));
+    service.claimAutoOpen(true).subscribe((value) => (result = value));
+    service.claimAutoOpen(false).subscribe();
 
-    const request = http.expectOne({ method: 'POST', url: '/api/channel-setup/auto-open' });
-    expect(request.request.body).toBeNull();
-    request.flush(answer);
+    const atStart = http.expectOne({ method: 'POST', url: '/api/channel-setup/auto-open?atStart=true' });
+    expect(atStart.request.body).toBeNull();
+    atStart.flush(answer);
+    http.expectOne({ method: 'POST', url: '/api/channel-setup/auto-open?atStart=false' }).flush({ claimed: false, overview: null });
 
     expect(result).toEqual(answer);
   });

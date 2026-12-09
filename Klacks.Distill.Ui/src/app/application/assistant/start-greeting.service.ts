@@ -14,7 +14,9 @@
  * a user activation on this page (a click such as "Sign in" in the same view; none after a reload, and none in a browser without
  * user activation), spoken replies are on and the voice is ready (the state of the voice is waited for while it is still being asked),
  * and the audio really runs; otherwise it stays text with the play icon and never waits for a later gesture. reset (the bar goes
- * away) forgets the greeting and cancels a waiting request.
+ * away) forgets the greeting and cancels a waiting request. A welcome that names the AI as the first step is dropped (bubble and the
+ * overlay's first line) as soon as the channel guide's state from the server says the AI is ready, so it never shows an out-of-date
+ * step after the owner saved a key in the same page view.
  * @param text - The sentence to show, null while there is no greeting
  * @param bubbleOpen - The bubble at the bar is shown
  * @param canSpeak - A greeting exists and the voice is ready with the switch for spoken replies on
@@ -40,6 +42,7 @@ import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step
 import { isWelcomeStep } from '../../domain/helpers/greeting-welcome-step.helper';
 import { DataStartGreetingService } from '../../infrastructure/api/data-start-greeting.service';
 import { PreferenceStorageService } from '../../infrastructure/storage/preference-storage.service';
+import { ChannelSetupGuideService } from '../channel-setup/channel-setup-guide.service';
 import { LanguageService } from '../preferences/language.service';
 import { CLOCK } from '../polling/clock.token';
 import { USER_ACTIVATION } from './user-activation.token';
@@ -49,6 +52,7 @@ import { AssistantTurnService } from './assistant-turn.service';
 const GREETING_PART_SEPARATOR = ' ';
 const COUNT_PARAMETER = 'count';
 const CHANNEL_REMINDER_STEP: GreetingFirstStep = 'ContinueChannelSetup';
+const AI_STEP: GreetingFirstStep = 'ConnectAi';
 
 @Injectable({ providedIn: 'root' })
 export class StartGreetingService {
@@ -60,6 +64,7 @@ export class StartGreetingService {
   private readonly speech = inject(AssistantSpeechService);
   private readonly clock = inject(CLOCK);
   private readonly hasUserActivation = inject(USER_ACTIVATION);
+  private readonly channelGuide = inject(ChannelSetupGuideService);
   private readonly shown = signal<ShownGreeting | null>(null);
   private readonly bubble = signal(false);
   private readonly languageLoaded = toSignal(this.translate.onLangChange, { initialValue: null });
@@ -97,6 +102,10 @@ export class StartGreetingService {
     effect(() => {
       if (!this.autoSpeakPending() || this.speech.refreshing()) return;
       untracked(() => this.autoSpeak());
+    });
+    effect(() => {
+      if (this.channelGuide.overview()?.aiReady !== true || this.shown()?.answer.facts.firstStep !== AI_STEP) return;
+      untracked(() => this.forget());
     });
   }
 
@@ -147,6 +156,12 @@ export class StartGreetingService {
     this.guideDeclined.set(false);
     this.reminderDeclined.set(false);
     this.dismissed = false;
+  }
+
+  private forget(): void {
+    this.shown.set(null);
+    this.bubble.set(false);
+    this.autoSpeakPending.set(false);
   }
 
   private accept(answer: StartGreetingAnswer): void {

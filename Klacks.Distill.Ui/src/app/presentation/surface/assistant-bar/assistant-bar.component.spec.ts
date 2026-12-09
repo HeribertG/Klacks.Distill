@@ -22,6 +22,7 @@ import { AssistantBarComponent } from './assistant-bar.component';
 
 const HISTORY_URL = '/api/assistant/history';
 const WELCOME_URL = '/api/assistant/welcome';
+const GUIDE_AT_START_URL = '/api/channel-setup/auto-open?atStart=true';
 const GRIP_LABEL = 'Move the assistant';
 const COLLAPSE_LABEL = 'Collapse the input';
 const EXPAND_LABEL = 'Expand the input';
@@ -114,6 +115,7 @@ describe('AssistantBarComponent', () => {
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     http.expectOne({ method: 'GET', url: HISTORY_URL }).flush(history);
+    http.expectOne({ method: 'POST', url: GUIDE_AT_START_URL }).flush({ claimed: false, overview: null });
     if (asksWelcome) {
       const request = http.expectOne({ method: 'POST', url: WELCOME_URL });
       welcomeBody = request.request.body;

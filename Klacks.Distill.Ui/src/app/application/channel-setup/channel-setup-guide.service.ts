@@ -2,9 +2,13 @@
 
 /**
  * The channel setup guide in the browser. The server holds the list of kinds and the state; this service shows what GET
- * /api/channel-setup answers and walks the open kinds in the server's order. offerAfterKey asks the server whether this client may
- * open the guide by itself (only once per installation, the server decides); openSelection starts it with the selection at any time
- * (button "Kanal mit Hilfe hinzufügen", the welcome of the greeting); continueGuide resumes it (the greeting's reminder). For the
+ * /api/channel-setup answers and walks the open kinds in the server's order. It asks the server whether this client may open the
+ * guide by itself (once per installation, plus one comeback at a start after it was closed without an answer; the server decides),
+ * but never while the owner is on the settings page, where the AI is set up: offerAtStart (the bar appears) asks at once on any other
+ * page, else when the owner leaves the settings page, as a start; every later leaving of the settings page asks again, not as a start.
+ * Nothing is asked while the guide is shown. openSelection starts it with the selection at any time
+ * (button "Kanal mit Hilfe hinzufügen", the welcome of the greeting); continueGuide resumes it (the greeting's reminder); a request
+ * of the assistant to open the guide continues at the first open kind, or shows the selection when no kind is open (no write). For the
  * current kind it opens the settings at the accounts and asks the accounts card, through pendingAdd, to open the add dialog of that
  * kind. accountsChanged (the card's account list changed) reloads the state and moves on; the last kind finishes the guide. A navigate
  * request of the assistant only opens the dialog of that kind. The service never sees a credential. A failure of a call the owner
@@ -22,7 +26,8 @@
  */
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable } from 'rxjs';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, Observable } from 'rxjs';
 import { CHANNEL_SETUP_ERROR_KEY } from '../../domain/constants/channel-setup.constants';
 import { isSourceKind } from '../../domain/constants/source-kind-list.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
@@ -35,11 +40,13 @@ import { DataChannelSetupService } from '../../infrastructure/api/data-channel-s
 import { AssistantBarCollapseService } from '../assistant/assistant-bar-collapse.service';
 import { AssistantTurnService } from '../assistant/assistant-turn.service';
 import { FirstStepGuideService } from '../assistant/first-step-guide.service';
+import { isSettingsUrl } from '../../domain/helpers/settings-url.helper';
 import { statusOf } from '../shared/http-status.helper';
 
 const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
 const FIRST_POSITION = 1;
 const SILENT = true;
+const CLOSED_VIEW: ChannelGuideView = 'closed';
 
 @Injectable({ providedIn: 'root' })
 export class ChannelSetupGuideService {
@@ -47,11 +54,14 @@ export class ChannelSetupGuideService {
   private readonly firstSteps = inject(FirstStepGuideService);
   private readonly bar = inject(AssistantBarCollapseService);
   private readonly turns = inject(AssistantTurnService);
+  private readonly router = inject(Router);
   private readonly state = signal<ChannelSetupOverview | null>(null);
   private readonly shown = signal<ChannelGuideView>('closed');
   private readonly addRequest = signal<SourceKind | null>(null);
   private readonly running = signal(false);
   private readonly failure = signal<string | null>(null);
+  private startPending = false;
+  private onSettings = false;
 
   readonly overview = this.state.asReadonly();
   readonly view = this.shown.asReadonly();
@@ -66,19 +76,24 @@ export class ChannelSetupGuideService {
   });
 
   constructor() {
-    this.turns.navigations.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((kind) => this.openKind(kind));
+    const destroyRef = inject(DestroyRef);
+    this.turns.navigations.pipe(takeUntilDestroyed(destroyRef)).subscribe((kind) => this.openKind(kind));
+    this.turns.guideOpenings.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => this.openForAssistant());
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe((event) => this.followPage(event.urlAfterRedirects));
   }
 
-  offerAfterKey(): void {
-    this.call(
-      this.api.claimAutoOpen(),
-      (answer) => {
-        if (!answer.claimed || answer.overview === null) return;
-        this.state.set(answer.overview);
-        this.show('selection');
-      },
-      SILENT,
-    );
+  offerAtStart(): void {
+    this.onSettings = isSettingsUrl(this.router.url);
+    if (this.onSettings) {
+      this.startPending = true;
+      return;
+    }
+    this.offer(true);
   }
 
   openSelection(): void {
@@ -130,6 +145,38 @@ export class ChannelSetupGuideService {
     const kind = this.addRequest();
     this.addRequest.set(null);
     return kind;
+  }
+
+  private followPage(url: string): void {
+    const wasOnSettings = this.onSettings;
+    this.onSettings = isSettingsUrl(url);
+    if (!wasOnSettings || this.onSettings) return;
+    const atStart = this.startPending;
+    this.startPending = false;
+    this.offer(atStart);
+  }
+
+  private offer(atStart: boolean): void {
+    if (this.shown() !== CLOSED_VIEW) return;
+    this.call(
+      this.api.claimAutoOpen(atStart),
+      (answer) => {
+        if (!answer.claimed || answer.overview === null) return;
+        this.state.set(answer.overview);
+        this.showClaimed();
+      },
+      SILENT,
+    );
+  }
+
+  private showClaimed(): void {
+    if (this.current() === null) this.show('selection');
+    else this.walkOrFinish();
+  }
+
+  private openForAssistant(): void {
+    this.turns.closeOverlay();
+    this.reload(() => this.showClaimed());
   }
 
   private walkOrFinish(): void {

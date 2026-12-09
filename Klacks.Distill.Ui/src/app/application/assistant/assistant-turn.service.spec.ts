@@ -146,6 +146,17 @@ describe('AssistantTurnService', () => {
       expect(service.messages().map((line) => line.content)).toEqual(['Connect Telegram', 'Opened.']);
     });
 
+    it('passes a navigate event to the guide on once as an opening of the guide and adds no line to the history', async () => {
+      let openings = 0;
+      service.guideOpenings.subscribe(() => (openings += 1));
+      const turn = service.send('weiter');
+      await fake.push({ kind: 'open-guide' }, { kind: 'content', text: 'The guide is open.' }, { kind: 'done' }, null);
+      await turn;
+
+      expect(openings).toBe(1);
+      expect(service.messages().map((line) => line.content)).toEqual(['weiter', 'The guide is open.']);
+    });
+
     it('keeps the error code of an error event and not any text', async () => {
       const turn = service.send('Hi');
       await fake.push({ kind: 'error', code: 'BudgetUsedUp' }, null);

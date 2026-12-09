@@ -1,9 +1,12 @@
+@use "../../workplace/page";
+
 :host {
   display: block;
   pointer-events: none;
 }
 
 .channel-bubble {
+  position: relative;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -13,6 +16,7 @@
   max-height: 60vh;
   overflow-y: auto;
   padding: 10px 14px;
+  padding-inline-end: 40px;
   border: 1px solid var(--cardBorderColor);
   border-radius: 16px;
   background-color: var(--backgroundColorCard);
@@ -83,4 +87,14 @@
 
 .channel-install-failed {
   color: var(--bs-danger);
+}
+
+.icon-command {
+  @include page.icon-command;
+}
+
+.channel-close-icon {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
 }

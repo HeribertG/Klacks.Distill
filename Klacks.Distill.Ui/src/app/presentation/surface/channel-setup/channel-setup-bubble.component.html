@@ -1,6 +1,19 @@
 <div class="channel-live" role="status">
   @if (guide.view() !== 'closed') {
     <div class="channel-bubble" id="channel-setup-bubble">
+      @if (closable()) {
+        <button
+          appIconCommand
+          type="button"
+          class="channel-close-icon"
+          id="channel-setup-close"
+          [label]="closeLaterKey | translate"
+          [disabled]="guide.busy()"
+          (click)="guide.postpone()"
+        >
+          <fa-icon [icon]="icons.close" aria-hidden="true" />
+        </button>
+      }
       @switch (guide.view()) {
         @case ('selection') {
           <p>{{ 'channel-setup.intro' | translate }}</p>

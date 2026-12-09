@@ -226,6 +226,28 @@ describe('ChannelSetupBubbleComponent', () => {
     expect(guide['postpone']).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['selection', 'channel'] as const)('the close icon of the %s view counts like "Später" and postpones the guide', async (shown) => {
+    overview.set(channelSetupOverviewOf());
+    view.set(shown);
+    current.set('Telegram');
+    await render();
+
+    const close = button('#channel-setup-close');
+    expect(close.getAttribute('aria-label')).toBe('Close (it comes back once at the next start)');
+    close.click();
+
+    expect(guide['postpone']).toHaveBeenCalledTimes(1);
+    expect(guide['close']).not.toHaveBeenCalled();
+  });
+
+  it('the finished view has no close icon, only its close button', async () => {
+    overview.set(channelSetupOverviewOf());
+    view.set('finished');
+    await render();
+
+    expect(host.querySelector('#channel-setup-close')).toBeNull();
+  });
+
   it('the channel view shows progress, the help text of the current kind and the three buttons', async () => {
     overview.set(channelSetupOverviewOf());
     view.set('channel');

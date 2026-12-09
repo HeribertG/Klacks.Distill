@@ -24,6 +24,7 @@
  * @param clearing - The deletion of the thread is running
  * @param actionBusy - A confirm, cancel or undo of a card is running
  * @param navigations - The kinds whose add dialog the assistant asked to open (the navigate event)
+ * @param guideOpenings - The assistant asked to open the channel setup guide (the navigate event to the guide)
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
@@ -77,6 +78,8 @@ export class AssistantTurnService {
   readonly answerEvents = new Subject<AssistantAnswerEvent>();
   private readonly navigationRequests = new Subject<SourceKind>();
   readonly navigations = this.navigationRequests.asObservable();
+  private readonly guideRequests = new Subject<void>();
+  readonly guideOpenings = this.guideRequests.asObservable();
 
   private openTurn: number | null = null;
   private turnCounter = 0;
@@ -260,6 +263,9 @@ export class AssistantTurnService {
         return null;
       case 'navigate':
         this.navigationRequests.next(event.sourceKind);
+        return answerKey;
+      case 'open-guide':
+        this.guideRequests.next();
         return answerKey;
       default:
         return answerKey;

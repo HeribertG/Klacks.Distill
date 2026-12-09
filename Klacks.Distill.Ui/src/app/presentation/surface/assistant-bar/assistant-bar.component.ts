@@ -17,7 +17,8 @@
  * microphone, so nothing runs while the bar is folded; a question that another page asks of the assistant unfolds the bar (without moving the focus), so its answer is never hidden. The folded icon keeps to the bottom end of the main area (it is not moved
  * with the grip; the chosen place of the full bar is kept for the next unfolding) and is clamped like the row.
  * Above the greeting sits the bubble of the channel setup guide. The bar creates the guide when it appears, also folded, so the guide
- * hears every navigate request of the assistant; a view of the guide or an error of it unfolds the bar, and every unfolding returns
+ * hears every navigate request of the assistant, and asks it once whether it may open itself at this start (the guide waits while the
+ * settings page is open); a view of the guide or an error of it unfolds the bar, and every unfolding returns
  * the bar to its chosen place.
  * @param text - What the owner has typed so far
  * @param overlaySide - Whether the conversation overlay opens above the row or, near the top of the window, below it
@@ -65,6 +66,7 @@ export class AssistantBarComponent implements OnInit {
   private readonly greeting = inject(StartGreetingService);
   private readonly position = inject(AssistantBarPositionService);
   private readonly collapseState = inject(AssistantBarCollapseService);
+  private readonly channelGuide = inject(ChannelSetupGuideService);
   private readonly injector = inject(Injector);
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -86,7 +88,6 @@ export class AssistantBarComponent implements OnInit {
   protected readonly canCollapse = computed(() => !this.turns.running() && this.mic.phase() === 'idle');
 
   constructor() {
-    inject(ChannelSetupGuideService);
     afterNextRender(() => this.refit());
     inject(DestroyRef).onDestroy(() => {
       this.turns.reset();
@@ -110,6 +111,7 @@ export class AssistantBarComponent implements OnInit {
     this.turns.loadHistory();
     this.speech.refresh();
     this.mic.refresh();
+    this.channelGuide.offerAtStart();
     if (!this.collapsed()) this.greeting.start();
   }
 

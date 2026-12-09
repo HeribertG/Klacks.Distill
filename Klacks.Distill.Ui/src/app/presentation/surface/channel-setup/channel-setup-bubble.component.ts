@@ -6,12 +6,14 @@
  * says why; a kind whose helper the server can install itself (Signal) offers «Hilfsprogramm einspielen» (or «Neue Version einspielen»)
  * with progress and result (the result stays under Signal after a success and is forgotten when the guide closes) and reads the guide
  * again after a success, so the kind becomes selectable; a limitation is shown under its kind; the services that come by mail are named under the list; "Los" sends the picked
- * kinds, "Später" postpones. Channel: the progress, the help text of the current kind, the setup playbook of that kind (its own panel) and the word buttons "Dialog öffnen",
+ * kinds, "Später" postpones. In the selection and the channel view a close icon (X) at the top counts like "Später": it postpones, so
+ * a guide that opened by itself comes back once at the next start. Channel: the progress, the help text of the current kind, the setup playbook of that kind (its own panel) and the word buttons "Dialog öffnen",
  * "Überspringen" and "Später". Finished: what is connected and what was skipped, and a close button. A failed call the owner started
  * is shown also while the guide is closed, with a close button. All texts are fixed translations; a key from the server is used only
  * through channelTextKey; an unknown reason shows the fallback text. The bubble sits in a status region that is always there, so a screen reader announces a change.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { SignalHelperInstallService } from '../../../application/linked-devices/signal-helper-install.service';
@@ -21,21 +23,29 @@ import {
   SIGNAL_HELPER_UPDATE_AVAILABLE_KEY,
   SIGNAL_HELPER_UPDATE_KEY,
 } from '../../../application/linked-devices/signal-helper-install-text-keys.constants';
-import { CHANNEL_NAME_SEPARATOR, CHANNEL_SETUP_TEXT_FALLBACK_KEY, CHANNEL_UNAVAILABLE_KEYS } from '../../../domain/constants/channel-setup.constants';
+import {
+  CHANNEL_NAME_SEPARATOR,
+  CHANNEL_SETUP_CLOSE_KEY,
+  CHANNEL_SETUP_TEXT_FALLBACK_KEY,
+  CHANNEL_UNAVAILABLE_KEYS,
+} from '../../../domain/constants/channel-setup.constants';
 import { SIGNAL_KIND } from '../../../domain/constants/source-kinds.constants';
 import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
 import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-guide-view.type';
 import { ChannelSetupEntry } from '../../../domain/models/channel-setup/channel-setup-entry.interface';
 import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
+import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
+import { CHANNEL_SETUP_ICONS } from './channel-setup-icons.constants';
 import { SetupPlaybookPanelComponent } from './setup-playbook-panel/setup-playbook-panel.component';
 
 const CHANNEL_SETUP_NONE_KEY = 'channel-setup.none';
 const CLOSED_VIEW: ChannelGuideView = 'closed';
+const CLOSABLE_VIEWS: readonly ChannelGuideView[] = ['selection', 'channel'];
 
 @Component({
   selector: 'app-channel-setup-bubble',
-  imports: [TranslateModule, SetupPlaybookPanelComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, SetupPlaybookPanelComponent],
   templateUrl: './channel-setup-bubble.component.html',
   styleUrl: './channel-setup-bubble.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +54,8 @@ export class ChannelSetupBubbleComponent {
   protected readonly guide = inject(ChannelSetupGuideService);
   protected readonly signalInstall = inject(SignalHelperInstallService);
   protected readonly textKey = channelTextKey;
+  protected readonly icons = CHANNEL_SETUP_ICONS;
+  protected readonly closeLaterKey = CHANNEL_SETUP_CLOSE_KEY;
   protected readonly installKey = SIGNAL_HELPER_INSTALL_KEY;
   protected readonly updateKey = SIGNAL_HELPER_UPDATE_KEY;
   protected readonly installingKey = SIGNAL_HELPER_INSTALLING_KEY;
@@ -57,6 +69,7 @@ export class ChannelSetupBubbleComponent {
   protected readonly connectedKeys = computed(() => this.channels().filter((channel) => channel.chosen && channel.done).map((channel) => channel.nameKey));
   protected readonly skippedKeys = computed(() => this.channels().filter((channel) => channel.chosen && channel.skipped).map((channel) => channel.nameKey));
   protected readonly canGo = computed(() => this.picked().size > 0 && !this.guide.busy());
+  protected readonly closable = computed(() => CLOSABLE_VIEWS.includes(this.guide.view()));
 
   constructor() {
     effect(() => {

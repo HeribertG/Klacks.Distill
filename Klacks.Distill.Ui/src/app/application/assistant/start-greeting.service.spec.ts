@@ -7,10 +7,13 @@ import { finalize, Subject } from 'rxjs';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
 import { START_GREETING_WAIT_MS } from '../../domain/constants/start-greeting.constants';
 import { StartGreetingAnswer } from '../../domain/models/assistant/start-greeting-answer.interface';
+import { ChannelSetupOverview } from '../../domain/models/channel-setup/channel-setup-overview.interface';
 import { StartGreetingRequest } from '../../domain/models/assistant/start-greeting-request.interface';
 import { DataStartGreetingService } from '../../infrastructure/api/data-start-greeting.service';
+import { channelSetupOverviewOf } from '../../testing/channel-setup.testing';
 import { factsOf, startGreetingOf } from '../../testing/start-greeting.testing';
 import { englishTranslation, useEnglish } from '../../testing/translation.testing';
+import { ChannelSetupGuideService } from '../channel-setup/channel-setup-guide.service';
 import { CLOCK } from '../polling/clock.token';
 import { LanguageService } from '../preferences/language.service';
 import { AssistantSpeechService } from './assistant-speech.service';
@@ -35,6 +38,7 @@ describe('StartGreetingService', () => {
   let bodies: StartGreetingRequest[];
   let answers: Subject<StartGreetingAnswer | null>[];
   let cancelled: number;
+  let guideOverview: WritableSignal<ChannelSetupOverview | null>;
 
   const arrive = (answer: StartGreetingAnswer | null): void => {
     answers[answers.length - 1].next(answer);
@@ -47,6 +51,7 @@ describe('StartGreetingService', () => {
     bodies = [];
     answers = [];
     cancelled = 0;
+    guideOverview = signal<ChannelSetupOverview | null>(null);
     overlayOpen = signal(false);
     speechEnabled = signal(true);
     speaking = signal(false);
@@ -71,6 +76,7 @@ describe('StartGreetingService', () => {
           },
         },
         { provide: AssistantTurnService, useValue: { overlayOpen } },
+        { provide: ChannelSetupGuideService, useValue: { overview: guideOverview } },
         { provide: USER_ACTIVATION, useValue: () => activated },
         {
           provide: AssistantSpeechService,
@@ -429,6 +435,36 @@ describe('StartGreetingService', () => {
       greeting.stopSpeaking();
 
       expect(stop).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('a welcome that names the AI as the first step', () => {
+    it('is dropped, also from the overlay, once the guide's state says the AI is ready', () => {
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectAi' }) }));
+      expect(greeting.text()).not.toBeNull();
+
+      guideOverview.set(channelSetupOverviewOf({ aiReady: false }));
+      TestBed.tick();
+      expect(greeting.text()).not.toBeNull();
+
+      guideOverview.set(channelSetupOverviewOf({ aiReady: true }));
+      TestBed.tick();
+
+      expect(greeting.text()).toBeNull();
+      expect(greeting.bubbleOpen()).toBe(false);
+      expect(greeting.guideStep()).toBeNull();
+    });
+
+    it('keeps every other greeting when the AI is ready', () => {
+      greeting.start();
+      arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectSource' }) }));
+
+      guideOverview.set(channelSetupOverviewOf({ aiReady: true }));
+      TestBed.tick();
+
+      expect(greeting.text()).not.toBeNull();
+      expect(greeting.guideStep()).toBe('ConnectSource');
     });
   });
 

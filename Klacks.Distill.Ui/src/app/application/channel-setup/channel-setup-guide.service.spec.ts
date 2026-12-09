@@ -2,6 +2,7 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { Event, NavigationEnd, Router } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { ChannelSetupAutoOpenAnswer } from '../../domain/models/channel-setup/channel-setup-auto-open-answer.interface';
 import { ChannelSetupOverview } from '../../domain/models/channel-setup/channel-setup-overview.interface';
@@ -29,6 +30,10 @@ describe('ChannelSetupGuideService', () => {
   let expand: ReturnType<typeof vi.fn>;
   let closeOverlay: ReturnType<typeof vi.fn>;
   let navigations: Subject<SourceKind>;
+  let guideOpenings: Subject<void>;
+  let routerEvents: Subject<Event>;
+  let router: { url: string; events: Subject<Event> };
+  let navigationId: number;
 
   const writes = (): string[] => calls.filter((call) => call !== 'overview');
   const overviewCalls = (): number => calls.filter((call) => call === 'overview').length;
@@ -45,6 +50,10 @@ describe('ChannelSetupGuideService', () => {
     expand = vi.fn();
     closeOverlay = vi.fn();
     navigations = new Subject<SourceKind>();
+    guideOpenings = new Subject<void>();
+    routerEvents = new Subject<Event>();
+    router = { url: '/dashboard', events: routerEvents };
+    navigationId = 0;
     TestBed.configureTestingModule({
       providers: [
         {
@@ -54,8 +63,8 @@ describe('ChannelSetupGuideService', () => {
               calls.push('overview');
               return overviewFails ? serverError() : of(overviews.shift() ?? channelSetupOverviewOf());
             },
-            claimAutoOpen: () => {
-              calls.push('claim');
+            claimAutoOpen: (atStart: boolean) => {
+              calls.push(`claim:${atStart}`);
               return claimFails ? serverError() : of(claimAnswer);
             },
             choose: (kinds: readonly SourceKind[]) => {
@@ -78,7 +87,8 @@ describe('ChannelSetupGuideService', () => {
         },
         { provide: FirstStepGuideService, useValue: { lead } },
         { provide: AssistantBarCollapseService, useValue: { expand } },
-        { provide: AssistantTurnService, useValue: { navigations, closeOverlay } },
+        { provide: AssistantTurnService, useValue: { navigations, guideOpenings, closeOverlay } },
+        { provide: Router, useValue: router },
       ],
     });
     guide = TestBed.inject(ChannelSetupGuideService);
@@ -88,23 +98,86 @@ describe('ChannelSetupGuideService', () => {
     TestBed.resetTestingModule();
   });
 
+  const navigateTo = (url: string): void => {
+    router.url = url;
+    navigationId += 1;
+    routerEvents.next(new NavigationEnd(navigationId, url, url));
+  };
+
   const startWalking = (): void => {
     overviews.push(walking(['Telegram', 'Mastodon']));
     guide.choose(['Telegram', 'Mastodon']);
   };
 
-  it('offers the guide after a key only when the server lets this client claim it', () => {
-    guide.offerAfterKey();
+  it('at a start on another page it asks the server at once and opens only when the server lets this client claim it', () => {
+    guide.offerAtStart();
 
+    expect(calls).toEqual(['claim:true']);
     expect(guide.view()).toBe('closed');
     expect(expand).not.toHaveBeenCalled();
 
     claimAnswer = { claimed: true, overview: channelSetupOverviewOf({ state: 'Choosing' }) };
-    guide.offerAfterKey();
+    guide.offerAtStart();
 
     expect(guide.view()).toBe('selection');
     expect(expand).toHaveBeenCalledTimes(1);
     expect(guide.overview()?.state).toBe('Choosing');
+  });
+
+  it('at a start on the settings page it waits and asks as a start once the owner leaves that page', () => {
+    router.url = '/settings#ai';
+    claimAnswer = { claimed: true, overview: channelSetupOverviewOf({ state: 'Choosing' }) };
+
+    guide.offerAtStart();
+    navigateTo('/settings#accounts');
+
+    expect(calls).toEqual([]);
+    expect(guide.view()).toBe('closed');
+
+    navigateTo('/notes');
+
+    expect(calls).toEqual(['claim:true']);
+    expect(guide.view()).toBe('selection');
+  });
+
+  it('leaving the settings page later asks without the start, and moving between other pages asks nothing', () => {
+    guide.offerAtStart();
+    navigateTo('/notes');
+    navigateTo('/dashboard');
+
+    expect(calls).toEqual(['claim:true']);
+
+    navigateTo('/settings');
+    navigateTo('/notes');
+
+    expect(calls).toEqual(['claim:true', 'claim:false']);
+  });
+
+  it('asks nothing while the guide is already shown', () => {
+    guide.openSelection();
+    navigateTo('/settings');
+    navigateTo('/notes');
+
+    expect(calls).toEqual(['overview']);
+  });
+
+  it('the assistant opens the selection when no kind is open, without a write', () => {
+    guideOpenings.next();
+
+    expect(guide.view()).toBe('selection');
+    expect(writes()).toEqual([]);
+    expect(closeOverlay).toHaveBeenCalledTimes(1);
+  });
+
+  it('the assistant continues the guide at its first open kind', () => {
+    overviews.push(walking(['Mastodon']));
+
+    guideOpenings.next();
+
+    expect(guide.view()).toBe('channel');
+    expect(guide.current()).toBe('Mastodon');
+    expect(guide.pendingAdd()).toBe('Mastodon');
+    expect(writes()).toEqual([]);
   });
 
   it('choosing starts with the first open kind and opens its add dialog', () => {
@@ -266,11 +339,11 @@ describe('ChannelSetupGuideService', () => {
     expect(guide.view()).toBe('closed');
   });
 
-  it('the automatic offer after a key and the reminder\'s load fail quietly', () => {
+  it('the automatic offer and the load of the reminder fail quietly', () => {
     claimFails = true;
     overviewFails = true;
 
-    guide.offerAfterKey();
+    guide.offerAtStart();
     guide.loadOverview();
 
     expect(guide.errorKey()).toBeNull();

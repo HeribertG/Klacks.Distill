@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * HTTP client of the channel setup guide: the overview, the claim of the one self-opening, and the writes of the guide's own state
+ * HTTP client of the channel setup guide: the overview, the claim of the one self-opening (atStart: the page has just started, the
+ * only moment its one comeback may be claimed), and the writes of the guide's own state
  * (choose, skip one kind, postpone, finish). The request guard header comes from the interceptor. No retry: a write is sent once.
  */
 import { HttpClient } from '@angular/common/http';
@@ -20,8 +21,8 @@ export class DataChannelSetupService {
     return this.http.get<ChannelSetupOverview>(ApiRoutes.CHANNEL_SETUP);
   }
 
-  claimAutoOpen(): Observable<ChannelSetupAutoOpenAnswer> {
-    return this.http.post<ChannelSetupAutoOpenAnswer>(ApiRoutes.CHANNEL_SETUP_AUTO_OPEN, null);
+  claimAutoOpen(atStart: boolean): Observable<ChannelSetupAutoOpenAnswer> {
+    return this.http.post<ChannelSetupAutoOpenAnswer>(ApiRoutes.CHANNEL_SETUP_AUTO_OPEN, null, { params: { atStart } });
   }
 
   choose(kinds: readonly SourceKind[]): Observable<void> {

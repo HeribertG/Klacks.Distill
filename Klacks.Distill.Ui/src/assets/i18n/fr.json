@@ -411,6 +411,7 @@
   "change-password.title": "Changer le mot de passe",
   "channel-setup.add-with-help": "Ajouter un canal avec aide",
   "channel-setup.close": "Fermer",
+  "channel-setup.close-later": "Fermer (reviendra une fois au prochain démarrage)",
   "channel-setup.connected": "connecté",
   "channel-setup.error": "Distill n'a pas pu charger ou enregistrer le guide des canaux. Veuillez réessayer.",
   "channel-setup.finished": "Terminé. Connectés : {{connected}}. Ignorés : {{skipped}}.",

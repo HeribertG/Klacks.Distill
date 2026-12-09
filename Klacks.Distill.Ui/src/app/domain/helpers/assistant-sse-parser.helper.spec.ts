@@ -149,6 +149,17 @@ describe('parseSseText', () => {
     ]);
   });
 
+  it('reads a navigate event to the channel setup guide', () => {
+    expect(parseSseText('', frame('navigate', '{"target":"channel_setup"}')).events).toEqual([{ kind: 'open-guide' }]);
+  });
+
+  it.each(['{"target":"Channel_Setup"}', '{"target":"channel_setup "}', '{"target":"channel-setup"}'])(
+    'ignores a navigate event whose target is not exactly the guide: %s',
+    (data) => {
+      expect(parseSseText('', frame('navigate', data) + frame('done', '{}')).events).toEqual([{ kind: 'done' }]);
+    },
+  );
+
   it.each([
     '{"target":"settings","kind":"Telegram"}',
     '{"target":"Add_Account","kind":"Telegram"}',
