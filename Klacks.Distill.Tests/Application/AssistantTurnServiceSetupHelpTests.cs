@@ -165,6 +165,22 @@ public class AssistantTurnServiceSetupHelpTests
     }
 
     [Test]
+    public async Task A_refused_setup_help_turn_leaves_the_open_action_card_open()
+    {
+        var world = new ActionTestWorld();
+        var provider = new RoundScriptProvider([ToolCall(AssistantSkillNames.SetDailyTokenLimit, SwitchAiOff)], ["unused"]);
+        var harness = HarnessWithARealAction(provider, world);
+        await harness.RunAsync("Switch the AI off");
+        var pending = world.Store.Current()!.Id;
+
+        var code = await harness.AskSetupHelpAsync();
+
+        code.ShouldBe(AssistantErrorCode.InvalidRequest);
+        world.Store.Current()!.Id.ShouldBe(pending);
+        harness.Gate.TryEnter().ShouldBeTrue();
+    }
+
+    [Test]
     public async Task A_typed_question_during_a_run_keeps_every_skill_has_no_brief_and_leaves_the_trigger()
     {
         var provider = new RoundScriptProvider(["x"]);
