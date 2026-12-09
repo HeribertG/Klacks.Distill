@@ -226,7 +226,7 @@ Was die Erweiterung dem Server glauben muss (angenommene Risiken):
   Verschlüsseltes, kann den Tresor aber zerstören und das Tresor-Passwort offline raten.
 - Host-Freigaben bleiben nach "Verbindung trennen" und nach dem Löschen einer Anmeldung bestehen; die Person entzieht sie in den
   Einstellungen der Erweiterung. Eine Freigabe gilt für alle Ports des Hosts.
-- Lokaler Betrieb: Distill leitet `http://localhost` dauerhaft (308) auf seine eigene Adresse `http://127.0.0.1:5080` weiter. Die
+- Lokaler Betrieb: Distill leitet `http://localhost` bei jedem Aufruf (308, nicht gespeichert) auf seine eigene Adresse `http://127.0.0.1:5080` weiter. Die
   Erweiterung folgt keiner Weiterleitung; eine früher mit `http://localhost` gekoppelte Erweiterung erreicht Distill deshalb nicht
   mehr (Netzwerkfehler) und erkennt die Distill-Seite nicht mehr. Abhilfe: in der Erweiterung «Verbindung trennen», in Distill einen
   neuen Code erstellen und mit `http://127.0.0.1:5080` neu koppeln; den alten Eintrag unter «Gekoppelte Browser» widerrufen. Nur wenn
