@@ -2,7 +2,7 @@
 #
 # Klacks.Stt for Distill (speech input and voice), native, version pinned in deploy/stt-version. Listens on 127.0.0.1:5095 only and
 # needs its key (Stt__ApiKey in /etc/distill/stt.env, root:distill-stt 0640; Distill sends the same value as Distill__Speech__ApiKey).
-# Models live in /var/lib/distill-stt/models and are installed once with POST /v1/models/{id} (docs/deployment.md).
+# Models live in /var/lib/distill-stt/models; Distill installs them by itself after a start (POST /v1/models/{id}, docs/deployment.md).
 
 [Unit]
 Description=Klacks Stt for Distill

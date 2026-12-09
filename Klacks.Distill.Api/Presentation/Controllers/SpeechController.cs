@@ -28,7 +28,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <see cref="SpeechSynthesisRules.MaxBodyBytes"/> bytes, 415 for another content type, 413 over the limit, 400 with the field key for
 /// a broken body, a language outside the four or a text over <see cref="SpeechSynthesisRules.MaxTextChars"/> characters) answers one
 /// sentence as <c>audio/wav</c>, 204 when nothing speakable is left, or the kind of failure like the transcription (409 also for a
-/// voice that is not installed). The voice status (<c>GET voice</c>) says whether the voice is ready and what the owner chose.
+/// voice that is not installed, and for models that Distill is still installing or will try again to install). The voice status (<c>GET voice</c>) says whether the voice is ready and what the owner chose.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -180,6 +180,8 @@ public sealed class SpeechController(IMediator mediator) : ControllerBase
         {
             case SpeechFailureKind.NotConfigured:
             case SpeechFailureKind.VoiceNotInstalled:
+            case SpeechFailureKind.ModelsInstalling:
+            case SpeechFailureKind.ModelsInstallRetrying:
                 return Conflict(body);
             case SpeechFailureKind.Busy:
                 if (retryAfterSeconds is { } seconds)

@@ -68,7 +68,7 @@ describe('ThirdPartyLicencesComponent', () => {
     await loaded();
 
     const headings = Array.from(host.querySelectorAll('h2')).map(textOf);
-    expect(headings).toEqual(['1. Web interface', '2. Server', '3. Helper programs', '4. Licence texts']);
+    expect(headings).toEqual(['1. Web interface', '2. Server', '3. Helper programs', '4. Speech models', '5. Licence texts']);
 
     const webRows = Array.from(host.querySelectorAll('#third-party-part-web tbody tr')).map((row) =>
       Array.from(row.querySelectorAll('td')).map(textOf),
@@ -88,6 +88,25 @@ describe('ThirdPartyLicencesComponent', () => {
     expect(textOf(texts[0].querySelector('.used-by'))).toBe('Applies to: @angular/core, MailKit');
     expect(host.querySelector('#injected')).toBeNull();
     expect(texts[2].querySelector('.licence-text')?.textContent).toBe('<b id="injected">Mozilla</b>');
+  });
+
+  it('lists the two speech models with their authors and licences, links to the model and the licence, and the restrictions', async () => {
+    await loaded();
+
+    const rows = Array.from(host.querySelectorAll('#third-party-speech-models tbody tr')).map((row) =>
+      Array.from(row.querySelectorAll('td')).map(textOf),
+    );
+    expect(rows).toEqual([
+      ['Parakeet TDT 0.6B v3 (int8)', 'NVIDIA Corporation', 'CC-BY-4.0'],
+      ['Supertonic 3 (int8)', 'Supertone Inc.', 'BigScience OpenRAIL-M'],
+    ]);
+    const licenceLink = host.querySelector('#third-party-model-licence-supertonic');
+    expect(licenceLink?.getAttribute('href')).toBe('https://www.licenses.ai/ai-pubs-open-rails-vz1');
+    expect(licenceLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(host.querySelector('#third-party-model-parakeet')?.getAttribute('href')).toBe(
+      'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3',
+    );
+    expect(textOf(host.querySelector('#third-party-speech-models-restrictions'))).toContain('use-based restrictions');
   });
 
   it('says when the catalogue cannot be read', async () => {

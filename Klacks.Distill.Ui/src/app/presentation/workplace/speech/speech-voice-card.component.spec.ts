@@ -20,7 +20,7 @@ const STORED: SpeechSettings = {
   spokenReplies: true,
   replyVoice: 'supertonic:F1',
 };
-const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' };
+const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
 describe('SpeechVoiceCardComponent', () => {
@@ -100,7 +100,17 @@ describe('SpeechVoiceCardComponent', () => {
   describe('the state of the voice', () => {
     it.each([
       [READY, 'The voice is ready.', false],
-      [{ ...READY, ready: false, reason: 'VoiceNotInstalled' }, 'The voice is not installed yet. It is downloaded once, with your agreement to its licence.', true],
+      [{ ...READY, ready: false, reason: 'VoiceNotInstalled' }, 'The voice is not installed yet. Distill loads the speech models automatically at the start.', true],
+      [
+        { ...READY, ready: false, reason: 'ModelsInstalling', models: 'Installing' as const },
+        'Speech models are being loaded … The first start takes a few minutes, then it works by itself.',
+        true,
+      ],
+      [
+        { ...READY, ready: false, reason: 'ModelsInstallRetrying', models: 'FailedWillRetry' as const },
+        'The speech models could not be loaded yet (for example without internet). Distill tries again automatically.',
+        true,
+      ],
       [{ ...READY, ready: false, reason: 'NotConfigured' }, 'Speech output is switched off. Choose the engine «Local (Klacks.Stt)» under speech recognition.', true],
       [{ ...READY, ready: false, reason: 'Unreachable' }, 'Speech output on this computer is not running. Start Distill with its start script, which starts it too.', true],
       [{ ...READY, ready: false, reason: 'Refused' }, 'Klacks.Stt refused.', true],
@@ -214,7 +224,7 @@ describe('SpeechVoiceCardComponent', () => {
       http.expectOne(SYNTHESIZE_URL).flush(Uint8Array.from([...'{"kind":"VoiceNotInstalled"}'].map((character) => character.charCodeAt(0))).buffer, { status: 409, statusText: 'Conflict' });
       await settle(fixture);
 
-      expect(textOf(field('voice-sample-error'))).toBe('The voice is not installed yet. It is downloaded once, with your agreement to its licence.');
+      expect(textOf(field('voice-sample-error'))).toBe('The voice is not installed yet. Distill loads the speech models automatically at the start.');
     });
 
     it('ends the speech when the card ends', async () => {

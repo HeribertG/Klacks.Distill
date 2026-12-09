@@ -17,7 +17,7 @@ describe('ExplanationComponent', () => {
   let speech: { status: typeof status; explanationSpoken: typeof spoken; readExplanation: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> };
 
   const setup = (stored: string | null): void => {
-    status = signal<VoiceStatus | null>({ ready: true, reason: null, spokenReplies: false, replyVoice: 'supertonic:F1' });
+    status = signal<VoiceStatus | null>({ ready: true, reason: null, spokenReplies: false, replyVoice: 'supertonic:F1', models: 'Ready' });
     spoken = signal<string | null>(null);
     speech = { status, explanationSpoken: spoken, readExplanation: vi.fn(), stop: vi.fn() };
     TestBed.configureTestingModule({
@@ -102,7 +102,7 @@ describe('ExplanationComponent', () => {
 
   it('marks the speaker disabled with the reason while the voice is not ready', () => {
     setup(null);
-    status.set({ ready: false, reason: 'VoiceNotInstalled', spokenReplies: false, replyVoice: 'supertonic:F1' });
+    status.set({ ready: false, reason: 'VoiceNotInstalled', spokenReplies: false, replyVoice: 'supertonic:F1', models: 'Ready' });
     fixture.detectChanges();
 
     expect(speaker().getAttribute('aria-disabled')).toBe('true');

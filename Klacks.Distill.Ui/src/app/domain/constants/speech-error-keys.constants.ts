@@ -20,6 +20,11 @@ export const SpeechVoiceErrorKeys = {
   REJECTED: 'speech.voice-error.rejected',
 } as const;
 
+export const SpeechModelKeys = {
+  INSTALLING: 'speech.models.installing',
+  RETRYING: 'speech.models.retrying',
+} as const;
+
 export const SpeechSaveErrorKeys = {
   ENGINE: 'speech.save-error.engine',
   VOICE: 'speech.save-error.voice',

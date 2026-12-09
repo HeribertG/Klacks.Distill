@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Speech;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
@@ -55,6 +56,7 @@ public class VoiceStatusApiTests
     {
         await TestDatabase.ResetAsync();
         _service.Clear();
+        _factory.SpeechModels.Set(SpeechModelInstallState.Ready);
         _answer = _ => Task.FromResult(Json(HttpStatusCode.OK, ModelsWith("supertonic-3-int8")));
     }
 
@@ -123,6 +125,20 @@ public class VoiceStatusApiTests
         AssertStatus(JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement, false, "Refused", true, "supertonic:F1");
     }
 
+    [TestCase(SpeechModelInstallState.Installing, "ModelsInstalling", "Installing")]
+    [TestCase(SpeechModelInstallState.FailedWillRetry, "ModelsInstallRetrying", "FailedWillRetry")]
+    public async Task A_missing_voice_while_the_models_are_installed_names_the_installation(
+        SpeechModelInstallState state, string reason, string models)
+    {
+        await ConfigureAsync(new { engine = "LocalStt" });
+        _factory.SpeechModels.Set(state);
+        _answer = _ => Task.FromResult(Json(HttpStatusCode.OK, ModelsWith("parakeet")));
+
+        var status = await GetAsync();
+
+        AssertStatus(status, false, reason, true, "supertonic:F1", models);
+    }
+
     [Test]
     public async Task Without_a_session_the_route_is_401_and_a_get_needs_no_guard_header()
     {
@@ -148,9 +164,12 @@ public class VoiceStatusApiTests
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
     }
 
-    private static void AssertStatus(JsonElement body, bool ready, string? reason, bool spokenReplies, string voice)
+    private static void AssertStatus(
+        JsonElement body, bool ready, string? reason, bool spokenReplies, string voice, string models = "Ready")
     {
-        body.EnumerateObject().Select(property => property.Name).ShouldBe(["ready", "reason", "spokenReplies", "replyVoice"], ignoreOrder: true);
+        body.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["ready", "reason", "spokenReplies", "replyVoice", "models"], ignoreOrder: true);
+        body.GetProperty("models").GetString().ShouldBe(models);
         body.GetProperty("ready").GetBoolean().ShouldBe(ready);
         if (reason is null)
         {

@@ -81,7 +81,7 @@ public class SpeechLogLeakTests
         new SynthesizeSpeechCommand(TextMarker, Language).ToString().ShouldNotContain(TextMarker);
         SpeechSynthesisResult.Synthesized(Encoding.ASCII.GetBytes(TextMarker)).ToString().ShouldNotContain(TextMarker);
         SpeechSynthesisResult.Failed(SpeechFailureKind.Busy, 5).ToString().ShouldNotContain(TextMarker);
-        new VoiceStatus(false, SpeechFailureKind.Unreachable, true, "supertonic:F1").ToString().ShouldNotContain(TextMarker);
+        new VoiceStatus(false, SpeechFailureKind.Unreachable, true, "supertonic:F1", SpeechModelInstallState.Ready).ToString().ShouldNotContain(TextMarker);
     }
 
     private async Task<SpeechSynthesisResult> SynthesizeAsync(Func<CapturedSttRequest, HttpResponseMessage> respond)
@@ -92,7 +92,7 @@ public class SpeechLogLeakTests
             .Returns(_ => new HttpClient(service, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan });
         var repository = new FakeSpeechSettingsRepository { Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt } };
         var client = new LocalTtsClient(factory, new CapturingLogger<LocalTtsClient>(_logs), new ManualTimeProvider(Now));
-        var handler = new SynthesizeSpeechCommandHandler(repository, TestSpeechTarget.Create(BaseUrl), client);
+        var handler = new SynthesizeSpeechCommandHandler(repository, TestSpeechTarget.Create(BaseUrl), client, ReadyModels.Create());
 
         try
         {

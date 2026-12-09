@@ -15,7 +15,7 @@ namespace Klacks.Distill.Tests.Architecture;
 [TestFixture]
 public partial class SpeechSynthesisCodeShapeGuardTests
 {
-    private const int ExpectedFileCount = 18;
+    private const int ExpectedFileCount = 28;
     private const int MinimumClientLogCalls = 3;
 
     [Test]

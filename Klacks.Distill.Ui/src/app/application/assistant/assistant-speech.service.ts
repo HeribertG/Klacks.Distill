@@ -19,7 +19,10 @@
  * and the click-handler rule; it is neither an answer nor the greeting. readMessage reads one finished line of the thread (the
  * round speaker below an answer bubble) sentence by sentence: it needs the same ready voice and the switch for spoken replies as
  * the greeting and the click-handler rule; it ends any other speech first, so one line speaks at a time, and it is neither an
- * answer nor the greeting nor an explanation. An answer that begins without a prepared question ends it too.
+ * answer nor the greeting nor an explanation. An answer that begins without a prepared question ends it too. When a question is
+ * prepared with spoken replies switched on while the speech models are still being installed (or will be tried again), the
+ * answer stays text, the failure text is the calm hint about the models instead, and the state of the voice is asked again, so
+ * the next question speaks once the models are there.
  * @param status - What the voice route said last (ready, switch, voice); null before the first answer or when it failed
  * @param enabled - The voice is ready and the switch for spoken replies is on
  * @param refreshing - The state of the voice is being asked
@@ -35,6 +38,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { splitSentences } from '../../domain/helpers/speech-sentence-splitter.helper';
+import { speechModelInstallKey } from '../../domain/helpers/speech-model-install-key.helper';
 import { synthesisErrorKey, synthesisFailureOf } from '../../domain/helpers/synthesis-failure.helper';
 import { AssistantAnswerEvent } from '../../domain/models/assistant/assistant-answer-event.type';
 import { UiLanguage } from '../../domain/models/preferences/ui-language.type';
@@ -172,7 +176,15 @@ export class AssistantSpeechService {
   prepare(): void {
     this.stop();
     this.failureKey.set(null);
-    if (this.enabled()) this.armed = this.queue.prime();
+    if (this.enabled()) {
+      this.armed = this.queue.prime();
+      return;
+    }
+    const status = this.status();
+    const hint = status?.spokenReplies === true ? speechModelInstallKey(status.reason) : null;
+    if (hint === null) return;
+    this.failureKey.set(hint);
+    this.refresh();
   }
 
   stop(): void {

@@ -29,8 +29,37 @@
           </table>
         </section>
       }
+      <section class="part" id="third-party-speech-models" aria-labelledby="third-party-heading-speech-models">
+        <h2 id="third-party-heading-speech-models">{{ current.catalogue.sections.length + 1 }}. {{ 'third-party.speech-models.title' | translate }}</h2>
+        <p>{{ 'third-party.speech-models.hint' | translate }}</p>
+        <table class="licence-table">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'third-party.speech-models.column.model' | translate }}</th>
+              <th scope="col">{{ 'third-party.speech-models.column.author' | translate }}</th>
+              <th scope="col">{{ 'third-party.column.licence' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (model of speechModels; track model.id) {
+              <tr>
+                <td>
+                  <a [id]="'third-party-model-' + model.id" [href]="model.modelUrl" target="_blank" rel="noopener noreferrer">{{ model.name }}</a>
+                </td>
+                <td>{{ model.author }}</td>
+                <td>
+                  <a [id]="'third-party-model-licence-' + model.id" [href]="model.licenceUrl" target="_blank" rel="noopener noreferrer">{{
+                    model.licence
+                  }}</a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p id="third-party-speech-models-restrictions">{{ 'third-party.speech-models.restrictions' | translate }}</p>
+      </section>
       <section class="part" id="third-party-texts" aria-labelledby="third-party-heading-texts">
-        <h2 id="third-party-heading-texts">{{ current.catalogue.sections.length + 1 }}. {{ 'third-party.texts-title' | translate }}</h2>
+        <h2 id="third-party-heading-texts">{{ current.catalogue.sections.length + 2 }}. {{ 'third-party.texts-title' | translate }}</h2>
         <p>{{ 'third-party.texts-intro' | translate }}</p>
         @for (licence of current.catalogue.texts; track licence.id) {
           <article class="licence">

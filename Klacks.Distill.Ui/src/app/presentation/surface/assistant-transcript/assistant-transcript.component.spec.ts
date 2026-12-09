@@ -96,7 +96,7 @@ describe('AssistantTranscriptComponent', () => {
   });
 
   describe('the speaker icon below an answer', () => {
-    const READY_VOICE: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' };
+    const READY_VOICE: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
     const thread = async (): Promise<void> => {
       await open();
       TestBed.inject(AssistantSpeechService).status.set(READY_VOICE);

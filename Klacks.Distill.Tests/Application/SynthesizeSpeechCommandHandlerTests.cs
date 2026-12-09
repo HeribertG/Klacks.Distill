@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -33,6 +34,7 @@ public class SynthesizeSpeechCommandHandlerTests
     private FakeSpeechSettingsRepository _repository = null!;
     private ILocalTtsClient _client = null!;
     private SynthesizeSpeechCommandHandler _handler = null!;
+    private SpeechModelInstallStatus _models = null!;
 
     [SetUp]
     public void SetUp()
@@ -41,7 +43,8 @@ public class SynthesizeSpeechCommandHandlerTests
         _client = Substitute.For<ILocalTtsClient>();
         _client.SynthesizeAsync(default!, default!, default!, default!, default)
             .ReturnsForAnyArgs(SpeechSynthesisResult.Synthesized(Audio));
-        _handler = new SynthesizeSpeechCommandHandler(_repository, TestSpeechTarget.Create(), _client);
+        _models = ReadyModels.Create();
+        _handler = new SynthesizeSpeechCommandHandler(_repository, TestSpeechTarget.Create(), _client, _models);
     }
 
     [Test]
@@ -135,6 +138,28 @@ public class SynthesizeSpeechCommandHandlerTests
 
         result.Failure.ShouldBe(SpeechFailureKind.Busy);
         result.RetryAfterSeconds.ShouldBe(RetryAfterSeconds);
+    }
+
+    [TestCase(SpeechModelInstallState.Installing, SpeechFailureKind.ModelsInstalling)]
+    [TestCase(SpeechModelInstallState.FailedWillRetry, SpeechFailureKind.ModelsInstallRetrying)]
+    public async Task A_missing_voice_while_the_models_are_installed_says_so(SpeechModelInstallState state, SpeechFailureKind expected)
+    {
+        Store(SpeechEngine.LocalStt);
+        _models.Set(state);
+        _client.SynthesizeAsync(default!, default!, default!, default!, default)
+            .ReturnsForAnyArgs(SpeechSynthesisResult.Failed(SpeechFailureKind.VoiceNotInstalled));
+
+        (await SynthesizeAsync("Hallo Welt.")).Failure.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task A_missing_voice_once_the_models_are_ready_stays_voice_not_installed()
+    {
+        Store(SpeechEngine.LocalStt);
+        _client.SynthesizeAsync(default!, default!, default!, default!, default)
+            .ReturnsForAnyArgs(SpeechSynthesisResult.Failed(SpeechFailureKind.VoiceNotInstalled));
+
+        (await SynthesizeAsync("Hallo Welt.")).Failure.ShouldBe(SpeechFailureKind.VoiceNotInstalled);
     }
 
     [Test]

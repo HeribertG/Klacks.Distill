@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Infrastructure.Background;
 using Klacks.Distill.Api.Infrastructure.Discourse;
 using Klacks.Distill.Api.Infrastructure.DiscourseAuthorisation;
@@ -20,6 +21,7 @@ using Klacks.Distill.Api.Infrastructure.Persistence;
 using Klacks.Distill.Api.Infrastructure.Slack;
 using Klacks.Distill.Api.Infrastructure.Speech;
 using Klacks.Distill.Api.Presentation.Constants;
+using Klacks.Distill.Tests.Application;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Klacks.Distill.Tests.LinkedDevices;
@@ -37,7 +39,8 @@ using Microsoft.Extensions.Logging;
 namespace Klacks.Distill.Tests.Api;
 
 /// <summary>
-/// Starts the real application against the test database with polling switched off, a temporary key ring (the helpers' data folder
+/// Starts the real application against the test database with polling, owner notifications and the automatic installation of the
+/// speech models switched off, a temporary key ring (the helpers' data folder
 /// is <see cref="HelperDataPath"/> inside it) and the in-process fake helper launcher.
 /// </summary>
 /// <param name="overrides">Optional service replacements applied after the application's own registrations</param>
@@ -92,6 +95,12 @@ internal sealed class DistillApiFactory(
     internal LogCapture Logs { get; } = new();
 
     internal FakeHelperLauncher HelperLauncher { get; } = new();
+
+    /// <summary>
+    /// The state of the automatic installation of the speech models the application sees: ready unless a test sets another, because
+    /// the installer itself never runs in these tests.
+    /// </summary>
+    internal SpeechModelInstallStatus SpeechModels { get; } = ReadyModels.Create();
 
     internal string HelperDataPath => Path.Combine(_keyRingPath, HelpersFolderName);
 
@@ -208,7 +217,8 @@ internal sealed class DistillApiFactory(
         {
             var polling = services
                 .Where(descriptor => descriptor.ImplementationType == typeof(DistillPollingService)
-                    || descriptor.ImplementationType == typeof(OwnerNotificationService))
+                    || descriptor.ImplementationType == typeof(OwnerNotificationService)
+                    || descriptor.ImplementationType == typeof(SpeechModelInstallService))
                 .ToList();
             foreach (var descriptor in polling)
             {
@@ -258,6 +268,8 @@ internal sealed class DistillApiFactory(
             services.AddSingleton<ITelegramConnectionFactory, UnreachableTelegramConnectionFactory>();
             services.RemoveAll<IHelperProcessLauncher>();
             services.AddSingleton<IHelperProcessLauncher>(HelperLauncher);
+            services.RemoveAll<SpeechModelInstallStatus>();
+            services.AddSingleton(SpeechModels);
             overrides?.Invoke(services);
         });
     }

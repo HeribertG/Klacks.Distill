@@ -16,12 +16,15 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// speech switched off the result is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is sent; without a stored row the
 /// local engine applies. The text that comes back is cleaned like an untrusted name (<see cref="TextSanitizer.CleanName"/>: control
 /// and bidirectional characters out, one line) and cut to <see cref="SpeechRules.MaxTextLength"/>; a failure of the service passes
-/// through as its kind. The audio is never stored or logged.
+/// through as its kind, explained by the state of the automatic model installation (<see cref="SpeechModelInstallStatus.Explain"/>).
+/// The audio is never stored or logged.
 /// </summary>
 /// <param name="repository">Reads the speech settings</param>
 /// <param name="target">Supplies the address and the defaults</param>
 /// <param name="client">Talks to the local speech service</param>
-public sealed class TranscribeSpeechCommandHandler(ISpeechSettingsRepository repository, LocalSpeechTarget target, ILocalSttClient client)
+/// <param name="models">Where the automatic installation of the speech models stands</param>
+public sealed class TranscribeSpeechCommandHandler(
+    ISpeechSettingsRepository repository, LocalSpeechTarget target, ILocalSttClient client, SpeechModelInstallStatus models)
     : IRequestHandler<TranscribeSpeechCommand, SpeechTranscriptionResult>
 {
     public async Task<SpeechTranscriptionResult> Handle(TranscribeSpeechCommand request, CancellationToken cancellationToken)
@@ -32,8 +35,8 @@ public sealed class TranscribeSpeechCommandHandler(ISpeechSettingsRepository rep
         }
 
         var result = await client.TranscribeAsync(target.Address, request.Wav, request.Language, cancellationToken);
-        return result.Failure is null
-            ? SpeechTranscriptionResult.Transcribed(TextSanitizer.CleanName(result.Text, SpeechRules.MaxTextLength))
-            : result;
+        return result.Failure is { } kind
+            ? result with { Failure = models.Explain(kind) }
+            : SpeechTranscriptionResult.Transcribed(TextSanitizer.CleanName(result.Text, SpeechRules.MaxTextLength));
     }
 }

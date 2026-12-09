@@ -3,7 +3,8 @@
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// The explicit list of the API files that spoken replies added (relative to the API project), shared by the guards of this delivery.
+/// The explicit list of the API files that spoken replies and the automatic installation of the speech models added (relative to the
+/// API project), shared by the guards of this delivery.
 /// A list and not a name pattern, so a file that is added later has to be added here on purpose.
 /// </summary>
 internal static class SpeechSynthesisCodeFiles
@@ -28,6 +29,16 @@ internal static class SpeechSynthesisCodeFiles
         "Domain/Constants/SpeechVoiceIds.cs",
         "Infrastructure/Speech/LocalTtsClient.cs",
         "Infrastructure/Speech/LocalTtsContract.cs",
+        "Application/Constants/SpeechModelInstallRules.cs",
+        "Application/Interfaces/ILocalSpeechModelsClient.cs",
+        "Application/Services/SpeechModelInstallStatus.cs",
+        "Application/Services/SpeechModelInstaller.cs",
+        "Domain/Constants/SpeechModelIds.cs",
+        "Domain/Enums/SpeechModelInstallState.cs",
+        "Infrastructure/Background/SpeechModelInstallService.cs",
+        "Infrastructure/Speech/CappedContentReader.cs",
+        "Infrastructure/Speech/LocalSpeechModelList.cs",
+        "Infrastructure/Speech/LocalSpeechModelsClient.cs",
     ];
 
     internal static IReadOnlyList<string> Paths() =>

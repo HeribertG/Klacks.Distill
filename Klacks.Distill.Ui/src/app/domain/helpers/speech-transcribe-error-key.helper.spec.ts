@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { SpeechErrorKeys } from '../constants/speech-error-keys.constants';
+import { SpeechErrorKeys, SpeechModelKeys } from '../constants/speech-error-keys.constants';
 import { GENERIC_ERROR_KEY, UNREACHABLE_ERROR_KEY } from './error-key.helper';
 import { speechFailureKindOf } from './speech-failure-kind.helper';
 import { speechTranscribeErrorKey } from './speech-transcribe-error-key.helper';
@@ -15,6 +15,13 @@ describe('speechTranscribeErrorKey', () => {
     expect(speechTranscribeErrorKey(413, null)).toBe(SpeechErrorKeys.TOO_LARGE);
     expect(speechTranscribeErrorKey(415, null)).toBe(SpeechErrorKeys.REJECTED);
     expect(speechTranscribeErrorKey(400, null)).toBe(SpeechErrorKeys.REJECTED);
+  });
+
+  it('gives the calm hint for a 409 while the speech models are installed or tried again, and "not set up" otherwise', () => {
+    expect(speechTranscribeErrorKey(409, { kind: 'ModelsInstalling' })).toBe(SpeechModelKeys.INSTALLING);
+    expect(speechTranscribeErrorKey(409, { kind: 'ModelsInstallRetrying' })).toBe(SpeechModelKeys.RETRYING);
+    expect(speechTranscribeErrorKey(409, null)).toBe(SpeechErrorKeys.NOT_CONFIGURED);
+    expect(speechTranscribeErrorKey(409, { kind: 'Surprise' })).toBe(SpeechErrorKeys.NOT_CONFIGURED);
   });
 
   it('says "Distill does not answer" for status 0', () => {

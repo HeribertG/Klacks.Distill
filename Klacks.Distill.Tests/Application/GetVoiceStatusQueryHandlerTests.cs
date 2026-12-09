@@ -3,6 +3,7 @@
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Queries;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -24,6 +25,7 @@ public class GetVoiceStatusQueryHandlerTests
     private FakeSpeechSettingsRepository _repository = null!;
     private ILocalTtsClient _client = null!;
     private GetVoiceStatusQueryHandler _handler = null!;
+    private SpeechModelInstallStatus _models = null!;
 
     [SetUp]
     public void SetUp()
@@ -31,7 +33,8 @@ public class GetVoiceStatusQueryHandlerTests
         _repository = new FakeSpeechSettingsRepository();
         _client = Substitute.For<ILocalTtsClient>();
         _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs((SpeechFailureKind?)null);
-        _handler = new GetVoiceStatusQueryHandler(_repository, TestSpeechTarget.Create(), _client);
+        _models = ReadyModels.Create();
+        _handler = new GetVoiceStatusQueryHandler(_repository, TestSpeechTarget.Create(), _client, _models);
     }
 
     [Test]
@@ -85,5 +88,38 @@ public class GetVoiceStatusQueryHandlerTests
 
         status.Ready.ShouldBeFalse();
         status.Reason.ShouldBe(kind);
+        status.Models.ShouldBe(SpeechModelInstallState.Ready);
+    }
+
+    [TestCase(SpeechModelInstallState.Installing, SpeechFailureKind.ModelsInstalling)]
+    [TestCase(SpeechModelInstallState.FailedWillRetry, SpeechFailureKind.ModelsInstallRetrying)]
+    public async Task A_missing_voice_while_the_models_are_installed_says_so(SpeechModelInstallState state, SpeechFailureKind expected)
+    {
+        _models.Set(state);
+        _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs(SpeechFailureKind.VoiceNotInstalled);
+
+        var status = await _handler.Handle(new GetVoiceStatusQuery(), CancellationToken.None);
+
+        status.Ready.ShouldBeFalse();
+        status.Reason.ShouldBe(expected);
+        status.Models.ShouldBe(state);
+    }
+
+    [Test]
+    public async Task An_unreachable_service_stays_unreachable_while_the_models_are_installed()
+    {
+        _models.Set(SpeechModelInstallState.Installing);
+        _client.CheckVoiceInstalledAsync(default!, default).ReturnsForAnyArgs(SpeechFailureKind.Unreachable);
+
+        (await _handler.Handle(new GetVoiceStatusQuery(), CancellationToken.None)).Reason.ShouldBe(SpeechFailureKind.Unreachable);
+    }
+
+    [Test]
+    public async Task With_speech_off_the_state_of_the_models_is_part_of_the_answer()
+    {
+        _models.Set(SpeechModelInstallState.NotNeeded);
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.None };
+
+        (await _handler.Handle(new GetVoiceStatusQuery(), CancellationToken.None)).Models.ShouldBe(SpeechModelInstallState.NotNeeded);
     }
 }

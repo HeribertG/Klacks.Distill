@@ -30,10 +30,6 @@ namespace Klacks.Distill.Api.Infrastructure.Speech;
 /// <param name="time">Times the limits of a call</param>
 public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger<LocalTtsClient> logger, TimeProvider time) : ILocalTtsClient
 {
-    private const int ReadBufferBytes = 8 * 1024;
-
-    private static readonly byte[] Utf8Bom = [0xEF, 0xBB, 0xBF];
-
     public async Task<SpeechSynthesisResult> SynthesizeAsync(
         string serviceUrl, string text, string voice, string language, CancellationToken cancellationToken)
     {
@@ -81,10 +77,10 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
                 return SpeechFailureKind.Refused;
             }
 
-            var body = await ReadCappedAsync(response.Content, SpeechSynthesisRules.MaxModelsAnswerBytes, linked.Token);
-            return body is null || !TryListsVoice(body, out var listed)
+            var body = await CappedContentReader.ReadAsync(response.Content, SpeechSynthesisRules.MaxModelsAnswerBytes, linked.Token);
+            return body is null || !LocalSpeechModelList.TryReadIds(body, out var installed)
                 ? SpeechFailureKind.BadAnswer
-                : listed ? null : SpeechFailureKind.VoiceNotInstalled;
+                : installed.Contains(LocalTtsContract.ModelId) ? null : SpeechFailureKind.VoiceNotInstalled;
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -102,7 +98,7 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
 
         if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
         {
-            var errorBody = await ReadCappedAsync(response.Content, LocalTtsContract.MaxErrorBodyBytes, cancellationToken);
+            var errorBody = await CappedContentReader.ReadAsync(response.Content, LocalTtsContract.MaxErrorBodyBytes, cancellationToken);
             return SpeechSynthesisResult.Failed(
                 errorBody is not null && HasErrorCode(errorBody, LocalTtsContract.ModelNotInstalledCode)
                     ? SpeechFailureKind.VoiceNotInstalled
@@ -114,7 +110,7 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
             return SpeechSynthesisResult.Failed(SpeechFailureKind.Refused);
         }
 
-        var audio = await ReadCappedAsync(response.Content, SpeechSynthesisRules.MaxAudioBytes, cancellationToken);
+        var audio = await CappedContentReader.ReadAsync(response.Content, SpeechSynthesisRules.MaxAudioBytes, cancellationToken);
         return audio is not null && WavHeaderRule.IsPcmMono16Bit(audio)
             ? SpeechSynthesisResult.Synthesized(audio)
             : SpeechSynthesisResult.Failed(SpeechFailureKind.BadAnswer);
@@ -125,30 +121,11 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
             ? (int)Math.Clamp(delta.TotalSeconds, 0, SpeechRules.MaxRetryAfterSeconds)
             : null;
 
-    private static async Task<byte[]?> ReadCappedAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)
-    {
-        await using var stream = await content.ReadAsStreamAsync(cancellationToken);
-        using var collected = new MemoryStream();
-        var buffer = new byte[ReadBufferBytes];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            if (collected.Length + read > maxBytes)
-            {
-                return null;
-            }
-
-            collected.Write(buffer, 0, read);
-        }
-
-        return collected.ToArray();
-    }
-
     private static bool HasErrorCode(byte[] body, string code)
     {
         try
         {
-            using var document = JsonDocument.Parse(body.AsMemory(SkipBom(body)));
+            using var document = JsonDocument.Parse(body.AsMemory(CappedContentReader.SkipBom(body)));
             return document.RootElement.ValueKind == JsonValueKind.Object
                 && document.RootElement.TryGetProperty(LocalTtsContract.ErrorProperty, out var error)
                 && error.ValueKind == JsonValueKind.Object
@@ -161,42 +138,4 @@ public sealed class LocalTtsClient(IHttpClientFactory httpClientFactory, ILogger
             return false;
         }
     }
-
-    private static bool TryListsVoice(byte[] body, out bool listed)
-    {
-        listed = false;
-        try
-        {
-            using var document = JsonDocument.Parse(body.AsMemory(SkipBom(body)));
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty(LocalTtsContract.DataProperty, out var data)
-                || data.ValueKind != JsonValueKind.Array)
-            {
-                return false;
-            }
-
-            foreach (var model in data.EnumerateArray())
-            {
-                if (model.ValueKind != JsonValueKind.Object)
-                {
-                    return false;
-                }
-
-                if (model.TryGetProperty(LocalTtsContract.IdProperty, out var id)
-                    && id.ValueKind == JsonValueKind.String
-                    && string.Equals(id.GetString(), LocalTtsContract.ModelId, StringComparison.Ordinal))
-                {
-                    listed = true;
-                }
-            }
-
-            return true;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static int SkipBom(byte[] body) => body.AsSpan().StartsWith(Utf8Bom.AsSpan()) ? Utf8Bom.Length : 0;
 }

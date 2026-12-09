@@ -8,6 +8,8 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// timed out); <c>Refused</c>: the service answered with an error status (wrong key, not allowed, failed, redirected);
 /// <c>BadAnswer</c>: the service answered success but with something that is no usable transcription. The answer of the service is
 /// never handed on. <c>VoiceNotInstalled</c>: the speech service runs but the voice model is not installed (spoken replies only).
+/// <c>ModelsInstalling</c>: the service refused because its models are still being installed by Distill; <c>ModelsInstallRetrying</c>:
+/// the installation failed and Distill tries again by itself.
 /// </summary>
 public enum SpeechFailureKind
 {
@@ -17,4 +19,6 @@ public enum SpeechFailureKind
     Refused = 3,
     BadAnswer = 4,
     VoiceNotInstalled = 5,
+    ModelsInstalling = 6,
+    ModelsInstallRetrying = 7,
 }

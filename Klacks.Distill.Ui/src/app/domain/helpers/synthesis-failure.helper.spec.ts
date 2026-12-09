@@ -13,6 +13,10 @@ describe('synthesisFailureOf', () => {
     [0, null, 'Network'],
     [409, '{"kind":"NotConfigured"}', 'NotConfigured'],
     [409, '{"kind":"VoiceNotInstalled"}', 'VoiceNotInstalled'],
+    [409, '{"kind":"ModelsInstalling"}', 'ModelsInstalling'],
+    [409, '{"kind":"ModelsInstallRetrying"}', 'ModelsInstallRetrying'],
+    [409, '{"kind":"Surprise"}', 'NotConfigured'],
+    [409, '{"kind":"constructor"}', 'NotConfigured'],
     [409, 'not json', 'NotConfigured'],
     [429, '{"kind":"Busy"}', 'Busy'],
     [502, '{"kind":"Unreachable"}', 'Unreachable'],
@@ -38,5 +42,7 @@ describe('synthesisFailureOf', () => {
     const failures = ['NotConfigured', 'VoiceNotInstalled', 'Busy', 'Unreachable', 'Refused', 'BadAnswer', 'Rejected', 'Network', 'Other'] as const;
     for (const failure of failures) expect(synthesisErrorKey(failure)).toMatch(/^(speech\.voice-error\.|errors\.)/);
     expect(synthesisErrorKey('VoiceNotInstalled')).toBe('speech.voice-error.voice-not-installed');
+    expect(synthesisErrorKey('ModelsInstalling')).toBe('speech.models.installing');
+    expect(synthesisErrorKey('ModelsInstallRetrying')).toBe('speech.models.retrying');
   });
 });

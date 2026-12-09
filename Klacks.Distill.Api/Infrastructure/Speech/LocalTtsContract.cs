@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Domain.Constants;
+
 namespace Klacks.Distill.Api.Infrastructure.Speech;
 
 /// <summary>
@@ -13,7 +15,7 @@ internal static class LocalTtsContract
     internal const string InputField = "input";
     internal const string VoiceField = "voice";
     internal const string LanguageField = "language";
-    internal const string ModelId = "supertonic-3-int8";
+    internal const string ModelId = SpeechModelIds.Voice;
     internal const string ModelNotInstalledCode = "model_not_installed";
     internal const string ErrorProperty = "error";
     internal const string CodeProperty = "code";

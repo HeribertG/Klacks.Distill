@@ -15,7 +15,7 @@ import { LanguageService } from '../preferences/language.service';
 import { AssistantSpeechService } from './assistant-speech.service';
 import { AssistantTurnService } from './assistant-turn.service';
 
-const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' };
+const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
 const SENTENCE_ONE = 'Das ist der erste ganze Satz. ';
 const SENTENCE_TWO = 'Das ist der zweite ganze Satz. ';
 const AUDIO = (): ArrayBuffer => new Uint8Array([1, 2, 3, 4]).buffer;
@@ -105,6 +105,34 @@ describe('AssistantSpeechService', () => {
 
       expect(speech.enabled()).toBe(false);
       expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['ModelsInstalling', 'speech.models.installing'],
+      ['ModelsInstallRetrying', 'speech.models.retrying'],
+    ])('gives the calm hint for %s, asks the voice again and speaks once the models are there', async (reason, key) => {
+      enable({ ...READY, ready: false, reason });
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Rest');
+
+      expect(speech.failureKey()).toBe(key);
+      expect(speech.refreshing()).toBe(true);
+      expect(synthesize).not.toHaveBeenCalled();
+
+      statusAnswer.next(READY);
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Rest');
+
+      expect(speech.failureKey()).toBeNull();
+      expect(calls.map((call) => call.text)).toEqual([SENTENCE_ONE.trim()]);
+    });
+
+    it('gives no hint while the models are installed when spoken replies are off', () => {
+      enable({ ...READY, ready: false, reason: 'ModelsInstalling', spokenReplies: false });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBeNull();
+      expect(speech.refreshing()).toBe(false);
     });
 
     it('speaks nothing before the first question: events without prepare are ignored', async () => {

@@ -42,4 +42,5 @@ public enum DistillKnowledgeTopic
     LocalAddress,
     ChannelSetupTips,
     ChannelVaultExtension,
+    SpeechModels,
 }

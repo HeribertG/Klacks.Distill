@@ -308,6 +308,26 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_speech_models_nugget_says_they_install_by_themselves_retry_and_where_the_licences_are()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SpeechModels);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.SpeechModels).ShouldBe("speech_models");
+        text.ShouldContain("Nobody installs them by hand");
+        text.ShouldContain("a few minutes");
+        text.ShouldContain("Sprachmodelle werden geladen …");
+        text.ShouldContain("Without internet");
+        text.ShouldContain("tries again automatically");
+        text.ShouldContain("CC-BY-4.0");
+        text.ShouldContain("BigScience OpenRAIL-M");
+        text.ShouldContain("use-based restrictions");
+        text.ShouldContain("Lizenzen der verwendeten Bausteine");
+        text.ShouldNotContain("accepted its licence");
+        _knowledge.Read(DistillKnowledgeTopic.SpokenReplies).ShouldContain("speech_models");
+        _knowledge.Read(DistillKnowledgeTopic.MicrophoneInput).ShouldContain("speech_models");
+    }
+
+    [Test]
     public void The_microphone_nugget_names_the_toggle_the_limit_and_that_the_owner_sends()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.MicrophoneInput);

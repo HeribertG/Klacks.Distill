@@ -5,6 +5,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using NSubstitute;
@@ -28,6 +29,7 @@ public class TranscribeSpeechCommandHandlerTests
     private FakeSpeechSettingsRepository _repository = null!;
     private ILocalSttClient _client = null!;
     private TranscribeSpeechCommandHandler _handler = null!;
+    private SpeechModelInstallStatus _models = null!;
     private byte[] _wav = null!;
 
     [SetUp]
@@ -37,7 +39,8 @@ public class TranscribeSpeechCommandHandlerTests
         _client = Substitute.For<ILocalSttClient>();
         _client.TranscribeAsync(default!, default!, default!, default)
             .ReturnsForAnyArgs(SpeechTranscriptionResult.Transcribed(Heard));
-        _handler = new TranscribeSpeechCommandHandler(_repository, TestSpeechTarget.Create(), _client);
+        _models = ReadyModels.Create();
+        _handler = new TranscribeSpeechCommandHandler(_repository, TestSpeechTarget.Create(), _client, _models);
         _wav = TestWav.Pcm16Mono();
     }
 
@@ -135,6 +138,29 @@ public class TranscribeSpeechCommandHandlerTests
 
         result.Failure.ShouldBe(SpeechFailureKind.Busy);
         result.RetryAfterSeconds.ShouldBe(RetryAfterSeconds);
+    }
+
+    [TestCase(SpeechModelInstallState.Installing, SpeechFailureKind.ModelsInstalling)]
+    [TestCase(SpeechModelInstallState.FailedWillRetry, SpeechFailureKind.ModelsInstallRetrying)]
+    public async Task A_refusal_while_the_models_are_installed_says_so(SpeechModelInstallState state, SpeechFailureKind expected)
+    {
+        _models.Set(state);
+        _client.TranscribeAsync(default!, default!, default!, default)
+            .ReturnsForAnyArgs(SpeechTranscriptionResult.Failed(SpeechFailureKind.Refused));
+        Store(SpeechEngine.LocalStt);
+
+        (await TranscribeAsync()).Failure.ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task No_answer_stays_unreachable_while_the_models_are_installed()
+    {
+        _models.Set(SpeechModelInstallState.Installing);
+        _client.TranscribeAsync(default!, default!, default!, default)
+            .ReturnsForAnyArgs(SpeechTranscriptionResult.Failed(SpeechFailureKind.Unreachable));
+        Store(SpeechEngine.LocalStt);
+
+        (await TranscribeAsync()).Failure.ShouldBe(SpeechFailureKind.Unreachable);
     }
 
     private Task<SpeechTranscriptionResult> TranscribeAsync() =>

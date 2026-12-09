@@ -17,11 +17,22 @@ export const SpeechFailureKind = {
   UNREACHABLE: 'Unreachable',
   REFUSED: 'Refused',
   BAD_ANSWER: 'BadAnswer',
+  MODELS_INSTALLING: 'ModelsInstalling',
+  MODELS_INSTALL_RETRYING: 'ModelsInstallRetrying',
+} as const;
+
+export const SpeechModelInstallState = {
+  INSTALLING: 'Installing',
+  READY: 'Ready',
+  FAILED_WILL_RETRY: 'FailedWillRetry',
+  NOT_NEEDED: 'NotNeeded',
 } as const;
 
 export const SynthesisFailure = {
   NOT_CONFIGURED: 'NotConfigured',
   VOICE_NOT_INSTALLED: 'VoiceNotInstalled',
+  MODELS_INSTALLING: 'ModelsInstalling',
+  MODELS_INSTALL_RETRYING: 'ModelsInstallRetrying',
   BUSY: 'Busy',
   UNREACHABLE: 'Unreachable',
   REFUSED: 'Refused',

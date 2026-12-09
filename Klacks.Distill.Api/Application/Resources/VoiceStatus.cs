@@ -10,7 +10,9 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="Ready">True when the local engine is set up, its address passes the endpoint rule and its service lists the voice
 /// model; does not depend on the switch for spoken replies</param>
 /// <param name="Reason">Why it is not ready: <c>NotConfigured</c>, <c>VoiceNotInstalled</c>, <c>Unreachable</c>, <c>Refused</c> or
-/// <c>BadAnswer</c>; null when ready</param>
+/// <c>BadAnswer</c>, or <c>ModelsInstalling</c> / <c>ModelsInstallRetrying</c> while Distill still installs the models; null when ready</param>
 /// <param name="SpokenReplies">Whether answers are read aloud by themselves</param>
 /// <param name="ReplyVoice">The voice that reads them</param>
-public sealed record VoiceStatus(bool Ready, SpeechFailureKind? Reason, bool SpokenReplies, string ReplyVoice);
+/// <param name="Models">Where the automatic installation of the speech models stands</param>
+public sealed record VoiceStatus(
+    bool Ready, SpeechFailureKind? Reason, bool SpokenReplies, string ReplyVoice, SpeechModelInstallState Models);

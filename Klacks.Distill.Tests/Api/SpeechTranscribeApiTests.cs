@@ -6,6 +6,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Speech;
 using Klacks.Distill.Tests.Application;
 using Klacks.Distill.Tests.Infrastructure;
@@ -83,6 +84,7 @@ public class SpeechTranscribeApiTests
     {
         await TestDatabase.ResetAsync();
         _factory.Logs.Clear();
+        _factory.SpeechModels.Set(SpeechModelInstallState.Ready);
         _service.Clear();
         _answer = _ => Task.FromResult(Json(HttpStatusCode.OK, $"{{\"text\":\"{Heard}\"}}"));
     }
@@ -397,6 +399,20 @@ public class SpeechTranscribeApiTests
 
         await ShouldBeFailureAsync(response, HttpStatusCode.BadGateway, "Refused");
         string.Join("\n", _factory.Logs.AllText).ShouldNotContain(EngineWords);
+    }
+
+    [TestCase(SpeechModelInstallState.Installing, "ModelsInstalling")]
+    [TestCase(SpeechModelInstallState.FailedWillRetry, "ModelsInstallRetrying")]
+    public async Task A_refusal_while_the_models_are_installed_is_409_with_that_kind(SpeechModelInstallState state, string kind)
+    {
+        await ConfigureAsync();
+        _factory.SpeechModels.Set(state);
+        _answer = _ => Task.FromResult(Json(
+            HttpStatusCode.ServiceUnavailable, $"{{\"error\":{{\"code\":\"model_not_installed\",\"message\":\"{EngineWords}\"}}}}"));
+
+        var response = await PostAsync(TestWav.Pcm16Mono());
+
+        await ShouldBeFailureAsync(response, HttpStatusCode.Conflict, kind);
     }
 
     [TestCase("not json")]
