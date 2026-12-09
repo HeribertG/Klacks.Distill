@@ -19,7 +19,7 @@ public static class SetupExplanationKeys
     private const string LinkFailure = "linked-device.failure.";
     private const string Last = "last-error.";
 
-    public static IReadOnlyList<string> UiPrefixes { get; } = ["connection-test.", "device-code.", "linked-device.", "last-error."];
+    public static IReadOnlyList<string> UiPrefixes { get; } = [Test, SignIn, LinkError, LinkFailure, Last];
 
     public static IReadOnlyDictionary<string, string> General { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {

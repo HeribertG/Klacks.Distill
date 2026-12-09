@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
@@ -13,11 +14,16 @@ namespace Klacks.Distill.Tests.Application;
 /// The safety net of the setup playbooks: the error universe is counted from the enums of the server (connection test, Microsoft
 /// sign-in, linking a device) and the account status constants, minus an exact list of values that are no errors, and every error
 /// has an explanation in the general part. Every explanation key exists as a text in all four language files of the browser and
-/// carries a prefix the guide translates; a stumble of a playbook explains only an error the server knows.
+/// carries a prefix the guide translates (read from the list in the UI constants, not from the file as a whole) and needs no value
+/// filled in, because the bubble translates it without one; a stumble of a playbook explains only an error the server knows.
 /// </summary>
 [TestFixture]
-public class SetupExplanationGuardTests
+public partial class SetupExplanationGuardTests
 {
+    private const string Placeholder = "{{";
+    private const string PrefixListGroup = "list";
+    private const string QuotedGroup = "text";
+
     private static readonly string[] Languages = ["de", "en", "fr", "it"];
     private static readonly SetupPlaybookCatalogue Catalogue = new();
 
@@ -86,6 +92,7 @@ public class SetupExplanationGuardTests
         {
             document.RootElement.TryGetProperty(key, out var text).ShouldBeTrue($"'{key}' is missing in {language}.json");
             text.GetString().ShouldNotBeNullOrWhiteSpace(key);
+            text.GetString()!.ShouldNotContain(Placeholder, Case.Sensitive, $"'{key}' in {language}.json needs a value the bubble does not give");
         }
     }
 
@@ -98,9 +105,12 @@ public class SetupExplanationGuardTests
         }
 
         var uiConstants = File.ReadAllText(RepositoryPaths.UiAppFile("domain", "constants", "channel-setup.constants.ts"));
+        var declared = UiPrefixList().Match(uiConstants);
+        declared.Success.ShouldBeTrue("CHANNEL_SETUP_KEY_PREFIXES was not found in the UI constants");
+        var uiPrefixes = QuotedText().Matches(declared.Groups[PrefixListGroup].Value).Select(match => match.Groups[QuotedGroup].Value).ToList();
         foreach (var prefix in SetupExplanationKeys.UiPrefixes)
         {
-            uiConstants.ShouldContain($"'{prefix}'");
+            uiPrefixes.ShouldContain(prefix);
         }
     }
 
@@ -115,4 +125,10 @@ public class SetupExplanationGuardTests
         SetupExplanationKeys.Find(SourceKind.Imap, "Something.New").ShouldBeNull();
         SetupExplanations.Explains(Catalogue.Get("mail-gmail"), "Something.New").ShouldBeFalse();
     }
+
+    [GeneratedRegex(@"CHANNEL_SETUP_KEY_PREFIXES[^=]*=\s*\[(?<list>[^\]]*)\]")]
+    private static partial Regex UiPrefixList();
+
+    [GeneratedRegex("'(?<text>[^']+)'")]
+    private static partial Regex QuotedText();
 }

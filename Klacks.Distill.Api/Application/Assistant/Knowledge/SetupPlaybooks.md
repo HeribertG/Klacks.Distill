@@ -8,7 +8,7 @@ The owner's mail address chooses the playbook. A Hotmail or Outlook address goes
 
 The owner types every password, code and sign-in himself, in the dialog or on the provider's page. The assistant never sees a password, a code or a token, and it types nothing into a dialog. With get_setup_playbook the assistant reads the playbook the owner is in, the current step and the last errors, or any other playbook by its key, and answers questions about it.
 
-When something fails, the bubble says so under "Das hat nicht geklappt" in plain words and, where the playbook knows it, how to go on ("So geht es weiter"); the error code stands only under "Details" (see "when a setup playbook does not get further").
+When something fails for mail, WhatsApp or Signal, the bubble says so under "Das hat nicht geklappt" in plain words and, where the playbook knows it, how to go on ("So geht es weiter"); the error code stands only under "Details" (see the safety net, "when a setup playbook does not get further"). For the other channels the add dialog shows the error.
 
 The sign-in halt: when a provider rejected the password of a mailbox three times, Distill stops and answers every further check itself, without contacting the provider, because the provider can lock the account for a while after more wrong tries. It advises to check the password directly at the provider and to wait a quarter of an hour. Only the owner's click on "Trotzdem noch einmal versuchen" allows exactly one more try.
 
