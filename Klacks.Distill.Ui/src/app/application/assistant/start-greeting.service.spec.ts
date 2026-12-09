@@ -328,6 +328,46 @@ describe('StartGreetingService', () => {
     });
   });
 
+  describe('while the owner is at the bubble', () => {
+    beforeEach(() => {
+      greeting.start();
+      arrive(startGreetingOf({ kind: 'Short' }));
+    });
+
+    it.each([
+      ['the pointer is over it', (inside: boolean) => greeting.pointerOver(inside)],
+      ['the focus is inside it', (inside: boolean) => greeting.focusWithin(inside)],
+    ])('does not close while %s and closes the full time after it left', (_, at) => {
+      vi.advanceTimersByTime(START_GREETING_HIDE_AFTER_MS - 1);
+      at(true);
+      TestBed.tick();
+      vi.advanceTimersByTime(START_GREETING_HIDE_AFTER_MS * 2);
+      TestBed.tick();
+      expect(greeting.bubbleOpen()).toBe(true);
+
+      at(false);
+      TestBed.tick();
+      vi.advanceTimersByTime(START_GREETING_HIDE_AFTER_MS - 1);
+      TestBed.tick();
+      expect(greeting.bubbleOpen()).toBe(true);
+      vi.advanceTimersByTime(1);
+      TestBed.tick();
+
+      expect(greeting.bubbleOpen()).toBe(false);
+    });
+
+    it('keeps waiting while the focus is still inside after the pointer left', () => {
+      greeting.pointerOver(true);
+      greeting.focusWithin(true);
+      greeting.pointerOver(false);
+      TestBed.tick();
+      vi.advanceTimersByTime(START_GREETING_HIDE_AFTER_MS * 2);
+      TestBed.tick();
+
+      expect(greeting.bubbleOpen()).toBe(true);
+    });
+  });
+
   it.each([
     ['the welcome asks to lead to the AI', factsOf({ firstStep: 'ConnectAi' })],
     ['the reminder of the channel guide', factsOf({ firstStep: 'ContinueChannelSetup', newNotes: 2 })],

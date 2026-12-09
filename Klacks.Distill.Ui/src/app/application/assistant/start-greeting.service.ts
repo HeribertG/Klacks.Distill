@@ -11,7 +11,8 @@
  * The bubble closes by dismiss (the close icon, Esc, typing, asking, and opening the overlay, which then shows the greeting as its
  * first line; dismiss does not stop a voice that is reading it, stopSpeaking does); it is never stored in the thread. It also closes
  * by itself 15 seconds after it is shown, counted again after the voice stopped reading it, but never while the voice reads it or is
- * about to, and never while it asks something (the welcome's question or the reminder of the channel guide). The voice reads it
+ * about to, never while it asks something (the welcome's question or the reminder of the channel guide), and never while the
+ * pointer is over the bubble or the focus is inside it (pointerOver, focusWithin); when both have left, the full time counts again. The voice reads it
  * on a click (speak). It also starts by itself, once, when the greeting arrives with its bubble open, but only when the browser reports
  * a user activation on this page (a click such as "Sign in" in the same view; none after a reload, and none in a browser without
  * user activation), spoken replies are on and the voice is ready (the state of the voice is waited for while it is still being asked),
@@ -75,6 +76,8 @@ export class StartGreetingService {
   private readonly bubble = signal(false);
   private readonly languageLoaded = toSignal(this.translate.onLangChange, { initialValue: null });
   private readonly autoSpeakPending = signal(false);
+  private readonly pointerInside = signal(false);
+  private readonly focusInside = signal(false);
   private readonly guideDeclined = signal(false);
   private readonly reminderDeclined = signal(false);
   private requested = false;
@@ -109,6 +112,8 @@ export class StartGreetingService {
       this.text() !== null &&
       !this.speaking() &&
       !this.autoSpeakPending() &&
+      !this.pointerInside() &&
+      !this.focusInside() &&
       this.guideStep() === null &&
       !this.channelReminder(),
   );
@@ -153,6 +158,16 @@ export class StartGreetingService {
     this.dismissed = true;
     this.bubble.set(false);
     this.autoSpeakPending.set(false);
+    this.pointerInside.set(false);
+    this.focusInside.set(false);
+  }
+
+  pointerOver(inside: boolean): void {
+    this.pointerInside.set(inside);
+  }
+
+  focusWithin(inside: boolean): void {
+    this.focusInside.set(inside);
   }
 
   speak(): void {

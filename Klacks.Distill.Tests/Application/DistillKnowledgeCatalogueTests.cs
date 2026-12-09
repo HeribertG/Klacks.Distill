@@ -893,6 +893,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("no closing card");
         text.ShouldContain("Später kannst du noch");
         text.ShouldContain("next click or key");
+        text.ShouldContain("Tab, Shift and other focus moves keep it");
         text.ShouldNotContain("At the end it names what is connected and what was skipped");
     }
 
@@ -902,7 +903,7 @@ public class DistillKnowledgeCatalogueTests
         var text = _knowledge.Read(DistillKnowledgeTopic.StartGreeting);
 
         text.ShouldContain("goes away by itself 15 seconds after it is shown");
-        text.ShouldContain("never while it is read or still asks something");
+        text.ShouldContain("never while it is read, still asks something, or the pointer or the keyboard focus is on it");
     }
 
     [Test]

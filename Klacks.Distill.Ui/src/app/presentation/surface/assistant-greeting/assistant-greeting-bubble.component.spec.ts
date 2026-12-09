@@ -12,12 +12,14 @@ import { FirstStepGuideService } from '../../../application/assistant/first-step
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { ChannelSetupGuideService } from '../../../application/channel-setup/channel-setup-guide.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
+import { WAIT } from '../../../application/polling/wait.token';
 import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
 import { ChannelSetupOverview } from '../../../domain/models/channel-setup/channel-setup-overview.interface';
 import { channelSetupEntryOf, channelSetupOverviewOf } from '../../../testing/channel-setup.testing';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
 import { DataStartGreetingService } from '../../../infrastructure/api/data-start-greeting.service';
 import { settle, textOf } from '../../../testing/dom.testing';
+import { ManualWait } from '../../../testing/manual-wait.testing';
 import { factsOf, startGreetingOf } from '../../../testing/start-greeting.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { AssistantGreetingBubbleComponent } from './assistant-greeting-bubble.component';
@@ -41,6 +43,7 @@ describe('AssistantGreetingBubbleComponent', () => {
   let loadOverview: ReturnType<typeof vi.fn>;
   let continueGuide: ReturnType<typeof vi.fn>;
   let openSelection: ReturnType<typeof vi.fn>;
+  let wait: ManualWait;
 
   const show = async (answer: StartGreetingAnswer): Promise<void> => {
     TestBed.configureTestingModule({
@@ -52,6 +55,7 @@ describe('AssistantGreetingBubbleComponent', () => {
         { provide: AssistantSpeechService, useValue: { enabled, greetingSpoken: speaking, failureKey, speakGreeting, stop } },
         { provide: FirstStepGuideService, useValue: { lead } },
         { provide: ChannelSetupGuideService, useValue: { overview, loadOverview, continueGuide, openSelection } },
+        { provide: WAIT, useValue: wait.wait },
       ],
     });
     useEnglish();
@@ -72,6 +76,7 @@ describe('AssistantGreetingBubbleComponent', () => {
 
   beforeEach(() => {
     globalThis.localStorage.clear();
+    wait = new ManualWait();
     enabled = signal(true);
     speaking = signal(false);
     failureKey = signal<string | null>(null);
@@ -366,6 +371,37 @@ describe('AssistantGreetingBubbleComponent', () => {
       await show(startGreetingOf({ facts: factsOf({ firstStep: 'None', newNotes: 2 }) }));
       expect(loadOverview).not.toHaveBeenCalled();
       expect(reminder()).toBeNull();
+    });
+  });
+
+  describe('closing by itself', () => {
+    it('closes after its time when the owner leaves it alone', async () => {
+      await show(startGreetingOf({ kind: 'Short' }));
+
+      wait.elapse();
+      await settle(fixture);
+
+      expect(bubble()).toBeNull();
+    });
+
+    it.each([
+      ['the pointer is over it', 'pointerenter', 'pointerleave'],
+      ['the focus is inside it', 'focusin', 'focusout'],
+    ])('waits while %s and counts the full time again after it left', async (_, enter, leave) => {
+      await show(startGreetingOf({ kind: 'Short' }));
+
+      (bubble() as HTMLElement).dispatchEvent(new Event(enter, { bubbles: true }));
+      await settle(fixture);
+      expect(wait.pendingCount).toBe(0);
+
+      (bubble() as HTMLElement).dispatchEvent(new Event(leave, { bubbles: true }));
+      await settle(fixture);
+      expect(wait.pendingCount).toBe(1);
+      expect(bubble()).not.toBeNull();
+
+      wait.elapse();
+      await settle(fixture);
+      expect(bubble()).toBeNull();
     });
   });
 });

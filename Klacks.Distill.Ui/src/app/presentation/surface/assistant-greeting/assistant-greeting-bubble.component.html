@@ -1,6 +1,13 @@
 <div class="greeting-live" role="status">
   @if (greeting.bubbleOpen() && greeting.text(); as text) {
-    <div class="greeting" id="assistant-greeting">
+    <div
+      class="greeting"
+      id="assistant-greeting"
+      (pointerenter)="greeting.pointerOver(true)"
+      (pointerleave)="greeting.pointerOver(false)"
+      (focusin)="greeting.focusWithin(true)"
+      (focusout)="greeting.focusWithin(false)"
+    >
       <div class="greeting-body">
         <p class="greeting-text" id="assistant-greeting-text">{{ text }}</p>
         @if (greeting.guideStep(); as step) {
