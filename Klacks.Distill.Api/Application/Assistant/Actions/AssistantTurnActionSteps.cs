@@ -9,10 +9,11 @@ using Klacks.Distill.Api.Domain.Services.Assistant;
 namespace Klacks.Distill.Api.Application.Assistant.Actions;
 
 /// <summary>
-/// What a turn does with actions. Before any model: an owner message that is a confirmation word and names the open card runs it;
-/// any other message cancels the open card. During the rounds: the results of direct actions become action_result events, and a
-/// proposal stops the turn, whose answer then ends with Distill's card line. At the end: the proposal is announced only when the
-/// turn was stored, otherwise (failure or client gone) it is cancelled.
+/// What a turn does with actions. Before any model: an owner message that is a confirmation word and names the open card runs it.
+/// Any other message cancels the open card when its turn starts (a turn refused before the stream leaves the card open). During
+/// the rounds: the results of direct actions become action_result events, and a proposal stops the turn, whose answer then ends
+/// with Distill's card line. At the end: the proposal is announced only when the turn was stored, otherwise (failure or client
+/// gone) it is cancelled.
 /// </summary>
 /// <param name="store">Holds the one open card</param>
 /// <param name="actions">Runs a confirmed card</param>
