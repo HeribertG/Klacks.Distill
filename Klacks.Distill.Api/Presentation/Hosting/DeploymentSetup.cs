@@ -22,7 +22,8 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// deploy/systemd). HSTS is sent for one year with subdomains and without preload, and the session cookie is named
 /// <c>__Host-distill_session</c> and is always <c>Secure</c> (whatever scheme the request names), with <c>Path=/</c> and no domain, as the
 /// prefix demands. The local mode keeps all of this as it was: no
-/// forwarded headers, no HSTS, the hosts of <c>AllowedHosts</c>.
+/// forwarded headers, no HSTS, the hosts of <c>AllowedHosts</c>; a request for <c>localhost</c> is forwarded to the listening address
+/// (<see cref="Klacks.Distill.Api.Presentation.Middleware.CanonicalLocalHostMiddleware"/>).
 /// </summary>
 public static class DeploymentSetup
 {

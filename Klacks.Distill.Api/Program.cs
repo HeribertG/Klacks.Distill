@@ -410,6 +410,7 @@ app.UseDistillForwardedHeaders();
 app.UseDistillHsts();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
+app.UseMiddleware<CanonicalLocalHostMiddleware>();
 app.UseMiddleware<RequestGuardMiddleware>();
 app.UseMiddleware<McpGateMiddleware>();
 app.UseDistillUiFiles(uiFiles);

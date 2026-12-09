@@ -4,7 +4,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
 /// Fixed values of the internet mode: the configuration key of the allowed host names and its shipped local value (the internet
-/// mode replaces it by the host of the public origin), how many proxies are trusted in a row, the HSTS lifetime, and the smallest
+/// mode replaces it by the host of the public origin), the host name <c>localhost</c> (the local mode forwards it to its listening
+/// address), how many proxies are trusted in a row, the HSTS lifetime, and the smallest
 /// accepted prefix of the trusted proxy network per address family (a Docker network is a /16 or narrower), the private ranges a proxy network must lie in (RFC 1918
 /// and the IPv6 unique local range), the configuration keys the startup warnings read, how a unix domain socket
 /// listener is written (<c>http://unix:/path</c>, the form Kestrel reads) and the file mode its socket gets (0660: the service user and
@@ -14,6 +15,7 @@ public static class DeploymentDefaults
 {
     public const string AllowedHostsKey = "AllowedHosts";
     public const string LocalAllowedHosts = "localhost;127.0.0.1";
+    public const string LocalhostName = "localhost";
     public const int ForwardLimit = 1;
     public const int HstsMaxAgeDays = 365;
     public const int MinTrustedProxyPrefixLengthIPv4 = 16;

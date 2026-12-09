@@ -18,8 +18,6 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="KestrelEndpointUrls">The URLs of the configured Kestrel endpoints</param>
 public sealed record DeploymentListeners(string? Urls, string? HttpPorts, string? HttpsPorts, IReadOnlyList<string> KestrelEndpointUrls)
 {
-    private const string LocalhostName = "localhost";
-
     public static DeploymentListeners Unknown { get; } = new(null, null, null, []);
 
     /// <summary>
@@ -97,7 +95,7 @@ public sealed record DeploymentListeners(string? Urls, string? HttpPorts, string
             return false;
         }
 
-        return string.Equals(uri.Host, LocalhostName, StringComparison.OrdinalIgnoreCase)
+        return string.Equals(uri.Host, DeploymentDefaults.LocalhostName, StringComparison.OrdinalIgnoreCase)
             || (IPAddress.TryParse(uri.Host, out var address) && IPAddress.IsLoopback(address));
     }
 
