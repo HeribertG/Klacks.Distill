@@ -21,6 +21,14 @@ public interface IChannelSetupRepository
     Task<bool> TryClaimAutoOpenAsync(DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Records the one comeback of a guide that opened itself and was then closed without an answer (postponed, or left in the selection
+    /// without any write), only when it never came back before. The state becomes <see cref="ChannelSetupState.Guiding"/> when kinds
+    /// are chosen, else <see cref="ChannelSetupState.Choosing"/>. Atomic across requests.
+    /// </summary>
+    /// <returns>True for the one caller that claimed it</returns>
+    Task<bool> TryClaimComebackAsync(DateTime nowUtc, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Replaces the chosen kinds by <paramref name="kinds"/> and sets the state to <see cref="ChannelSetupState.Guiding"/>. Every kind
     /// in the list gets <paramref name="nowUtc"/> as its time of choice and is no longer skipped.
     /// </summary>

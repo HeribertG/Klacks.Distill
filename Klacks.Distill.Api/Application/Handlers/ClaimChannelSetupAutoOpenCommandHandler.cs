@@ -9,7 +9,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
 /// Claims the guide's one self-opening (design E3): only when a default model exists, no source account exists, and the guide never
-/// opened itself and was never started. The claim is atomic, so of two tabs or devices only one opens the guide.
+/// opened itself and was never started. At a start of Distill it may instead claim the guide's one comeback: a guide that opened itself
+/// and was closed without an answer (the X, "Später", or a page left while it was open) opens once more (owner decision 2026-12-09).
+/// Both claims are atomic, so of two tabs or devices only one opens the guide.
 /// </summary>
 /// <param name="guides">Claims the self-opening</param>
 /// <param name="sources">Tells whether an account exists</param>
@@ -29,7 +31,8 @@ public sealed class ClaimChannelSetupAutoOpenCommandHandler(
     {
         if (await llmSettings.FindDefaultModelAsync(cancellationToken) is null
             || (await sources.ListKindStatsAsync(cancellationToken)).Count > 0
-            || !await guides.TryClaimAutoOpenAsync(clock.UtcNow, cancellationToken))
+            || !(await guides.TryClaimAutoOpenAsync(clock.UtcNow, cancellationToken)
+                || (request.AtStart && await guides.TryClaimComebackAsync(clock.UtcNow, cancellationToken))))
         {
             return NotClaimed;
         }

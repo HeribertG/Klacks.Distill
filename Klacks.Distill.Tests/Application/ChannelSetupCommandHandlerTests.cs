@@ -47,7 +47,7 @@ public sealed class ChannelSetupCommandHandlerTests
     {
         DefaultModel(false);
 
-        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(), CancellationToken.None);
+        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(AtStart: false), CancellationToken.None);
 
         answer.Claimed.ShouldBeFalse();
         answer.Overview.ShouldBeNull();
@@ -59,7 +59,7 @@ public sealed class ChannelSetupCommandHandlerTests
     {
         Stats(new SourceKindStat(SourceKind.Imap, 1, Now));
 
-        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(), CancellationToken.None);
+        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(AtStart: false), CancellationToken.None);
 
         answer.Claimed.ShouldBeFalse();
         await _guides.DidNotReceive().TryClaimAutoOpenAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
@@ -70,7 +70,7 @@ public sealed class ChannelSetupCommandHandlerTests
     {
         _guides.TryClaimAutoOpenAsync(Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
 
-        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(), CancellationToken.None);
+        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(AtStart: false), CancellationToken.None);
 
         answer.Claimed.ShouldBeTrue();
         answer.Overview.ShouldBeSameAs(_overviewAnswer);
@@ -82,11 +82,58 @@ public sealed class ChannelSetupCommandHandlerTests
     {
         _guides.TryClaimAutoOpenAsync(Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(false));
 
-        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(), CancellationToken.None);
+        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(AtStart: false), CancellationToken.None);
 
         answer.Claimed.ShouldBeFalse();
         answer.Overview.ShouldBeNull();
         await _overview.DidNotReceive().ReadAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task At_start_a_guide_that_already_opened_itself_comes_back_once_through_the_comeback_claim()
+    {
+        _guides.TryClaimAutoOpenAsync(Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(false));
+        _guides.TryClaimComebackAsync(Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
+
+        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(AtStart: true), CancellationToken.None);
+
+        answer.Claimed.ShouldBeTrue();
+        answer.Overview.ShouldBeSameAs(_overviewAnswer);
+        await _guides.Received(1).TryClaimComebackAsync(Now, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Leaving_the_settings_never_claims_the_comeback()
+    {
+        _guides.TryClaimAutoOpenAsync(Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(false));
+        _guides.TryClaimComebackAsync(Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
+
+        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(AtStart: false), CancellationToken.None);
+
+        answer.Claimed.ShouldBeFalse();
+        await _guides.DidNotReceive().TryClaimComebackAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task The_comeback_is_not_claimed_while_an_account_exists()
+    {
+        Stats(new SourceKindStat(SourceKind.Telegram, 1, Now));
+
+        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(AtStart: true), CancellationToken.None);
+
+        answer.Claimed.ShouldBeFalse();
+        await _guides.DidNotReceive().TryClaimComebackAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task The_first_self_opening_is_tried_before_the_comeback()
+    {
+        _guides.TryClaimAutoOpenAsync(Now, Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
+
+        var answer = await ClaimHandler().Handle(new ClaimChannelSetupAutoOpenCommand(AtStart: true), CancellationToken.None);
+
+        answer.Claimed.ShouldBeTrue();
+        await _guides.DidNotReceive().TryClaimComebackAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Test]

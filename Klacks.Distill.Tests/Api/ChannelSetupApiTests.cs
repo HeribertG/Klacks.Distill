@@ -27,6 +27,7 @@ public class ChannelSetupApiTests
 {
     private const string OverviewPath = "/api/channel-setup";
     private const string AutoOpenPath = "/api/channel-setup/auto-open";
+    private const string AutoOpenAtStartPath = "/api/channel-setup/auto-open?atStart=true";
     private const string ChoosePath = "/api/channel-setup/choose";
     private const string SkipPath = "/api/channel-setup/skip/";
     private const string PostponePath = "/api/channel-setup/postpone";
@@ -144,6 +145,24 @@ public class ChannelSetupApiTests
         first.GetProperty("overview").GetProperty("channels").GetArrayLength().ShouldBe(CatalogueSize);
         second.GetProperty("claimed").GetBoolean().ShouldBeFalse();
         second.GetProperty("overview").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task A_postponed_self_opened_guide_comes_back_once_at_the_next_start_and_never_when_leaving_the_settings()
+    {
+        await SeedDefaultModelAsync();
+        (await ReadAsync(await _client.PostAsync(AutoOpenPath, null))).GetProperty("claimed").GetBoolean().ShouldBeTrue();
+        (await _client.PostAsync(PostponePath, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var leaving = await ReadAsync(await _client.PostAsync(AutoOpenPath, null));
+        var start = await ReadAsync(await _client.PostAsync(AutoOpenAtStartPath, null));
+        (await _client.PostAsync(PostponePath, null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var nextStart = await ReadAsync(await _client.PostAsync(AutoOpenAtStartPath, null));
+
+        leaving.GetProperty("claimed").GetBoolean().ShouldBeFalse();
+        start.GetProperty("claimed").GetBoolean().ShouldBeTrue();
+        start.GetProperty("overview").GetProperty("state").GetString().ShouldBe("Choosing");
+        nextStart.GetProperty("claimed").GetBoolean().ShouldBeFalse();
     }
 
     [TestCase("{\"kinds\":[\"Fax\"]}", "Kinds")]

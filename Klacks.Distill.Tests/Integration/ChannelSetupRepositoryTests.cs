@@ -50,6 +50,73 @@ public sealed class ChannelSetupRepositoryTests
     }
 
     [Test]
+    public async Task A_guide_that_opened_itself_and_was_postponed_comes_back_exactly_once_also_for_two_contexts()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var repository = new ChannelSetupRepository(context);
+            await repository.TryClaimAutoOpenAsync(First, CancellationToken.None);
+            await repository.SetStateAsync(ChannelSetupState.Postponed, First, CancellationToken.None);
+        }
+
+        await using var first = TestDatabase.CreateContext();
+        await using var second = TestDatabase.CreateContext();
+        var claims = await Task.WhenAll(
+            new ChannelSetupRepository(first).TryClaimComebackAsync(Later, CancellationToken.None),
+            new ChannelSetupRepository(second).TryClaimComebackAsync(Later, CancellationToken.None));
+
+        claims.Count(claimed => claimed).ShouldBe(1);
+        await using var check = TestDatabase.CreateContext();
+        var checkRepository = new ChannelSetupRepository(check);
+        var guide = await checkRepository.FindAsync(CancellationToken.None);
+        guide.State.ShouldBe(ChannelSetupState.Choosing);
+        guide.AutoReopenedUtc.ShouldBe(Later);
+        await checkRepository.SetStateAsync(ChannelSetupState.Postponed, Later, CancellationToken.None);
+        (await checkRepository.TryClaimComebackAsync(Later, CancellationToken.None)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_self_opened_guide_left_open_without_an_answer_comes_back_and_one_with_choices_resumes_guiding()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new ChannelSetupRepository(context);
+        await repository.TryClaimAutoOpenAsync(First, CancellationToken.None);
+        await repository.ChooseAsync([SourceKind.Telegram], First, CancellationToken.None);
+        await repository.SetStateAsync(ChannelSetupState.Postponed, First, CancellationToken.None);
+
+        (await repository.TryClaimComebackAsync(Later, CancellationToken.None)).ShouldBeTrue();
+
+        await using var check = TestDatabase.CreateContext();
+        (await new ChannelSetupRepository(check).FindAsync(CancellationToken.None)).State.ShouldBe(ChannelSetupState.Guiding);
+    }
+
+    [Test]
+    public async Task A_guide_left_in_the_selection_after_opening_itself_comes_back()
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new ChannelSetupRepository(context);
+        await repository.TryClaimAutoOpenAsync(First, CancellationToken.None);
+
+        (await repository.TryClaimComebackAsync(Later, CancellationToken.None)).ShouldBeTrue();
+    }
+
+    [TestCase(ChannelSetupState.Postponed)]
+    [TestCase(ChannelSetupState.Finished)]
+    public async Task A_guide_that_never_opened_itself_or_is_finished_never_comes_back(ChannelSetupState state)
+    {
+        await using var context = TestDatabase.CreateContext();
+        var repository = new ChannelSetupRepository(context);
+        if (state == ChannelSetupState.Finished)
+        {
+            await repository.TryClaimAutoOpenAsync(First, CancellationToken.None);
+        }
+
+        await repository.SetStateAsync(state, First, CancellationToken.None);
+
+        (await repository.TryClaimComebackAsync(Later, CancellationToken.None)).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Choosing_replaces_the_choices_restarts_the_time_of_a_kind_chosen_again_and_clears_its_skip()
     {
         await using var context = TestDatabase.CreateContext();

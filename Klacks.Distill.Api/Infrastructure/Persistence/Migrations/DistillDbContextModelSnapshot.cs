@@ -173,6 +173,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("auto_opened_utc");
 
+                    b.Property<DateTime?>("AutoReopenedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auto_reopened_utc");
+
                     b.Property<int>("State")
                         .HasColumnType("integer")
                         .HasColumnName("state");

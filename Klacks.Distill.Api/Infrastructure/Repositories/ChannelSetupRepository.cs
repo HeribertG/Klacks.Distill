@@ -13,7 +13,7 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// <summary>
 /// Stores the single guide row and its chosen kinds. Every write is saved at once. The first write of the row is an insert; an insert
 /// that loses a race against another insert is repeated once as an update. The claim of the self-opening is one conditional update
-/// (or the insert of the row), so only one caller gets it. A choice first makes sure the row exists (as not started, a lost insert is
+/// (or the insert of the row), so only one caller gets it; the claim of its one comeback is one conditional update as well. A choice first makes sure the row exists (as not started, a lost insert is
 /// fine) and then updates the row before it replaces the choices in the same transaction: the row lock lets two choices at once run one
 /// after the other instead of colliding on the chosen kinds.
 /// </summary>
@@ -50,6 +50,22 @@ public sealed class ChannelSetupRepository(DistillDbContext context) : IChannelS
         }
 
         return await TryInsertAsync(ChannelSetupState.Choosing, nowUtc, nowUtc, cancellationToken);
+    }
+
+    public async Task<bool> TryClaimComebackAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var resumed = await context.ChannelSetupChoices.AnyAsync(cancellationToken) ? ChannelSetupState.Guiding : ChannelSetupState.Choosing;
+        return await context.ChannelSetupGuides
+            .Where(row => row.Id == SingleRowIds.ChannelSetupGuide
+                && row.AutoOpenedUtc != null
+                && row.AutoReopenedUtc == null
+                && (row.State == ChannelSetupState.Postponed || row.State == ChannelSetupState.Choosing))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(row => row.AutoReopenedUtc, nowUtc)
+                    .SetProperty(row => row.State, resumed)
+                    .SetProperty(row => row.UpdatedUtc, nowUtc),
+                cancellationToken) == 1;
     }
 
     public async Task ChooseAsync(IReadOnlyList<SourceKind> kinds, DateTime nowUtc, CancellationToken cancellationToken)
