@@ -35,7 +35,7 @@
       </div>
     }
     @for (line of turns.messages(); track line.key) {
-      @let own = line.role === 'User';
+      @let own = isOwn(line);
       <div class="line" [class.line-user]="own" [class.line-assistant]="!own">
         <span class="line-avatar" aria-hidden="true"><fa-icon [icon]="own ? icons.owner : icons.assistant" /></span>
         <div class="line-content">

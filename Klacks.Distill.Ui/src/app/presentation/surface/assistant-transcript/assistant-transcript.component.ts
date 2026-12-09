@@ -20,6 +20,7 @@ import { LanguageService } from '../../../application/preferences/language.servi
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
 import { ASSISTANT_ERROR_KEYS, ASSISTANT_SKILL_FALLBACK_KEY, ASSISTANT_SKILL_KEYS } from '../../../domain/constants/assistant.constants';
 import { AssistantMessage } from '../../../domain/models/assistant/assistant-message.interface';
+import { AssistantRole } from '../../../domain/models/assistant/assistant-role.type';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
@@ -34,6 +35,7 @@ const CLEAR_MESSAGE_KEY = 'assistant.clear.message';
 const CLEAR_CONFIRM_KEY = 'assistant.clear.confirm';
 const ROLE_USER_KEY = 'assistant.role.user';
 const ROLE_ASSISTANT_KEY = 'assistant.role.assistant';
+const OWNER_ROLE: AssistantRole = 'User';
 
 @Component({
   selector: 'app-assistant-transcript',
@@ -68,8 +70,12 @@ export class AssistantTranscriptComponent {
     });
   }
 
+  protected isOwn(line: AssistantMessage): boolean {
+    return line.role === OWNER_ROLE;
+  }
+
   protected roleKey(line: AssistantMessage): string {
-    return line.role === 'User' ? ROLE_USER_KEY : ROLE_ASSISTANT_KEY;
+    return this.isOwn(line) ? ROLE_USER_KEY : ROLE_ASSISTANT_KEY;
   }
 
   protected skillKey(skill: string): string {
