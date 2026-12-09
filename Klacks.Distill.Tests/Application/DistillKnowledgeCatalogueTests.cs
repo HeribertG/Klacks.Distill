@@ -862,4 +862,57 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("pair the browser extension again");
         _knowledge.NameOf(DistillKnowledgeTopic.LocalAddress).ShouldBe("local_address");
     }
+
+    [Test]
+    public void The_channel_setup_tips_nugget_names_the_slack_steps_the_two_telegram_codes_and_the_microsoft_picker()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelSetupTips);
+
+        text.ShouldContain("Sign in to Slack in the browser first");
+        text.ShouldContain("Paste a manifest");
+        text.ShouldContain("YAML");
+        text.ShouldContain("Slack CLI");
+        text.ShouldContain("xoxp-");
+        text.ShouldContain("Never the \"Bot User OAuth Token\" (xoxb-)");
+        text.ShouldContain("do not create an app-level token");
+        text.ShouldContain("Distill Server (nur lesen)");
+        text.ShouldContain("web login code");
+        text.ShouldContain("usually five");
+        text.ShouldContain("Nummer ändern");
+        text.ShouldContain("no SMS will come");
+        text.ShouldContain("does not guess");
+        text.ShouldContain("Ihre Anforderung kann nicht abgeschlossen werden");
+        _knowledge.NameOf(DistillKnowledgeTopic.ChannelSetupTips).ShouldBe("channel_setup_tips");
+    }
+
+    [Test]
+    public void The_guide_nugget_says_there_is_no_closing_card_and_names_what_is_left_in_one_line()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelSetupGuide);
+
+        text.ShouldContain("no closing card");
+        text.ShouldContain("Später kannst du noch");
+        text.ShouldContain("next click or key");
+        text.ShouldNotContain("At the end it names what is connected and what was skipped");
+    }
+
+    [Test]
+    public void The_greeting_nugget_says_the_bubble_goes_away_by_itself_but_not_while_read_or_asking()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.StartGreeting);
+
+        text.ShouldContain("goes away by itself 15 seconds after it is shown");
+        text.ShouldContain("never while it is read or still asks something");
+    }
+
+    [Test]
+    public void The_microsoft_nugget_names_the_copy_and_open_button_and_the_account_picker_quirk()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.MicrosoftMailbox);
+
+        text.ShouldContain("Code kopieren und Microsoft öffnen");
+        text.ShouldContain("Microsoft does not offer that");
+        text.ShouldContain("Ihre Anforderung kann nicht abgeschlossen werden");
+        text.ShouldContain("typing the address by hand works");
+    }
 }

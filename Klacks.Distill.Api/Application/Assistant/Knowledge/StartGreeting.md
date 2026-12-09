@@ -1,6 +1,6 @@
 # The start greeting
 
-When the owner opens Distill and is signed in, a small bubble at the assistant bar may greet him: friendly, short, with a play icon when the voice can read it aloud and a close icon. The greeting is not part of the history, and the assistant is not told about it later.
+When the owner opens Distill and is signed in, a small bubble at the assistant bar may greet him: friendly, short, with a play icon when the voice can read it aloud and a close icon. The bubble goes away by itself 15 seconds after it is shown (counted again after reading aloud; never while it is read or still asks something); the overlay keeps it as its first line. It is not part of the history, and the assistant is not told about it later.
 
 When: the first greeting of each installation day is the full one (the server decides by the installation's day, so two tabs or browsers do not both get it). Every further greeting that day is short, "welcome back": always a fixed template, never the model, without facts. After a restart of Distill one more full greeting can come that day.
 

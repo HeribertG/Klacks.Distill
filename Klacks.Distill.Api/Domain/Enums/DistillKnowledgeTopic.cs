@@ -40,4 +40,5 @@ public enum DistillKnowledgeTopic
     ChannelVault,
     SetupSafetyNet,
     LocalAddress,
+    ChannelSetupTips,
 }
