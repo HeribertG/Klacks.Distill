@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Tests.Architecture;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Application;
@@ -18,6 +20,19 @@ public class DistillKnowledgeCatalogueTests
     private const string ResourcePrefix = "Klacks.Distill.Api.Knowledge.";
     private const string ResourceSuffix = ".md";
     private const int MaxNuggetChars = 4000;
+    private const string German = "de";
+    private const string HaltReleaseKey = "connection-test.halt-release";
+    private const string SetupHelpQuestionKey = "setup-playbook.fallback.ask";
+
+    private static readonly string[] OwnerLabels =
+    [
+        "Bereithalten",
+        "Das hat nicht geklappt",
+        "So geht es weiter",
+        "Details",
+        "Trotzdem noch einmal versuchen",
+        "Mein Postfach liegt bei Hostpoint",
+    ];
 
     private readonly DistillKnowledgeCatalogue _knowledge = new();
 
@@ -751,5 +766,59 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("setup playbook");
         text.ShouldContain("error codes");
         text.ShouldContain("never a credential");
+    }
+
+    [Test]
+    public void The_playbook_nugget_covers_what_the_spec_demands()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks);
+
+        text.ShouldContain("A playbook is");
+        text.ShouldContain("never sees a password, a code or a token");
+        text.ShouldContain("four times");
+        text.ShouldContain("three times");
+        text.ShouldContain("quarter of an hour");
+    }
+
+    [Test]
+    public void The_microsoft_nugget_covers_what_the_spec_demands()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.MicrosoftMailbox);
+
+        text.ShouldContain("built in");
+        text.ShouldContain("Erweitert");
+    }
+
+    [Test]
+    public void The_playbook_nugget_names_every_label_the_owner_sees()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks);
+
+        foreach (var label in OwnerLabels)
+        {
+            text.ShouldContain(label, Case.Sensitive);
+        }
+    }
+
+    [Test]
+    public void The_nuggets_quote_the_release_and_the_question_to_the_assistant_as_the_german_ui_has_them()
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var release = german.RootElement.GetProperty(HaltReleaseKey).GetString()!;
+        var question = german.RootElement.GetProperty(SetupHelpQuestionKey).GetString()!;
+
+        _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks).ShouldContain(release, Case.Sensitive);
+        _knowledge.Read(DistillKnowledgeTopic.SetupSafetyNet).ShouldContain(release, Case.Sensitive);
+        _knowledge.Read(DistillKnowledgeTopic.SetupSafetyNet).ShouldContain(question, Case.Sensitive);
+    }
+
+    [Test]
+    public void The_safety_net_nugget_says_how_the_assistant_is_asked_and_what_happens_to_an_open_card()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupSafetyNet);
+
+        text.ShouldContain("The bubble asks for the owner");
+        text.ShouldContain("the answer stands in the conversation");
+        text.ShouldContain("An action card that was still open is dropped");
     }
 }
