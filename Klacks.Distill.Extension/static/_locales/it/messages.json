@@ -48,7 +48,7 @@
     "message": "Compila questa scheda"
   },
   "manage": {
-    "message": "Gestisci collegamento, password della cassaforte e accessi"
+    "message": "Apri la pagina di gestione: collegamento, password della cassaforte e accessi"
   },
   "sectionConnection": {
     "message": "Collegamento a Distill"
@@ -66,7 +66,7 @@
     "message": "Collega"
   },
   "forget": {
-    "message": "Scollega"
+    "message": "Scollega da Distill"
   },
   "sectionPassword": {
     "message": "Password della cassaforte"
@@ -126,7 +126,7 @@
     "message": "Elimina"
   },
   "deleteConfirm": {
-    "message": "Eliminare davvero? Clicca di nuovo per confermare"
+    "message": "Sì, elimina"
   },
   "entryUnreadable": {
     "message": "Non leggibile: salvalo di nuovo"
@@ -223,5 +223,113 @@
   },
   "errorPasswordRequired": {
     "message": "Inserisci di nuovo la password quando cambi l'indirizzo di accesso o gli altri indirizzi."
+  },
+  "manageSubtitle": {
+    "message": "Collegamento a Distill, password della cassaforte e accessi salvati"
+  },
+  "stateNoVault": {
+    "message": "Collegata a Distill, ancora nessuna password della cassaforte"
+  },
+  "nextUnpaired": {
+    "message": "Prossimo passo: collega l'estensione a Distill. I passi sono qui sotto in «Collegamento a Distill»."
+  },
+  "nextPairingInvalid": {
+    "message": "Prossimo passo: crea un nuovo codice di abbinamento in Distill e ricollega l'estensione qui sotto."
+  },
+  "nextNoVault": {
+    "message": "Prossimo passo: imposta qui sotto una password della cassaforte (almeno 12 caratteri). Conservala bene, nessuno può recuperarla."
+  },
+  "nextLocked": {
+    "message": "Prossimo passo: inserisci qui sotto la password della cassaforte e sblocca la cassaforte."
+  },
+  "nextUnlocked": {
+    "message": "Pronta. Aggiungi gli accessi qui sotto. La cassaforte si blocca dopo 15 minuti senza uso, quando il computer è bloccato o inattivo, oppure con l'icona del lucchetto."
+  },
+  "popupNextUnpaired": {
+    "message": "Apri la pagina di gestione (icona qui sotto) e collega l'estensione a Distill."
+  },
+  "popupNextPairingInvalid": {
+    "message": "Apri la pagina di gestione (icona qui sotto) e ricollega l'estensione con un nuovo codice di abbinamento."
+  },
+  "popupNextNoVault": {
+    "message": "Apri la pagina di gestione (icona qui sotto) e imposta una password della cassaforte."
+  },
+  "popupNextLocked": {
+    "message": "Inserisci la password della cassaforte per sbloccarla."
+  },
+  "popupNextUnlocked": {
+    "message": "Pronta. «Apri» in Distill compila l'accesso, oppure compila questa scheda con l'icona della chiave."
+  },
+  "helpTitle": {
+    "message": "Che cos'è?"
+  },
+  "helpConnection": {
+    "message": "L'estensione prende gli accessi cifrati dal tuo Distill e vi salva quelli nuovi. La abbini una sola volta: in Distill crei un codice di abbinamento, qui lo inserisci insieme all'indirizzo di Distill. Il browser chiede una volta se l'estensione può accedere a quell'indirizzo. «Scollega» dimentica l'abbinamento solo in questo browser; gli accessi restano in Distill, e in Distill scolleghi del tutto il browser in Impostazioni › Cassaforte dei canali."
+  },
+  "helpPassword": {
+    "message": "La password della cassaforte cifra i tuoi accessi qui nel browser. Non è la tua password di Distill, e Distill non la conosce. Una volta sbloccata, la cassaforte resta aperta finché la blocchi, finché non succede nulla per 15 minuti o finché il computer è bloccato o inattivo. Se dimentichi la password, nessuno può recuperare gli accessi: in quel caso elimini la cassaforte in Distill e li inserisci di nuovo."
+  },
+  "helpEntries": {
+    "message": "Un accesso per servizio: nome utente, password e indirizzo di accesso. Quando in una nota di Distill clicchi su «Apri», l'estensione apre la pagina di accesso e compila una volta nome utente e password; su «Accedi» clicchi tu. Una password salvata non viene mai più mostrata. Al primo salvataggio il browser chiede se l'estensione può accedere all'indirizzo di accesso."
+  },
+  "pairedWith": {
+    "message": "Collegata a"
+  },
+  "forgetQuestion": {
+    "message": "Scollegare questo browser? La cassaforte viene bloccata; gli accessi restano salvati in Distill."
+  },
+  "forgetConfirm": {
+    "message": "Sì, scollega"
+  },
+  "cancel": {
+    "message": "Annulla"
+  },
+  "pairStep1": {
+    "message": "In Distill: Impostazioni › Cassaforte dei canali › Crea un codice di abbinamento."
+  },
+  "pairStep2": {
+    "message": "Inserisci qui l'indirizzo di Distill e il codice (il codice vale 10 minuti e una sola volta)."
+  },
+  "pairStep3": {
+    "message": "Clicca sull'icona della catena «Collega» e consenti l'accesso all'indirizzo."
+  },
+  "distillAddressHint": {
+    "message": "L'indirizzo con cui apri Distill nel browser, per esempio https://distill.example.ch. Su questo computer: http://127.0.0.1:5080 (non localhost)."
+  },
+  "addEntry": {
+    "message": "Aggiungi un accesso"
+  },
+  "editEntry": {
+    "message": "Modifica l'accesso: $1"
+  },
+  "entrySaved": {
+    "message": "Accesso per $1 salvato. D'ora in poi «Apri» in Distill lo compila."
+  },
+  "entryDeleted": {
+    "message": "Accesso per $1 eliminato."
+  },
+  "deleteQuestion": {
+    "message": "Eliminare l'accesso per $1? Non si può annullare."
+  },
+  "entriesEmpty": {
+    "message": "Ancora nessun accesso salvato. Aggiungi il primo con l'icona più."
+  },
+  "loginUrlHint": {
+    "message": "La pagina in cui accedi al servizio. La compilazione avviene solo lì."
+  },
+  "passwordChanged": {
+    "message": "Password della cassaforte modificata."
+  },
+  "vaultCreated": {
+    "message": "Password della cassaforte impostata, la cassaforte è sbloccata. Ora aggiungi i tuoi accessi."
+  },
+  "pairedDone": {
+    "message": "Collegata a Distill."
+  },
+  "forgottenDone": {
+    "message": "Scollegata in questo browser."
+  },
+  "lockedDone": {
+    "message": "Cassaforte bloccata."
   }
 }

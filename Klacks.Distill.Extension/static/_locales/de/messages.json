@@ -48,7 +48,7 @@
     "message": "Diesen Tab ausfüllen"
   },
   "manage": {
-    "message": "Verbindung, Tresor-Passwort und Anmeldungen verwalten"
+    "message": "Verwaltung öffnen: Verbindung, Tresor-Passwort und Anmeldungen"
   },
   "sectionConnection": {
     "message": "Verbindung zu Distill"
@@ -66,7 +66,7 @@
     "message": "Verbinden"
   },
   "forget": {
-    "message": "Verbindung trennen"
+    "message": "Verbindung zu Distill trennen"
   },
   "sectionPassword": {
     "message": "Tresor-Passwort"
@@ -126,7 +126,7 @@
     "message": "Löschen"
   },
   "deleteConfirm": {
-    "message": "Wirklich löschen? Zum Bestätigen nochmals klicken"
+    "message": "Ja, löschen"
   },
   "entryUnreadable": {
     "message": "Nicht lesbar: bitte neu speichern"
@@ -223,5 +223,113 @@
   },
   "errorPasswordRequired": {
     "message": "Gib das Passwort neu ein, wenn du die Login-Adresse oder die weiteren Adressen änderst."
+  },
+  "manageSubtitle": {
+    "message": "Verbindung zu Distill, Tresor-Passwort und gespeicherte Anmeldungen"
+  },
+  "stateNoVault": {
+    "message": "Mit Distill verbunden, noch kein Tresor-Passwort"
+  },
+  "nextUnpaired": {
+    "message": "Nächster Schritt: Verbinde die Erweiterung mit Distill. Die Schritte stehen unten unter «Verbindung zu Distill»."
+  },
+  "nextPairingInvalid": {
+    "message": "Nächster Schritt: Erzeuge in Distill einen neuen Kopplungscode und verbinde die Erweiterung unten neu."
+  },
+  "nextNoVault": {
+    "message": "Nächster Schritt: Lege unten ein Tresor-Passwort fest (mindestens 12 Zeichen). Merke es dir gut, niemand kann es wiederherstellen."
+  },
+  "nextLocked": {
+    "message": "Nächster Schritt: Gib unten dein Tresor-Passwort ein und entsperre den Tresor."
+  },
+  "nextUnlocked": {
+    "message": "Bereit. Füge unten Anmeldungen hinzu. Der Tresor sperrt sich nach 15 Minuten ohne Nutzung, wenn der Computer gesperrt oder untätig ist, oder mit dem Schloss-Symbol."
+  },
+  "popupNextUnpaired": {
+    "message": "Öffne die Verwaltung (Symbol unten) und verbinde die Erweiterung mit Distill."
+  },
+  "popupNextPairingInvalid": {
+    "message": "Öffne die Verwaltung (Symbol unten) und verbinde die Erweiterung mit einem neuen Kopplungscode."
+  },
+  "popupNextNoVault": {
+    "message": "Öffne die Verwaltung (Symbol unten) und lege ein Tresor-Passwort fest."
+  },
+  "popupNextLocked": {
+    "message": "Gib dein Tresor-Passwort ein, um den Tresor zu entsperren."
+  },
+  "popupNextUnlocked": {
+    "message": "Bereit. «Öffnen» in Distill füllt die Anmeldung aus, oder fülle diesen Tab mit dem Schlüssel-Symbol aus."
+  },
+  "helpTitle": {
+    "message": "Was ist das?"
+  },
+  "helpConnection": {
+    "message": "Die Erweiterung holt die verschlüsselten Anmeldungen bei deinem Distill ab und legt neue dort ab. Dafür koppelst du sie einmal: In Distill erzeugst du einen Kopplungscode, hier gibst du ihn zusammen mit der Adresse von Distill ein. Der Browser fragt einmal, ob die Erweiterung auf diese Adresse zugreifen darf. «Verbindung trennen» vergisst die Kopplung nur in diesem Browser; die Anmeldungen bleiben in Distill, und in Distill trennst du den Browser unter Einstellungen › Kanal-Tresor ganz."
+  },
+  "helpPassword": {
+    "message": "Das Tresor-Passwort verschlüsselt deine Anmeldungen hier im Browser. Es ist nicht dein Distill-Passwort, und Distill kennt es nicht. Nach dem Entsperren bleibt der Tresor offen, bis du ihn sperrst, 15 Minuten nichts geschieht oder der Computer gesperrt oder untätig ist. Vergisst du das Passwort, kann niemand die Anmeldungen wiederherstellen: Dann löschst du den Tresor in Distill und legst sie neu an."
+  },
+  "helpEntries": {
+    "message": "Eine Anmeldung pro Dienst: Benutzername, Passwort und die Login-Adresse. Klickst du in einer Notiz in Distill auf «Öffnen», öffnet die Erweiterung die Login-Seite und füllt Benutzername und Passwort einmal ein; auf «Anmelden» klickst du selbst. Ein gespeichertes Passwort wird nie mehr angezeigt. Der Browser fragt beim ersten Speichern, ob die Erweiterung auf die Login-Adresse zugreifen darf."
+  },
+  "pairedWith": {
+    "message": "Verbunden mit"
+  },
+  "forgetQuestion": {
+    "message": "Verbindung in diesem Browser trennen? Der Tresor wird gesperrt; die Anmeldungen bleiben in Distill gespeichert."
+  },
+  "forgetConfirm": {
+    "message": "Ja, Verbindung trennen"
+  },
+  "cancel": {
+    "message": "Abbrechen"
+  },
+  "pairStep1": {
+    "message": "In Distill: Einstellungen › Kanal-Tresor › Kopplungscode erzeugen."
+  },
+  "pairStep2": {
+    "message": "Hier die Adresse von Distill und den Code eingeben (der Code gilt 10 Minuten und nur einmal)."
+  },
+  "pairStep3": {
+    "message": "Auf das Ketten-Symbol «Verbinden» klicken und den Zugriff auf die Adresse erlauben."
+  },
+  "distillAddressHint": {
+    "message": "Die Adresse, unter der du Distill im Browser öffnest, zum Beispiel https://distill.example.ch. Auf diesem Computer: http://127.0.0.1:5080 (nicht localhost)."
+  },
+  "addEntry": {
+    "message": "Anmeldung hinzufügen"
+  },
+  "editEntry": {
+    "message": "Anmeldung bearbeiten: $1"
+  },
+  "entrySaved": {
+    "message": "Anmeldung für $1 gespeichert. «Öffnen» in Distill füllt sie ab jetzt aus."
+  },
+  "entryDeleted": {
+    "message": "Anmeldung für $1 gelöscht."
+  },
+  "deleteQuestion": {
+    "message": "Anmeldung für $1 löschen? Das lässt sich nicht rückgängig machen."
+  },
+  "entriesEmpty": {
+    "message": "Noch keine Anmeldung gespeichert. Füge mit dem Plus-Symbol die erste hinzu."
+  },
+  "loginUrlHint": {
+    "message": "Die Seite, auf der du dich beim Dienst anmeldest. Nur dort wird ausgefüllt."
+  },
+  "passwordChanged": {
+    "message": "Tresor-Passwort geändert."
+  },
+  "vaultCreated": {
+    "message": "Tresor-Passwort festgelegt, der Tresor ist entsperrt. Füge jetzt deine Anmeldungen hinzu."
+  },
+  "pairedDone": {
+    "message": "Mit Distill verbunden."
+  },
+  "forgottenDone": {
+    "message": "Verbindung in diesem Browser getrennt."
+  },
+  "lockedDone": {
+    "message": "Tresor gesperrt."
   }
 }

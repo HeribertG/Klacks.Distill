@@ -6,22 +6,34 @@
     <link rel="stylesheet" href="pages.css" />
   </head>
   <body class="popup">
-    <p id="state" role="status"></p>
+    <header class="page-head">
+      <img class="logo" src="../icons/icon-32.png" width="24" height="24" alt="" />
+      <h1 data-i18n="extName"></h1>
+    </header>
+    <section id="state-card" class="card state-card" data-view="">
+      <div class="state-row">
+        <span class="state-dot" aria-hidden="true"></span>
+        <p id="state" class="state-text" role="status"></p>
+      </div>
+      <p id="next-step" class="next-step"></p>
+    </section>
     <form id="unlock-form" hidden>
       <label>
         <span data-i18n="vaultPassword"></span>
         <input id="unlock-password" type="password" autocomplete="off" required />
       </label>
-      <button id="unlock" type="submit" class="icon" data-i18n-attr="unlock">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.5-2" /></svg>
-      </button>
+      <nav>
+        <button id="unlock" type="submit" class="icon primary" data-i18n-attr="unlock">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.5-2" /></svg>
+        </button>
+      </nav>
     </form>
-    <p id="message" role="alert" hidden></p>
-    <nav>
+    <p id="message" class="message" role="alert" hidden></p>
+    <nav class="commands">
       <button id="lock" type="button" class="icon" data-i18n-attr="lock" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
       </button>
-      <button id="fill-tab" type="button" class="icon" data-i18n-attr="fillTab" hidden>
+      <button id="fill-tab" type="button" class="icon primary" data-i18n-attr="fillTab" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l3 3M14 9l2 2" /></svg>
       </button>
       <button id="manage" type="button" class="icon" data-i18n-attr="manage">

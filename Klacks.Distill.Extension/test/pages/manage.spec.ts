@@ -46,12 +46,12 @@ afterEach(() => {
 
 describe('manage page: what it shows', () => {
   it.each([
-    ['unpaired', null, { pair: true, paired: false, create: false, unlock: false, change: false, entries: false }],
-    ['pairing-invalid', true, { pair: true, paired: true, create: false, unlock: false, change: false, entries: false }],
-    ['locked', false, { pair: false, paired: true, create: true, unlock: false, change: false, entries: false }],
-    ['locked', true, { pair: false, paired: true, create: false, unlock: true, change: false, entries: false }],
-    ['locked', null, { pair: false, paired: true, create: false, unlock: true, change: false, entries: false }],
-    ['unlocked', true, { pair: false, paired: true, create: false, unlock: false, change: true, entries: true }],
+    ['unpaired', null, { pair: true, paired: false, create: false, unlock: false, change: false, entries: false, lock: false }],
+    ['pairing-invalid', true, { pair: true, paired: true, create: false, unlock: false, change: false, entries: false, lock: false }],
+    ['locked', false, { pair: false, paired: true, create: true, unlock: false, change: false, entries: false, lock: false }],
+    ['locked', true, { pair: false, paired: true, create: false, unlock: true, change: false, entries: false, lock: false }],
+    ['locked', null, { pair: false, paired: true, create: false, unlock: true, change: false, entries: false, lock: false }],
+    ['unlocked', true, { pair: false, paired: true, create: false, unlock: false, change: true, entries: true, lock: true }],
   ] as const)('in the state %s with initialised %s', async (state, initialized, expected) => {
     status = { state, distillOrigin: state === 'unpaired' ? null : DISTILL, initialized, backoffMs: 0 };
     await loadPage('manage');
@@ -60,24 +60,66 @@ describe('manage page: what it shows', () => {
       paired: shown('paired'),
       create: shown('create-form'),
       unlock: shown('unlock-form'),
-      change: shown('change-form'),
+      change: shown('change-details'),
       entries: shown('entries'),
+      lock: shown('lock'),
     }).toEqual(expected);
     expect(sentOf('status')).toEqual([{ type: 'status', refresh: true }]);
     expect(sentOf('list-entries').length).toBe(state === 'unlocked' ? 1 : 0);
+  });
+
+  it.each([
+    ['unpaired', null, 'stateUnpaired', 'nextUnpaired'],
+    ['pairing-invalid', true, 'statePairingInvalid', 'nextPairingInvalid'],
+    ['locked', false, 'stateNoVault', 'nextNoVault'],
+    ['locked', true, 'stateLocked', 'nextLocked'],
+    ['unlocked', true, 'stateUnlocked', 'nextUnlocked'],
+  ] as const)('names the state %s (initialised %s) and its one next step at the top', async (state, initialized, stateKey, nextKey) => {
+    status = { state, distillOrigin: state === 'unpaired' ? null : DISTILL, initialized, backoffMs: 0 };
+    await loadPage('manage');
+    expect(element('state').textContent).toBe(stateKey);
+    expect(element('next-step').textContent).toBe(nextKey);
+    expect(element('state-card').dataset['view']).toBe(state === 'locked' && initialized === false ? 'no-vault' : state);
   });
 
   it('shows the paired address as text and suggests Chrome as device name', async () => {
     await loadPage('manage');
     expect(element('paired-address').textContent).toBe(DISTILL);
     expect(element<HTMLInputElement>('device-name').value).toBe('Chrome');
-    expect(element('state').textContent).toBe('stateUnlocked');
   });
 
   it('warns that a forgotten vault password cannot be recovered', async () => {
     status = { ...status, state: 'locked', initialized: false };
     await loadPage('manage');
     expect(element('create-form').textContent).toContain('passwordLostWarning');
+  });
+
+  it('explains every section in a collapsed help, and the pairing in steps', async () => {
+    status = { state: 'unpaired', distillOrigin: null, initialized: null, backoffMs: 0 };
+    await loadPage('manage');
+    const helps = Array.from(document.querySelectorAll<HTMLDetailsElement>('details.help'));
+    expect(helps.map((help) => help.querySelector('p')?.textContent)).toEqual(['helpConnection', 'helpPassword', 'helpEntries']);
+    for (const help of helps) {
+      expect(help.open).toBe(false);
+      expect(help.querySelector('summary')?.textContent).toBe('helpTitle');
+    }
+    expect(Array.from(element('pair-steps').children).map((step) => step.textContent)).toEqual(['pairStep1', 'pairStep2', 'pairStep3']);
+  });
+
+  it('keeps the password change collapsed until it is opened', async () => {
+    await loadPage('manage');
+    expect(element<HTMLDetailsElement>('change-details').open).toBe(false);
+    expect(element('change-details').querySelector('summary')?.textContent).toBe('changePassword');
+  });
+
+  it('gives every command icon a translated tooltip and name', async () => {
+    await loadPage('manage');
+    const icons = Array.from(document.querySelectorAll<HTMLButtonElement>('button.icon'));
+    expect(icons.length).toBeGreaterThan(0);
+    for (const icon of icons) {
+      expect(icon.title).not.toBe('');
+      expect(icon.getAttribute('aria-label')).toBe(icon.title);
+    }
   });
 });
 
@@ -136,13 +178,23 @@ describe('manage page: connection', () => {
     expect(element('message').textContent).toBe(key);
   });
 
-  it('forgets the pairing on its icon', async () => {
+  it('forgets the pairing only after a question inside the page, and not when the question is cancelled', async () => {
     status = { state: 'locked', distillOrigin: DISTILL, initialized: true, backoffMs: 0 };
     await loadPage('manage');
-    status = { state: 'unpaired', distillOrigin: null, initialized: null, backoffMs: 0 };
+    expect(shown('forget-confirm')).toBe(false);
     await press('forget');
+    expect(shown('forget-confirm')).toBe(true);
+    expect(element('forget-confirm').textContent).toContain('forgetQuestion');
+    expect(sentOf('forget')).toEqual([]);
+    await press('forget-no');
+    expect(shown('forget-confirm')).toBe(false);
+    expect(sentOf('forget')).toEqual([]);
+    await press('forget');
+    status = { state: 'unpaired', distillOrigin: null, initialized: null, backoffMs: 0 };
+    await press('forget-yes');
     expect(sentOf('forget')).toEqual([{ type: 'forget' }]);
     expect(shown('pair-form')).toBe(true);
+    expect(shown('forget-confirm')).toBe(false);
   });
 });
 
@@ -177,7 +229,18 @@ describe('manage page: vault password', () => {
     await press('unlock');
     expect(sentOf('unlock')).toEqual([{ type: 'unlock', password: VAULT_PASSWORD }]);
     expect(element<HTMLInputElement>('unlock-password').value).toBe('');
-    expect(element('message').textContent).toBe('unlockDuration:1204');
+    expect(element('notice').textContent).toBe('unlockDuration:1204');
+    expect(shown('message')).toBe(false);
+  });
+
+  it('says why unlocking failed in the alert line', async () => {
+    status = { ...status, state: 'locked' };
+    answers['unlock'] = { ok: false, error: 'wrong-password', retryAfterMs: 0 };
+    await loadPage('manage');
+    await type('unlock-password', 'not the vault password');
+    await press('unlock');
+    expect(element('message').textContent).toBe('errorWrongPassword');
+    expect(shown('notice')).toBe(false);
   });
 
   it('changes the password with the old one, checked like a new one, and clears all three fields', async () => {
@@ -191,6 +254,8 @@ describe('manage page: vault password', () => {
     await press('change-password');
     expect(sentOf('change-password')).toEqual([{ type: 'change-password', oldPassword: VAULT_PASSWORD, newPassword: 'a completely new vault password' }]);
     for (const id of ['change-old', 'change-new', 'change-repeat']) expect(element<HTMLInputElement>(id).value).toBe('');
+    expect(element('notice').textContent).toBe('passwordChanged');
+    expect(element<HTMLDetailsElement>('change-details').open).toBe(false);
   });
 
   it('locks on its icon', async () => {
@@ -209,33 +274,49 @@ describe('manage page: vault password', () => {
   });
 });
 
+async function addLogin(): Promise<void> {
+  await press('add-entry');
+}
+
 describe('manage page: logins', () => {
   const instagram = { id: ENTRY_ID, serviceKey: 'instagram', loginUrl: LOGIN_URL, loginOrigin: LOGIN_ORIGIN, username: SCRIPT_TEXT, siteOrigins: [LOGIN_ORIGIN, 'https://help.instagram.com'] };
 
-  it('lists service, login origin and username as text, and never a password', async () => {
+  it('lists service, login address and username as text, and never a password', async () => {
     entries = [{ ...instagram, password: 'S3cret!-pass' }, { id: crypto.randomUUID(), serviceKey: 'discord', loginUrl: null, loginOrigin: null, username: null, siteOrigins: null }];
     await loadPage('manage');
     const rows = Array.from(element('entry-list').children);
     expect(rows.length).toBe(2);
     expect(rows[0]?.textContent).toContain('service_instagram');
-    expect(rows[0]?.textContent).toContain(LOGIN_ORIGIN);
+    expect(rows[0]?.textContent).toContain(LOGIN_URL);
     expect(rows[0]?.textContent).toContain(SCRIPT_TEXT);
     expect(rows[1]?.textContent).toContain('service_discord');
     expect(rows[1]?.textContent).toContain('entryUnreadable');
-    expect(document.querySelector('img')).toBeNull();
+    expect(element('entry-list').querySelector('img')).toBeNull();
     expect(document.body.textContent).not.toContain('S3cret!-pass');
     for (const field of Array.from(document.querySelectorAll('input'))) expect(field.value).not.toContain('S3cret!-pass');
+  });
+
+  it('says that no login is stored yet, and keeps the form closed until a login is added', async () => {
+    await loadPage('manage');
+    expect(shown('entries-empty')).toBe(true);
+    expect(shown('entry-form')).toBe(false);
+    await addLogin();
+    expect(shown('entry-form')).toBe(true);
+    expect(element('entry-form-title').textContent).toBe('addEntry');
   });
 
   it('offers only the services that have no login yet', async () => {
     entries = [instagram];
     await loadPage('manage');
+    expect(shown('entries-empty')).toBe(false);
+    await addLogin();
     expect(options()).toEqual(VAULT_SERVICE_KEYS.filter((key) => key !== 'instagram'));
     expect(element<HTMLSelectElement>('entry-service').options[0]?.textContent).toBe('service_github');
   });
 
   it('suggests the checked login address of a service, and none where no address was checked', async () => {
     await loadPage('manage');
+    await addLogin();
     await type('entry-service', 'instagram');
     expect(element<HTMLInputElement>('entry-login-url').value).toBe(LOGIN_URL);
     await type('entry-service', 'slack');
@@ -247,6 +328,7 @@ describe('manage page: logins', () => {
 
   it('asks for the host permission of exactly the login host first, then saves with the sites of the service', async () => {
     await loadPage('manage');
+    await addLogin();
     await type('entry-service', 'instagram');
     await type('entry-sites', ' https://help.instagram.com \n\nhttps://about.instagram.com/x\n');
     await type('entry-username', 'owner@example.ch');
@@ -268,10 +350,35 @@ describe('manage page: logins', () => {
     expect(element<HTMLInputElement>('entry-password').value).toBe('');
     expect(element<HTMLInputElement>('entry-username').value).toBe('');
     expect(sentOf('list-entries').length).toBe(2);
+    expect(element('notice').textContent).toBe('entrySaved:service_instagram');
+    expect(shown('entry-form')).toBe(false);
+  });
+
+  it('closes the form on cancel and forgets everything typed, also the password', async () => {
+    await loadPage('manage');
+    await addLogin();
+    await type('entry-service', 'instagram');
+    await type('entry-username', 'owner@example.ch');
+    await type('entry-password', 'S3cret!-pass');
+    await press('cancel-entry');
+    expect(shown('entry-form')).toBe(false);
+    for (const id of ['entry-password', 'entry-username', 'entry-sites']) expect(element<HTMLInputElement>(id).value).toBe('');
+    expect(sentOf('save-entry')).toEqual([]);
+  });
+
+  it('forgets a typed password and closes the form when the vault gets locked', async () => {
+    await loadPage('manage');
+    await addLogin();
+    await type('entry-password', 'S3cret!-pass');
+    status = { ...status, state: 'locked' };
+    await press('lock');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+    expect(element('entry-form').hidden).toBe(true);
   });
 
   it('saves nothing when the permission is refused or the login address is not HTTPS', async () => {
     await loadPage('manage');
+    await addLogin();
     await type('entry-service', 'slack');
     await type('entry-login-url', 'http://team.slack.com/');
     await type('entry-username', 'owner@example.ch');
@@ -297,6 +404,8 @@ describe('manage page: logins', () => {
     expect(element<HTMLTextAreaElement>('entry-sites').value).toBe('https://help.instagram.com');
     expect(element<HTMLInputElement>('entry-username').value).toBe('owner@example.ch');
     expect(element<HTMLInputElement>('entry-password').value).toBe('');
+    expect(shown('entry-form')).toBe(true);
+    expect(element('entry-form-title').textContent).toBe('editEntry:service_instagram');
     await type('entry-username', 'renamed@example.ch');
     await press('save-entry');
     expect(sentOf('save-entry')).toEqual([
@@ -317,22 +426,32 @@ describe('manage page: logins', () => {
     answers['save-entry'] = { ok: true };
     await press('save-entry');
     expect(shown('message')).toBe(false);
+    expect(element('notice').textContent).toBe('entrySaved:service_instagram');
+    await addLogin();
     expect(options()).toEqual(VAULT_SERVICE_KEYS.filter((key) => key !== 'instagram'));
     expect(element<HTMLInputElement>('entry-login-url').value).toBe('https://github.com/login');
   });
 
-  it('deletes a login only on the second click on its icon', async () => {
+  it('deletes a login only after a question inside its row, and not when the question is cancelled', async () => {
     entries = [{ ...instagram, username: 'owner@example.ch' }];
     await loadPage('manage');
-    const remove = element('entry-list').querySelector<HTMLElement>('[data-action="delete"]') ?? element('entry-list');
-    expect(remove.title).toBe('delete');
-    await press(remove);
+    const row = (): HTMLElement => element('entry-list').querySelector<HTMLElement>('li') ?? element('entry-list');
+    const part = (selector: string): HTMLElement => row().querySelector<HTMLElement>(selector) ?? row();
+    expect(part('[data-action="delete"]').title).toBe('delete');
+    expect(part('[data-part="confirm"]').hidden).toBe(true);
+    await press(part('[data-action="delete"]'));
     expect(sentOf('delete-entry')).toEqual([]);
-    expect(remove.title).toBe('deleteConfirm');
+    expect(part('[data-part="confirm"]').hidden).toBe(false);
+    expect(part('[data-part="question"]').textContent).toBe('deleteQuestion:service_instagram');
+    await press(part('[data-action="delete-no"]'));
+    expect(part('[data-part="confirm"]').hidden).toBe(true);
+    expect(sentOf('delete-entry')).toEqual([]);
+    await press(part('[data-action="delete"]'));
     entries = [];
-    await press(remove);
+    await press(part('[data-action="delete-yes"]'));
     expect(sentOf('delete-entry')).toEqual([{ type: 'delete-entry', entryId: ENTRY_ID }]);
     expect(element('entry-list').children.length).toBe(0);
+    expect(element('notice').textContent).toBe('entryDeleted:service_instagram');
   });
 
   it.each([
@@ -346,6 +465,7 @@ describe('manage page: logins', () => {
   ])('shows the refusal %s as %s and keeps what was typed', async (error, key) => {
     answers['save-entry'] = { ok: false, error };
     await loadPage('manage');
+    await addLogin();
     await type('entry-service', 'instagram');
     await type('entry-username', 'owner@example.ch');
     await type('entry-password', 'S3cret!-pass');

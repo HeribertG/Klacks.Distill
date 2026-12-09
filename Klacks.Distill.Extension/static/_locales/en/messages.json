@@ -48,7 +48,7 @@
     "message": "Fill this tab"
   },
   "manage": {
-    "message": "Manage connection, vault password and logins"
+    "message": "Open the manage page: connection, vault password and logins"
   },
   "sectionConnection": {
     "message": "Connection to Distill"
@@ -66,7 +66,7 @@
     "message": "Connect"
   },
   "forget": {
-    "message": "Disconnect"
+    "message": "Disconnect from Distill"
   },
   "sectionPassword": {
     "message": "Vault password"
@@ -126,7 +126,7 @@
     "message": "Delete"
   },
   "deleteConfirm": {
-    "message": "Really delete? Click again to confirm"
+    "message": "Yes, delete"
   },
   "entryUnreadable": {
     "message": "Not readable: please save it again"
@@ -223,5 +223,113 @@
   },
   "errorPasswordRequired": {
     "message": "Enter the password again when you change the login address or the further addresses."
+  },
+  "manageSubtitle": {
+    "message": "Connection to Distill, vault password and stored logins"
+  },
+  "stateNoVault": {
+    "message": "Connected to Distill, no vault password yet"
+  },
+  "nextUnpaired": {
+    "message": "Next step: connect the extension to Distill. The steps are below under \"Connection to Distill\"."
+  },
+  "nextPairingInvalid": {
+    "message": "Next step: create a new pairing code in Distill and connect the extension again below."
+  },
+  "nextNoVault": {
+    "message": "Next step: set a vault password below (at least 12 characters). Keep it safe, nobody can recover it."
+  },
+  "nextLocked": {
+    "message": "Next step: enter your vault password below and unlock the vault."
+  },
+  "nextUnlocked": {
+    "message": "Ready. Add logins below. The vault locks after 15 minutes without use, when the computer is locked or idle, or with the lock icon."
+  },
+  "popupNextUnpaired": {
+    "message": "Open the manage page (icon below) and connect the extension to Distill."
+  },
+  "popupNextPairingInvalid": {
+    "message": "Open the manage page (icon below) and connect the extension with a new pairing code."
+  },
+  "popupNextNoVault": {
+    "message": "Open the manage page (icon below) and set a vault password."
+  },
+  "popupNextLocked": {
+    "message": "Enter your vault password to unlock the vault."
+  },
+  "popupNextUnlocked": {
+    "message": "Ready. \"Open\" in Distill fills the login, or fill this tab with the key icon."
+  },
+  "helpTitle": {
+    "message": "What is this?"
+  },
+  "helpConnection": {
+    "message": "The extension fetches the encrypted logins from your Distill and stores new ones there. You pair it once: in Distill you create a pairing code, here you enter it together with the address of Distill. The browser asks once whether the extension may access that address. \"Disconnect\" forgets the pairing in this browser only; the logins stay in Distill, and in Distill you disconnect the browser completely under Settings › Channel vault."
+  },
+  "helpPassword": {
+    "message": "The vault password encrypts your logins here in the browser. It is not your Distill password, and Distill does not know it. Once unlocked, the vault stays open until you lock it, nothing happens for 15 minutes, or the computer is locked or idle. If you forget the password, nobody can recover the logins: you then delete the vault in Distill and enter them again."
+  },
+  "helpEntries": {
+    "message": "One login per service: user name, password and the login address. When you click \"Open\" on a note in Distill, the extension opens the login page and fills user name and password once; you click \"Sign in\" yourself. A stored password is never shown again. On the first save the browser asks whether the extension may access the login address."
+  },
+  "pairedWith": {
+    "message": "Connected to"
+  },
+  "forgetQuestion": {
+    "message": "Disconnect this browser? The vault is locked; the logins stay stored in Distill."
+  },
+  "forgetConfirm": {
+    "message": "Yes, disconnect"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "pairStep1": {
+    "message": "In Distill: Settings › Channel vault › Create a pairing code."
+  },
+  "pairStep2": {
+    "message": "Enter the address of Distill and the code here (the code is valid for 10 minutes and only once)."
+  },
+  "pairStep3": {
+    "message": "Click the chain icon \"Connect\" and allow access to the address."
+  },
+  "distillAddressHint": {
+    "message": "The address at which you open Distill in the browser, for example https://distill.example.ch. On this computer: http://127.0.0.1:5080 (not localhost)."
+  },
+  "addEntry": {
+    "message": "Add a login"
+  },
+  "editEntry": {
+    "message": "Edit login: $1"
+  },
+  "entrySaved": {
+    "message": "Login for $1 saved. \"Open\" in Distill fills it from now on."
+  },
+  "entryDeleted": {
+    "message": "Login for $1 deleted."
+  },
+  "deleteQuestion": {
+    "message": "Delete the login for $1? This cannot be undone."
+  },
+  "entriesEmpty": {
+    "message": "No login stored yet. Add the first one with the plus icon."
+  },
+  "loginUrlHint": {
+    "message": "The page on which you sign in to the service. Filling happens only there."
+  },
+  "passwordChanged": {
+    "message": "Vault password changed."
+  },
+  "vaultCreated": {
+    "message": "Vault password set, the vault is unlocked. Now add your logins."
+  },
+  "pairedDone": {
+    "message": "Connected to Distill."
+  },
+  "forgottenDone": {
+    "message": "Disconnected in this browser."
+  },
+  "lockedDone": {
+    "message": "Vault locked."
   }
 }

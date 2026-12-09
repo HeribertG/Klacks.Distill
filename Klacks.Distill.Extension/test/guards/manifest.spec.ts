@@ -1,7 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from 'vitest';
-import { ERROR_TEXT_KEYS, FAILED_TEXT_KEY, SERVICE_TEXT_PREFIX, STATE_TEXT_KEYS } from '../../src/pages/page-texts.js';
+import {
+  ERROR_TEXT_KEYS,
+  FAILED_TEXT_KEY,
+  MANAGE_NEXT_TEXT_KEYS,
+  MANAGE_TEXT_KEYS,
+  POPUP_NEXT_TEXT_KEYS,
+  SERVICE_TEXT_PREFIX,
+  STATE_TEXT_KEYS,
+} from '../../src/pages/page-texts.js';
 import { LOGIN_PRESETS } from '../../src/shared/login-presets.js';
 import { VAULT_SERVICE_KEYS } from '../../src/shared/vault-service-keys.js';
 import { listFiles, readBytes, readText } from './project-files';
@@ -17,6 +25,8 @@ const ICONS = { '16': 'icons/icon-16.png', '32': 'icons/icon-32.png', '48': 'ico
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const PNG_WIDTH_OFFSET = 16;
 const PNG_HEIGHT_OFFSET = 20;
+
+const SUBSTITUTED_KEYS = ['unlockDuration', 'unlockBackoff', 'editEntry', 'entrySaved', 'entryDeleted', 'deleteQuestion'];
 
 const manifest = JSON.parse(readText(MANIFEST_FILE)) as Record<string, unknown>;
 
@@ -98,14 +108,21 @@ describe('translations', () => {
   });
 
   it('holds every text the pages pick at run time for a state or a refusal', () => {
-    const picked = [...Object.values(STATE_TEXT_KEYS), ...Object.values(ERROR_TEXT_KEYS), FAILED_TEXT_KEY];
+    const picked = [
+      ...Object.values(STATE_TEXT_KEYS),
+      ...Object.values(MANAGE_NEXT_TEXT_KEYS),
+      ...Object.values(POPUP_NEXT_TEXT_KEYS),
+      ...Object.values(MANAGE_TEXT_KEYS),
+      ...Object.values(ERROR_TEXT_KEYS),
+      FAILED_TEXT_KEY,
+    ];
     expect(picked.filter((key) => !english.includes(key))).toEqual([]);
   });
 
-  it('names the two places of a substituted number in every language', () => {
+  it('names the place of every substituted number or service in every language', () => {
     for (const locale of LOCALES) {
       const messages = JSON.parse(readText(`static/_locales/${locale}/messages.json`)) as Record<string, { message: string }>;
-      for (const key of ['unlockDuration', 'unlockBackoff']) expect(messages[key]?.message).toContain('$1');
+      for (const key of SUBSTITUTED_KEYS) expect(messages[key]?.message).toContain('$1');
     }
   });
 });

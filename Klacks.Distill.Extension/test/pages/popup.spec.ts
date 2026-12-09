@@ -44,6 +44,20 @@ describe('popup', () => {
     expect(sentOf('status')).toEqual([{ type: 'status', refresh: true }]);
   });
 
+  it.each([
+    ['unpaired', true, 'stateUnpaired', 'popupNextUnpaired'],
+    ['pairing-invalid', true, 'statePairingInvalid', 'popupNextPairingInvalid'],
+    ['locked', false, 'stateNoVault', 'popupNextNoVault'],
+    ['locked', true, 'stateLocked', 'popupNextLocked'],
+    ['unlocked', true, 'stateUnlocked', 'popupNextUnlocked'],
+  ] as const)('names the state %s (initialised %s) like the manage page, with its next step', async (given, initialized, stateKey, nextKey) => {
+    fake.runtime.answer = () => ({ ok: true, status: { state: given, distillOrigin: DISTILL, initialized, backoffMs: 0 } });
+    await loadPage('popup');
+    expect(element('state').textContent).toBe(stateKey);
+    expect(element('next-step').textContent).toBe(nextKey);
+    expect(element('state-card').dataset['view']).toBe(given === 'locked' && !initialized ? 'no-vault' : given);
+  });
+
   it('offers to unlock only while locked, and to lock and fill only while unlocked', async () => {
     await loadPage('popup');
     expect([shown('unlock-form'), shown('lock'), shown('fill-tab'), shown('manage')]).toEqual([true, false, false, true]);

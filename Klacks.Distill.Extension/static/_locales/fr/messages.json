@@ -48,7 +48,7 @@
     "message": "Remplir cet onglet"
   },
   "manage": {
-    "message": "Gérer la connexion, le mot de passe du coffre et les identifiants"
+    "message": "Ouvrir la page de gestion : connexion, mot de passe du coffre et identifiants"
   },
   "sectionConnection": {
     "message": "Connexion à Distill"
@@ -66,7 +66,7 @@
     "message": "Connecter"
   },
   "forget": {
-    "message": "Déconnecter"
+    "message": "Se déconnecter de Distill"
   },
   "sectionPassword": {
     "message": "Mot de passe du coffre"
@@ -126,7 +126,7 @@
     "message": "Supprimer"
   },
   "deleteConfirm": {
-    "message": "Vraiment supprimer ? Cliquez à nouveau pour confirmer"
+    "message": "Oui, supprimer"
   },
   "entryUnreadable": {
     "message": "Illisible : veuillez enregistrer à nouveau"
@@ -223,5 +223,113 @@
   },
   "errorPasswordRequired": {
     "message": "Saisissez à nouveau le mot de passe lorsque vous modifiez l'adresse de connexion ou les autres adresses."
+  },
+  "manageSubtitle": {
+    "message": "Connexion à Distill, mot de passe du coffre et identifiants enregistrés"
+  },
+  "stateNoVault": {
+    "message": "Connecté à Distill, pas encore de mot de passe du coffre"
+  },
+  "nextUnpaired": {
+    "message": "Étape suivante : connectez l'extension à Distill. Les étapes se trouvent plus bas sous « Connexion à Distill »."
+  },
+  "nextPairingInvalid": {
+    "message": "Étape suivante : créez un nouveau code d'association dans Distill et reconnectez l'extension ci-dessous."
+  },
+  "nextNoVault": {
+    "message": "Étape suivante : définissez ci-dessous un mot de passe du coffre (au moins 12 caractères). Conservez-le bien, personne ne peut le récupérer."
+  },
+  "nextLocked": {
+    "message": "Étape suivante : saisissez ci-dessous votre mot de passe du coffre et déverrouillez le coffre."
+  },
+  "nextUnlocked": {
+    "message": "Prêt. Ajoutez des identifiants ci-dessous. Le coffre se verrouille après 15 minutes sans utilisation, quand l'ordinateur est verrouillé ou inactif, ou avec l'icône du cadenas."
+  },
+  "popupNextUnpaired": {
+    "message": "Ouvrez la page de gestion (icône ci-dessous) et connectez l'extension à Distill."
+  },
+  "popupNextPairingInvalid": {
+    "message": "Ouvrez la page de gestion (icône ci-dessous) et reconnectez l'extension avec un nouveau code d'association."
+  },
+  "popupNextNoVault": {
+    "message": "Ouvrez la page de gestion (icône ci-dessous) et définissez un mot de passe du coffre."
+  },
+  "popupNextLocked": {
+    "message": "Saisissez votre mot de passe du coffre pour déverrouiller le coffre."
+  },
+  "popupNextUnlocked": {
+    "message": "Prêt. « Ouvrir » dans Distill remplit l'identifiant, ou remplissez cet onglet avec l'icône de la clé."
+  },
+  "helpTitle": {
+    "message": "Qu'est-ce que c'est ?"
+  },
+  "helpConnection": {
+    "message": "L'extension récupère les identifiants chiffrés dans votre Distill et y dépose les nouveaux. Vous l'associez une seule fois : dans Distill, vous créez un code d'association, ici vous le saisissez avec l'adresse de Distill. Le navigateur demande une fois si l'extension peut accéder à cette adresse. « Déconnecter » oublie l'association dans ce navigateur seulement ; les identifiants restent dans Distill, et dans Distill vous déconnectez complètement le navigateur sous Paramètres › Coffre des canaux."
+  },
+  "helpPassword": {
+    "message": "Le mot de passe du coffre chiffre vos identifiants ici, dans le navigateur. Ce n'est pas votre mot de passe Distill, et Distill ne le connaît pas. Une fois déverrouillé, le coffre reste ouvert jusqu'à ce que vous le verrouilliez, que rien ne se passe pendant 15 minutes ou que l'ordinateur soit verrouillé ou inactif. Si vous oubliez le mot de passe, personne ne peut récupérer les identifiants : vous supprimez alors le coffre dans Distill et vous les saisissez à nouveau."
+  },
+  "helpEntries": {
+    "message": "Un identifiant par service : nom d'utilisateur, mot de passe et adresse de connexion. Quand vous cliquez sur « Ouvrir » dans une note de Distill, l'extension ouvre la page de connexion et remplit une fois le nom d'utilisateur et le mot de passe ; vous cliquez vous-même sur « Se connecter ». Un mot de passe enregistré n'est plus jamais affiché. Au premier enregistrement, le navigateur demande si l'extension peut accéder à l'adresse de connexion."
+  },
+  "pairedWith": {
+    "message": "Connecté à"
+  },
+  "forgetQuestion": {
+    "message": "Déconnecter ce navigateur ? Le coffre est verrouillé ; les identifiants restent enregistrés dans Distill."
+  },
+  "forgetConfirm": {
+    "message": "Oui, déconnecter"
+  },
+  "cancel": {
+    "message": "Annuler"
+  },
+  "pairStep1": {
+    "message": "Dans Distill : Paramètres › Coffre des canaux › Créer un code d'association."
+  },
+  "pairStep2": {
+    "message": "Saisissez ici l'adresse de Distill et le code (le code est valable 10 minutes et une seule fois)."
+  },
+  "pairStep3": {
+    "message": "Cliquez sur l'icône de la chaîne « Connecter » et autorisez l'accès à l'adresse."
+  },
+  "distillAddressHint": {
+    "message": "L'adresse à laquelle vous ouvrez Distill dans le navigateur, par exemple https://distill.example.ch. Sur cet ordinateur : http://127.0.0.1:5080 (pas localhost)."
+  },
+  "addEntry": {
+    "message": "Ajouter un identifiant"
+  },
+  "editEntry": {
+    "message": "Modifier l'identifiant : $1"
+  },
+  "entrySaved": {
+    "message": "Identifiant pour $1 enregistré. « Ouvrir » dans Distill le remplit désormais."
+  },
+  "entryDeleted": {
+    "message": "Identifiant pour $1 supprimé."
+  },
+  "deleteQuestion": {
+    "message": "Supprimer l'identifiant pour $1 ? Cette action est définitive."
+  },
+  "entriesEmpty": {
+    "message": "Aucun identifiant enregistré pour l'instant. Ajoutez le premier avec l'icône plus."
+  },
+  "loginUrlHint": {
+    "message": "La page sur laquelle vous vous connectez au service. Le remplissage n'a lieu que là."
+  },
+  "passwordChanged": {
+    "message": "Mot de passe du coffre modifié."
+  },
+  "vaultCreated": {
+    "message": "Mot de passe du coffre défini, le coffre est déverrouillé. Ajoutez maintenant vos identifiants."
+  },
+  "pairedDone": {
+    "message": "Connecté à Distill."
+  },
+  "forgottenDone": {
+    "message": "Déconnecté dans ce navigateur."
+  },
+  "lockedDone": {
+    "message": "Coffre verrouillé."
   }
 }
