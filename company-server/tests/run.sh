@@ -4,7 +4,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 status=0
-for test in "$here"/*.test.sh; do bash "$test" || status=1; done
+for test in "$here"/*.test.sh; do bash "$test" || { echo "FAIL $(basename "$test")"; status=1; }; done
 if command -v shellcheck >/dev/null; then
   shellcheck -x "$here/../distill-instance" "$here/../install-server.sh" "$here"/*.sh "$here"/stubs/* || status=1
 else

@@ -1,0 +1,14 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Nightly at about 02:30 server time; a missed run is made up after boot.
+
+[Unit]
+Description=Nightly encrypted backup of every Distill instance
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

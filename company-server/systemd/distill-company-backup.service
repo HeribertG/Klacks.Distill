@@ -1,0 +1,14 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Nightly encrypted backup of every Distill instance of this company server (distill-instance backup --all nightly).
+
+[Unit]
+Description=Encrypted backup of every Distill instance
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/distill-instance backup --all nightly
+Nice=10
+IOSchedulingClass=idle

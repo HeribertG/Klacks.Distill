@@ -22,11 +22,11 @@
 # DISTILL_COMPANY_OPT, DISTILL_COMPANY_BACKUPS, DISTILL_DOCKER, DISTILL_RELEASE_DIR; DISTILL_TEST_MODE=1 skips the root check and chown.
 
 set -euo pipefail
+shopt -s inherit_errexit
 umask 077
 
 etc_dir="${DISTILL_COMPANY_ETC:-/etc/distill-company}"
 opt_dir="${DISTILL_COMPANY_OPT:-/opt/distill-company}"
-# shellcheck disable=SC2034
 backup_dir="${DISTILL_COMPANY_BACKUPS:-/srv/distill-company/backups}"
 docker_bin="${DISTILL_DOCKER:-docker}"
 test_mode="${DISTILL_TEST_MODE:-0}"
@@ -41,7 +41,6 @@ readonly api_port=8080
 readonly max_index=1023
 readonly health_attempts=60
 readonly health_pause_seconds=2
-# shellcheck disable=SC2034
 readonly backup_retention_days=14
 readonly line="=============================================================================="
 
@@ -386,6 +385,78 @@ cmd_allow() {
   echo "Allowed: ${matcher#@allowed }"
 }
 
+backup_written=""
+
+backup_one() {
+  local name="$1" kind="$2" stamp image recipient="$etc_dir/backup-recipient.txt" target keyring
+  [[ -s "$recipient" ]] || { echo "The backup public key $recipient is missing." >&2; return 1; }
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  target="$backup_dir/$name-$kind-$stamp.dump.age"
+  keyring="$backup_dir/$name-$kind-$stamp.keyring.tar.age"
+  image="$(setting "$etc_dir/server.env" DISTILL_IMAGE)"
+  install -d -m 0700 "$backup_dir"
+  if ! compose exec -T -u postgres postgres pg_dump --format=custom --no-owner --no-privileges --dbname="distill_$name" \
+    | age --encrypt --recipients-file "$recipient" --output "$target.partial"; then
+    rm -f "$target.partial"
+    echo "The database of $name could not be backed up." >&2
+    return 1
+  fi
+  if ! "$docker_bin" run --rm --network none --read-only -v "distill_data_$name:/data:ro" --entrypoint tar "$image" -C /data -cf - keyring \
+    | age --encrypt --recipients-file "$recipient" --output "$keyring.partial"; then
+    rm -f "$target.partial" "$keyring.partial"
+    echo "The key ring of $name could not be backed up." >&2
+    return 1
+  fi
+  mv -f "$keyring.partial" "$keyring" && mv -f "$target.partial" "$target" || return 1
+  backup_written="$target"
+}
+
+cmd_backup() {
+  need_root
+  local target="${1:-}" kind="${2:-manual}" name
+  local -a names failed=()
+  case "$kind" in nightly|manual|pre-remove) ;; *) die "Kind: nightly, manual or pre-remove." ;; esac
+  if [[ "$target" == "--all" ]]; then mapfile -t names < <(instance_names); else known "$target"; names=("$target"); fi
+  for name in "${names[@]}"; do
+    if backup_one "$name" "$kind"; then echo "Backup written: $backup_written"; else failed+=("$name"); fi
+  done
+  find "$backup_dir" -maxdepth 1 -type f -name '*.age' -mtime "+$(( backup_retention_days - 1 ))" -delete
+  find "$backup_dir" -maxdepth 1 -type f -name '*.partial' -mmin +60 -delete
+  (( ${#failed[@]} == 0 )) || die "No backup of: ${failed[*]} (distill-instance list; distill-instance logs <name>)."
+}
+
+confirm_name() {
+  local answer=""
+  if [[ -t 0 ]]; then read -rp "Type the instance name to remove it for good: " answer; else answer="${DISTILL_CONFIRM:-}"; fi
+  [[ "$answer" == "$1" ]] || die "Not removed (the name did not match; without a terminal set DISTILL_CONFIRM=$1)."
+}
+
+cmd_remove() {
+  need_root
+  local name="${1:-}" discard="${2:-}" backup="" kind
+  known "$name"
+  [[ -z "$discard" || "$discard" == "--discard" ]] || die "Usage: distill-instance remove <name> [--discard]"
+  confirm_name "$name"
+  if [[ "$discard" != "--discard" ]]; then
+    backup_one "$name" pre-remove || die "Instance $name was not removed: its backup failed."
+    backup="$backup_written"
+  fi
+  compose stop "distill-$name" > /dev/null 2>&1 || true
+  compose rm -f "distill-$name" > /dev/null 2>&1 || true
+  printf '%s\n' "DROP DATABASE IF EXISTS distill_$name WITH (FORCE);" "DROP ROLE IF EXISTS distill_$name;" | superuser_sql
+  rm -f "$opt_dir/instances/$name.yaml" "$etc_dir/caddy/conf/sites/$name.caddy"
+  chmod -R u+w "$(instance_dir "$name")"
+  rm -rf "$(instance_dir "$name")"
+  render_stt_keys
+  render_pg_hba
+  reload_postgres
+  compose up -d --remove-orphans > /dev/null
+  reload_caddy
+  "$docker_bin" volume rm "distill_data_$name" > /dev/null 2>&1 || true
+  for kind in proxy db stt egress; do "$docker_bin" network rm "distill_${name}_$kind" > /dev/null 2>&1 || true; done
+  echo "Instance $name removed.${backup:+ Its encrypted backup: $backup (and the .keyring.tar.age next to it); the company decides who receives it.}"
+}
+
 usage() { sed -n '4,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 main() {
@@ -399,6 +470,8 @@ main() {
     set-ai-key) cmd_set_ai_key "$@" ;;
     lock-ai) cmd_lock_ai "$@" ;;
     allow) cmd_allow "$@" ;;
+    backup) cmd_backup "$@" ;;
+    remove) cmd_remove "$@" ;;
     logs) need_root; known "${1:-}"; compose logs --tail 200 "distill-$1" ;;
     restart)
       need_root; known "${1:-}"; compose restart "distill-$1" > /dev/null

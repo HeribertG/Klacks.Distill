@@ -4,7 +4,8 @@
 # Stub of docker for the distill-instance tests: records every call (and the stdin of psql/pg_restore) in $STUB_CALLS and answers
 # the few reads the tool makes. STUB_SESSION, STUB_UP_FAILS (a text of server.env that makes "up" fail), STUB_PREUPDATE_EXISTS
 # (instance names whose _preupdate copy exists), STUB_DB_BYTES (summed database size), STUB_FREE_KB (free space of the PostgreSQL
-# volume), STUB_COPY_FAILS (instance whose database copy fails) and STUB_CADDY_FAILS (caddy validate refuses) change the answers. The stdin of --set-ai-key (the AI key) is read
+# volume), STUB_COPY_FAILS (instance whose database copy fails), STUB_DUMP_FAILS (1 or the instance whose pg_dump fails), STUB_TAR_FAILS
+# (the key ring copy fails) and STUB_CADDY_FAILS (caddy validate refuses) change the answers. The stdin of --set-ai-key (the AI key) is read
 # and dropped, never recorded.
 set -euo pipefail
 echo "docker $*" >> "$STUB_CALLS"
@@ -23,8 +24,10 @@ case "$args" in
     input="$(cat)"
     printf -- '--- stdin\n%s\n' "$input" >> "$STUB_CALLS"
     [[ -z "${STUB_COPY_FAILS:-}" || "$input" != *"TEMPLATE distill_${STUB_COPY_FAILS} "* ]] || exit 1 ;;
-  *" pg_dump "*) printf 'PGDMP-%s' "$RANDOM" ;;
-  *" tar "*) printf 'TAR' ;;
+  *" pg_dump "*)
+    [[ -z "${STUB_DUMP_FAILS:-}" || ( "$STUB_DUMP_FAILS" != 1 && "$args" != *" --dbname=distill_${STUB_DUMP_FAILS} "* ) ]] || exit 1
+    printf 'PGDMP-%s' "$RANDOM" ;;
+  *" tar "*) [[ -z "${STUB_TAR_FAILS:-}" ]] || exit 1; printf 'TAR' ;;
   *" up "*) [[ -z "${STUB_UP_FAILS:-}" || "$(cat "$DISTILL_COMPANY_ETC/server.env")" != *"$STUB_UP_FAILS"* ]] || exit 1 ;;
   *) ;;
 esac
