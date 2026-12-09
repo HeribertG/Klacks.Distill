@@ -439,7 +439,7 @@ describe('StartGreetingService', () => {
   });
 
   describe('a welcome that names the AI as the first step', () => {
-    it('is dropped, also from the overlay, once the guide's state says the AI is ready', () => {
+    it('is dropped, also from the overlay, once the state of the guide says the AI is ready', () => {
       greeting.start();
       arrive(startGreetingOf({ facts: factsOf({ firstStep: 'ConnectAi' }) }));
       expect(greeting.text()).not.toBeNull();
