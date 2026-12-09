@@ -35,7 +35,7 @@ test_reset_owner_accepts_only_the_native_switches() (
 test_allow_writes_the_matcher_and_refuses_garbage() (
   with_two
   bash "$tool" allow 203.0.113.0/24 2001:db8::/48 > /dev/null 2>&1
-  assert_eq "$(tail -n1 "$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")" "@allowed remote_ip 203.0.113.0/24 2001:db8::/48" "allowlist"
+  assert_contains "$(<"$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")" $'\tremote_ip 203.0.113.0/24 2001:db8::/48\n' "allowlist"
   ! bash "$tool" allow 'x;import /etc/passwd' > /dev/null 2>&1 || assert_eq accepted refused "garbage"
   bash "$tool" allow --nobody > /dev/null 2>&1
   assert_eq "$(tail -n1 "$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")" "@allowed not remote_ip 0.0.0.0/0 ::/0" "closed"
@@ -70,7 +70,7 @@ test_allow_keeps_the_previous_list_when_caddy_refuses_the_new_one() (
   with_two
   bash "$tool" allow 203.0.113.0/24 > /dev/null 2>&1
   ! STUB_CADDY_FAILS=1 bash "$tool" allow 198.51.100.0/24 > /dev/null 2>&1 || assert_eq accepted refused "caddy refused"
-  assert_eq "$(tail -n1 "$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")" "@allowed remote_ip 203.0.113.0/24" "previous list back"
+  assert_contains "$(<"$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")" $'\tremote_ip 203.0.113.0/24\n' "previous list back"
   [[ ! -e "$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy.previous" ]] || assert_eq left removed "no copy left behind"
 )
 

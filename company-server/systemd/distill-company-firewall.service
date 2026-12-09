@@ -1,0 +1,19 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Egress rules of the Distill instances (distill-instance firewall): no instance reaches another instance, the host itself or the
+# cloud metadata address. Docker keeps DOCKER-USER over its own restarts, but a reboot empties iptables, so this unit applies the
+# rules again at every boot and after every start of Docker. Remove them with: distill-instance firewall --remove.
+
+[Unit]
+Description=Egress rules of the Distill instances
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/distill-instance firewall
+
+[Install]
+WantedBy=multi-user.target docker.service

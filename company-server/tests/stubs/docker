@@ -6,13 +6,14 @@
 # (instance names whose _preupdate copy exists; the copies the tool creates are remembered in $STUB_CALLS.copy.<name>, except for the
 # instance named in STUB_LOSE_COPY), STUB_DB_BYTES (summed database size), STUB_FREE_KB (free space of the PostgreSQL
 # volume), STUB_COPY_FAILS (instance whose database copy fails), STUB_DUMP_FAILS (1 or the instance whose pg_dump fails), STUB_TAR_FAILS
-# (the key ring copy fails) and STUB_CADDY_FAILS (caddy validate refuses) change the answers. The stdin of --set-ai-key (the AI key) is read
+# (the key ring copy fails), STUB_WGET_FAILS (the API does not answer; "network inspect" answers 172.30.0.0/16) and STUB_CADDY_FAILS (caddy validate refuses) change the answers. The stdin of --set-ai-key (the AI key) is read
 # and dropped, never recorded.
 set -euo pipefail
 echo "docker $*" >> "$STUB_CALLS"
 args=" $* "
 case "$args" in
-  *" wget "*) printf '%s' "${STUB_SESSION:-{\"state\":\"SetupRequired\"\}}" ;;
+  *" wget "*) [[ -z "${STUB_WGET_FAILS:-}" ]] || exit 1; printf '%s' "${STUB_SESSION:-{\"state\":\"SetupRequired\"\}}" ;;
+  *" network inspect "*) printf '172.30.0.0/16 \n' ;;
   *" cat /var/lib/distill/setup-code.txt"*) printf 'ABCD-EFGH-JKLM-NPQR\n' ;;
   *" --set-ai-key "*) cat > /dev/null ;;
   *" caddy validate "*) [[ -z "${STUB_CADDY_FAILS:-}" ]] || exit 1 ;;

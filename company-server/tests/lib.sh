@@ -32,7 +32,7 @@ new_root() {
   root="$(mktemp -d)"
   echo "$root" >> "$roots_file"
   export DISTILL_COMPANY_ETC="$root/etc" DISTILL_COMPANY_OPT="$root/opt"
-  export DISTILL_COMPANY_BACKUPS="$root/backups" DISTILL_DOCKER="$here/stubs/docker" DISTILL_TEST_MODE=1
+  export DISTILL_COMPANY_BACKUPS="$root/backups" DISTILL_DOCKER="$here/stubs/docker" DISTILL_IPTABLES="$here/stubs/iptables" DISTILL_TEST_MODE=1
   export STUB_CALLS="$root/calls.log" PATH="$here/stubs:$PATH"
   mkdir -p "$root/etc/instances" "$root/etc/postgres/hba" "$root/etc/stt/clients" "$root/etc/caddy/conf/sites" \
     "$root/opt/instances" "$root/opt/releases" "$root/backups"
