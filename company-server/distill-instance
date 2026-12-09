@@ -443,7 +443,8 @@ cmd_remove() {
   fi
   compose stop "distill-$name" > /dev/null 2>&1 || true
   compose rm -f "distill-$name" > /dev/null 2>&1 || true
-  printf '%s\n' "DROP DATABASE IF EXISTS distill_$name WITH (FORCE);" "DROP ROLE IF EXISTS distill_$name;" | superuser_sql
+  printf '%s\n' "DROP DATABASE IF EXISTS distill_$name WITH (FORCE);" "DROP DATABASE IF EXISTS distill_$name$copy_suffix WITH (FORCE);" \
+    "DROP ROLE IF EXISTS distill_$name;" | superuser_sql
   rm -f "$opt_dir/instances/$name.yaml" "$etc_dir/caddy/conf/sites/$name.caddy"
   chmod -R u+w "$(instance_dir "$name")"
   rm -rf "$(instance_dir "$name")"
@@ -455,6 +456,192 @@ cmd_remove() {
   "$docker_bin" volume rm "distill_data_$name" > /dev/null 2>&1 || true
   for kind in proxy db stt egress; do "$docker_bin" network rm "distill_${name}_$kind" > /dev/null 2>&1 || true; done
   echo "Instance $name removed.${backup:+ Its encrypted backup: $backup (and the .keyring.tar.age next to it); the company decides who receives it.}"
+}
+
+readonly version_shape='^[0-9]{4}\.[0-9]{2}\.[0-9]+$'
+readonly copy_suffix="_preupdate"
+readonly copy_margin_percent=20
+readonly copy_margin_minimum_bytes=1073741824
+release_base="${DISTILL_RELEASE_BASE:-https://github.com/HeribertG/Klacks.Distill/releases/download}"
+release_dir="${DISTILL_RELEASE_DIR:-}"
+copies_made=()
+update_names=()
+update_version=""
+update_current=""
+update_previous=""
+update_saved_env=""
+
+fetch_release() {
+  local version="$1" folder="$opt_dir/releases/$1" work bundle="distill-company-$1.tar.gz"
+  [[ ! -d "$folder" ]] || { echo "$folder"; return 0; }
+  work="$(mktemp -d)"
+  if [[ -n "$release_dir" ]]; then
+    cp "$release_dir/$bundle" "$work/"; cp "$release_dir/SHA256SUMS-$version" "$work/SHA256SUMS"
+  else
+    curl -fsSL --proto '=https' --tlsv1.2 -o "$work/SHA256SUMS" "$release_base/distill-v$version/SHA256SUMS"
+    curl -fsSL --proto '=https' --tlsv1.2 -o "$work/$bundle" "$release_base/distill-v$version/$bundle"
+  fi
+  ( cd "$work" && grep -E "  $bundle\$" SHA256SUMS | sha256sum --check --quiet - ) > /dev/null 2>&1 \
+    || { rm -rf "$work"; die "$bundle does not match SHA256SUMS. Nothing was changed."; }
+  tar -xzf "$work/$bundle" -C "$work" --no-same-owner
+  [[ -f "$work/distill-company-$version/images.env" ]] || { rm -rf "$work"; die "$bundle is no release bundle. Nothing was changed."; }
+  install -d -m 0755 "$opt_dir/releases"
+  mv "$work/distill-company-$version" "$folder"
+  own -R root:root "$folder"
+  chmod -R go-w "$folder"
+  rm -rf "$work"
+  echo "$folder"
+}
+
+postgres_major() { sed -n 's|^DISTILL_POSTGRES_IMAGE=postgres:\([0-9]*\).*|\1|p' "$1" | tail -n1; }
+
+set_server_setting() {
+  local file="$etc_dir/server.env"
+  if grep -q "^$1=" "$file"; then sed -i "s|^$1=.*|$1=$2|" "$file"; else echo "$1=$2" >> "$file"; fi
+}
+
+switch_current() { ln -sfn "$1" "$opt_dir/current.next"; mv -T "$opt_dir/current.next" "$opt_dir/current"; }
+
+render_all() {
+  local name
+  install -m 0644 "$opt_dir/current/templates/Caddyfile" "$etc_dir/caddy/conf/Caddyfile"
+  for name in $(instance_names); do render_instance "$name"; done
+}
+
+check_release() {
+  local old new
+  old="$(postgres_major "$etc_dir/server.env")"; new="$(postgres_major "$1/images.env")"
+  [[ -z "$old" || "$old" == "$new" ]] || die "This release changes PostgreSQL from $old to $new; a major upgrade is not done by distill-instance update. Nothing was changed."
+}
+
+superuser_value() { compose exec -T -u postgres postgres psql -tAq -d postgres -c "$1" | tr -d '[:space:]'; }
+
+copy_exists() { [[ "$(superuser_value "SELECT count(*) FROM pg_database WHERE datname = 'distill_$1$copy_suffix'")" == "1" ]]; }
+
+check_no_copy_left() {
+  local name
+  for name in "$@"; do
+    if copy_exists "$name"; then
+      die "distill_$name$copy_suffix exists: an earlier update of $name was interrupted. Nothing was changed. If $name runs correctly now, remove the copy with: distill-instance drop-preupdate $name. If not, return to it as described in docs/company-server.md, \"Interrupted update\"."
+    fi
+  done
+}
+
+check_space_for_copies() {
+  local list bytes free_kb needed margin
+  (( $# > 0 )) || return 0
+  list="$(printf "'distill_%s'," "$@")"
+  bytes="$(superuser_value "SELECT coalesce(sum(pg_database_size(datname)), 0) FROM pg_database WHERE datname IN (${list%,})")"
+  free_kb="$(compose exec -T postgres df -Pk /var/lib/postgresql | awk 'NR == 2 { print $4 }')"
+  [[ "$bytes" =~ ^[0-9]+$ && "$free_kb" =~ ^[0-9]+$ ]] || die "The database sizes or the free space could not be read. Nothing was changed."
+  margin=$(( bytes * copy_margin_percent / 100 ))
+  (( margin >= copy_margin_minimum_bytes )) || margin=$copy_margin_minimum_bytes
+  needed=$(( bytes + margin ))
+  (( free_kb * 1024 >= needed )) \
+    || die "The update copies every database first: it needs $(( needed / 1048576 )) MiB free on the PostgreSQL volume, $(( free_kb / 1024 )) MiB are free. Nothing was changed."
+}
+
+drop_copies_made() {
+  local name
+  for name in "${copies_made[@]}"; do
+    echo "DROP DATABASE IF EXISTS distill_$name$copy_suffix;" | superuser_sql || echo "Could not remove distill_$name$copy_suffix; remove it with: distill-instance drop-preupdate $name" >&2
+  done
+  copies_made=()
+}
+
+resume_after_abort() {
+  set +e
+  echo "The update stopped before the switch; the instances are started again on the installed version." >&2
+  drop_copies_made
+  compose up -d --remove-orphans > /dev/null 2>&1
+}
+
+copy_database() {
+  printf '%s\n' "CREATE DATABASE distill_$1$copy_suffix TEMPLATE distill_$1 OWNER distill_$1;" \
+    "REVOKE ALL ON DATABASE distill_$1$copy_suffix FROM PUBLIC;" | superuser_sql
+}
+
+take_copy_back() {
+  printf '%s\n' "DROP DATABASE IF EXISTS distill_$1 WITH (FORCE);" \
+    "ALTER DATABASE distill_$1$copy_suffix RENAME TO distill_$1;" | superuser_sql
+}
+
+apply_release() {
+  local key
+  switch_current "$1"
+  for key in DISTILL_VERSION DISTILL_IMAGE DISTILL_STT_IMAGE DISTILL_CADDY_IMAGE DISTILL_POSTGRES_IMAGE; do
+    if [[ "$key" == DISTILL_CADDY_IMAGE && "$(setting "$etc_dir/server.env" DISTILL_CADDY_OWN_IMAGE)" == "true" ]]; then
+      echo "Caddy stays on the company's own image; compare it with $(setting "$1/images.env" "$key") of this release." >&2
+      continue
+    fi
+    set_server_setting "$key" "$(setting "$1/images.env" "$key")"
+  done
+  render_all
+}
+
+all_healthy() { local name; for name in "$@"; do healthy "$name" || { echo "distill-$name does not answer." >&2; return 1; }; done; }
+
+roll_back_update() {
+  set +e
+  local name failed=()
+  local -a services=("${update_names[@]/#/distill-}")
+  echo "Version $update_version failed; switching every instance back to $update_current." >&2
+  (( ${#services[@]} == 0 )) || compose stop "${services[@]}" > /dev/null
+  for name in "${update_names[@]}"; do take_copy_back "$name" || failed+=("$name"); done
+  printf '%s\n' "$update_saved_env" > "$etc_dir/server.env"
+  switch_current "$update_previous"
+  render_all
+  compose up -d --remove-orphans > /dev/null
+  reload_caddy
+  (( ${#failed[@]} == 0 )) || die "Switched back to $update_current, but the copy of ${failed[*]} could not be taken back; it is still there as distill_<name>$copy_suffix (docs/company-server.md, \"Interrupted update\")."
+  all_healthy "${update_names[@]}" || die "Switched back to $update_current with the databases from before the update, but an instance still does not answer (distill-instance logs <name>)."
+  die "Version $update_version failed; every instance runs $update_current again with its database from before the update."
+}
+
+cmd_update() {
+  need_root
+  local version="${1:-}" release name
+  local -a services
+  [[ "$version" =~ $version_shape ]] || die "Usage: distill-instance update <version> (for example 2027.01.1)."
+  update_version="$version"
+  update_current="$(setting "$etc_dir/server.env" DISTILL_VERSION)"
+  [[ "$version" != "$update_current" ]] || die "Version $version is installed already."
+  release="$(fetch_release "$version")"
+  check_release "$release"
+  mapfile -t update_names < <(instance_names)
+  services=("${update_names[@]/#/distill-}")
+  check_no_copy_left "${update_names[@]}"
+  check_space_for_copies "${update_names[@]}"
+
+  update_saved_env="$(<"$etc_dir/server.env")"
+  update_previous="$(readlink -f "$opt_dir/current")"
+  trap resume_after_abort EXIT
+  (( ${#services[@]} == 0 )) || compose stop "${services[@]}" > /dev/null
+  for name in "${update_names[@]}"; do
+    copy_database "$name" || die "The copy of $name failed; the copies made so far are removed and the instances run on $update_current again."
+    copies_made+=("$name")
+  done
+  trap roll_back_update EXIT
+  apply_release "$release"
+  compose pull --quiet --policy missing > /dev/null
+  compose up -d --remove-orphans > /dev/null
+  reload_caddy
+  all_healthy "${update_names[@]}"
+  trap - EXIT
+  for name in "${update_names[@]}"; do
+    echo "DROP DATABASE distill_$name$copy_suffix;" | superuser_sql || echo "Could not remove distill_$name$copy_suffix; remove it with: distill-instance drop-preupdate $name" >&2
+  done
+  copies_made=()
+  echo "Every instance runs version $version."
+}
+
+cmd_drop_preupdate() {
+  need_root
+  local name="${1:-}"
+  known "$name"
+  confirm_name "$name"
+  echo "DROP DATABASE IF EXISTS distill_$name$copy_suffix;" | superuser_sql
+  echo "The pre-update copy of $name is removed."
 }
 
 usage() { sed -n '4,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
@@ -472,6 +659,8 @@ main() {
     allow) cmd_allow "$@" ;;
     backup) cmd_backup "$@" ;;
     remove) cmd_remove "$@" ;;
+    update) cmd_update "$@" ;;
+    drop-preupdate) cmd_drop_preupdate "$@" ;;
     logs) need_root; known "${1:-}"; compose logs --tail 200 "distill-$1" ;;
     restart)
       need_root; known "${1:-}"; compose restart "distill-$1" > /dev/null
