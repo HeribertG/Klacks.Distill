@@ -9,12 +9,13 @@
  * so it declares no live region of its own.
  * @param run - The run of the playbook, null when the guide stands at no channel
  * @param pick - Switches the run to the provider playbook with this key
- * @param explainKey - The text key of a failure's general explanation; a key the guide does not know becomes the fallback key
+ * @param explainKey - The text key of a failure's general explanation; no key and a key the guide does not know give the
+ * sentence that there is no explanation yet
  */
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { SetupPlaybookRunService } from '../../../../application/setup-playbook/setup-playbook-run.service';
-import { SETUP_PLAYBOOK_UNEXPLAINED_KEY } from '../../../../domain/constants/channel-setup.constants';
+import { CHANNEL_SETUP_TEXT_FALLBACK_KEY, SETUP_PLAYBOOK_UNEXPLAINED_KEY } from '../../../../domain/constants/channel-setup.constants';
 import { channelTextKey } from '../../../../domain/helpers/channel-text-key.helper';
 
 @Component({
@@ -34,6 +35,7 @@ export class SetupPlaybookPanelComponent {
   }
 
   protected explainKey(key: string | null): string {
-    return key === null ? SETUP_PLAYBOOK_UNEXPLAINED_KEY : channelTextKey(key);
+    const known = channelTextKey(key);
+    return known === CHANNEL_SETUP_TEXT_FALLBACK_KEY ? SETUP_PLAYBOOK_UNEXPLAINED_KEY : known;
   }
 }

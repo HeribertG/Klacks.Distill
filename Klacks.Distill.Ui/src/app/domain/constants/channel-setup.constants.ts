@@ -11,9 +11,10 @@ import { ChannelUnavailableReason } from '../models/channel-setup/channel-unavai
 export const CHANNEL_SETUP_KEY_PREFIXES: readonly string[] = [
   'channel-setup.',
   'account-kind.',
-  'connection-test.',
-  'device-code.',
-  'linked-device.',
+  'connection-test.kind.',
+  'device-code.error.',
+  'linked-device.error.',
+  'linked-device.failure.',
   'last-error.',
 ];
 export const CHANNEL_SETUP_TEXT_FALLBACK_KEY = 'channel-setup.text-missing';

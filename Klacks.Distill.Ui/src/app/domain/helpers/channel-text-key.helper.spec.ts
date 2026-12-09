@@ -13,12 +13,16 @@ describe('channelTextKey', () => {
     expect(channelTextKey('connection-test.kind.failed')).toBe('connection-test.kind.failed');
     expect(channelTextKey('device-code.error.expired')).toBe('device-code.error.expired');
     expect(channelTextKey('linked-device.failure.expired')).toBe('linked-device.failure.expired');
+    expect(channelTextKey('linked-device.error.helper-missing')).toBe('linked-device.error.helper-missing');
     expect(channelTextKey('last-error.other')).toBe('last-error.other');
   });
 
   it('turns any other value into the fallback key', () => {
     expect(channelTextKey('errors.generic')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
     expect(channelTextKey('errors.unreachable')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
+    expect(channelTextKey('connection-test.title')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
+    expect(channelTextKey('device-code.title')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
+    expect(channelTextKey('linked-device.session.title')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
     expect(channelTextKey('')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
     expect(channelTextKey(undefined)).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
     expect(channelTextKey(null)).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);

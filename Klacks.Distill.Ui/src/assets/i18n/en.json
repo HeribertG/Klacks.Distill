@@ -2036,7 +2036,7 @@
   "setup-playbook.problem": "That did not work",
   "setup-playbook.step": "Step {{number}} of {{count}}",
   "setup-playbook.unexplained": "Distill has no explanation for this yet.",
-  "setup-playbook.what-now": "How to go on",
+  "setup-playbook.what-now": "What to do next",
   "setup-playbook.why": "Why",
   "setup.authenticator-intro": "In the internet mode the sign-in also needs a code from an authenticator app (for example Google Authenticator, Microsoft Authenticator, Aegis or 2FAS). Scan the QR code with the app or type in the key, then enter the code it shows.",
   "setup.back-to-choice": "Choose the other way",
