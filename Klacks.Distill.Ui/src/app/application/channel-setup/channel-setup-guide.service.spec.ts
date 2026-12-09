@@ -151,7 +151,7 @@ describe('ChannelSetupGuideService', () => {
 
     navigateTo('/notes');
 
-    expect(calls).toEqual(['claim:true']);
+    expect(calls).toEqual(['claim:true', 'overview']);
   });
 
   it('a later start on another page clears a start that waited on the settings page', () => {
@@ -162,7 +162,18 @@ describe('ChannelSetupGuideService', () => {
     navigateTo('/settings');
     navigateTo('/dashboard');
 
-    expect(calls).toEqual(['claim:true', 'claim:false']);
+    expect(calls).toEqual(['claim:true', 'claim:false', 'overview']);
+  });
+
+  it('a refused ask after leaving the settings page reloads the state quietly, so a model set there is known', () => {
+    guide.offerAtStart();
+    navigateTo('/settings');
+    overviews.push(channelSetupOverviewOf({ aiReady: true }));
+    navigateTo('/notes');
+
+    expect(guide.overview()?.aiReady).toBe(true);
+    expect(guide.view()).toBe('closed');
+    expect(guide.errorKey()).toBeNull();
   });
 
   it('leaving the settings page later asks without the start, and moving between other pages asks nothing', () => {
@@ -175,7 +186,7 @@ describe('ChannelSetupGuideService', () => {
     navigateTo('/settings');
     navigateTo('/notes');
 
-    expect(calls).toEqual(['claim:true', 'claim:false']);
+    expect(calls).toEqual(['claim:true', 'claim:false', 'overview']);
   });
 
   it('asks nothing while the guide is already shown', () => {
