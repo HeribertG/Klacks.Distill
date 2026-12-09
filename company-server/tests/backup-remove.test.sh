@@ -33,6 +33,7 @@ test_remove_needs_the_name_backs_up_then_deletes_everything_of_the_instance() (
   assert_not_contains "$(<"$DISTILL_COMPANY_ETC/postgres/hba/pg_hba.conf")" "distill_anna" "hba line gone"
   assert_contains "$(<"$STUB_CALLS")" "DROP DATABASE IF EXISTS distill_anna WITH (FORCE);" "database dropped"
   assert_contains "$(<"$STUB_CALLS")" "volume rm distill_data_anna" "volume removed"
+  assert_contains "$(<"$STUB_CALLS")" " rm -f -v distill-anna" "container removed with its anonymous volumes"
   ls "$DISTILL_COMPANY_BACKUPS"/anna-pre-remove-*.dump.age > /dev/null 2>&1 || assert_eq none present "backup before removal"
   [[ -e "$DISTILL_COMPANY_ETC/instances/bob" ]] || assert_eq gone present "bob untouched"
 )
