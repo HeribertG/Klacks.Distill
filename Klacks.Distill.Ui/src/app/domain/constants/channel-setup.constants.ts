@@ -1,15 +1,24 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Fixed values of the channel setup guide: the prefixes of the server keys the UI translates, the fallback text key, the key of a
- * failed load or save, the target of the assistant's navigate event, the text keys of the unavailable reasons, and the separator of a
+ * Fixed values of the channel setup guide: the prefixes of the server keys the UI translates (the guide's
+ * own texts, the kind names and the explanations of a failure the setup playbooks name), the fallback text key, the text key of a
+ * failure nobody explains yet, the key of a failed load or save, the target of the assistant's navigate event, the text keys of the unavailable reasons, and the separator of a
  * list of names.
  */
 import { ChannelUnavailableReason } from '../models/channel-setup/channel-unavailable-reason.type';
 
-export const CHANNEL_SETUP_KEY_PREFIXES: readonly string[] = ['channel-setup.', 'account-kind.'];
+export const CHANNEL_SETUP_KEY_PREFIXES: readonly string[] = [
+  'channel-setup.',
+  'account-kind.',
+  'connection-test.',
+  'device-code.',
+  'linked-device.',
+  'last-error.',
+];
 export const CHANNEL_SETUP_TEXT_FALLBACK_KEY = 'channel-setup.text-missing';
 export const CHANNEL_SETUP_ERROR_KEY = 'channel-setup.error';
+export const SETUP_PLAYBOOK_UNEXPLAINED_KEY = 'setup-playbook.unexplained';
 export const ADD_ACCOUNT_NAVIGATION_TARGET = 'add_account';
 export const CHANNEL_NAME_SEPARATOR = ', ';
 

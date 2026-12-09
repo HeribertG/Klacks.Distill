@@ -9,8 +9,16 @@ describe('channelTextKey', () => {
     expect(channelTextKey('account-kind.slack')).toBe('account-kind.slack');
   });
 
+  it('keeps a key of the explanations the setup playbooks name', () => {
+    expect(channelTextKey('connection-test.kind.failed')).toBe('connection-test.kind.failed');
+    expect(channelTextKey('device-code.error.expired')).toBe('device-code.error.expired');
+    expect(channelTextKey('linked-device.failure.expired')).toBe('linked-device.failure.expired');
+    expect(channelTextKey('last-error.other')).toBe('last-error.other');
+  });
+
   it('turns any other value into the fallback key', () => {
     expect(channelTextKey('errors.generic')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
+    expect(channelTextKey('errors.unreachable')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
     expect(channelTextKey('')).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
     expect(channelTextKey(undefined)).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
     expect(channelTextKey(null)).toBe(CHANNEL_SETUP_TEXT_FALLBACK_KEY);
