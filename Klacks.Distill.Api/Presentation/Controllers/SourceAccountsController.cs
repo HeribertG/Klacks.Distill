@@ -20,7 +20,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// Deleting removes only the own rows of Distill (account, message references, notes); nothing happens on the mail server or in Slack:
 /// 204 or 404. A Telegram account first ends Distill's own Telegram session (best effort) and its 204 carries the header
 /// <c>X-Distill-Remote-Logout: done | failed</c> (<see cref="RemoteLogoutHeaders"/>); the rows are removed in both cases. A Telegram
-/// account answers 409 on the password route and on the processing mode Distill. The connection test answers 200 with the result kind.
+/// account answers 409 on the password route and on the processing mode Distill. The connection test answers 200 with the result kind;
+/// after three rejected passwords of a mailbox that kind is SignInHalted and the provider is not contacted again until the owner
+/// releases exactly one more try with POST …/sign-in-halt/release: 204, 404 (unknown account), 409 (the mailbox is not halted).
 /// A create or password body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The processing mode of a chat account is set with PUT …/processing-mode: 204, 404, 409 (a mail account, or Distill for a kind
 /// without AI), 400. The display name of an account of any kind is set with PUT …/display-name: 204, 404, 400 (empty after cleaning,
@@ -142,6 +144,19 @@ public sealed class SourceAccountsController(IMediator mediator, ISetupPlaybookR
 
         recorder.ConnectionTested(id, result);
         return Ok(result);
+    }
+
+    [HttpPost("{id:guid}/sign-in-halt/release")]
+    public async Task<IActionResult> ReleaseSignInHalt(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new ReleaseSignInHaltCommand(id), cancellationToken);
+        return result switch
+        {
+            ReleaseSignInHaltResult.Released => NoContent(),
+            ReleaseSignInHaltResult.UnknownAccount => NotFound(),
+            ReleaseSignInHaltResult.NotHalted => Conflict(),
+            _ => throw new ArgumentOutOfRangeException(nameof(id), result, null),
+        };
     }
 
     [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]

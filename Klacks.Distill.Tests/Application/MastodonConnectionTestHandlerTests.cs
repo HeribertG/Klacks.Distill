@@ -4,6 +4,7 @@ using Klacks.Distill.Api.Application.Commands;
 using Klacks.Distill.Api.Application.Handlers;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Tests.Api;
@@ -52,7 +53,8 @@ public class MastodonConnectionTestHandlerTests
             _repository, _credentials, _mailTester, new FakeSlackTokenVerifier(),
             TelegramAccountSessions.Create(new FakeTelegram(), _repository, _credentials, Substitute.For<ISecretProtector>()),
             LinkedDeviceAccountSessions.Unused(_repository), _verifier, Substitute.For<IHackerNewsUserLookup>(),
-            Substitute.For<IDiscourseIdentityLookup>(), Substitute.For<IMisskeyTokenProbe>());
+            Substitute.For<IDiscourseIdentityLookup>(), Substitute.For<IMisskeyTokenProbe>(),
+            new SignInHaltLedger());
     }
 
     [TearDown]

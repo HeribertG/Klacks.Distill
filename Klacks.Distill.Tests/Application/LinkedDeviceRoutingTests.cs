@@ -35,7 +35,8 @@ public class LinkedDeviceRoutingTests
         var handler = new TestSourceAccountConnectionCommandHandler(
             repository, Substitute.For<IMailboxCredentialResolver>(), tester, verifier, null!, Session(repository, helpers),
             Substitute.For<IMastodonTokenVerifier>(), Substitute.For<IHackerNewsUserLookup>(),
-            Substitute.For<IDiscourseIdentityLookup>(), Substitute.For<IMisskeyTokenProbe>());
+            Substitute.For<IDiscourseIdentityLookup>(), Substitute.For<IMisskeyTokenProbe>(),
+            new SignInHaltLedger());
 
         (await handler.Handle(new TestSourceAccountConnectionCommand(account.Id), CancellationToken.None))!.Kind
             .ShouldBe(SourceConnectionTestKind.Connected);

@@ -10,6 +10,8 @@ The owner types every password, code and sign-in himself, in the dialog or on th
 
 When something fails, the bubble says so under "Das hat nicht geklappt" in plain words and, where the playbook knows it, how to go on ("So geht es weiter"); the error code stands only under "Details" (see "when a setup playbook does not get further").
 
+The sign-in halt: when a provider rejected the password of a mailbox three times, Distill stops and answers every further check itself, without contacting the provider, because the provider can lock the account for a while after more wrong tries. It advises to check the password directly at the provider and to wait a quarter of an hour. Only the owner's click on "Trotzdem noch einmal versuchen" allows exactly one more try.
+
 Facts about a provider (which password it wants, where its server is) carry their source and the day they were checked. A fact that is not verified against the provider's own page is marked "not verified"; the assistant then says "as far as known" and points to the provider's own guide instead of stating it as certain.
 
 The playbook is shown only inside the guide, while the guide stands at that channel; when the account exists, the guide moves on to the next channel. An account added without the guide works the same way, without the step display.

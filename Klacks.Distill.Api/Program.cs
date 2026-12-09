@@ -272,6 +272,7 @@ builder.Services.AddSingleton<DistillKnowledgeCatalogue>();
 builder.Services.AddSingleton<SetupPlaybookCatalogue>();
 builder.Services.AddSingleton<SetupPlaybookChooser>();
 builder.Services.AddSingleton<SetupPlaybookRunStore>();
+builder.Services.AddSingleton<SignInHaltLedger>();
 builder.Services.AddSingleton<ISetupPlaybookRecorder, SetupPlaybookRecorder>();
 builder.Services.AddSingleton<SetupPlaybookRunReader>();
 builder.Services.AddScoped<IAssistantSkill, ListNotesSkill>();

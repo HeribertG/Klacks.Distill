@@ -16,7 +16,10 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// A stored password that can no longer be decrypted is reported as a failed test, without detail. A Microsoft account that needs a
 /// new sign-in, a Microsoft sign-in that is not configured and an unreachable Microsoft sign-in service each get their own kind; then
 /// no mailbox is contacted. When the mail server refuses an access token, the token is dropped and the test runs exactly once more
-/// with a new one.
+/// with a new one. A mailbox with a password is guarded by the sign-in halt (<see cref="SignInHaltLedger"/>): the third rejected
+/// password in a row answers <see cref="SourceConnectionTestKind.SignInHalted"/>, and from then on every test answers it before a
+/// credential is resolved or the provider is contacted, until the owner released one more try; a connected test forgets the
+/// rejections, any other failure and a test without an answer count nothing.
 /// A Slack account is never handed to the mail tester: its stored token is checked at Slack (identity and scope probes); a refused
 /// token marks the account as needing a new token, exactly as a pass would; a token of another workspace or Slack user is Failed;
 /// Connected carries no message count. A Telegram account is never handed to the mail tester: one read of its own user under its
@@ -45,6 +48,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="hackerNewsLookup">Checks the user name of a Hacker News account at the public API</param>
 /// <param name="discourseLookup">Checks the key of a Discourse account at its forum</param>
 /// <param name="misskeyProbe">Probes the token of a Misskey account at its server</param>
+/// <param name="halts">Counts the rejected passwords per mailbox and holds the sign-in halt</param>
 public sealed class TestSourceAccountConnectionCommandHandler(
     ISourceAccountRepository repository,
     IMailboxCredentialResolver credentials,
@@ -55,7 +59,8 @@ public sealed class TestSourceAccountConnectionCommandHandler(
     IMastodonTokenVerifier mastodonVerifier,
     IHackerNewsUserLookup hackerNewsLookup,
     IDiscourseIdentityLookup discourseLookup,
-    IMisskeyTokenProbe misskeyProbe)
+    IMisskeyTokenProbe misskeyProbe,
+    SignInHaltLedger halts)
     : IRequestHandler<TestSourceAccountConnectionCommand, SourceConnectionTestResult?>
 {
     public async Task<SourceConnectionTestResult?> Handle(
@@ -107,6 +112,36 @@ public sealed class TestSourceAccountConnectionCommandHandler(
             return SourceConnectionTestResult.Failure(SourceConnectionTestKind.Failed);
         }
 
+        var haltKey = account.AuthKind == SourceAuthKind.Password ? SignInHaltLedger.KeyOf(account.UserName, account.Host) : null;
+        if (haltKey is not null && !halts.MayTry(haltKey))
+        {
+            return SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInHalted);
+        }
+
+        var result = await TestMailboxAsync(account, cancellationToken);
+        return haltKey is null ? result : Counted(haltKey, result);
+    }
+
+    private SourceConnectionTestResult Counted(string haltKey, SourceConnectionTestResult result)
+    {
+        if (result.Kind == SourceConnectionTestKind.Connected)
+        {
+            halts.Succeeded(haltKey);
+            return result;
+        }
+
+        if (result.Kind != SourceConnectionTestKind.AuthenticationFailed)
+        {
+            return result;
+        }
+
+        return halts.Rejected(haltKey) == SignInRejectionOutcome.Halted
+            ? SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInHalted)
+            : result;
+    }
+
+    private async Task<SourceConnectionTestResult> TestMailboxAsync(SourceAccount account, CancellationToken cancellationToken)
+    {
         var resolution = await credentials.ResolveAsync(account, cancellationToken);
         if (resolution.Credential is not { } credential)
         {

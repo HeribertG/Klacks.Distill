@@ -685,4 +685,31 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("every error kind");
         text.ShouldContain("no explanation for this yet");
     }
+
+    [Test]
+    public void The_playbook_nugget_names_the_sign_in_halt_and_its_deliberate_release()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks);
+
+        text.ShouldContain("three times");
+        text.ShouldContain("quarter of an hour");
+        text.ShouldContain("without contacting the provider");
+        text.ShouldContain("Trotzdem noch einmal versuchen");
+    }
+
+    [Test]
+    public void The_safety_net_nugget_explains_the_sign_in_halt_in_full()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupSafetyNet);
+
+        text.ShouldContain("three times");
+        text.ShouldContain("lock the account");
+        text.ShouldContain("quarter of an hour");
+        text.ShouldContain("without contacting the provider");
+        text.ShouldContain("Trotzdem noch einmal versuchen");
+        text.ShouldContain("exactly one more try");
+        text.ShouldContain("deleting and adding the account again does not reset it");
+        text.ShouldContain("a restart of Distill does");
+        text.ShouldContain("Microsoft's own page");
+    }
 }

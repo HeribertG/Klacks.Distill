@@ -15,6 +15,8 @@ public static class SetupErrorCodes
 
     public static string AuthenticationFailed { get; } = Of(SourceConnectionTestKind.AuthenticationFailed);
 
+    public static string SignInHalted { get; } = Of(SourceConnectionTestKind.SignInHalted);
+
     public static string Of<TEnum>(TEnum value) where TEnum : struct, Enum => typeof(TEnum).Name + Separator + value;
 
     public static string OfAccountError(string constantName) => nameof(SourceAccountErrors) + Separator + constantName;

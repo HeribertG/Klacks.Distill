@@ -182,7 +182,8 @@ public class SourceKindPairRoutingTests
         return new TestSourceAccountConnectionCommandHandler(
             _repository, resolver, _mailTester, _verifier, TelegramAccountSessions.Create(_telegram, _repository, resolver, _protector),
             LinkedDeviceAccountSessions.Unused(_repository), Substitute.For<IMastodonTokenVerifier>(),
-            Substitute.For<IHackerNewsUserLookup>(), Substitute.For<IDiscourseIdentityLookup>(), Substitute.For<IMisskeyTokenProbe>());
+            Substitute.For<IHackerNewsUserLookup>(), Substitute.For<IDiscourseIdentityLookup>(), Substitute.For<IMisskeyTokenProbe>(),
+            new SignInHaltLedger());
     }
 
     private MailboxCredentialResolver CreateResolver() => new(

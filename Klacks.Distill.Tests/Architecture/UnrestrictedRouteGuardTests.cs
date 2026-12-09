@@ -55,6 +55,7 @@ public sealed class UnrestrictedRouteGuardTests
         ["PUT api/source-accounts/{id:guid}/display-name"] = NormalWork,
         ["PUT api/source-accounts/{id:guid}/icon"] = NormalWork,
         ["POST api/source-accounts/{id:guid}/test"] = NormalWork,
+        ["POST api/source-accounts/{id:guid}/sign-in-halt/release"] = NormalWork,
         ["POST api/assistant/turns"] = NormalWork,
         ["POST api/assistant/welcome"] = NormalWork,
         ["POST api/assistant/actions/{pendingId:guid}/confirm"] = NormalWork,
