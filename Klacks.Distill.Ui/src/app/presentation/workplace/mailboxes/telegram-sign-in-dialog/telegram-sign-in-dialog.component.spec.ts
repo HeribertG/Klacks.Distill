@@ -800,6 +800,78 @@ describe('TelegramSignInDialogComponent', () => {
     });
   });
 
+  describe('the number of the code', () => {
+    it('names only the last two digits of the number the code was asked for', async () => {
+      await toCode();
+
+      expect(textOf(el('#telegram-sign-in-code-number'))).toBe('The code is for the number ending in 67.');
+      expect(text()).not.toContain('123 45');
+      expect(text()).not.toContain('791234567');
+    });
+
+    it('says plainly that no SMS comes and the code is only in the chat "Telegram" when Telegram has no further delivery of an app code', async () => {
+      await toCode();
+      now += 60_000;
+      wait.elapse();
+      await settle(fixture);
+      await click('#telegram-sign-in-resend');
+      await answer(http.expectOne(RESEND_URL), { kind: 'NoFurtherDelivery' }, 409, WAITING);
+
+      expect(errorText()).toContain('no SMS will come');
+      expect(errorText()).toContain('in the chat "Telegram"');
+      expect(errorText()).toContain('try once more later');
+    });
+
+    it('keeps the neutral sentence when the first code did not go to the app', async () => {
+      await toPhone();
+      (await requestCode()).flush({ ...STARTED, codeDelivery: 'Sms' });
+      await settle(fixture);
+      now += 60_000;
+      wait.elapse();
+      await settle(fixture);
+      await click('#telegram-sign-in-resend');
+      await answer(http.expectOne(RESEND_URL), { kind: 'NoFurtherDelivery' }, 409, WAITING);
+
+      expect(errorText()).toContain('The code you already received stays valid');
+      expect(errorText()).not.toContain('no SMS will come');
+    });
+
+    it('"Change number" cancels the waiting sign-in once and, for a new account, goes back through the entry, where the api_hash is asked again', async () => {
+      await toCode();
+
+      await click('#telegram-sign-in-change-number');
+
+      http.expectOne({ method: 'POST', url: CANCEL_URL }).flush(null, NO_CONTENT);
+      await settle(fixture);
+      expect(has('#telegram-sign-in-api-hash')).toBe(true);
+      expect(el<HTMLInputElement>('#telegram-sign-in-api-hash').value).toBe('');
+      expect(el<HTMLInputElement>('#telegram-sign-in-api-id').value).toBe('2040');
+      expect(textOf(el('#telegram-sign-in-hash-again'))).toContain('api_hash');
+
+      await type('#telegram-sign-in-api-hash', HASH);
+      await click('#telegram-sign-in-next');
+
+      expect(el<HTMLInputElement>('#telegram-sign-in-phone').value).toBe(PHONE_TYPED);
+      http.expectNone(CANCEL_URL);
+    });
+
+    it('"Change number" of a renewal goes straight back to the number', async () => {
+      fixture.componentInstance.configure({ mode: 'renew', accountId: 'a-9', displayName: 'Privat' });
+      await settle(fixture);
+      await type('#telegram-sign-in-phone', PHONE_TYPED);
+      await click('#telegram-sign-in-request-code');
+      http.expectOne({ method: 'POST', url: RENEW_URL }).flush(STARTED);
+      await settle(fixture);
+
+      await click('#telegram-sign-in-change-number');
+
+      http.expectOne({ method: 'POST', url: CANCEL_URL }).flush(null, NO_CONTENT);
+      await settle(fixture);
+      expect(el<HTMLInputElement>('#telegram-sign-in-phone').value).toBe(PHONE_TYPED);
+      expect(has('#telegram-sign-in-hash-again')).toBe(false);
+    });
+  });
+
   describe('closing', () => {
     it('cancels a waiting sign-in on cancel', async () => {
       await toCode();

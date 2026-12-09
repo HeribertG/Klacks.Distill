@@ -54,6 +54,9 @@
     @case ('entry') {
       <form id="telegram-sign-in-entry-form" (submit)="submitEntry($event)" novalidate>
         <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.entry.title' | translate }}</h3>
+        @if (numberChanging()) {
+          <p class="hint" id="telegram-sign-in-hash-again">{{ 'telegram-sign-in.entry.hash-again' | translate }}</p>
+        }
         <div class="field">
           <label class="form-label" for="telegram-sign-in-api-id">{{ 'telegram-sign-in.entry.api-id-label' | translate }}</label>
           <input
@@ -168,6 +171,9 @@
       <form id="telegram-sign-in-code-form" (submit)="submitCode($event)" novalidate>
         <h3 class="step-title h6" id="telegram-sign-in-step-heading" tabindex="-1">{{ 'telegram-sign-in.code.title' | translate }}</h3>
         <p id="telegram-sign-in-code-delivery">{{ deliveryKey() | translate }}</p>
+        @if (phoneEnding() !== '') {
+          <p class="hint" id="telegram-sign-in-code-number">{{ 'telegram-sign-in.code.sent-to' | translate: { digits: phoneEnding() } }}</p>
+        }
         <div class="field">
           <label class="form-label" for="telegram-sign-in-code">{{ 'telegram-sign-in.code.label' | translate }}</label>
           <input
@@ -194,19 +200,24 @@
         @if (signIn.started(); as started) {
           <p class="hint valid-until">{{ 'telegram-sign-in.code.valid-until' | translate: { time: (started.expiresUtc | timeOfDay: language()) } }}</p>
         }
-        <button
-          type="button"
-          class="btn btn-sm normal-btn"
-          id="telegram-sign-in-resend"
-          [disabled]="resendOff()"
-          (click)="resend()"
-        >
-          @if (signIn.resendSeconds() > 0) {
-            {{ 'telegram-sign-in.code.resend-in' | translate: { wait: resendWait() } }}
-          } @else {
-            {{ 'telegram-sign-in.code.resend' | translate }}
-          }
-        </button>
+        <div class="code-actions">
+          <button
+            type="button"
+            class="btn btn-sm normal-btn"
+            id="telegram-sign-in-resend"
+            [disabled]="resendOff()"
+            (click)="resend()"
+          >
+            @if (signIn.resendSeconds() > 0) {
+              {{ 'telegram-sign-in.code.resend-in' | translate: { wait: resendWait() } }}
+            } @else {
+              {{ 'telegram-sign-in.code.resend' | translate }}
+            }
+          </button>
+          <button type="button" class="btn btn-sm normal-btn" id="telegram-sign-in-change-number" [disabled]="busy()" (click)="changeNumber()">
+            {{ 'telegram-sign-in.code.change-number' | translate }}
+          </button>
+        </div>
       </form>
     }
     @case ('password') {
@@ -279,7 +290,7 @@
       <p class="error-text">{{ key | translate }}</p>
     }
     @if (signIn.problem(); as problem) {
-      @if (problem.key; as key) {
+      @if (problemKey(); as key) {
         <p class="error-text problem">{{ key | translate: problemParams() }}</p>
       }
       @if (problem.devicesHint) {

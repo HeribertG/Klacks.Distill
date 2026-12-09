@@ -30,10 +30,10 @@
         "it": "Collega nel dialogo"
       },
       "text": {
-        "de": "Die api_id und den api_hash erstellst du auf my.telegram.org unter «API development tools». Danach schickt Telegram einen Code an dein Handy, den du im Dialog eingibst. Telegram läuft ohne KI, bis du das Konto selbst umstellst.",
-        "en": "You create the api_id and the api_hash on my.telegram.org under \"API development tools\". Telegram then sends a code to your phone, which you enter in the dialog. Telegram runs without AI until you switch the account yourself.",
-        "fr": "Vous créez l'api_id et l'api_hash sur my.telegram.org, rubrique API development tools. Telegram envoie ensuite un code sur votre téléphone, à saisir dans le dialogue. Telegram fonctionne sans IA tant que vous ne changez pas vous-même le compte.",
-        "it": "L'api_id e l'api_hash li crei su my.telegram.org alla voce «API development tools». Telegram invia poi un codice al tuo telefono, che inserisci nel dialogo. Telegram funziona senza IA finché non cambi tu l'account."
+        "de": "Die api_id und den api_hash erstellst du auf my.telegram.org unter «API development tools»; dort meldest du dich mit einem Web-Anmeldecode an (Buchstaben und Ziffern, die Nachricht nennt «Web»). Danach schickt Telegram dir für Distill einen Anmeldecode aus Ziffern (meist 5) in deine Telegram-App, im Chat «Telegram»; den gibst du im Dialog ein. Telegram läuft ohne KI, bis du das Konto selbst umstellst.",
+        "en": "You create the api_id and the api_hash on my.telegram.org under \"API development tools\"; you sign in there with a web login code (letters and digits, the message says \"Web\"). Telegram then sends a login code for Distill made of digits (usually 5) to your Telegram app, in the chat \"Telegram\"; you enter it in the dialog. Telegram runs without AI until you switch the account yourself.",
+        "fr": "Vous créez l'api_id et l'api_hash sur my.telegram.org, rubrique API development tools ; vous vous y connectez avec un code de connexion web (lettres et chiffres, le message indique Web). Telegram envoie ensuite pour Distill un code de connexion en chiffres (en général 5) dans votre app Telegram, dans la discussion Telegram ; vous le saisissez dans le dialogue. Telegram fonctionne sans IA tant que vous ne changez pas vous-même le compte.",
+        "it": "L'api_id e l'api_hash li crei su my.telegram.org alla voce «API development tools»; lì accedi con un codice di accesso web (lettere e cifre, il messaggio dice «Web»). Poi Telegram ti manda per Distill un codice di accesso di cifre (di solito 5) nella tua app Telegram, nella chat «Telegram»; lo inserisci nel dialogo. Telegram funziona senza IA finché non cambi tu l'account."
       },
       "why": {
         "de": "Der Dialog führt dich durch die Schritte dieses Dienstes. Zugangsdaten tippst nur du ein; der Assistent sieht sie nie.",

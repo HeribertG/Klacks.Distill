@@ -11,8 +11,10 @@
  *   an optional name;
  * - phone: the phone number;
  * - code: the login code (a one-time-code field for digits), the delivery (after a new code: that it may come another way), the
- *   validity, the warning against forwarding it, and a new code after the server's countdown, never again once Telegram said it
- *   has no further way to deliver one;
+ *   last two digits of the number it was asked for, the validity, the warning against forwarding it, a new code after the server's
+ *   countdown, never again once Telegram said it has no further way to deliver one (then, for a code in the app, that no SMS comes
+ *   and the code is only in the chat "Telegram"), and "Nummer ändern", which cancels the waiting sign-in like a restart and goes back
+ *   to the number (for a new account through the entry, with a line that the api_hash is needed again);
  * - password: only when Telegram asks for the two-step password (a hidden field);
  * - done: the name, no AI, the device under Devices, the preview, and for a new account the first-pass rule;
  * - stopped: an unclear or final outcome, with only "Neu beginnen" and "Schliessen".
@@ -47,6 +49,7 @@
  * @param password - The typed two-step password; emptied before it is sent
  * @param localErrorKey - i18n key of a problem found before sending; null when there is none
  * @param closing - True when closing was asked while a request was open
+ * @param numberChanging - True after "Nummer ändern" until the next code is asked for
  */
 import {
   afterNextRender,
@@ -71,6 +74,7 @@ import { TELEGRAM_CLOCK_KEY } from '../../../../application/telegram/telegram-te
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
 import { TelegramConstants } from '../../../../domain/constants/telegram.constants';
 import { formatDuration } from '../../../../domain/helpers/duration-format.helper';
+import { phoneEnding } from '../../../../domain/helpers/phone-ending.helper';
 import {
   normalizedTelegramCode,
   normalizedTelegramPhone,
@@ -124,6 +128,7 @@ const NO_WAIT = '';
 const ENTRY_STEP: TelegramDialogStep = 'entry';
 const PHONE_STEP: TelegramDialogStep = 'phone';
 const PHONE_RETURN: TelegramReturnStep = 'phone';
+const NO_FURTHER_DELIVERY_IN_APP_KEY = 'telegram-sign-in.error.no-further-delivery-app';
 
 @Component({
   selector: 'app-telegram-sign-in-dialog',
@@ -159,6 +164,7 @@ export class TelegramSignInDialogComponent {
   readonly password = signal('');
   readonly localErrorKey = signal<string | null>(null);
   readonly closing = signal(false);
+  readonly numberChanging = signal(false);
   private readonly action = signal<BusyAction>('request');
 
   readonly busy = this.signIn.requestOpen;
@@ -187,6 +193,12 @@ export class TelegramSignInDialogComponent {
     if (this.codeResent()) return RESENT_DELIVERY_KEY;
     const delivery = this.signIn.started()?.codeDelivery ?? '';
     return Object.hasOwn(DELIVERY_KEYS, delivery) ? DELIVERY_KEYS[delivery] : OTHER_DELIVERY_KEY;
+  });
+  readonly phoneEnding = computed(() => phoneEnding(this.phone(), TelegramConstants.SHOWN_PHONE_DIGITS));
+  readonly problemKey = computed(() => {
+    const problem = this.signIn.problem();
+    const inApp = this.signIn.started()?.codeDelivery === TelegramConstants.CODE_DELIVERY_APP;
+    return problem?.refusal === 'NoFurtherDelivery' && inApp ? NO_FURTHER_DELIVERY_IN_APP_KEY : (problem?.key ?? null);
   });
   readonly resendWait = computed(() => formatDuration(this.signIn.resendSeconds(), this.language()));
   readonly resendOff = computed(() => this.busy() || this.signIn.resendSeconds() > 0 || this.signIn.noFurtherDelivery());
@@ -276,6 +288,7 @@ export class TelegramSignInDialogComponent {
     this.localErrorKey.set(phoneNumber === null ? PHONE_INVALID_KEY : null);
     if (phoneNumber === null) return;
     this.action.set('request');
+    this.numberChanging.set(false);
     if (request.mode === 'renew') {
       this.signIn.requestCode({ mode: 'renew', accountId: request.accountId, body: { phoneNumber } });
       return;
@@ -330,6 +343,12 @@ export class TelegramSignInDialogComponent {
     this.code.set('');
     this.password.set('');
     this.formStep.set(this.restartStep(PHONE_RETURN));
+  }
+
+  changeNumber(): void {
+    if (this.busy() || this.step() !== 'code') return;
+    this.restart();
+    this.numberChanging.set(true);
   }
 
   allowDismiss(): boolean {

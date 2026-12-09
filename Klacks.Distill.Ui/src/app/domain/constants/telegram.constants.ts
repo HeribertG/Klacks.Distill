@@ -9,7 +9,7 @@
  * problem. A Retry-After or a resendAfterSeconds is used only up to 3600 seconds, the cap of the API. MY_TELEGRAM_URL is the
  * fixed page where the user gets his own api_id and api_hash. TICK_MILLISECONDS is the step of the countdown. CODE_DELIVERY_APP
  * and CODE_DELIVERY_SMS are the two codeDelivery values of a started sign-in that have a text of their own; any other value
- * gets the general "another way" text.
+ * gets the general "another way" text. SHOWN_PHONE_DIGITS is how many last digits of the typed number the code step shows.
  */
 export const TelegramConstants = {
   MY_TELEGRAM_URL: 'https://my.telegram.org',
@@ -30,4 +30,5 @@ export const TelegramConstants = {
   TICK_MILLISECONDS: 1000,
   CODE_DELIVERY_APP: 'App',
   CODE_DELIVERY_SMS: 'Sms',
+  SHOWN_PHONE_DIGITS: 2,
 } as const;
