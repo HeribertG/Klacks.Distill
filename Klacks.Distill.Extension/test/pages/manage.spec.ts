@@ -376,6 +376,19 @@ describe('manage page: logins', () => {
     expect(element('entry-form').hidden).toBe(true);
   });
 
+  it('drops the listed logins and the typed change of password when the vault gets locked', async () => {
+    entries = [instagram];
+    await loadPage('manage');
+    expect(element('entry-list').children.length).toBeGreaterThan(0);
+    await type('change-old', 'old-vault-password');
+    await type('change-new', 'new-vault-password');
+    await type('change-repeat', 'new-vault-password');
+    status = { ...status, state: 'locked' };
+    await press('lock');
+    expect(element('entry-list').children.length).toBe(0);
+    for (const id of ['change-old', 'change-new', 'change-repeat']) expect(element<HTMLInputElement>(id).value).toBe('');
+  });
+
   it('saves nothing when the permission is refused or the login address is not HTTPS', async () => {
     await loadPage('manage');
     await addLogin();

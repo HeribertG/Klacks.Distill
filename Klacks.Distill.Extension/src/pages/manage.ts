@@ -217,7 +217,11 @@ function show(status: VaultStatus | undefined): void {
   if (view === 'pairing-invalid' && addressField.value === EMPTY) addressField.value = status?.distillOrigin ?? EMPTY;
   if (!unlocked) {
     changeDetails.open = false;
+    changeOld.value = EMPTY;
+    changeNew.value = EMPTY;
+    changeRepeat.value = EMPTY;
     closeEntryForm();
+    showEntries([]);
   }
 }
 

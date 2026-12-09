@@ -12,7 +12,7 @@
  * when its own login address has the origin being filled. Events are handled one after the other. "Fill this tab" answers which case
  * happened (filled, no stored login for this site, page not on the stored address, no form, a form that sends elsewhere, injection
  * not allowed, locked) and writes the reason to the service worker console: outcome, origin and the browser's error text, never a
- * user name or a password.
+ * user name or a password. For a pending fill a refused injection counts as "no form yet", so the fill keeps waiting.
  * @param chromeApi - The extension API (injected for tests)
  * @param lock - Tells whether the vault is unlocked
  * @param loadSecret - Decrypts one entry by id, or gives null
@@ -54,7 +54,7 @@ const BADGE_OF: Readonly<Record<TabFillOutcome, BadgeKind>> = {
 };
 const SILENT_AFTER_OPEN: readonly TabFillOutcome[] = ['no-form', 'refused', 'wrong-address'];
 
-function asRetry(outcome: FillOutcome | 'not-allowed'): FillOutcome {
+function asPendingFillOutcome(outcome: FillOutcome | 'not-allowed'): FillOutcome {
   return outcome === NOT_ALLOWED ? 'no-form' : outcome;
 }
 
@@ -130,7 +130,7 @@ export class FillCoordinator {
     const tabId = tab.id;
     if (tabId === undefined) return 'no-entry';
     const outcome = await this.inTurn(() => this.fillTab(tabId, tab.url, findEntryByOrigin));
-    logFillReason(outcome, tab.url === undefined ? null : toServiceOrigin(tab.url));
+    if (outcome !== NOT_ALLOWED) logFillReason(outcome, tab.url === undefined ? null : toServiceOrigin(tab.url));
     await setBadge(this.chromeApi, tabId, BADGE_OF[outcome]);
     return outcome;
   }
@@ -162,13 +162,13 @@ export class FillCoordinator {
     if (documentId === '') return 'refused';
     const target: chrome.scripting.InjectionTarget = { tabId: pending.tabId, documentIds: [documentId] };
     const onlyOnPath = mode === 'full' ? pending.loginPath : null;
-    const seen = asRetry(await this.inject(target, this.request(pending.loginOrigin, mode, onlyOnPath, null)));
+    const seen = asPendingFillOutcome(await this.inject(target, this.request(pending.loginOrigin, mode, onlyOnPath, null)));
     if (!OUTCOMES_WITH_A_FORM.includes(seen)) return seen;
     const secret = await this.secretFor(pending.entryId, pending.loginOrigin);
     if (typeof secret === 'string') return secret;
     if (this.now() > pending.deadline) return 'refused';
     if ((await this.lock.current()) === null) return 'locked';
-    return asRetry(await this.inject(target, this.request(pending.loginOrigin, mode, onlyOnPath, secret)));
+    return asPendingFillOutcome(await this.inject(target, this.request(pending.loginOrigin, mode, onlyOnPath, secret)));
   }
 
   private async fillTab(
@@ -221,7 +221,7 @@ export class FillCoordinator {
       const result: unknown = results[0]?.result;
       return FILL_OUTCOMES.find((known) => known === result) ?? 'no-form';
     } catch (error) {
-      logFillReason(NOT_ALLOWED, null, error instanceof Error ? error.message : String(error));
+      logFillReason(NOT_ALLOWED, request.expectedOrigin, error instanceof Error ? error.message : String(error));
       return NOT_ALLOWED;
     }
   }

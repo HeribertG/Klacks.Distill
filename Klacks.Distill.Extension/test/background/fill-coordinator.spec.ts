@@ -413,6 +413,19 @@ describe('fill coordinator: fill this tab', () => {
     expect(await fills.fillActiveTab({ id: 7, url: LOGIN_URL }, findEntry)).toBe('wrong-address');
   });
 
+  it('keeps the address of a refused page out of the console, only its origin', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    fake.scripting.results.push(new Error('Cannot access contents of url "https://www.instagram.com/reset?token=abc123#code=xyz". Extension manifest must request permission.'));
+    await fills.fillActiveTab({ id: 7, url: LOGIN_URL }, findEntry);
+    const logged = info.mock.calls.map((call) => call.join(' ')).join(' | ');
+    expect(logged).toContain('not-allowed');
+    expect(logged).not.toContain('abc123');
+    expect(logged).not.toContain('xyz');
+    expect(logged).not.toContain('/reset');
+    expect(logged).toContain('https://www.instagram.com');
+    info.mockRestore();
+  });
+
   it('writes the reason of every outcome to the service worker console, never a user name or password', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     fake.scripting.results.push('no-form', new Error('Cannot access contents of the page.'));
@@ -426,6 +439,8 @@ describe('fill coordinator: fill this tab', () => {
     expect(logged[1]).toContain(LOGIN_ORIGIN);
     expect(logged.some((line) => line.includes('not-allowed') && line.includes('Cannot access contents of the page.'))).toBe(true);
     expect(logged.at(-1)).toContain('not-allowed');
+    expect(logged.filter((line) => line.includes('not-allowed'))).toHaveLength(1);
+    expect(logged.at(-1)).toContain(LOGIN_ORIGIN);
     for (const line of logged) {
       expect(line).not.toContain(secret.username);
       expect(line).not.toContain(secret.password);

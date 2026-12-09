@@ -269,8 +269,10 @@ public class VaultOwnerApiTests
                 endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(data => data.Policy).ToList());
 
         policies.Keys.ShouldBe(
-            ["GET api/vault", "POST api/vault/pairing-code", "DELETE api/vault/devices/{id:guid}", "DELETE api/vault"], ignoreOrder: true);
+            ["GET api/vault", "GET api/vault/extension", "POST api/vault/pairing-code", "DELETE api/vault/devices/{id:guid}", "DELETE api/vault"],
+            ignoreOrder: true);
         policies["GET api/vault"].ShouldBeEmpty();
+        policies["GET api/vault/extension"].ShouldBeEmpty();
         policies["POST api/vault/pairing-code"].ShouldBe([UnrestrictedSessionRequirement.PolicyName]);
         policies["DELETE api/vault/devices/{id:guid}"].ShouldBe([UnrestrictedSessionRequirement.SessionPolicyName]);
         policies["DELETE api/vault"].ShouldBe([UnrestrictedSessionRequirement.PolicyName]);
