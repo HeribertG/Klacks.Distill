@@ -39,18 +39,24 @@ release_dir=""
 release_base="https://github.com/HeribertG/Klacks.Distill/releases/download"
 health_pause_seconds=2
 if [[ "$test_mode" == "1" ]]; then
-  etc_dir="${DISTILL_COMPANY_ETC:-$etc_dir}"
-  opt_dir="${DISTILL_COMPANY_OPT:-$opt_dir}"
-  backup_dir="${DISTILL_COMPANY_BACKUPS:-$backup_dir}"
+  system_dirs=(/etc /opt "$etc_dir" "$opt_dir" "${backup_dir%/*}")
+  etc_dir="${DISTILL_COMPANY_ETC:?test mode needs DISTILL_COMPANY_ETC}"
+  opt_dir="${DISTILL_COMPANY_OPT:?test mode needs DISTILL_COMPANY_OPT}"
+  backup_dir="${DISTILL_COMPANY_BACKUPS:?test mode needs DISTILL_COMPANY_BACKUPS}"
   docker_bin="${DISTILL_DOCKER:?test mode needs DISTILL_DOCKER (the stub, or docker on purpose)}"
   project="${DISTILL_PROJECT:-$project}"
   iptables_bin="${DISTILL_IPTABLES:?test mode needs DISTILL_IPTABLES (the stub, or iptables on purpose)}"
   release_dir="${DISTILL_RELEASE_DIR:-}"
   release_base="${DISTILL_RELEASE_BASE:-$release_base}"
   health_pause_seconds="${DISTILL_HEALTH_PAUSE_SECONDS:-0}"
-  [[ "$health_pause_seconds" =~ ^[0-9]{1,3}$ ]] || { echo "DISTILL_HEALTH_PAUSE_SECONDS must be whole seconds (0-999)." >&2; exit 1; }
+  [[ "$health_pause_seconds" =~ ^(0|[1-9][0-9]{0,2})$ ]] || { echo "DISTILL_HEALTH_PAUSE_SECONDS must be whole seconds (0-999)." >&2; exit 1; }
   for moved in "$etc_dir" "$opt_dir" "$backup_dir"; do
-    [[ "$moved" != /etc/* && "$moved" != /opt/* ]] || { echo "Test mode refuses $moved (under /etc or /opt)." >&2; exit 1; }
+    [[ "$moved" == /* ]] || { echo "Test mode needs an absolute path, not $moved." >&2; exit 1; }
+    resolved="$(realpath -m -- "$moved")"
+    while [[ "$resolved" == //* ]]; do resolved="${resolved#/}"; done
+    for system_dir in "${system_dirs[@]}"; do
+      [[ "$resolved" != "$system_dir" && "$resolved" != "$system_dir"/* ]] || { echo "Test mode refuses $moved (it is $system_dir or below)." >&2; exit 1; }
+    done
   done
 fi
 readonly test_mode etc_dir opt_dir backup_dir docker_bin iptables_bin project release_dir release_base health_pause_seconds
@@ -317,7 +323,7 @@ show_setup_link() {
 
 cmd_create() {
   need_root
-  local name="${1:-}" host="${2:-}" provider="" locked="true" key="" other dir db_password stt_key
+  local name="${1:-}" host="${2:-}" provider="" locked="true" key="" other dir index db_password stt_key
   shift 2 2>/dev/null || die "Usage: distill-instance create <name> <host> [--ai-provider <id>] [--unlocked]"
   while (( $# )); do
     case "$1" in
@@ -339,7 +345,8 @@ cmd_create() {
   created_name="$name"
   trap undo_create EXIT
   install -d -m 0700 "$dir" "$dir/secrets" "$dir/keyring"
-  printf 'INDEX=%s\nHOST=%s\nLOCKED=%s\n' "$(free_index)" "$host" "$locked" > "$dir/instance.env"
+  index="$(free_index)"
+  printf 'INDEX=%s\nHOST=%s\nLOCKED=%s\n' "$index" "$host" "$locked" > "$dir/instance.env"
   db_password="$(openssl rand -hex 32)"
   stt_key="$(openssl rand -hex 32)"
   write_secret "$dir/secrets/ConnectionStrings__Default" \
@@ -466,7 +473,7 @@ ip4_overlap() {
 
 cmd_allow() {
   need_root
-  local file="$etc_dir/caddy/conf/allowlist.caddy" content allowed entry network usage_text
+  local file="$etc_dir/caddy/conf/allowlist.caddy" content allowed entry network networks usage_text
   local -a own=()
   usage_text="Usage: distill-instance allow (<address/prefix>... | --nobody | --everyone)"
   case "${1:-}" in
@@ -476,13 +483,15 @@ cmd_allow() {
       content="@allowed not remote_ip 0.0.0.0/0 ::/0" ;;
     --everyone)
       (( $# == 1 )) || die "$usage_text"
-      read -ra own <<< "$(own_networks)"
+      networks="$(own_networks)"
+      read -ra own <<< "$networks"
       echo "Warning: every address of the internet reaches the sign-in pages now. Only after the release of the internet mode (gate L7)." >&2
       allowed="everyone"
       content="$(printf '@allowed {\n\tremote_ip 0.0.0.0/0 ::/0\n\tnot remote_ip %s\n}' "${own[*]}")" ;;
     ""|--*) die "$usage_text" ;;
     *)
-      read -ra own <<< "$(own_networks)"
+      networks="$(own_networks)"
+      read -ra own <<< "$networks"
       for entry in "$@"; do
         [[ "$entry" =~ $cidr_shape ]] || die "'$entry' is not an address with a prefix (203.0.113.0/24, 2001:db8::/48)."
         [[ "${entry#*/}" != "0" ]] || die "'$entry' lets everybody in; that is: distill-instance allow --everyone."

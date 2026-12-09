@@ -60,6 +60,15 @@ test_set_ai_key_refuses_a_bad_endpoint_an_unknown_instance_and_an_empty_key() (
   assert_not_contains "$(<"$STUB_CALLS")" "--set-ai-key" "nothing reached a container"
 )
 
+test_allow_stops_when_the_own_networks_are_unknown() (
+  with_two
+  bash "$tool" allow 203.0.113.0/24 > /dev/null 2>&1
+  local before; before="$(<"$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")"
+  ! STUB_NETWORK_INSPECT_FAILS=1 bash "$tool" allow --everyone > /dev/null 2>&1 || assert_eq accepted refused "everyone without own networks"
+  ! STUB_NETWORK_INSPECT_FAILS=1 bash "$tool" allow 198.51.100.0/24 > /dev/null 2>&1 || assert_eq accepted refused "range without own networks"
+  assert_eq "$(<"$DISTILL_COMPANY_ETC/caddy/conf/allowlist.caddy")" "$before" "the list is unchanged"
+)
+
 test_allow_refuses_a_prefix_out_of_range() (
   with_two
   ! bash "$tool" allow 203.0.113.0/33 > /dev/null 2>&1 || assert_eq accepted refused "ipv4 /33"
@@ -84,6 +93,7 @@ test_allow_falls_back_to_the_closed_list_when_there_was_none() (
 
 test_set_ai_key_all_reaches_every_instance_with_stdin_only
 test_allow_refuses_a_prefix_out_of_range
+test_allow_stops_when_the_own_networks_are_unknown
 test_allow_keeps_the_previous_list_when_caddy_refuses_the_new_one
 test_allow_falls_back_to_the_closed_list_when_there_was_none
 test_set_ai_key_passes_the_expected_endpoint_right_after_the_provider
