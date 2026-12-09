@@ -9,6 +9,7 @@ export const TELEGRAM_PASSWORD_FORMAT_KEY = 'telegram-sign-in.error.password-for
 export const TELEGRAM_RESEND_UNCLEAR_KEY = 'telegram-sign-in.error.resend-unclear';
 export const TELEGRAM_RESEND_ENDED_KEY = 'telegram-sign-in.error.resend-ended';
 export const TELEGRAM_NO_FURTHER_DELIVERY_KEY = 'telegram-sign-in.error.no-further-delivery';
+export const TELEGRAM_NO_FURTHER_DELIVERY_IN_APP_KEY = 'telegram-sign-in.error.no-further-delivery-app';
 export const TELEGRAM_API_CREDENTIALS_KEY = 'telegram-sign-in.error.api-credentials';
 export const TELEGRAM_STORED_ACCESS_KEY = 'telegram-sign-in.error.stored-access';
 export const TELEGRAM_API_ID_PUBLISHED_KEY = 'telegram-sign-in.error.api-id-published';

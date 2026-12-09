@@ -70,7 +70,10 @@ import { MailboxesPageService } from '../../../../application/mailboxes/mailboxe
 import { LanguageService } from '../../../../application/preferences/language.service';
 import { TelegramReturnStep } from '../../../../application/telegram/telegram-return-step.type';
 import { TelegramSignInService } from '../../../../application/telegram/telegram-sign-in.service';
-import { TELEGRAM_CLOCK_KEY } from '../../../../application/telegram/telegram-text-keys.constants';
+import {
+  TELEGRAM_CLOCK_KEY,
+  TELEGRAM_NO_FURTHER_DELIVERY_IN_APP_KEY,
+} from '../../../../application/telegram/telegram-text-keys.constants';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
 import { TelegramConstants } from '../../../../domain/constants/telegram.constants';
 import { formatDuration } from '../../../../domain/helpers/duration-format.helper';
@@ -128,7 +131,6 @@ const NO_WAIT = '';
 const ENTRY_STEP: TelegramDialogStep = 'entry';
 const PHONE_STEP: TelegramDialogStep = 'phone';
 const PHONE_RETURN: TelegramReturnStep = 'phone';
-const NO_FURTHER_DELIVERY_IN_APP_KEY = 'telegram-sign-in.error.no-further-delivery-app';
 
 @Component({
   selector: 'app-telegram-sign-in-dialog',
@@ -198,7 +200,7 @@ export class TelegramSignInDialogComponent {
   readonly problemKey = computed(() => {
     const problem = this.signIn.problem();
     const inApp = this.signIn.started()?.codeDelivery === TelegramConstants.CODE_DELIVERY_APP;
-    return problem?.refusal === 'NoFurtherDelivery' && inApp ? NO_FURTHER_DELIVERY_IN_APP_KEY : (problem?.key ?? null);
+    return problem?.refusal === 'NoFurtherDelivery' && inApp ? TELEGRAM_NO_FURTHER_DELIVERY_IN_APP_KEY : (problem?.key ?? null);
   });
   readonly resendWait = computed(() => formatDuration(this.signIn.resendSeconds(), this.language()));
   readonly resendOff = computed(() => this.busy() || this.signIn.resendSeconds() > 0 || this.signIn.noFurtherDelivery());

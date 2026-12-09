@@ -3,9 +3,10 @@
 /**
  * Fixed values of the channel setup guide: the prefixes of the server keys the UI translates (the guide's
  * own texts, the kind names and the explanations of a failure the setup playbooks name), the fallback text key, the text key of a
- * failure nobody explains yet, the text keys of a playbook's handover to the assistant, the key of a failed load or save, the targets of the assistant's navigate event (an add dialog, the guide), the label of the guide's close icon, the text keys of the unavailable reasons, and the separator of a
- * list of names.
+ * failure nobody explains yet, the text keys of a playbook's handover to the assistant, the key of a failed load or save, the targets of the assistant's navigate event (an add dialog, the guide), the label of the guide's close icon, the text keys of the unavailable reasons, the separator of a
+ * list of names, and the views of the guide that are named in code (closed, later).
  */
+import { ChannelGuideView } from '../models/channel-setup/channel-guide-view.type';
 import { ChannelUnavailableReason } from '../models/channel-setup/channel-unavailable-reason.type';
 
 export const CHANNEL_SETUP_KEY_PREFIXES: readonly string[] = [
@@ -30,3 +31,5 @@ export const CHANNEL_UNAVAILABLE_KEYS: Readonly<Record<ChannelUnavailableReason,
   HelperMissing: 'channel-setup.unavailable.helper-missing',
   HelperRejected: 'channel-setup.unavailable.helper-rejected',
 };
+export const CHANNEL_GUIDE_CLOSED_VIEW: ChannelGuideView = 'closed';
+export const CHANNEL_GUIDE_LATER_VIEW: ChannelGuideView = 'later';

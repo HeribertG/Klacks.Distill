@@ -26,6 +26,8 @@ import {
   SIGNAL_HELPER_UPDATE_KEY,
 } from '../../../application/linked-devices/signal-helper-install-text-keys.constants';
 import {
+  CHANNEL_GUIDE_CLOSED_VIEW,
+  CHANNEL_GUIDE_LATER_VIEW,
   CHANNEL_NAME_SEPARATOR,
   CHANNEL_SETUP_CLOSE_KEY,
   CHANNEL_SETUP_TEXT_FALLBACK_KEY,
@@ -42,8 +44,6 @@ import { IconCommandDirective } from '../../shared/icon-command/icon-command.dir
 import { CHANNEL_SETUP_ICONS } from './channel-setup-icons.constants';
 import { SetupPlaybookPanelComponent } from './setup-playbook-panel/setup-playbook-panel.component';
 
-const CLOSED_VIEW: ChannelGuideView = 'closed';
-const LATER_VIEW: ChannelGuideView = 'later';
 const CLOSABLE_VIEWS: readonly ChannelGuideView[] = ['selection', 'channel'];
 
 @Component({
@@ -84,7 +84,7 @@ export class ChannelSetupBubbleComponent {
 
   constructor() {
     effect(() => {
-      if (this.guide.view() === CLOSED_VIEW) untracked(() => this.signalInstall.reset());
+      if (this.guide.view() === CHANNEL_GUIDE_CLOSED_VIEW) untracked(() => this.signalInstall.reset());
     });
     const seen = this.signalInstall.installs();
     effect(() => {
@@ -127,6 +127,6 @@ export class ChannelSetupBubbleComponent {
   }
 
   protected dismissLater(): void {
-    if (this.guide.view() === LATER_VIEW) this.guide.close();
+    if (this.guide.view() === CHANNEL_GUIDE_LATER_VIEW) this.guide.close();
   }
 }

@@ -34,7 +34,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, Observable } from 'rxjs';
-import { CHANNEL_SETUP_ERROR_KEY } from '../../domain/constants/channel-setup.constants';
+import { CHANNEL_GUIDE_CLOSED_VIEW, CHANNEL_GUIDE_LATER_VIEW, CHANNEL_SETUP_ERROR_KEY } from '../../domain/constants/channel-setup.constants';
 import { isSourceKind } from '../../domain/constants/source-kind-list.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step.type';
@@ -53,8 +53,6 @@ import { statusOf } from '../shared/http-status.helper';
 const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
 const FIRST_POSITION = 1;
 const SILENT = true;
-const CLOSED_VIEW: ChannelGuideView = 'closed';
-const LATER_VIEW: ChannelGuideView = 'later';
 
 @Injectable({ providedIn: 'root' })
 export class ChannelSetupGuideService {
@@ -64,7 +62,7 @@ export class ChannelSetupGuideService {
   private readonly turns = inject(AssistantTurnService);
   private readonly router = inject(Router);
   private readonly state = signal<ChannelSetupOverview | null>(null);
-  private readonly shown = signal<ChannelGuideView>('closed');
+  private readonly shown = signal<ChannelGuideView>(CHANNEL_GUIDE_CLOSED_VIEW);
   private readonly addRequest = signal<SourceKind | null>(null);
   private readonly running = signal(false);
   private readonly failure = signal<string | null>(null);
@@ -176,7 +174,7 @@ export class ChannelSetupGuideService {
   }
 
   private offer(atStart: boolean, whenRefused: () => void = () => undefined): void {
-    if (this.shown() !== CLOSED_VIEW) return;
+    if (this.shown() !== CHANNEL_GUIDE_CLOSED_VIEW) return;
     this.call(
       this.api.claimAutoOpen(atStart),
       (answer) => {
@@ -215,8 +213,8 @@ export class ChannelSetupGuideService {
   }
 
   private endOrNameTheRest(): void {
-    if (this.unconnected().length > 0) this.show(LATER_VIEW);
-    else this.shown.set(CLOSED_VIEW);
+    if (this.unconnected().length > 0) this.show(CHANNEL_GUIDE_LATER_VIEW);
+    else this.shown.set(CHANNEL_GUIDE_CLOSED_VIEW);
   }
 
   private openKind(kind: SourceKind): void {
