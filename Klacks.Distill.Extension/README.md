@@ -40,7 +40,9 @@ CI (`.github/workflows/extension-ci.yml`) runs `npm ci`, `typecheck`, `test`, `b
    on computer lock or idle, and by hand. Locking clears the session storage.
 5. **Pairing.** The owner creates a one-time code in Distill; the options page sends it with a device name to
    `POST /api/vault/device/pair` and keeps the returned device token. Every later request carries `Authorization: Bearer
-   distill_vault_...` and `X-Distill-Request: 1`, no cookies, no redirects, and ends after 15 seconds.
+   distill_vault_...` and `X-Distill-Request: 1`, no cookies, no redirects, and ends after 15 seconds. A local Distill forwards
+   `http://localhost` to its own address (308, by default `http://127.0.0.1:5080`), so pair with that address: a pairing with
+   `http://localhost` fails as a network error and must be made again.
 6. **Message routing (`sender-classifier.ts`, `router.ts`).** The sender decides, never a field of the message: the extension's own
    pages may send page commands; the paired Distill page (top frame, exact origin with port) may propose exactly one thing,
    `open-entry` with a service key and a link; every other sender is ignored.

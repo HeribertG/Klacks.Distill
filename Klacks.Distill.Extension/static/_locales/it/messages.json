@@ -156,7 +156,7 @@
     "message": "Per questo servizio esiste già un accesso."
   },
   "errorAddress": {
-    "message": "L'indirizzo non è valido. È ammesso https, e per Distill su questo computer anche http://localhost."
+    "message": "L'indirizzo non è valido. È ammesso https, e per Distill su questo computer anche http://127.0.0.1."
   },
   "errorPermission": {
     "message": "Senza l'autorizzazione per questo indirizzo non funziona."

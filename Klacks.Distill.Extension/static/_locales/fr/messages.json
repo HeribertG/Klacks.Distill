@@ -156,7 +156,7 @@
     "message": "Il existe déjà des identifiants pour ce service."
   },
   "errorAddress": {
-    "message": "L'adresse n'est pas valable. Seul https est admis, et pour Distill sur cet ordinateur aussi http://localhost."
+    "message": "L'adresse n'est pas valable. Seul https est admis, et pour Distill sur cet ordinateur aussi http://127.0.0.1."
   },
   "errorPermission": {
     "message": "Cela ne fonctionne pas sans l'autorisation pour cette adresse."

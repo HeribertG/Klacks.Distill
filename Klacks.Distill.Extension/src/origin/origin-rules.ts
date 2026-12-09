@@ -3,7 +3,8 @@
 /**
  * The origin rules of the vault. A service login is HTTPS only, without credentials in the address, and is matched by exact origin
  * (scheme, host and port), never by suffix or registrable domain. The Distill address is HTTPS, or plain HTTP only on this computer
- * (localhost, 127.0.0.1), the two forms the local mode serves. Host permissions are requested per exact host; a host with a wildcard
+ * (127.0.0.1, which a local Distill uses and forwards localhost to; localhost only for a Distill that listens under that name).
+ * Host permissions are requested per exact host; a host with a wildcard
  * character is no address here, because a match pattern would read it as "every host".
  * @param url - An address typed by the owner or seen in a tab
  * @param expected - The exact origin stored with an entry

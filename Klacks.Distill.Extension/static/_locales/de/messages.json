@@ -156,7 +156,7 @@
     "message": "Für diesen Dienst gibt es schon eine Anmeldung."
   },
   "errorAddress": {
-    "message": "Die Adresse ist ungültig. Erlaubt ist https, für Distill auf diesem Computer auch http://localhost."
+    "message": "Die Adresse ist ungültig. Erlaubt ist https, für Distill auf diesem Computer auch http://127.0.0.1."
   },
   "errorPermission": {
     "message": "Ohne die Freigabe für diese Adresse geht es nicht."

@@ -156,7 +156,7 @@
     "message": "There is already a login for this service."
   },
   "errorAddress": {
-    "message": "The address is not valid. Allowed is https, and for Distill on this computer also http://localhost."
+    "message": "The address is not valid. Allowed is https, and for Distill on this computer also http://127.0.0.1."
   },
   "errorPermission": {
     "message": "This does not work without the permission for this address."

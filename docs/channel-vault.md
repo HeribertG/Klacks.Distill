@@ -39,8 +39,8 @@ Nach einem Update von Distill baust du den Ordner neu und lädst die Erweiterung
    gilt auch, wenn viele Eingaben gleichzeitig eintreffen. Sind schon **10 Browser** gekoppelt, lehnt Distill das Koppeln ab, ohne den
    Code zu verbrauchen: Nach dem Widerrufen eines Browsers funktioniert derselbe Code noch, solange er gilt.
 2. **Verbinden.** In der Erweiterung die Optionen öffnen (Rechtsklick auf das Symbol, «Optionen», oder im Fenster des Symbols der
-   Knopf «Verbindung, Tresor-Passwort und Anmeldungen verwalten»). Dort die Adresse von Distill (`https`; auf demselben PC auch
-   `http://localhost`), den Code und einen Namen für diesen Browser eintragen und «Verbinden» wählen. Der Browser fragt, ob die
+   Knopf «Verbindung, Tresor-Passwort und Anmeldungen verwalten»). Dort die Adresse von Distill (`https`; auf demselben PC
+   `http://127.0.0.1:5080`), den Code und einen Namen für diesen Browser eintragen und «Verbinden» wählen. Der Browser fragt, ob die
    Erweiterung auf die Distill-Adresse zugreifen darf: erlauben. In den Einstellungen von Distill erscheint der Browser danach in der
    Liste «Gekoppelte Browser».
 3. **Tresor-Passwort festlegen.** Mindestens 12 Zeichen, eigenes Passwort, nicht das Passwort von Distill. Es wird nie gesendet und nie
@@ -226,6 +226,11 @@ Was die Erweiterung dem Server glauben muss (angenommene Risiken):
   Verschlüsseltes, kann den Tresor aber zerstören und das Tresor-Passwort offline raten.
 - Host-Freigaben bleiben nach "Verbindung trennen" und nach dem Löschen einer Anmeldung bestehen; die Person entzieht sie in den
   Einstellungen der Erweiterung. Eine Freigabe gilt für alle Ports des Hosts.
+- Lokaler Betrieb: Distill leitet `http://localhost` dauerhaft (308) auf seine eigene Adresse `http://127.0.0.1:5080` weiter. Die
+  Erweiterung folgt keiner Weiterleitung; eine früher mit `http://localhost` gekoppelte Erweiterung erreicht Distill deshalb nicht
+  mehr (Netzwerkfehler) und erkennt die Distill-Seite nicht mehr. Abhilfe: in der Erweiterung «Verbindung trennen», in Distill einen
+  neuen Code erstellen und mit `http://127.0.0.1:5080` neu koppeln; den alten Eintrag unter «Gekoppelte Browser» widerrufen. Nur wenn
+  Distill selbst unter dem Namen `localhost` lauscht (Einstellung `urls`), wird nichts weitergeleitet.
 - Lokaler Betrieb über `http://localhost` oder `http://127.0.0.1`: Übernimmt ein anderes Programm auf diesem Computer den Port von
   Distill, erhält es das Geräte-Token und gilt für die Erweiterung als Distill-Seite. Es bekommt damit Verschlüsseltes und kann Links
   vorschlagen, aber keine Anmeldung lesen.
