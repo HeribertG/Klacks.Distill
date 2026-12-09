@@ -698,6 +698,27 @@ public class WTelegramConnectionTests
     }
 
     [Test]
+    public async Task A_sent_code_names_telegrams_way_of_this_code_and_of_the_next_one()
+    {
+        var script = Script().Answer<TL.Methods.Auth_SendCode>(_ => new Auth_SentCode
+        {
+            phone_code_hash = "hash-1",
+            type = new Auth_SentCodeTypeApp(),
+            flags = Auth_SentCode.Flags.has_next_type,
+            next_type = Auth_CodeType.Sms,
+        });
+        var bare = Script().Answer<TL.Methods.Auth_ResendCode>(_ => new Auth_SentCode { phone_code_hash = "hash-2", type = new Auth_SentCodeTypeSms() });
+        await using var connection = Connection(script, TelegramConnectionPurpose.SignIn);
+        await using var resending = Connection(bare, TelegramConnectionPurpose.SignIn);
+
+        var sent = await connection.SendCodeAsync(PhoneNumber, CancellationToken.None);
+        var resent = await resending.ResendCodeAsync(PhoneNumber, "hash-1", CancellationToken.None);
+
+        (sent.CodeType, sent.NextCodeType).ShouldBe((nameof(Auth_SentCodeTypeApp), nameof(Auth_CodeType.Sms)));
+        (resent.CodeType, resent.NextCodeType).ShouldBe((nameof(Auth_SentCodeTypeSms), (string?)null));
+    }
+
+    [Test]
     public async Task A_code_request_answered_with_a_finished_authorization_counts_as_signed_in()
     {
         var script = Script().Answer<TL.Methods.Auth_SendCode>(_ => new Auth_SentCodeSuccess

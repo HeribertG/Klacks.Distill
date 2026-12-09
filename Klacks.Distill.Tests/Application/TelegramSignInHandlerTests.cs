@@ -1333,6 +1333,22 @@ public class TelegramSignInHandlerTests
     }
 
     [Test]
+    public async Task The_way_a_code_went_is_logged_on_the_start_and_on_a_resend_without_the_code_hash_or_the_number()
+    {
+        var capture = new LogCapture();
+        _world.SendCode = _ => new TelegramSentCode("hash-marker-4f1a", TelegramCodeDelivery.App, false, codeType: "Auth_SentCodeTypeApp", nextCodeType: "Sms");
+        var started = await StartHandler(capture: capture).Handle(new StartTelegramSignInCommand(Input(), null, Phone), CancellationToken.None);
+        _clock.UtcNow = Now.AddSeconds(TelegramDefaults.CodeResendAfterSeconds);
+        _world.SendCode = _ => new TelegramSentCode("hash-marker-8c2d", TelegramCodeDelivery.Sms, false, codeType: "Auth_SentCodeTypeSms");
+
+        await ResendHandler(capture).Handle(new ResendTelegramCodeCommand(started.Started!.SignInId), CancellationToken.None);
+
+        capture.Messages.ShouldContain(message => message.Contains("App") && message.Contains("Auth_SentCodeTypeApp") && message.Contains("Sms"));
+        capture.Messages.ShouldContain(message => message.Contains("resent") && message.Contains("Auth_SentCodeTypeSms"));
+        capture.AllText.ShouldAllBe(text => !text.Contains("hash-marker") && !text.Contains("000 00 42") && !text.Contains("790000042"));
+    }
+
+    [Test]
     public async Task A_resend_that_signs_the_session_in_ends_the_sign_in_after_a_log_out_and_creates_nothing()
     {
         var signInId = (await StartAsync()).Started!.SignInId;
@@ -1533,12 +1549,13 @@ public class TelegramSignInHandlerTests
     private SubmitTelegramCodeCommandHandler CodeHandler() =>
         new(_store, Completion(), _signInGate, _clock, _time, NullLogger<SubmitTelegramCodeCommandHandler>.Instance);
 
-    private ResendTelegramCodeCommandHandler ResendHandler() =>
-        new(_store, Completion(), _signInGate, _clock, _time, NullLogger<ResendTelegramCodeCommandHandler>.Instance);
+    private ResendTelegramCodeCommandHandler ResendHandler(LogCapture? capture = null) =>
+        new(_store, Completion(), _signInGate, _clock, _time,
+            capture is null ? NullLogger<ResendTelegramCodeCommandHandler>.Instance : new CapturingLogger<ResendTelegramCodeCommandHandler>(capture));
 
-    private StartTelegramSignInCommandHandler StartHandler(ITelegramConnectionFactory? connections = null) =>
+    private StartTelegramSignInCommandHandler StartHandler(ITelegramConnectionFactory? connections = null, LogCapture? capture = null) =>
         new(_accounts, connections ?? new FakeTelegramConnectionFactory(_world), _store, Completion(), _protector, _signInGate, _clock, _time,
-            NullLogger<StartTelegramSignInCommandHandler>.Instance);
+            capture is null ? NullLogger<StartTelegramSignInCommandHandler>.Instance : new CapturingLogger<StartTelegramSignInCommandHandler>(capture));
 
     private TelegramSignInCompletion Completion() =>
         new(_accounts, _store, _protector, _clock, _creationLock, _lock, AccountSession(), _signInGate, _time,

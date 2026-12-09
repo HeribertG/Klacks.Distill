@@ -315,7 +315,12 @@ public sealed class WTelegramConnection : ITelegramConnection
         switch (sent)
         {
             case Auth_SentCode code:
-                return new TelegramSentCode(code.phone_code_hash ?? string.Empty, DeliveryOf(code.type), code.type is Auth_SentCodeTypeSetUpEmailRequired);
+                return new TelegramSentCode(
+                    code.phone_code_hash ?? string.Empty,
+                    DeliveryOf(code.type),
+                    code.type is Auth_SentCodeTypeSetUpEmailRequired,
+                    codeType: code.type?.GetType().Name,
+                    nextCodeType: code.flags.HasFlag(Auth_SentCode.Flags.has_next_type) ? code.next_type.ToString() : null);
             case Auth_SentCodeSuccess { authorization: Auth_Authorization { user: User } authorization }:
                 await CompleteAsync(authorization, cancellationToken);
                 return new TelegramSentCode(string.Empty, TelegramCodeDelivery.Other, false, alreadyAuthorized: true);

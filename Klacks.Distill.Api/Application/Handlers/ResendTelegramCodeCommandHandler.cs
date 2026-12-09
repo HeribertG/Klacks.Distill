@@ -29,7 +29,7 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="signInFloodGate">Closed by a flood answer</param>
 /// <param name="clock">The resend spacing</param>
 /// <param name="timeProvider">Drives the bounds of the resend call</param>
-/// <param name="logger">Logs kinds only</param>
+/// <param name="logger">Logs kinds and the way a new code went only</param>
 public sealed class ResendTelegramCodeCommandHandler(
     IPendingTelegramSignInStore store,
     TelegramSignInCompletion completion,
@@ -95,6 +95,9 @@ public sealed class ResendTelegramCodeCommandHandler(
 
             pending.PhoneCodeHash = sent.PhoneCodeHash;
             pending.CodeSentUtc = now;
+            logger.LogInformation(
+                "Telegram sign-in {SignInId}: code resent by {Delivery} ({CodeType}, next {NextCodeType})",
+                pending.Id, sent.Delivery, sent.CodeType, sent.NextCodeType);
             return new ResendTelegramCodeOutcome(ResendTelegramCodeResult.Resent);
         }
         catch (TelegramCallException exception) when (exception.Kind == TelegramErrorKind.FloodWait)

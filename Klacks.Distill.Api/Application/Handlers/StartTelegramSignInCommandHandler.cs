@@ -188,7 +188,9 @@ public sealed class StartTelegramSignInCommandHandler(
         }
 
         pending.PhoneCodeHash = sent.PhoneCodeHash;
-        logger.LogInformation("Telegram sign-in {SignInId} is waiting for its code", pending.Id);
+        logger.LogInformation(
+            "Telegram sign-in {SignInId} is waiting for its code, sent by {Delivery} ({CodeType}, next {NextCodeType})",
+            pending.Id, sent.Delivery, sent.CodeType, sent.NextCodeType);
         return new StartTelegramSignInOutcome(
             StartTelegramSignInResult.Started,
             new TelegramSignInStarted(pending.Id, sent.Delivery, pending.ExpiresUtc, TelegramDefaults.CodeResendAfterSeconds));
