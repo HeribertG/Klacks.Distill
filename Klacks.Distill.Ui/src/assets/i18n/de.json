@@ -497,6 +497,7 @@
   "connection-test.kind.misskey-sign-in-required": "Dein Misskey-Server nimmt den gespeicherten Zugang nicht mehr an. Verbinde das Konto mit dem Schlüssel-Symbol neu.",
   "connection-test.kind.server-unreachable": "Der Mailserver ist nicht erreichbar. Prüf den Servernamen und deine Internetverbindung.",
   "connection-test.kind.sign-in-app-rejected": "Microsoft lehnt die Anmeldung über Distill ab. Ist unter Einstellungen › Konten › «Erweitert» eine eigene Anwendungs-ID eingetragen, prüf sie dort oder nimm das Symbol «Standard verwenden». Sonst versuch es später noch einmal.",
+  "connection-test.kind.sign-in-halted": "Der Anbieter hat das Passwort dreimal abgelehnt. Distill hält hier an, denn nach weiteren falschen Versuchen kann der Anbieter das Konto vorübergehend sperren. Prüf das Passwort zuerst direkt beim Anbieter und warte eine Viertelstunde, bevor du es noch einmal versuchst.",
   "connection-test.kind.sign-in-not-configured": "Die Anmeldung bei Microsoft ist auf dieser Installation ausgeschaltet. Einschalten geht unter Einstellungen › Konten › «Erweitert», mit einer eigenen Anwendungs-ID.",
   "connection-test.kind.sign-in-required": "Die Microsoft-Anmeldung dieses Postfachs ist abgelaufen. Nimm in der Liste bei diesem Postfach das Anmelde-Symbol.",
   "connection-test.kind.sign-in-service-unreachable": "Der Anmeldedienst von Microsoft ist gerade nicht erreichbar. Versuch es später noch einmal.",

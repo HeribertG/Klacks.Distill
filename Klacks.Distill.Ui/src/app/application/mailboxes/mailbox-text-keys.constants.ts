@@ -14,6 +14,7 @@ export const CONNECTION_TEST_KEYS: Readonly<Record<ConnectionTestKind, string>> 
   SignInNotConfigured: 'connection-test.kind.sign-in-not-configured',
   SignInServiceUnreachable: 'connection-test.kind.sign-in-service-unreachable',
   SignInAppRejected: 'connection-test.kind.sign-in-app-rejected',
+  SignInHalted: 'connection-test.kind.sign-in-halted',
   SlackMissingScope: 'connection-test.kind.slack-missing-scope',
   SlackRateLimited: 'connection-test.kind.slack-rate-limited',
   TelegramFloodWait: 'connection-test.kind.telegram-flood-wait',

@@ -11,6 +11,7 @@ export type ConnectionTestKind =
   | 'SignInNotConfigured'
   | 'SignInServiceUnreachable'
   | 'SignInAppRejected'
+  | 'SignInHalted'
   | 'SlackMissingScope'
   | 'SlackRateLimited'
   | 'TelegramFloodWait'

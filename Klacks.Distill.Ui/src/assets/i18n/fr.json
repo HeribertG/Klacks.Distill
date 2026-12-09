@@ -497,6 +497,7 @@
   "connection-test.kind.misskey-sign-in-required": "Votre serveur Misskey n'accepte plus l'accès enregistré. Reconnectez le compte avec l'icône de clé.",
   "connection-test.kind.server-unreachable": "Le serveur de messagerie est injoignable. Vérifiez le nom du serveur et votre connexion Internet.",
   "connection-test.kind.sign-in-app-rejected": "Microsoft refuse la connexion via Distill. Si votre propre ID d'application est saisi sous Paramètres › Comptes › « Avancé », vérifiez-le ou utilisez l'icône « Utiliser le standard ». Sinon, réessayez plus tard.",
+  "connection-test.kind.sign-in-halted": "Le fournisseur a refusé le mot de passe trois fois. Distill s'arrête ici, car après d'autres essais erronés le fournisseur peut bloquer le compte temporairement. Vérifiez d'abord le mot de passe directement chez le fournisseur et attendez un quart d'heure avant de réessayer.",
   "connection-test.kind.sign-in-not-configured": "La connexion à Microsoft est désactivée sur cette installation. Elle s'active sous Paramètres › Comptes › « Avancé », avec votre propre ID d'application.",
   "connection-test.kind.sign-in-required": "La connexion Microsoft de cette boîte mail a expiré. Dans la liste, utilisez l'icône de connexion à côté de cette boîte mail.",
   "connection-test.kind.sign-in-service-unreachable": "Le service de connexion de Microsoft est injoignable pour le moment. Réessayez plus tard.",
