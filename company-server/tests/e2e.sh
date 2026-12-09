@@ -35,8 +35,10 @@ expect() { local what="$1"; shift; if "$@"; then pass "$what"; else fail "$what"
 expect_not() { local what="$1"; shift; if "$@"; then fail "$what"; else pass "$what"; fi; }
 
 [[ $EUID -eq 0 ]] || { note "Run as root."; exit 2; }
-[[ ! -e "$work" ]] || { note "$work exists; give a new work folder."; exit 2; }
-for command in docker jq age age-keygen openssl curl iptables flock; do
+[[ "$work" == /* ]] || { note "The work folder must be an absolute path."; exit 2; }
+[[ ! -e "$work" && ! -L "$work" ]] || { note "$work exists; give a new work folder."; exit 2; }
+[[ "$big_database_mb" =~ ^(0|[1-9][0-9]{0,4})$ ]] || { note "E2E_BIG_DATABASE_MB must be whole megabytes."; exit 2; }
+for command in docker jq age age-keygen openssl curl iptables flock ip ss realpath; do
   command -v "$command" > /dev/null || { note "$command is missing."; exit 2; }
 done
 [[ -z "$(docker ps -aq --filter "label=$label")$(docker volume ls -q --filter "label=$label")$(docker network ls -q --filter "label=$label")$(docker ps -aq --filter "label=$own_label")$(docker network ls -q --filter "label=$own_label")" ]] \
@@ -86,8 +88,8 @@ finish_run() { local status=$?; teardown; (( teardown_status == 0 )) || exit 3; 
 trap finish_run EXIT
 trap 'exit 130' INT TERM HUP
 
-mkdir -p "$work/bin" "$work/releases"
-chmod 0700 "$work"
+install -d -m 0700 "$work"
+mkdir "$work/releases"
 
 value_of() { sed -n "s|^$2=||p" "$1" | tail -n1; }
 instance_ip() { bash -c "source '$tool'; mapfile -t v < <(instance_values $1); value_of $2 \"\${v[@]}\""; }
@@ -105,8 +107,17 @@ stt_status() {
     printf "%s %s HTTP/1.1\r\nHost: distill-stt\r\nAuthorization: Bearer %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" "$1" "$2" "$key" >&3
     head -n1 <&3 | cut -d" " -f2' _ "$2" "$3"
 }
-client_status() { docker run --rm --network "$client_network" --add-host "$1.$domain:$caddy_client_ip" "$caddy_image" \
-  sh -c "wget -S -q -O /dev/null -T 5 --no-check-certificate https://$1.$domain/api/session 2>&1 | sed -n 's/^ *HTTP\/[0-9.]* \([0-9]*\).*/\1/p' | head -n1"; }
+https_status() { docker run --rm --label "$own_label" --network "$1" --add-host "$3.$domain:$2" "$caddy_image" \
+  sh -c "wget -S -q -O /dev/null -T 5 --no-check-certificate https://$3.$domain/api/session 2>&1 | sed -n 's/^ *HTTP\/[0-9.]* \([0-9]*\).*/\1/p' | head -n1"; }
+client_status() { https_status "$client_network" "$caddy_client_ip" "$1"; }
+check_published() {
+  local lines
+  lines="$(docker ps --filter "label=$label" --format '{{.Label "com.docker.compose.service"}} {{.Ports}}' | grep -- '->' || true)"
+  note "$lines"
+  expect "only caddy publishes ($1)" test "$(awk '$1 != "caddy"' <<< "$lines" | wc -l)" = 0
+  expect "caddy publishes on 127.0.0.1:18080 and :18443 only ($1)" \
+    test "$(grep -oE '[0-9.:]+->[0-9]+/[a-z]+' <<< "$lines" | sort -u | tr '\n' ' ')" = "127.0.0.1:18080->80/tcp 127.0.0.1:18443->443/tcp "
+}
 loopback_status() { curl -sk -o /dev/null -w '%{http_code}' --max-time 5 --resolve "$1.$domain:18443:127.0.0.1" "https://$1.$domain:18443/api/session"; }
 
 note "== Release bundle 2027.01.1"
@@ -131,10 +142,7 @@ else
 fi
 
 note "== 1 only Caddy publishes"
-published="$(docker ps --filter "label=$label" --format '{{.Names}} {{.Ports}}' | grep -- '->' || true)"
-note "$published"
-expect "only caddy publishes" test "$(grep -vc caddy <<< "$published")" = "0"
-expect "caddy publishes on 127.0.0.1:18080 and :18443 only" test "$(grep -oE '[0-9.:]+->[0-9]+/[a-z]+' <<< "$published" | sort -u | tr '\n' ' ')" = "127.0.0.1:18080->80/tcp 127.0.0.1:18443->443/tcp "
+check_published "after the install"
 
 note "== 2 create two instances"
 for name in "$anna" "$bob"; do
@@ -151,7 +159,7 @@ note "== 3 database isolation"
 anna_db_ip="$(instance_ip "$anna" PG_DB_IP)"
 password_of() { sed -n 's/.*;Password=//p' "$work/etc/instances/$1/secrets/ConnectionStrings__Default"; }
 psql_from() {
-  PGPASSWORD="$(password_of "$2")" docker run --rm --network "${project}_$1_db" -e PGPASSWORD "$postgres_image" \
+  PGPASSWORD="$(password_of "$2")" docker run --rm --label "$own_label" --network "${project}_$1_db" -e PGPASSWORD "$postgres_image" \
     psql -h "$anna_db_ip" -U "distill_$2" -d "distill_$3" -tAc 'select 1' > /dev/null 2>&1
 }
 expect "anna's role reaches distill_anna" psql_from "$anna" "$anna" "$anna"
@@ -165,19 +173,23 @@ expect "all addresses known ($anna_db_ip $bob_api_ip $bob_db_ip $bob_stt_ip $gat
 expect "control: bob reaches postgres on his network" from_api "$bob" "$bob_db_ip" 5432
 expect "control: bob reaches the speech service on his network" from_api "$bob" "$bob_stt_ip" 8000
 expect "control: bob reaches his own API port" from_api "$bob" "$bob_api_ip" 8080
-expect_not "anna does not reach bob's API $bob_api_ip:8080" from_api "$anna" "$bob_api_ip" 8080
-expect_not "anna does not reach postgres on bob's network $bob_db_ip:5432" from_api "$anna" "$bob_db_ip" 5432
-expect_not "anna does not reach the speech service on bob's network $bob_stt_ip:8000" from_api "$anna" "$bob_stt_ip" 8000
-expect_not "anna does not reach the host (gateway $gateway:22)" from_api "$anna" "$gateway" 22
-expect_not "anna does not reach 169.254.169.254:80" from_api "$anna" 169.254.169.254 80
+forward_chain="DISTILL-$project-F"; input_chain="DISTILL-$project-I"
+drops() { iptables -w -nvxL "$1" | awk '$3 == "DROP" { sum += $1 } END { print sum + 0 }'; }
+blocked_by() { local chain="$1" before; shift; before="$(drops "$chain")"; ! "$@" && (( $(drops "$chain") > before )); }
+expect "anna does not reach bob's API $bob_api_ip:8080 (dropped by $forward_chain)" blocked_by "$forward_chain" from_api "$anna" "$bob_api_ip" 8080
+expect "anna does not reach postgres on bob's network $bob_db_ip:5432 (dropped by $forward_chain)" blocked_by "$forward_chain" from_api "$anna" "$bob_db_ip" 5432
+expect "anna does not reach the speech service on bob's network $bob_stt_ip:8000 (dropped by $forward_chain)" blocked_by "$forward_chain" from_api "$anna" "$bob_stt_ip" 8000
+expect "anna does not reach the host, gateway $gateway:22 (dropped by $input_chain)" blocked_by "$input_chain" from_api "$anna" "$gateway" 22
+expect "anna does not reach 169.254.169.254:80 (dropped by $forward_chain)" blocked_by "$forward_chain" from_api "$anna" 169.254.169.254 80
 expect "anna reaches postgres on her own network" from_api "$anna" "$anna_db_ip" 5432
-iptables -w -nvL "DISTILL-$project-F"; iptables -w -nvL "DISTILL-$project-I"
+iptables -w -nvL "$forward_chain"; iptables -w -nvL "$input_chain"
 
 note "== 5 speech keys"
 stt_key() { cat "$work/etc/instances/$1/secrets/Distill__Speech__ApiKey"; }
 expect "anna's key lists the models (200)" test "$(stt_key "$anna" | stt_status "$anna" GET /v1/models)" = 200
 status="$(stt_key "$anna" | stt_status "$anna" POST /v1/models/x)"
 expect "anna's key cannot install a model ($status)" test "$status" = 401 -o "$status" = 403
+expect "control: bob's key lists the models (200)" test "$(stt_key "$bob" | stt_status "$bob" GET /v1/models)" = 200
 ( umask 077; stt_key "$bob" > "$work/bob-speech-key" )
 
 note "== 6 allowlist"
@@ -187,11 +199,15 @@ docker network connect --ip "$caddy_client_ip" "$client_network" "$(compose ps -
 expect "client, closed list: 403" test "$(client_status "$anna")" = 403
 bash "$tool" allow "$client_subnet" > /dev/null 2>&1
 expect "client, allowed range: 200" test "$(client_status "$anna")" = 200
-expect_not "allow refuses the own base" bash "$tool" allow "${base%.*.*}.5.0/24"
+edge_subnet="$(docker network inspect "${project}_edge" -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' | awk '{ print $1 }')"
+expect "allow refuses the own base" grep -q overlaps <<< "$(bash "$tool" allow "${base%.*.*}.5.0/24" 2>&1)"
+expect "allow refuses Caddy's edge network $edge_subnet" grep -q overlaps <<< "$(bash "$tool" allow "$edge_subnet" 2>&1)"
+anna_caddy_ip="$(instance_ip "$anna" CADDY_PROXY_IP)"
+expect "anna's network, allowed range: 403 for bob's site" test "$(https_status "${project}_${anna}_proxy" "$anna_caddy_ip" "$bob")" = 403
 bash "$tool" allow --everyone > /dev/null 2>&1
 expect "client, everyone: 200" test "$(client_status "$anna")" = 200
-status="$(loopback_status "$anna")"
-note "loopback with --everyone: $status (Caddy sees $(docker logs "$(compose ps -q caddy)" 2>&1 | tail -n 1 | cut -c1-80))"
+expect "anna's network, everyone: still 403 for bob's site (own networks never get in)" test "$(https_status "${project}_${anna}_proxy" "$anna_caddy_ip" "$bob")" = 403
+expect "loopback, everyone: still 403 (Docker forwards 127.0.0.1 from an own network)" test "$(loopback_status "$anna")" = 403
 bash "$tool" allow --nobody > /dev/null 2>&1
 expect "client, nobody: 403" test "$(client_status "$anna")" = 403
 bash "$tool" allow "$client_subnet" > /dev/null 2>&1
@@ -201,8 +217,10 @@ bash "$tool" backup "$anna" manual > /dev/null 2>&1
 dump="$(find "$work/backups" -maxdepth 1 -name "$anna-manual-*.dump.age" | head -n1)"
 keyring="$(find "$work/backups" -maxdepth 1 -name "$anna-manual-*.keyring.tar.age" | head -n1)"
 expect "two .age files" test -s "$dump" -a -s "$keyring"
-entries="$(age --decrypt --identity "$work/backup-identity.txt" "$dump" | docker run -i --rm "$postgres_image" pg_restore --list 2>/dev/null | grep -c ';' )"
+contents="$(age --decrypt --identity "$work/backup-identity.txt" "$dump" | docker run -i --rm --label "$own_label" "$postgres_image" pg_restore --list 2>/dev/null)"
+entries="$(grep -cE '^[0-9]+; ' <<< "$contents")"
 expect "pg_restore reads the decrypted dump ($entries entries)" test "${entries:-0}" -gt 10
+expect "the dump holds the migrations table" grep -q 'TABLE DATA public __EFMigrationsHistory' <<< "$contents"
 listing="$(age --decrypt --identity "$work/backup-identity.txt" "$keyring" | tar -tf - 2>/dev/null | tr '\n' ' ')"
 expect "key ring tar holds key ring, certificate and password ($listing)" \
   grep -q 'data/keyring.*certificate/keyring-certificate.pfx.*certificate-password' <<< "$listing"
@@ -260,11 +278,24 @@ if (( big_database_mb > 0 )); then
 fi
 
 note "== 5b a removed instance's speech key is refused"
-DISTILL_CONFIRM="$bob" bash "$tool" remove "$bob" --discard < /dev/null > /dev/null 2>&1
-sleep 3
-status="$(stt_status "$anna" GET /v1/models < "$work/bob-speech-key")"
+expect "remove $bob" bash -c "DISTILL_CONFIRM='$bob' bash '$tool' remove '$bob' --discard < /dev/null > /dev/null 2>&1"
+removed_key_status() {
+  local status=""
+  for _ in $(seq 20); do
+    status="$(stt_status "$anna" GET /v1/models < "$work/bob-speech-key")"
+    [[ "$status" == 401 ]] && break
+    sleep 0.5
+  done
+  echo "$status"
+}
+status="$(removed_key_status)"
 expect "bob's key after remove: $status" test "$status" = 401
+expect "anna's key still lists the models (200)" test "$(stt_key "$anna" | stt_status "$anna" GET /v1/models)" = 200
 expect "bob's container is gone" test -z "$(docker ps -aq --filter name="^distill-$bob\$")"
+expect "bob's volume is gone" test -z "$(docker volume ls -q --filter name="^${project}_data_${bob}\$")"
+expect "bob's networks are gone" test -z "$(docker network ls -q --filter name="^${project}_${bob}_")"
+expect "bob's database and role are gone" test "$(superuser "SELECT count(*) FROM pg_database WHERE datname = 'distill_$bob'")$(superuser "SELECT count(*) FROM pg_roles WHERE rolname = 'distill_$bob'")" = 00
+expect "bob's pg_hba line and site are gone" bash -c "! grep -q 'distill_$bob' '$work/etc/postgres/hba/pg_hba.conf' && [[ ! -e '$work/etc/caddy/conf/sites/$bob.caddy' ]]"
 
 note "== 9 interruption of anna while carol is created"
 note "Compose recreates Caddy when carol's network is added; the e2e client network is no Compose network, so it is attached to the new Caddy again at once (the gap below includes that attach, at most about 0.2 s)."
@@ -283,7 +314,9 @@ docker run -d --name "${project}-poll-api" --network "${project}_${anna}_proxy" 
   sh -c "$(poll_loop "--header 'Host: $anna.$domain' http://$anna_api_ip:8080/api/session")" > /dev/null
 docker run -d --name "${project}-poll-caddy" --network "$client_network" --label "$own_label" --add-host "$anna.$domain:$caddy_client_ip" "$caddy_image" \
   sh -c "$(poll_loop "--no-check-certificate https://$anna.$domain/api/session")" > /dev/null
-sleep 3
+answered() { local _; for _ in $(seq 20); do grep -q ' up$' <<< "$(docker logs "$1" 2> /dev/null)" && return 0; sleep 0.5; done; return 1; }
+expect "anna's API answers the poller before create carol" answered "${project}-poll-api"
+expect "anna answers through Caddy before create carol" answered "${project}-poll-caddy"
 before="$(ids)"
 started="$(date +%s)"
 out="$(bash "$tool" create "$carol" "$carol.$domain" < /dev/null 2>&1)"; status=$?
@@ -296,6 +329,7 @@ for poller in api caddy; do
 done
 kill "$caddy_attacher" 2> /dev/null; wait "$caddy_attacher" 2> /dev/null; caddy_attacher=""
 note "container ids before: $before"; note "container ids after:  $(ids)"
+check_published "after create carol"
 poll_summary() {
   awk '/^[0-9]+(\.[0-9]+)? (up|down)$/ { samples++; if (samples == 1) first = $2; final = $2
     if ($2 == "up") { if (seen && $1 - previous > longest) longest = $1 - previous; previous = $1; seen = 1 } }
@@ -304,8 +338,8 @@ poll_summary() {
 measure_gap() {
   local samples first final longest
   read -r samples first final longest < <(poll_summary "$2")
-  note "longest time without an answer of $1: $longest s ($samples samples, first $first, last $final)"
-  expect "$1 answered before and after create carol ($samples samples)" test "$samples" -ge 10 -a "$first" = up -a "$final" = up
+  note "longest time between two answers of $1: $longest s ($samples samples, first $first, last $final)"
+  expect "$1 answers after create carol ($samples samples)" test "$samples" -ge 10 -a "$final" = up
 }
 measure_gap "anna's API on her proxy network" "$work/api-poll.log"
 measure_gap "anna's /api/session through Caddy (client network, allowed range, 200 only)" "$work/caddy-poll.log"
