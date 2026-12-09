@@ -10,6 +10,9 @@ namespace Klacks.Distill.Tests.Application;
 [TestFixture]
 public class AssistantSkillCatalogueTests
 {
+    private const int ActionSkillCount = 9;
+    private const int ReadAndNavigationSkillCount = 15;
+
     private static FakeSkill Skill(string name, bool readOnly = true, params SkillParameter[] parameters) =>
         new(name, readOnly, parameters);
 
@@ -76,6 +79,39 @@ public class AssistantSkillCatalogueTests
         var error = Should.Throw<InvalidOperationException>(() => new AssistantSkillCatalogue([Skill("mark_note_done", readOnly: false)]));
 
         error.Message.ShouldContain("mark_note_done");
+    }
+
+    [Test]
+    public void The_restricted_catalogue_offers_and_finds_only_read_and_navigation_skills()
+    {
+        var catalogue = new AssistantSkillCatalogue([new FakeSkill("read_one", true, []), new ConfigurableActionSkill("do_one")]);
+
+        catalogue.RestrictToReadAndNavigation();
+
+        catalogue.Skills.Select(skill => skill.Name).ShouldBe(["read_one"]);
+        catalogue.Functions.Select(function => function.Name).ShouldBe(["read_one"]);
+        catalogue.Find("do_one").ShouldBeNull();
+        catalogue.Find("read_one").ShouldNotBeNull();
+    }
+
+    [Test]
+    public void Without_the_restriction_nothing_changes()
+    {
+        var catalogue = new AssistantSkillCatalogue([new FakeSkill("read_one", true, []), new ConfigurableActionSkill("do_one")]);
+
+        catalogue.Skills.Count.ShouldBe(2);
+        catalogue.Find("do_one").ShouldNotBeNull();
+    }
+
+    [Test]
+    public void Every_action_skill_of_distill_is_an_action_skill_by_its_type()
+    {
+        var skills = typeof(AssistantSkillCatalogue).Assembly.GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IAssistantSkill).IsAssignableFrom(type))
+            .ToList();
+
+        skills.Count(type => typeof(IAssistantActionSkill).IsAssignableFrom(type)).ShouldBe(ActionSkillCount);
+        skills.Count(type => !typeof(IAssistantActionSkill).IsAssignableFrom(type)).ShouldBe(ReadAndNavigationSkillCount);
     }
 
     private sealed class FakeSkill(string name, bool isReadOnly, IReadOnlyList<SkillParameter> parameters) : IAssistantSkill

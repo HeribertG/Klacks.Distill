@@ -7,6 +7,7 @@ using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Klacks.Distill.Api.Domain.Services.Assistant.Pseudonymization;
@@ -33,6 +34,7 @@ internal sealed class AssistantTurnHarness
         Session = session ?? new PassThroughPseudonymSession();
         Provider = provider;
         Skills = skills;
+        SetupRuns = new SetupPlaybookRunStore(Time);
         _resolver.ResolveAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult<AssistantLlm?>(new AssistantLlm(Provider, Session, ModelId)));
         Settings.GetAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult(new EffectiveDistillSettings("en", Budget, StartGreetingMode.Model)));
     }
@@ -74,6 +76,10 @@ internal sealed class AssistantTurnHarness
 
     internal LogCapture Logs { get; } = new();
 
+    internal SetupPlaybookRunStore SetupRuns { get; }
+
+    internal RecordingFallbackUses FallbackUses { get; } = new();
+
     internal AssistantTurnService Service => _service ??= Create();
 
     internal void NoModel() =>
@@ -81,6 +87,9 @@ internal sealed class AssistantTurnHarness
 
     internal Task<AssistantErrorCode?> RunAsync(string? message, CancellationToken cancellationToken = default) =>
         Service.RunAsync(new AssistantTurnRequest(message), Sink, cancellationToken);
+
+    internal Task<AssistantErrorCode?> AskSetupHelpAsync(Guid? confirmsPendingId = null, string message = "Help me with this step.") =>
+        Service.RunAsync(new AssistantTurnRequest(message, confirmsPendingId, "en", SetupHelp: true), Sink, CancellationToken.None);
 
     internal Task<AssistantErrorCode?> RunAsync(string? message, Guid? confirmsPendingId, string language = "de") =>
         Service.RunAsync(new AssistantTurnRequest(message, confirmsPendingId, language), Sink, CancellationToken.None);
@@ -97,5 +106,6 @@ internal sealed class AssistantTurnHarness
         Time,
         new CapturingLogger<AssistantTurnService>(Logs),
         new AssistantTurnActionSteps(Actions.Store, Actions.Service(), Actions.Turn),
-        Navigation);
+        Navigation,
+        new SetupHelpTurns(SetupRuns, FallbackUses, Clock, new CapturingLogger<SetupHelpTurns>(Logs)));
 }

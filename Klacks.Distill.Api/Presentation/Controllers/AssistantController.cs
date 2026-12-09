@@ -60,7 +60,7 @@ public sealed class AssistantController(
 
         try
         {
-            var refused = await turns.RunAsync(new AssistantTurnRequest(input.Message, input.ConfirmsPendingId, input.Language), new SseWriter(Response), cancellationToken);
+            var refused = await turns.RunAsync(input.ToRequest(), new SseWriter(Response), cancellationToken);
             return refused is { } code ? Refused(code) : new EmptyResult();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

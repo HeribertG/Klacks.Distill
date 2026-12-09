@@ -314,6 +314,7 @@ builder.Services.AddScoped<IAssistantActionService, AssistantActionService>();
 builder.Services.AddScoped<AssistantTurnActionSteps>();
 builder.Services.AddScoped<AssistantSkillCatalogue>();
 builder.Services.AddSingleton<AssistantTurnGate>();
+builder.Services.AddScoped<SetupHelpTurns>();
 builder.Services.AddScoped<IAssistantTurnService, AssistantTurnService>();
 builder.Services.AddSingleton<StartGreetingDayLedger>();
 builder.Services.AddScoped<StartGreetingFactsReader>();

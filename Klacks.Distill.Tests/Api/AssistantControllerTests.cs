@@ -6,6 +6,7 @@ using System.Text.Json;
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
@@ -35,6 +36,9 @@ public class AssistantControllerTests
     private const string JsonMediaType = "application/json";
     private const string Marker = "exception-marker-77c2";
     private const string Question = "What is open?";
+    private const string FallbackUsesPath = "/api/setup-playbook/fallback-uses";
+    private const string UnexplainedError = "Something.New";
+    private const int ReadAndNavigationSkillCount = 15;
     private static readonly TimeSpan StuckTurnLimit = TimeSpan.FromSeconds(20);
 
     private readonly FakeAssistantLlmResolver _resolver = new();
@@ -232,6 +236,52 @@ public class AssistantControllerTests
     }
 
     [Test]
+    public async Task A_setup_help_turn_without_a_pending_fallback_is_400_and_asks_no_model()
+    {
+        var provider = new RoundScriptProvider(["x"]);
+        _resolver.Llm = Llm(provider);
+
+        var response = await _client.PostAsync(TurnsPath, Json(SetupHelpBody()));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CodeOfAsync(response)).ShouldBe(nameof(AssistantErrorCode.InvalidRequest));
+        provider.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_setup_help_turn_with_a_pending_fallback_offers_no_action_skill_carries_the_brief_and_is_counted()
+    {
+        var provider = new RoundScriptProvider(["Here is what to do."]);
+        _resolver.Llm = Llm(provider);
+        var runs = _factory.Services.GetRequiredService<SetupPlaybookRunStore>();
+        var run = new SetupPlaybookRun(_factory.Services.GetRequiredService<SetupPlaybookCatalogue>().DefaultOf(SourceKind.Slack));
+        run.Fail(UnexplainedError, explained: false);
+        runs.Start(run);
+        try
+        {
+            var response = await _client.PostAsync(TurnsPath, Json(SetupHelpBody()));
+
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            Parse(await response.Content.ReadAsStringAsync())[^1].Name.ShouldBe(AssistantSseEvents.Done);
+            var request = provider.Requests.ShouldHaveSingleItem();
+            request.VolatileSystemPrompt!.ShouldContain(UnexplainedError);
+            request.FunctionNames.ShouldContain(AssistantSkillNames.GetSetupPlaybook);
+            request.FunctionNames.ShouldContain(AssistantSkillNames.OpenAddAccount);
+            request.FunctionNames.ShouldNotContain(AssistantSkillNames.SetDailyTokenLimit);
+            request.FunctionNames.ShouldNotContain(AssistantSkillNames.StartFetchNow);
+            request.FunctionNames.Count.ShouldBe(ReadAndNavigationSkillCount);
+            var uses = JsonDocument.Parse(await _client.GetStringAsync(FallbackUsesPath)).RootElement;
+            uses.GetArrayLength().ShouldBe(1);
+            uses[0].GetProperty("reason").GetString().ShouldBe(nameof(SetupFallbackReason.MissingExplanation));
+            uses[0].GetProperty("error").GetString().ShouldBe(UnexplainedError);
+        }
+        finally
+        {
+            runs.End();
+        }
+    }
+
+    [Test]
     public async Task The_stream_has_stream_start_content_done_in_order_and_the_headers_of_a_stream()
     {
         _resolver.Llm = Llm(new RoundScriptProvider(["Hello", " there"]));
@@ -381,6 +431,8 @@ public class AssistantControllerTests
     private static AssistantLlm Llm(ILLMProvider provider) => new(provider, new PassThroughPseudonymSession(), "m");
 
     private static string Body(string message) => JsonSerializer.Serialize(new { message });
+
+    private static string SetupHelpBody() => JsonSerializer.Serialize(new { message = Question, setupHelp = true });
 
     private static StringContent Json(string body) => new(body, Encoding.UTF8, JsonMediaType);
 

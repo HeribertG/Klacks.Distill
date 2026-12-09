@@ -712,4 +712,44 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("a restart of Distill does");
         text.ShouldContain("Microsoft's own page");
     }
+
+    [Test]
+    public void The_playbook_nugget_says_when_the_free_ai_steps_in_and_that_its_uses_are_counted_without_content()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks);
+
+        text.ShouldContain("four times");
+        text.ShouldContain("only read skills and the navigation skill");
+        text.ShouldContain("counted");
+        text.ShouldContain("sent nowhere");
+        text.ShouldContain("Without an AI key");
+    }
+
+    [Test]
+    public void The_safety_net_nugget_explains_the_free_ai_in_full()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.SetupSafetyNet);
+
+        text.ShouldContain("four times in a row in the same step");
+        text.ShouldContain("a success or another step starts the count again");
+        text.ShouldContain("failed twice");
+        text.ShouldContain("only read skills and the navigation skill");
+        text.ShouldContain("types nothing, sends nothing and stores nothing");
+        text.ShouldContain("never a password, a code or a token");
+        text.ShouldContain("If it is not sure, it says so");
+        text.ShouldContain("answered as always");
+        text.ShouldContain("counted on this installation without any content");
+        text.ShouldContain("sent nowhere");
+        text.ShouldContain("Without an AI key there is no free AI");
+    }
+
+    [Test]
+    public void The_model_nugget_names_what_a_setup_help_turn_adds()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.WhatGoesToTheModel);
+
+        text.ShouldContain("setup playbook");
+        text.ShouldContain("error codes");
+        text.ShouldContain("never a credential");
+    }
 }

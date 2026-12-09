@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Models.Assistant;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 using Shouldly;
@@ -46,5 +47,18 @@ public class AssistantPromptBuilderTests
 
         AssistantPromptBuilder.CountChars(request, 10).ShouldBe(
             AssistantSystemPrompt.Text.Length + request.VolatileSystemPrompt!.Length + 3 + 2 + 10);
+    }
+
+    [Test]
+    public void A_turn_context_is_appended_to_the_volatile_prompt_only()
+    {
+        var plain = AssistantPromptBuilder.Build("m", new DateOnly(2026, 12, 1), [], "now", [], _ => { });
+        var withContext = AssistantPromptBuilder.Build("m", new DateOnly(2026, 12, 1), [], "now", [], _ => { }, "BRIEF");
+
+        plain.VolatileSystemPrompt.ShouldBe("Today's date: 2026-12-01.");
+        withContext.VolatileSystemPrompt.ShouldBe("Today's date: 2026-12-01." + SetupHelpBrief.Separator + "BRIEF");
+        withContext.SystemPrompt.ShouldBe(AssistantSystemPrompt.Text);
+        AssistantPromptBuilder.CountChars(withContext, 0).ShouldBe(
+            AssistantPromptBuilder.CountChars(plain, 0) + SetupHelpBrief.Separator.Length + "BRIEF".Length);
     }
 }

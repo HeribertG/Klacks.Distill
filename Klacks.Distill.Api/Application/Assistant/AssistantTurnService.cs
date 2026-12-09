@@ -9,6 +9,10 @@
 /// answered turn is stored (the owner's message and the shown answer, in plain text). Logs carry counts, names and codes only.
 /// What happens with actions (confirmation before the model, cancel, cards, the stop at a proposal) is in AssistantTurnActionSteps.
 /// A navigation the skill asked for is sent as one navigate event after the skill calls of its round.
+/// A setup-help turn (the free AI steps in where a setup playbook ends) confirms no action, needs a pending fallback of the run
+/// (else it is refused as invalid before the stream starts), runs with read and navigation skills only and carries Distill's brief
+/// in the volatile prompt of every round; the brief is never stored. The model is resolved first, so without a model the fallback
+/// stays pending and nothing is counted.
 /// @param resolver - Gives the default model with its masking session
 /// @param history - The stored thread
 /// @param catalogue - The skills offered to the model
@@ -21,6 +25,7 @@
 /// @param logger - Receives names, counts and codes only
 /// @param actions - The action steps of the turn
 /// @param navigation - The navigation the skills asked for in the turn
+/// @param setupHelp - Reads the run of the setup playbook for the turn: the brief of a setup-help turn, the count of a question
 /// </summary>
 
 using System.Text;
@@ -31,6 +36,7 @@ using Klacks.Distill.Api.Application.Assistant.Skills;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Application.SetupPlaybooks;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
@@ -54,7 +60,8 @@ public sealed class AssistantTurnService(
     TimeProvider timeProvider,
     ILogger<AssistantTurnService> logger,
     AssistantTurnActionSteps actions,
-    AssistantNavigationTurnState navigation) : IAssistantTurnService
+    AssistantNavigationTurnState navigation,
+    SetupHelpTurns setupHelp) : IAssistantTurnService
 {
     private readonly AssistantUsageMeter _meter = new(usage, settings, breaker, clock, logger);
     private readonly AssistantToolRunner _tools = new(catalogue, logger, () => actions.ProposalMade);
@@ -77,7 +84,7 @@ public sealed class AssistantTurnService(
         {
             actions.Begin();
             navigation.Reset();
-            if (await actions.TryConfirmAsync(request, cancellationToken) is { } confirmed)
+            if (!request.SetupHelp && await actions.TryConfirmAsync(request, cancellationToken) is { } confirmed)
             {
                 await sink.BeginAsync(cancellationToken);
                 await RunConfirmationAsync(message, request.Language, confirmed, sink, cancellationToken);
@@ -101,8 +108,19 @@ public sealed class AssistantTurnService(
                 return AssistantErrorCode.NoModel;
             }
 
+            var help = await setupHelp.PrepareAsync(request.SetupHelp, cancellationToken);
+            if (help.Refused)
+            {
+                return AssistantErrorCode.InvalidRequest;
+            }
+
+            if (help.Brief is not null)
+            {
+                catalogue.RestrictToReadAndNavigation();
+            }
+
             await sink.BeginAsync(cancellationToken);
-            await RunStartedAsync(message, request.Language, cancelled, llm, sink, cancellationToken);
+            await RunStartedAsync(message, request.Language, cancelled, llm, help.Brief, sink, cancellationToken);
             return null;
         }
         finally
@@ -124,7 +142,8 @@ public sealed class AssistantTurnService(
     }
 
     private async Task RunStartedAsync(
-        string message, string? language, Guid? cancelled, AssistantLlm llm, IAssistantEventSink sink, CancellationToken cancellationToken)
+        string message, string? language, Guid? cancelled, AssistantLlm llm, string? turnContext, IAssistantEventSink sink,
+        CancellationToken cancellationToken)
     {
         Task Emit(AssistantStreamEvent streamEvent) => sink.WriteAsync(streamEvent, cancellationToken);
 
@@ -139,7 +158,7 @@ public sealed class AssistantTurnService(
                 await Emit(AssistantStreamEvent.ActionCancelled(cancelledId));
             }
 
-            outcome = await RunRoundsAsync(message, language, llm, Emit, linked.Token);
+            outcome = await RunRoundsAsync(message, language, llm, turnContext, Emit, linked.Token);
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -176,7 +195,8 @@ public sealed class AssistantTurnService(
     }
 
     private async Task<TurnOutcome> RunRoundsAsync(
-        string message, string? language, AssistantLlm llm, Func<AssistantStreamEvent, Task> emit, CancellationToken cancellationToken)
+        string message, string? language, AssistantLlm llm, string? turnContext, Func<AssistantStreamEvent, Task> emit,
+        CancellationToken cancellationToken)
     {
         var session = llm.Session;
         var running = await LoadHistoryAsync(session, cancellationToken);
@@ -190,7 +210,8 @@ public sealed class AssistantTurnService(
             var offerTools = round < AssistantDefaults.MaxRounds;
             LLMUsage? reported = null;
             var request = AssistantPromptBuilder.Build(
-                llm.ApiModelId, clock.Today, running, current, offerTools ? catalogue.Functions : [], reportedUsage => reported = reportedUsage);
+                llm.ApiModelId, clock.Today, running, current, offerTools ? catalogue.Functions : [], reportedUsage => reported = reportedUsage,
+                turnContext);
             var requestChars = AssistantPromptBuilder.CountChars(request, offerTools ? functionChars : 0);
             var refusal = await _meter.CheckAsync(UsageEstimate.Tokens(requestChars) + AssistantDefaults.MaxOutputTokens, cancellationToken);
             if (refusal is not null)
