@@ -19,16 +19,31 @@ Routen in `docs/api.md`.
 
 ## Die Erweiterung beschaffen
 
-Es gibt keinen Eintrag in einem Store. Die Erweiterung gehört zum Quellcode von Distill (Ordner `Klacks.Distill.Extension`) und wird
-von dir gebaut:
+Es gibt keinen Eintrag in einem Store. Ein installiertes Distill-Release bringt die gebaute Erweiterung als ZIP-Datei mit
+(`deploy/build-release.sh` packt sie neben die API, ausserhalb des Web-Ordners). Du lädst sie in Distill herunter: Einstellungen,
+Karte «Kanal-Tresor», Symbol «Erweiterung herunterladen (ZIP)» (nur angemeldet; eine Entwicklungsinstallation hat kein Paket und sagt
+das). Die Schritte stehen dort auch im Aufklapper «Erweiterung beschaffen»:
 
-1. Node.js muss installiert sein (Version 22.22.3 oder neuer in der 22er-Reihe, oder 24.15.0 oder neuer).
-2. Im Ordner `Klacks.Distill.Extension`: `npm ci`, dann `npm run build`. Es entsteht der Ordner `dist`.
-3. In Chrome die Seite `chrome://extensions` öffnen (Edge: `edge://extensions`), oben den **Entwicklermodus** einschalten,
-   «Entpackte Erweiterung laden» wählen und den Ordner `dist` nehmen. Es soll kein Fehler erscheinen, und das Symbol der Erweiterung
-   steht in der Symbolleiste (über das Puzzle-Symbol anheften).
+1. Die ZIP-Datei in einen Ordner entpacken, den du behältst (der Browser lädt die Erweiterung bei jedem Start von dort).
+2. In Chrome die Seite `chrome://extensions` öffnen (Edge: `edge://extensions`) und oben rechts den **Entwicklermodus** einschalten.
+3. Die Schaltfläche «Entpackte Erweiterung laden» anklicken (nicht ins Suchfeld tippen) und den entpackten Ordner wählen, in dem
+   `manifest.json` liegt. Es soll kein Fehler erscheinen.
+4. Die Erweiterung über das Puzzle-Symbol neben der Adresszeile anheften; ihr Symbol ist der Trichter von Distill.
+5. Rechtsklick auf das Symbol, «Optionen»: Das ist die Verwaltungsseite.
 
-Nach einem Update von Distill baust du den Ordner neu und lädst die Erweiterung auf der Seite `chrome://extensions` neu.
+Nach einem Update von Distill lädst du die ZIP-Datei neu herunter, ersetzt den Inhalt des Ordners und klickst auf
+`chrome://extensions` bei der Erweiterung auf «Neu laden». Wer aus dem Quellcode baut: im Ordner `Klacks.Distill.Extension`
+`npm ci` und `npm run build` (Node.js 22.22.3+ oder 24.15.0+), dann den Ordner `dist` laden.
+
+## Die Verwaltungsseite
+
+Oben steht der Zustand mit dem einen nächsten Schritt: «Nicht mit Distill verbunden», «Mit Distill verbunden, noch kein
+Tresor-Passwort», «Tresor gesperrt» oder «Tresor entsperrt» (dann mit dem Schloss-Symbol zum Sperren). Darunter drei Karten mit je
+einer zugeklappten Hilfe «Was ist das?»: «Verbindung zu Distill» (Kopplung in drei Schritten, oder die gekoppelte Adresse mit dem
+Symbol zum Trennen), «Tresor-Passwort» (festlegen, entsperren, oder zugeklappt «Tresor-Passwort ändern») und «Anmeldungen» (Liste mit
+Dienst, Benutzername und Login-Adresse, nie ein Passwort; Bearbeiten und Löschen je Zeile; das Plus-Symbol «Anmeldung hinzufügen»
+öffnet das Formular, nach dem Speichern bestätigt eine grüne Zeile). Trennen und Löschen fragen auf der Seite nach. Das Fenster des
+Symbols zeigt denselben Zustand und ein Symbol zur Verwaltungsseite.
 
 ## Einrichten
 
@@ -38,15 +53,15 @@ Nach einem Update von Distill baust du den Ordner neu und lädst die Erweiterung
    wartenden. Nach **fünf falschen Eingaben** ist der wartende Code verbraucht, auch wenn danach der richtige eingegeben wird; das
    gilt auch, wenn viele Eingaben gleichzeitig eintreffen. Sind schon **10 Browser** gekoppelt, lehnt Distill das Koppeln ab, ohne den
    Code zu verbrauchen: Nach dem Widerrufen eines Browsers funktioniert derselbe Code noch, solange er gilt.
-2. **Verbinden.** In der Erweiterung die Optionen öffnen (Rechtsklick auf das Symbol, «Optionen», oder im Fenster des Symbols der
-   Knopf «Verbindung, Tresor-Passwort und Anmeldungen verwalten»). Dort die Adresse von Distill (`https`; auf demselben PC
-   `http://127.0.0.1:5080`), den Code und einen Namen für diesen Browser eintragen und «Verbinden» wählen. Der Browser fragt, ob die
+2. **Verbinden.** In der Erweiterung die Optionen öffnen (Rechtsklick auf das Symbol, «Optionen», oder im Fenster des Symbols das
+   Symbol «Verwaltung öffnen»). Dort die Adresse von Distill (`https`; auf demselben PC `http://127.0.0.1:5080`), den Code und einen
+   Namen für diesen Browser eintragen und das Ketten-Symbol «Verbinden» wählen. Der Browser fragt, ob die
    Erweiterung auf die Distill-Adresse zugreifen darf: erlauben. In den Einstellungen von Distill erscheint der Browser danach in der
    Liste «Gekoppelte Browser».
 3. **Tresor-Passwort festlegen.** Mindestens 12 Zeichen, eigenes Passwort, nicht das Passwort von Distill. Es wird nie gesendet und nie
    gespeichert; mit ihm entschlüsselt die Erweiterung den Tresor. Das Entsperren kann einen Moment dauern (die Ableitung
    des Schlüssels ist absichtlich rechenintensiv; die Abnahme misst die Dauer).
-4. **Anmeldungen anlegen.** Dienst wählen, Login-Adresse (`https`; für Instagram, Discord, Hacker News und GitHub schlägt die
+4. **Anmeldungen anlegen.** Plus-Symbol «Anmeldung hinzufügen», Dienst wählen, Login-Adresse (`https`; für Instagram, Discord, Hacker News und GitHub schlägt die
    Erweiterung eine vor, bei den anderen tippst du sie), Benutzername und Passwort. Freiwillig: weitere Adressen des Dienstes, eine
    pro Zeile (höchstens acht mit der Login-Adresse). Der Browser fragt je Dienst einmal nach der Freigabe für die Login-Adresse:
    erlauben. Die Erweiterung zeigt die Passwörter nie wieder an; beim Ändern lässt du das Passwortfeld leer, wenn es bleiben soll.
@@ -71,6 +86,11 @@ haben), höchstens **100 Anmeldungen** und **10 gekoppelte Browser**. Benutzerna
 - **Anderer Weg zum Ausfüllen.** Auf der Login-Seite des Dienstes: Symbol der Erweiterung, «Diesen Tab ausfüllen» (oder
   Alt+Umschalt+L). Das füllt den offenen Tab einmal, wenn dessen Adresse genau zu einer Anmeldung passt. Das ist auch der Weg, wenn ein
   Dienst seine Anmeldung auf einer anderen Seite zeigt als gespeichert: «Öffnen» füllt dann nicht aus.
+- **Wenn nichts ausgefüllt wird**, sagt das Fenster des Symbols, welcher Fall vorliegt: für diese Seite ist keine Anmeldung
+  gespeichert; die Seite liegt nicht auf der Adresse der gespeicherten Anmeldung; kein Anmeldeformular gefunden; das Formular würde an
+  eine andere Adresse senden; der Browser hat den Zugriff nicht erlaubt (dann die Anmeldung einmal neu speichern und erlauben). Mehr
+  steht in der Konsole des Service Workers (`chrome://extensions`, bei der Erweiterung «Service Worker»): Ergebnis, Ursprung der
+  Seite und, wenn keine Anmeldung passte, wie viele Anmeldungen es gibt und ihre Login-Ursprünge; nie ein Benutzername oder Passwort.
 - **Was nie geschieht:** Ausfüllen ohne deinen Klick, auf einer anderen Adresse als der gespeicherten (auch nicht nach einer
   Weiterleitung), in eingebetteten Rahmen, ein zweites Mal, Absenden des Formulars, Anzeige eines Passworts in Distill.
 

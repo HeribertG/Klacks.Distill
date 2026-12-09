@@ -2,9 +2,9 @@
 
 What it is: a small vault for the web logins (user name and password) of the services whose messages Distill shows: GitHub, Facebook, Instagram, LinkedIn, Reddit, Discord, TikTok, Snapchat, Quora, Pinterest, Tumblr, Teams, Slack, Mastodon, Misskey, Hacker News and Discourse. It lives in the extension "Distill Kanal-Tresor" for Chrome or Edge on the PC. It is not a general password manager: no generator, no sharing, no import, no phone, and it never holds one-time codes. The owner types a password only into the extension, never into Distill, and never to the assistant.
 
-Getting the extension: there is no store listing. It is built from the Distill source (folder Klacks.Distill.Extension: "npm ci", "npm run build"), then in chrome://extensions (edge://extensions) the developer mode is switched on, "Entpackte Erweiterung laden" is chosen and the folder dist is taken.
+Getting the extension: there is no store listing. The owner downloads it in Einstellungen, "Kanal-Tresor", "Erweiterung herunterladen (ZIP)"; installing, pinning the icon and the manage page are in the nugget channel_vault_extension.
 
-Set-up: Einstellungen, "Kanal-Tresor", "Kopplungscode erzeugen" (needs a fresh sign-in; a session opened with a recovery code cannot do it). The code is valid for 10 minutes and works once; a new code replaces the waiting one; five wrong attempts burn it. In the options of the extension the owner types the Distill address, the code and a name for the browser, then "Verbinden" (the browser asks for access to the Distill address). Then the owner sets a vault password of at least 12 characters, separate from the Distill sign-in, and adds the logins: service, login address, user name, password (the browser asks once per service host). Limits: one login per service (a second Mastodon instance or Slack workspace cannot have its own), up to 100 logins, up to 10 paired browsers.
+Set-up: Einstellungen, "Kanal-Tresor", "Kopplungscode erzeugen" (needs a fresh sign-in; a session opened with a recovery code cannot do it). The code is valid for 10 minutes and works once; a new code replaces the waiting one; five wrong attempts burn it. In the options of the extension ("Verbindung zu Distill") the owner types the Distill address, the code and a name for the browser, then the chain icon "Verbinden" (the browser asks for access to the Distill address). Then the owner sets a vault password of at least 12 characters, separate from the Distill sign-in, and adds the logins with the plus icon "Anmeldung hinzufügen": service, login address, user name, password (the browser asks once per service host). Limits: one login per service (a second Mastodon instance or Slack workspace cannot have its own), up to 100 logins, up to 10 paired browsers.
 
 Distill stores only encrypted data and the service name; it cannot read a login, and the key never leaves the browser. Forgotten vault password = the vault is lost, nobody can recover it: the owner deletes the vault in the settings ("Tresor löschen", fresh sign-in), sets a new password and adds the logins again; each service has its own password reset. Deleting keeps the paired browsers.
 
@@ -12,7 +12,7 @@ One button, no extra icon: the "Öffnen" link of a note carries the vault. On a 
 
 Service mails: when Distill verified a mail as really from the service, "Öffnen" opens the service's fixed entry page (not the mail) and the small envelope icon "Mail öffnen" next to it opens the mail. An unconfirmed or forged service mail opens the mail as before and never uses the vault.
 
-Locking: after 15 minutes without use, when the computer locks or idles, or by hand in the extension. Five wrong vault passwords in a row start a pause (one minute, doubling, at most one hour).
+Locking: after 15 minutes without use, when the computer is locked or idle, or by hand with the lock icon in the extension. Five wrong vault passwords in a row start a pause (one minute, doubling, at most one hour).
 
 Lost or old PC: disconnect that browser in the settings card (needs an unrestricted session); it can no longer load logins from the next request on.
 

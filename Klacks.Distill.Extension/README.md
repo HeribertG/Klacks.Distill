@@ -18,8 +18,18 @@ npm test
 npm run build
 ```
 
-`npm run build` writes `dist/`. In Chrome open `chrome://extensions` (Edge: `edge://extensions`), switch on the developer mode, choose
-"Load unpacked" ("Entpackte Erweiterung laden") and pick the folder `dist`. There is no store listing. Node.js `^22.22.3 || ^24.15.0`.
+`npm run build` writes `dist/` (compiled modules plus `static/`: manifest, translations, pages and the icons in `static/icons`, drawn
+from the Distill logo). In Chrome open `chrome://extensions` (Edge: `edge://extensions`), switch on the developer mode, choose "Load
+unpacked" ("Entpackte Erweiterung laden") and pick the folder `dist`. There is no store listing; owners get the built folder as a zip
+from Distill (Settings, "Kanal-Tresor", download icon), which `deploy/build-release.sh` packs into every release. Node.js
+`^22.22.3 || ^24.15.0`.
+
+The manage page (options page) shows a state card with the one next step (not connected, no vault password yet, locked, unlocked),
+a collapsed help per section, the password change under its own disclosure, the list of logins with an add form that opens on demand,
+and in-page questions before disconnecting or deleting. "Fill this tab" answers which case stopped it (`no-entry`, `wrong-address`,
+`no-form`, `refused` for a form that sends elsewhere, `not-allowed` for an injection the browser refused) and writes the reason to the
+service worker console (`src/background/fill-log.ts`): outcome, page origin, the browser's error text and, when no login matched, the
+number of entries and their login origins; never a user name, password or key.
 CI (`.github/workflows/extension-ci.yml`) runs `npm ci`, `typecheck`, `test`, `build` and the guard specs over the built folder.
 
 ## Architecture in ten lines

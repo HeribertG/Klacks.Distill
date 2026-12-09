@@ -706,6 +706,39 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_channel_vault_nugget_says_locked_or_idle_in_plain_words_and_points_to_the_download()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelVault);
+
+        text.ShouldContain("when the computer is locked or idle");
+        text.ShouldNotContain("locks or idles");
+        text.ShouldContain("Erweiterung herunterladen (ZIP)");
+        text.ShouldContain("channel_vault_extension");
+        text.ShouldContain("Anmeldung hinzufügen");
+        text.ShouldNotContain("npm");
+    }
+
+    [Test]
+    public void The_channel_vault_extension_nugget_names_the_download_the_install_steps_the_manage_page_and_why_a_page_was_not_filled()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.ChannelVaultExtension);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.ChannelVaultExtension).ShouldBe("channel_vault_extension");
+        text.ShouldContain("Erweiterung herunterladen (ZIP)");
+        text.ShouldContain("chrome://extensions");
+        text.ShouldContain("Entpackte Erweiterung laden\", not the search field");
+        text.ShouldContain("manifest.json");
+        text.ShouldContain("puzzle icon");
+        text.ShouldContain("Was ist das?");
+        text.ShouldContain("Anmeldung hinzufügen");
+        text.ShouldContain("ask inside the page first");
+        text.ShouldContain("no login is stored for this site");
+        text.ShouldContain("the browser did not allow access");
+        text.ShouldContain("Service Worker");
+        text.ShouldContain("never a user name or password");
+    }
+
+    [Test]
     public void The_playbook_nugget_names_the_labels_of_a_failure_and_points_to_the_safety_net()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.SetupPlaybooks);
