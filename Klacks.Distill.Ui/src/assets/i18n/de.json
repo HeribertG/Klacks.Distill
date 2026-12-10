@@ -2048,7 +2048,7 @@
   "settings.speech.glossary.error.not-found": "Diesen Eintrag gibt es nicht mehr. Die Liste ist neu geladen.",
   "settings.speech.glossary.error.term": "Der Name fehlt, ist länger als 60 Zeichen oder steht schon in der Liste.",
   "settings.speech.glossary.error.term-missing": "Gib einen Namen ein.",
-  "settings.speech.glossary.intro": "Distill schreibt Namen nach der Spracherkennung richtig: Was hier als Verhörer steht, wird durch den Namen ersetzt, nur als ganzes Wort. Die Liste bleibt auf diesem Server.",
+  "settings.speech.glossary.intro": "Distill schreibt Namen nach der Spracherkennung richtig: Was hier als Verhörer steht, wird durch den Namen ersetzt, nur als ganzes Wort. Die Liste bleibt auf diesem Server; nur mit der KI-Korrektur gehen die Namen der Liste zusammen mit dem erkannten Text an dein Standardmodell.",
   "settings.speech.glossary.intro-title": "Wofür die Namensliste ist",
   "settings.speech.glossary.mishearings": "Verhörer",
   "settings.speech.glossary.mishearings-hint": "Mehrere mit Komma trennen, zum Beispiel: Klaxi, Klacksi",

@@ -16,7 +16,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// The name list of the speech input: the built-in names and the owner's entries (term and mishearings). A write body over
 /// <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read; a refused entry is a 400 with the key of the
 /// field (nothing of the body repeated), a full list a 409, an unknown id a 404. Changing or removing an entry needs an unrestricted
-/// session (a session of the recovery way may only add). The list stays on this server.
+/// session (a session of the recovery way may only add). The list stays on this server; only the AI correction sends its terms to the default model.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]

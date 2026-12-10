@@ -2048,7 +2048,7 @@
   "settings.speech.glossary.error.not-found": "This entry no longer exists. The list was loaded again.",
   "settings.speech.glossary.error.term": "The name is missing, longer than 60 characters or already in the list.",
   "settings.speech.glossary.error.term-missing": "Enter a name.",
-  "settings.speech.glossary.intro": "Distill writes names correctly after the speech recognition: what is listed here as a mishearing is replaced by the name, only as a whole word. The list stays on this server.",
+  "settings.speech.glossary.intro": "Distill writes names correctly after the speech recognition: what is listed here as a mishearing is replaced by the name, only as a whole word. The list stays on this server; only with the AI correction do the names of the list go to your default model together with the recognised text.",
   "settings.speech.glossary.intro-title": "What the name list is for",
   "settings.speech.glossary.mishearings": "Mishearings",
   "settings.speech.glossary.mishearings-hint": "Separate several with commas, for example: Klaxi, Klacksi",

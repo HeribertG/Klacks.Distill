@@ -2048,7 +2048,7 @@
   "settings.speech.glossary.error.not-found": "Questa voce non esiste più. La lista è stata ricaricata.",
   "settings.speech.glossary.error.term": "Il nome manca, supera i 60 caratteri o è già nella lista.",
   "settings.speech.glossary.error.term-missing": "Inserisci un nome.",
-  "settings.speech.glossary.intro": "Distill scrive correttamente i nomi dopo il riconoscimento vocale: ciò che è indicato qui come errore di ascolto viene sostituito dal nome, solo come parola intera. La lista resta su questo server.",
+  "settings.speech.glossary.intro": "Distill scrive correttamente i nomi dopo il riconoscimento vocale: ciò che è indicato qui come errore di ascolto viene sostituito dal nome, solo come parola intera. La lista resta su questo server; solo con la correzione IA i nomi della lista vanno al tuo modello predefinito insieme al testo riconosciuto.",
   "settings.speech.glossary.intro-title": "A cosa serve la lista dei nomi",
   "settings.speech.glossary.mishearings": "Errori di ascolto",
   "settings.speech.glossary.mishearings-hint": "Separane più di uno con virgole, ad esempio: Klaxi, Klacksi",
