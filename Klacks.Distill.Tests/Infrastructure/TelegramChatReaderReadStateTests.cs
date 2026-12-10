@@ -103,6 +103,20 @@ public class TelegramChatReaderReadStateTests
     }
 
     [Test]
+    public async Task A_failed_answer_check_in_a_group_leaves_the_read_and_the_account_without_an_error()
+    {
+        var team = TeamWithMentions(4000, 1);
+        team.Messages.Add(Msg(2, 20, 2002, "chatter"));
+        _world.FailNext(FakeTelegramConnection.History, new TelegramCallException(TelegramErrorKind.Unreachable));
+
+        var result = await _harness.PassAsync(readState: [Note("s4000:1")]);
+
+        result.LastError.ShouldBeNull();
+        result.Messages.ShouldHaveSingleItem().ExternalId.ShouldBe("s4000:1");
+        result.ReadStates!.Answered.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task At_most_the_capped_number_of_groups_is_searched_for_own_replies_in_one_pass()
     {
         var notes = new List<ChatReadStateCandidate>();

@@ -304,6 +304,18 @@ public class SlackReadStateTests
     }
 
     [Test]
+    public async Task The_recheck_does_not_count_an_app_post_made_with_the_owners_token_as_an_answer()
+    {
+        Info(DirectChannel, Ts(10));
+        History(DirectChannel, SlackJson.Message(Ts(2), Self, "auto reply", botId: "B0APP001"));
+        var note = Direct(DirectChannel, 20);
+
+        var check = await RecheckAsync([note]);
+
+        check.Answered.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task The_recheck_of_a_channel_note_reads_one_replies_page_of_its_thread_and_never_asks_info_or_history()
     {
         Replies(Channel,

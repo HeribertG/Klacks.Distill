@@ -69,7 +69,8 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// owner that answers it: in a private chat any later one (the chat's top message when it is his own, or one of the history pages),
 /// in a group one that replies to it, looked for after the new messages by at most
 /// <see cref="TelegramDefaults.MaxAnsweredChecksPerPass"/> history calls (from the lowest unanswered note of a group whose top message
-/// is newer), each one of the pass's chat calls. "Not answered" is never reported. A message captured in such a pass carries its read
+/// is newer), each one of the pass's chat calls (a failed one is passed over, except a refused session or a flood wait). "Not answered"
+/// is never reported. A message captured in such a pass carries its read
 /// state and answered flag of the moment. <see cref="CheckReadStatesAsync"/> asks the same for a few notes on the owner's return:
 /// under the session lock, on a connection of its own that reads no text (<see cref="NotificationReadMode.None"/>), the account read
 /// again as it is stored (gone or disabled: nothing; flagged or without a usable session: a refused sign-in), the chats found among
@@ -876,8 +877,9 @@ public sealed class TelegramChatReader(
     /// <summary>
     /// After the new messages, looks for the owner's replies in groups (feature F37): for at most
     /// <see cref="TelegramDefaults.MaxAnsweredChecksPerPass"/> groups that hold an unanswered note and a newer top message than it, one
-    /// history call from the lowest such note on, each one of the pass's chat calls. A chat that is gone is passed over; any other
-    /// failure stops the account as in the read.
+    /// history call from the lowest such note on, each one of the pass's chat calls. A failed call is passed over and never fails the
+    /// read; only a refused session or a flood wait stops the account as in the read (they concern every later call), and the pass's
+    /// time limit ends it as it ends the read.
     /// </summary>
     private static async Task CheckGroupAnswersAsync(
         TelegramPass pass, ITelegramConnection connection, IReadOnlyList<ChatReadStateCandidate> candidates, CancellationToken cancellationToken)

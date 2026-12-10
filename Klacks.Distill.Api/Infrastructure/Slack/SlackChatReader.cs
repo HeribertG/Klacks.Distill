@@ -248,7 +248,7 @@ public sealed class SlackChatReader(
 
             var own = page.IsOk
                 ? page.Value.Items
-                    .Where(message => IsWellFormed(message) && string.Equals(message.UserId, account.ExternalUserId, StringComparison.Ordinal))
+                    .Where(message => IsWellFormed(message) && !IsBot(message) && string.Equals(message.UserId, account.ExternalUserId, StringComparison.Ordinal))
                     .Select(message => new SlackOwnMessage(conversationId, message.Ts, message.ThreadTs ?? message.Ts))
                     .ToList()
                 : [];
