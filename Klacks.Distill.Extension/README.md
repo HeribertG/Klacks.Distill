@@ -55,7 +55,9 @@ CI (`.github/workflows/extension-ci.yml`) runs `npm ci`, `typecheck`, `test`, `b
    `http://localhost` fails as a network error and must be made again.
 6. **Message routing (`sender-classifier.ts`, `router.ts`).** The sender decides, never a field of the message: the extension's own
    pages may send page commands; the paired Distill page (top frame, exact origin with port) may propose exactly one thing,
-   `open-entry` with a service key and a link; every other sender is ignored.
+   `open-entry` with a service key and a link; every other sender is ignored. Only the extension's own pages can read the password
+   of one login (`entry-password`, by entry id): the edit form shows it masked, an eye icon reveals it, and changing the login address
+   or the sites takes it out of the field again.
 7. **Trigger 1: "Fill this tab".** The toolbar popup or Alt+Shift+L injects once into the top frame of the active tab, only when an
    entry has exactly that tab's origin.
 8. **Trigger 2: the Open link in Distill.** `src/content/distill-page.ts` runs only in the paired Distill page, on a trusted primary

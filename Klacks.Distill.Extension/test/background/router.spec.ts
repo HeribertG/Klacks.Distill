@@ -44,6 +44,7 @@ const vault = {
   listEntries: vi.fn(async () => ({ ok: true, entries: ENTRIES })),
   saveEntry: vi.fn(async () => OK),
   deleteEntry: vi.fn(async () => OK),
+  entryPassword: vi.fn(async () => ({ ok: true, password: 'S3cret!-pass' })),
   findEntryByOrigin: vi.fn(async () => ENTRY_ID),
 };
 const fills = { fillActiveTab: vi.fn(async () => 'filled') };
@@ -81,6 +82,11 @@ describe('router: the Distill page', () => {
   it('1. answers that it did not open the link when opening fails', async () => {
     open.mockRejectedValueOnce(new Error('S3cret!-pass leaked'));
     expect(await handle(OPEN, distillPage)).toEqual({ handled: false });
+  });
+
+  it('1. can never read the password of a login', async () => {
+    expect(await handle({ type: 'entry-password', entryId: ENTRY_ID }, distillPage)).toBeUndefined();
+    expect(vault.entryPassword).not.toHaveBeenCalled();
   });
 
   it.each(PAGE_TYPES)('1. is ignored when it sends %s', async (type) => {
@@ -133,6 +139,8 @@ describe('router: the extension pages', () => {
     expect(vault.saveEntry).toHaveBeenCalledExactlyOnceWith(draft);
     expect(await handle({ type: 'delete-entry', entryId: ENTRY_ID }, extensionPage)).toEqual(OK);
     expect(vault.deleteEntry).toHaveBeenCalledExactlyOnceWith(ENTRY_ID);
+    expect(await handle({ type: 'entry-password', entryId: ENTRY_ID }, extensionPage)).toEqual({ ok: true, password: 'S3cret!-pass' });
+    expect(vault.entryPassword).toHaveBeenCalledExactlyOnceWith(ENTRY_ID);
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -179,6 +187,8 @@ describe('router: the extension pages', () => {
     ['save-entry with a site that is not text', { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'u', password: 'x', siteOrigins: [7] }],
     ['save-entry with more sites than an entry can hold', { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'u', password: 'x', siteOrigins: Array.from({ length: 9 }, () => 'https://help.instagram.com') }],
     ['delete-entry without an id', { type: 'delete-entry' }],
+    ['entry-password without an id', { type: 'entry-password' }],
+    ['entry-password with an id that is not text', { type: 'entry-password', entryId: 7 }],
   ])('2. answers invalid-message for %s', async (_name, message) => {
     expect(await handle(message, extensionPage)).toEqual({ ok: false, error: 'invalid-message' });
     expect(vaultCalls()).toBe(0);

@@ -7,10 +7,13 @@
  * change form under its own disclosure) and the logins (list with edit and delete, delete asks inside its row first; the form opens
  * only to add or edit and closes after saving). Errors go to the alert line, confirmations to the status line. It keeps no vault state
  * of its own: every command goes to the service worker and the state is read again afterwards. A host permission is asked for inside
- * the click, before anything is sent, for exactly the Distill host or exactly the login host. A stored password is never shown; an
- * empty password field keeps the stored one only while login address and sites stay the same (the service worker decides). Every
- * password field is cleared as soon as its value is sent, and the login form with its password is cleared when it is cancelled or
- * the vault is no longer unlocked. Texts from the server or the vault are set as text.
+ * the click, before anything is sent, for exactly the Distill host or exactly the login host. Editing a login asks the service worker
+ * for its stored password and puts it, masked, into the password field (only while that form is still open for that login and the
+ * field is still empty); the eye icon shows or masks it, and every closing of the form masks it again. Once the login address or the
+ * sites are changed, the filled-in stored password is taken out again, so it never travels to another address unless the owner types
+ * it there. An empty password field keeps the stored one only while login address and sites stay the same (the service worker decides). Every password field is cleared as
+ * soon as its value is sent, and the login form with its password is cleared when it is cancelled or the vault is no longer unlocked.
+ * Texts from the server or the vault are set as text.
  */
 import { hostPattern, toDistillOrigin, toServiceOrigin } from '../origin/origin-rules.js';
 import type { EntrySummary } from '../shared/entry-summary.interface.js';
@@ -21,7 +24,7 @@ import type { PageCommandAnswer } from '../shared/page-command-answer.interface.
 import type { PageCommandMessage } from '../shared/page-command-message.interface.js';
 import { VAULT_SERVICE_KEYS } from '../shared/vault-service-keys.js';
 import type { VaultStatus } from '../shared/vault-status.interface.js';
-import { localize } from './localize.js';
+import { localize, setTooltip } from './localize.js';
 import { required, sendCommand, showMessage } from './page-tools.js';
 import {
   errorTextKey,
@@ -36,6 +39,9 @@ import { vaultView } from './vault-view.js';
 
 const EMPTY = '';
 const LINE_BREAK = '\n';
+const TEXT_INPUT = 'text';
+const PASSWORD_INPUT = 'password';
+const PRESSED = 'aria-pressed';
 const EDIT_SELECTOR = '[data-action="edit"]';
 const DELETE_SELECTOR = '[data-action="delete"]';
 const DELETE_YES_SELECTOR = '[data-action="delete-yes"]';
@@ -86,8 +92,11 @@ const loginUrlField = required<HTMLInputElement>(document, 'entry-login-url');
 const sitesField = required<HTMLTextAreaElement>(document, 'entry-sites');
 const usernameField = required<HTMLInputElement>(document, 'entry-username');
 const entryPassword = required<HTMLInputElement>(document, 'entry-password');
+const revealButton = required<HTMLButtonElement>(document, 'entry-password-reveal');
 
 let currentEntries: readonly EntrySummary[] = [];
+let entryFormOpening = 0;
+let filledPassword: string | null = null;
 
 function text(key: string, substitutions?: string[]): string {
   return chrome.i18n.getMessage(key, substitutions);
@@ -136,7 +145,16 @@ function unusedServices(entries: readonly EntrySummary[]): string[] {
   return VAULT_SERVICE_KEYS.filter((serviceKey) => !entries.some((entry) => entry.serviceKey === serviceKey));
 }
 
+function reveal(shown: boolean): void {
+  entryPassword.type = shown ? TEXT_INPUT : PASSWORD_INPUT;
+  revealButton.setAttribute(PRESSED, String(shown));
+  setTooltip(revealButton, text(shown ? MANAGE_TEXT_KEYS.hidePassword : MANAGE_TEXT_KEYS.showPassword));
+}
+
 function closeEntryForm(): void {
+  entryFormOpening += 1;
+  filledPassword = null;
+  reveal(false);
   entryPassword.value = EMPTY;
   usernameField.value = EMPTY;
   sitesField.value = EMPTY;
@@ -164,6 +182,20 @@ function edit(entry: EntrySummary): void {
   entryFormTitle.textContent = text(MANAGE_TEXT_KEYS.editEntry, [serviceLabel(entry.serviceKey)]);
   entryForm.hidden = false;
   usernameField.focus();
+  void fillStoredPassword(entry.id, entryFormOpening);
+}
+
+async function fillStoredPassword(entryId: string, opening: number): Promise<void> {
+  const answer = await sendCommand(chrome, { type: MESSAGE_TYPES.entryPassword, entryId });
+  const stillThisForm = opening === entryFormOpening && !entryForm.hidden;
+  if (!stillThisForm || !answer.ok || typeof answer.password !== 'string' || entryPassword.value !== EMPTY) return;
+  entryPassword.value = answer.password;
+  filledPassword = answer.password;
+}
+
+function dropFilledPasswordOnNewTarget(): void {
+  if (filledPassword !== null && entryPassword.value === filledPassword) entryPassword.value = EMPTY;
+  filledPassword = null;
 }
 
 async function remove(entry: EntrySummary): Promise<void> {
@@ -360,5 +392,8 @@ lockButton.addEventListener('click', () => void lock());
 addEntryButton.addEventListener('click', addEntry);
 entryForm.addEventListener('submit', (event) => void saveEntry(event));
 cancelEntryButton.addEventListener('click', closeEntryForm);
+revealButton.addEventListener('click', () => reveal(entryPassword.type === PASSWORD_INPUT));
+loginUrlField.addEventListener('input', dropFilledPasswordOnNewTarget);
+sitesField.addEventListener('input', dropFilledPasswordOnNewTarget);
 serviceField.addEventListener('change', suggestLoginUrl);
 void refresh();

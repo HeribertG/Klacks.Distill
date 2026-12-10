@@ -11,5 +11,6 @@ export interface PageCommandAnswer {
   durationMs?: number;
   status?: VaultStatus;
   entries?: EntrySummary[];
+  password?: string;
   outcome?: TabFillOutcome;
 }

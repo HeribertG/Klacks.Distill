@@ -16,5 +16,6 @@ export const MESSAGE_TYPES = {
   listEntries: 'list-entries',
   saveEntry: 'save-entry',
   deleteEntry: 'delete-entry',
+  entryPassword: 'entry-password',
   fillActiveTab: 'fill-active-tab',
 } as const;

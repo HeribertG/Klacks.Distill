@@ -222,6 +222,27 @@ label > span {
   font-weight: 600;
 }
 
+label > span.secret-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: normal;
+}
+
+.secret-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.secret-field button.icon {
+  align-self: center;
+}
+
+button.icon[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--card);
+}
+
 input,
 select,
 textarea {

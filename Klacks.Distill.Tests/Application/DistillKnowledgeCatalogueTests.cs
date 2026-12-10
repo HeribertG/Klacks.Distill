@@ -771,6 +771,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("the browser did not allow access");
         text.ShouldContain("Service Worker");
         text.ShouldContain("never a user name or password");
+        text.ShouldContain("edit shows the stored password masked in the form; the eye icon reveals it");
     }
 
     [Test]

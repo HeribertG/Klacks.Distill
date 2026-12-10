@@ -3,7 +3,8 @@
 /**
  * Routes a message to the service worker by who sent it. The paired Distill page may do exactly one thing: propose a note link to
  * open, as a known service key and an address; it learns only whether the extension opened the link itself. The extension's own
- * pages may send the page commands and always get an answer with a fixed word. Any other sender is ignored. Every handled page command
+ * pages may send the page commands and always get an answer with a fixed word; only they can read the password of one login (for the
+ * edit form), the Distill page never. Any other sender is ignored. Every handled page command
  * and every link the vault opened counts as use and renews the auto-lock time. Message fields are read one by one and checked for
  * their type; nothing else of a message is passed on.
  * @param chromeApi - The extension API (injected for tests)
@@ -61,6 +62,7 @@ export class Router {
     [MESSAGE_TYPES.listEntries, () => this.vault.listEntries()],
     [MESSAGE_TYPES.saveEntry, (message) => this.saveEntry(message)],
     [MESSAGE_TYPES.deleteEntry, (message) => this.deleteEntry(message)],
+    [MESSAGE_TYPES.entryPassword, (message) => this.entryPassword(message)],
     [MESSAGE_TYPES.fillActiveTab, () => this.fillActiveTab()],
   ]);
 
@@ -146,6 +148,11 @@ export class Router {
   private async deleteEntry(message: Record<string, unknown>): Promise<PageCommandAnswer> {
     const entryId = text(message, 'entryId');
     return entryId === null ? INVALID : this.vault.deleteEntry(entryId);
+  }
+
+  private async entryPassword(message: Record<string, unknown>): Promise<PageCommandAnswer> {
+    const entryId = text(message, 'entryId');
+    return entryId === null ? INVALID : this.vault.entryPassword(entryId);
   }
 
   private async lockNow(): Promise<PageCommandAnswer> {

@@ -46,6 +46,8 @@ export const MANAGE_TEXT_KEYS = {
   paired: 'pairedDone',
   forgotten: 'forgottenDone',
   locked: 'lockedDone',
+  showPassword: 'showPassword',
+  hidePassword: 'hidePassword',
 } as const;
 
 export const SERVICE_TEXT_PREFIX = 'service_';

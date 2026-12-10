@@ -8,7 +8,8 @@
  * encrypted or uploaded, and after every answer of the server the unlocked key is read again and must still be the same. Attempts to
  * unlock or to change the password run one at a time, so each wrong password is counted before the next attempt is looked at. A stored
  * password stays with its login address and sites: an empty password field keeps it only while both are unchanged. A refused device
- * token marks the pairing as refused. Answers carry fixed words, never a secret. When "fill this tab" finds no login for a page, the
+ * token marks the pairing as refused. Answers carry fixed words, never a secret, with one exception: the password of one login, read
+ * by id for the manage page's edit form (the router accepts that command only from the extension's own pages). When "fill this tab" finds no login for a page, the
  * reason goes to the service worker console: the vault could not be opened (with its refusal word), or how many entries there are,
  * how many could be read and their login origins, never a user name or a password.
  * @param chromeApi - The extension API (injected for tests)
@@ -363,6 +364,12 @@ export class VaultService {
       await this.refusal(error);
       return false;
     }
+  }
+
+  async entryPassword(entryId: string): Promise<PageCommandAnswer> {
+    const lookup = await this.lookupSecret(entryId);
+    if (lookup.status === 'found') return { ok: true, password: lookup.secret.password };
+    return fail(lookup.status === 'locked' ? ANSWER_ERRORS.locked : ANSWER_ERRORS.failed);
   }
 
   async loadSecret(entryId: string): Promise<EntrySecret | null> {

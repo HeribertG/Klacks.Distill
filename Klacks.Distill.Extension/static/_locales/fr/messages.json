@@ -114,7 +114,13 @@
     "message": "Nom d'utilisateur"
   },
   "password": {
-    "message": "Mot de passe (laissez vide si vous ne modifiez que le nom d'utilisateur)"
+    "message": "Mot de passe"
+  },
+  "showPassword": {
+    "message": "Afficher le mot de passe"
+  },
+  "hidePassword": {
+    "message": "Masquer le mot de passe"
   },
   "save": {
     "message": "Enregistrer les identifiants"

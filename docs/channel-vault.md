@@ -68,7 +68,8 @@ Symbols zeigt denselben Zustand und ein Symbol zur Verwaltungsseite.
 4. **Anmeldungen anlegen.** Plus-Symbol «Anmeldung hinzufügen», Dienst wählen, Login-Adresse (`https`; für Instagram, Discord, Hacker News und GitHub schlägt die
    Erweiterung eine vor, bei den anderen tippst du sie), Benutzername und Passwort. Freiwillig: weitere Adressen des Dienstes, eine
    pro Zeile (höchstens acht mit der Login-Adresse). Der Browser fragt je Dienst einmal nach der Freigabe für die Login-Adresse:
-   erlauben. Die Erweiterung zeigt die Passwörter nie wieder an; beim Ändern lässt du das Passwortfeld leer, wenn es bleiben soll.
+   erlauben. Beim Ändern steht das gespeicherte Passwort verdeckt im Feld; das Augen-Symbol zeigt es an und verdeckt es wieder. Änderst
+   du die Login-Adresse oder die weiteren Adressen, nimmt die Erweiterung das eingesetzte Passwort wieder heraus, und du gibst es neu ein.
 
 Grenzen: **eine Anmeldung je Dienst** (ein zweiter Mastodon-Server oder ein zweiter Slack-Workspace kann in dieser Version keine eigene
 haben), höchstens **100 Anmeldungen** und **10 gekoppelte Browser**. Benutzername bis 256, Passwort bis 1024 Zeichen.

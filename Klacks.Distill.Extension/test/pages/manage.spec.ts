@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { VAULT_SERVICE_KEYS } from '../../src/shared/vault-service-keys.js';
 import type { FakeChrome } from '../fakes/fake-chrome.js';
 import { installFakeChrome, removeFakeChrome } from '../fakes/fake-chrome.js';
+import { readText } from '../guards/project-files.js';
 import { element, loadPage, press, shown, type } from './load-page.js';
 
 const DISTILL = 'http://127.0.0.1:5080';
@@ -408,22 +409,117 @@ describe('manage page: logins', () => {
     expect(element<HTMLInputElement>('entry-password').value).toBe('S3cret!-pass');
   });
 
-  it('edits a login without ever showing its password; an empty password keeps the old one', async () => {
-    entries = [{ ...instagram, username: 'owner@example.ch' }];
-    await loadPage('manage');
+  const editInstagram = async (): Promise<void> => {
     await press(element('entry-list').querySelector<HTMLElement>('[data-action="edit"]') ?? element('entry-list'));
+  };
+
+  it('edits a login with its stored password in the field, masked, and saves it unchanged', async () => {
+    entries = [{ ...instagram, username: 'owner@example.ch' }];
+    answers['entry-password'] = { ok: true, password: 'S3cret!-pass' };
+    await loadPage('manage');
+    await editInstagram();
+    expect(sentOf('entry-password')).toEqual([{ type: 'entry-password', entryId: ENTRY_ID }]);
     expect(element<HTMLSelectElement>('entry-service').value).toBe('instagram');
     expect(element<HTMLInputElement>('entry-login-url').value).toBe(LOGIN_URL);
     expect(element<HTMLTextAreaElement>('entry-sites').value).toBe('https://help.instagram.com');
     expect(element<HTMLInputElement>('entry-username').value).toBe('owner@example.ch');
-    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('S3cret!-pass');
+    expect(element<HTMLInputElement>('entry-password').type).toBe('password');
+    expect(document.body.textContent).not.toContain('S3cret!-pass');
     expect(shown('entry-form')).toBe(true);
     expect(element('entry-form-title').textContent).toBe('editEntry:service_instagram');
     await type('entry-username', 'renamed@example.ch');
     await press('save-entry');
     expect(sentOf('save-entry')).toEqual([
-      { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'renamed@example.ch', password: '', siteOrigins: ['https://help.instagram.com'] },
+      { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'renamed@example.ch', password: 'S3cret!-pass', siteOrigins: ['https://help.instagram.com'] },
     ]);
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+  });
+
+  it('takes the filled-in stored password out again once the login address or the sites change', async () => {
+    entries = [{ ...instagram, username: 'owner@example.ch' }];
+    answers['entry-password'] = { ok: true, password: 'S3cret!-pass' };
+    await loadPage('manage');
+    await editInstagram();
+    await type('entry-login-url', 'https://evil.example/login');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+    await press('cancel-entry');
+    await editInstagram();
+    await type('entry-sites', 'https://other.example');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+    await press('cancel-entry');
+    await editInstagram();
+    await type('entry-password', 'N3w!-pass-word');
+    await type('entry-login-url', 'https://www.instagram.com/login/');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('N3w!-pass-word');
+  });
+
+  it('leaves the password field empty when the stored password cannot be read, so an empty field keeps it', async () => {
+    entries = [{ ...instagram, username: 'owner@example.ch' }];
+    answers['entry-password'] = { ok: false, error: 'locked' };
+    await loadPage('manage');
+    await editInstagram();
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+    await press('save-entry');
+    expect(sentOf('save-entry')).toEqual([
+      { type: 'save-entry', serviceKey: 'instagram', loginUrl: LOGIN_URL, username: 'owner@example.ch', password: '', siteOrigins: ['https://help.instagram.com'] },
+    ]);
+  });
+
+  it('puts a late stored password into no form that was closed meanwhile, and never over a typed one', async () => {
+    entries = [{ ...instagram, username: 'owner@example.ch' }];
+    let release: (answer: unknown) => void = () => undefined;
+    answers['entry-password'] = new Promise((resolve) => {
+      release = resolve;
+    });
+    await loadPage('manage');
+    await editInstagram();
+    await press('cancel-entry');
+    await addLogin();
+    release({ ok: true, password: 'S3cret!-pass' });
+    await type('entry-username', 'someone');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+
+    answers['entry-password'] = new Promise((resolve) => {
+      release = resolve;
+    });
+    await press('cancel-entry');
+    await editInstagram();
+    await type('entry-password', 'N3w!-pass-word');
+    release({ ok: true, password: 'S3cret!-pass' });
+    await type('entry-username', 'owner@example.ch');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('N3w!-pass-word');
+  });
+
+  it('shows and masks the password with the eye icon, in the add form too, and masks it again whenever the form closes', async () => {
+    await loadPage('manage');
+    await addLogin();
+    const eye = element<HTMLButtonElement>('entry-password-reveal');
+    expect(eye.getAttribute('aria-label')).toBe('showPassword');
+    expect(eye.getAttribute('aria-pressed')).toBe('false');
+    await type('entry-password', 'S3cret!-pass');
+    await press(eye);
+    expect(element<HTMLInputElement>('entry-password').type).toBe('text');
+    expect(eye.getAttribute('aria-pressed')).toBe('true');
+    expect(eye.getAttribute('aria-label')).toBe('hidePassword');
+    await press(eye);
+    expect(element<HTMLInputElement>('entry-password').type).toBe('password');
+    await press(eye);
+    await press('cancel-entry');
+    expect(element<HTMLInputElement>('entry-password').type).toBe('password');
+    expect(eye.getAttribute('aria-pressed')).toBe('false');
+    await addLogin();
+    await press(eye);
+    status = { ...status, state: 'locked' };
+    await press('lock');
+    expect(element<HTMLInputElement>('entry-password').type).toBe('password');
+  });
+
+  it.each(['de', 'en', 'fr', 'it'])('labels the password field plainly in %s, without asking to leave it empty', (locale) => {
+    const messages = JSON.parse(readText(`static/_locales/${locale}/messages.json`)) as Record<string, { message: string }>;
+    expect(messages['password']?.message).toMatch(/^[^()]+$/);
+    expect(messages['showPassword']?.message).not.toBe('');
+    expect(messages['hidePassword']?.message).not.toBe('');
   });
 
   it('stays on the edited service when saving is refused, and returns to the unused services once it is saved', async () => {

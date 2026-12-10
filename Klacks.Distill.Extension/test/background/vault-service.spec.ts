@@ -604,6 +604,18 @@ describe('vault service: secrets for a fill', () => {
     expect(await service.loadSecret('not-a-guid')).toBeNull();
   });
 
+  it('gives the password of one login for the edit form, and only fixed words when locked or unreadable', async () => {
+    await givenUnlocked();
+    const id = await givenEntry('instagram', LOGIN_URL);
+    const reserved = crypto.randomUUID();
+    server.entries.push({ id: reserved, serviceKey: 'discord', version: 0, encrypted: null });
+    expect(await service.entryPassword(id)).toEqual({ ok: true, password: draft.password });
+    expect(await service.entryPassword(reserved)).toEqual({ ok: false, error: 'failed' });
+    expect(await service.entryPassword('not-a-guid')).toEqual({ ok: false, error: 'failed' });
+    await lock.lock();
+    expect(await service.entryPassword(id)).toEqual({ ok: false, error: 'locked' });
+  });
+
   it('gives nothing when the server swapped the service keys of two entries', async () => {
     await givenUnlocked();
     const instagram = await givenEntry('instagram', LOGIN_URL);

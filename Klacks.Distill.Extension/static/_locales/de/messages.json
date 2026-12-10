@@ -114,7 +114,13 @@
     "message": "Benutzername"
   },
   "password": {
-    "message": "Passwort (leer lassen, wenn du nur den Benutzernamen änderst)"
+    "message": "Passwort"
+  },
+  "showPassword": {
+    "message": "Passwort anzeigen"
+  },
+  "hidePassword": {
+    "message": "Passwort verbergen"
   },
   "save": {
     "message": "Anmeldung speichern"

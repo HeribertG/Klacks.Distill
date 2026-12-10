@@ -114,7 +114,13 @@
     "message": "Username"
   },
   "password": {
-    "message": "Password (leave empty when you only change the username)"
+    "message": "Password"
+  },
+  "showPassword": {
+    "message": "Show password"
+  },
+  "hidePassword": {
+    "message": "Hide password"
   },
   "save": {
     "message": "Save login"
