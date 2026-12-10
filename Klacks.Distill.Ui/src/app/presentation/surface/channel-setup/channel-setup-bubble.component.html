@@ -24,14 +24,14 @@
                   type="checkbox"
                   [id]="'channel-setup-' + entry.kind"
                   [checked]="isPicked(entry.kind)"
-                  [disabled]="!entry.available || guide.busy()"
+                  [disabled]="!entry.available"
                   (change)="toggle(entry)"
                 />
                 <label [for]="'channel-setup-' + entry.kind">{{ textKey(entry.nameKey) | translate }}</label>
                 @if (entry.accounts > 0) {
                   <span class="channel-connected">{{ 'channel-setup.connected' | translate }}</span>
                 }
-                <span class="channel-need">{{ textKey(entry.needKey) | translate }}</span>
+                <label class="channel-need" [for]="'channel-setup-' + entry.kind">{{ textKey(entry.needKey) | translate }}</label>
                 @if (entry.reason) {
                   <span class="channel-reason">{{ reasonKey(entry.reason) | translate }}</span>
                 } @else if (entry.updateAvailable) {

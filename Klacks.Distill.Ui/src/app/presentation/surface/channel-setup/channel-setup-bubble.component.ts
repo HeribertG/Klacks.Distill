@@ -6,7 +6,8 @@
  * says why; a kind whose helper the server can install itself (Signal) offers «Hilfsprogramm einspielen» (or «Neue Version einspielen»)
  * with progress and result (the result stays under Signal after a success and is forgotten when the guide closes) and reads the guide
  * again after a success, so the kind becomes selectable; a limitation is shown under its kind; the services that come by mail are named under the list; "Los" sends the picked
- * kinds, "Später" postpones. In the selection and the channel view a close icon (X) at the top counts like "Später": it postpones, so
+ * kinds (the ticks live in the guide service, so folding the bar keeps them; a running reload never blocks a tick; the name and the
+ * line "what you need" are both labels of the checkbox, so a click on either ticks it), "Später" postpones. In the selection and the channel view a close icon (X) at the top counts like "Später": it postpones, so
  * a guide that opened by itself comes back once at the next start. Channel: the progress, the help text of the current kind, the setup playbook of that kind (its own panel) and the word buttons "Dialog öffnen",
  * "Überspringen" and "Später". Later: one line naming the chosen kinds that are not connected ("Später kannst du noch … anbinden"),
  * without a button; the owner's next click or deliberate key anywhere closes it (Escape, Enter or a character; not Tab, Shift,
@@ -14,7 +15,7 @@
  * is shown also while the guide is closed, with a close button. All texts are fixed translations; a key from the server is used only
  * through channelTextKey; an unknown reason shows the fallback text. The bubble sits in a status region that is always there, so a screen reader announces a change.
  */
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -70,7 +71,6 @@ export class ChannelSetupBubbleComponent {
   protected readonly installingKey = SIGNAL_HELPER_INSTALLING_KEY;
   protected readonly updateAvailableKey = SIGNAL_HELPER_UPDATE_AVAILABLE_KEY;
   private readonly translate = inject(TranslateService);
-  private readonly picked = signal<ReadonlySet<SourceKind>>(new Set());
   private readonly languageChange = toSignal(this.translate.onLangChange, { initialValue: null });
 
   protected readonly channels = computed<readonly ChannelSetupEntry[]>(() => this.guide.overview()?.channels ?? []);
@@ -81,7 +81,7 @@ export class ChannelSetupBubbleComponent {
     const names = this.guide.unconnected().map((channel) => this.translate.instant(channelTextKey(channel.nameKey)));
     return nameList(names, this.translate.currentLang);
   });
-  protected readonly canGo = computed(() => this.picked().size > 0 && !this.guide.busy());
+  protected readonly canGo = computed(() => this.guide.picked().size > 0 && !this.guide.busy());
   protected readonly closable = computed(() => CLOSABLE_VIEWS.includes(this.guide.view()));
 
   constructor() {
@@ -103,15 +103,11 @@ export class ChannelSetupBubbleComponent {
   }
 
   protected isPicked(kind: SourceKind): boolean {
-    return this.picked().has(kind);
+    return this.guide.picked().has(kind);
   }
 
   protected toggle(entry: ChannelSetupEntry): void {
-    if (!entry.available) return;
-    const next = new Set(this.picked());
-    if (next.has(entry.kind)) next.delete(entry.kind);
-    else next.add(entry.kind);
-    this.picked.set(next);
+    if (entry.available) this.guide.togglePick(entry.kind);
   }
 
   protected installHelper(): void {
@@ -119,8 +115,8 @@ export class ChannelSetupBubbleComponent {
   }
 
   protected go(): void {
-    this.guide.choose(this.channels().filter((channel) => this.picked().has(channel.kind)).map((channel) => channel.kind));
-    this.picked.set(new Set());
+    const picked = this.guide.picked();
+    this.guide.choose(this.channels().filter((channel) => channel.available && picked.has(channel.kind)).map((channel) => channel.kind));
   }
 
   protected currentName(): string {

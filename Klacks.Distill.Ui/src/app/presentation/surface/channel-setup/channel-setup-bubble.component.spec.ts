@@ -36,7 +36,8 @@ describe('ChannelSetupBubbleComponent', () => {
   let busy: WritableSignal<boolean>;
   let errorKey: WritableSignal<string | null>;
   let unconnected: WritableSignal<readonly ChannelSetupEntry[]>;
-  let guide: Record<'choose' | 'postpone' | 'reopenCurrent' | 'skipCurrent' | 'close' | 'loadOverview', ReturnType<typeof vi.fn>>;
+  let picked: WritableSignal<ReadonlySet<SourceKind>>;
+  let guide: Record<'choose' | 'postpone' | 'reopenCurrent' | 'skipCurrent' | 'close' | 'loadOverview' | 'togglePick', ReturnType<typeof vi.fn>>;
   let installing: WritableSignal<boolean>;
   let resultKey: WritableSignal<string | null>;
   let succeeded: WritableSignal<boolean>;
@@ -50,7 +51,7 @@ describe('ChannelSetupBubbleComponent', () => {
       imports: [ChannelSetupBubbleComponent],
       providers: [
         englishTranslation(),
-        { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, unconnected, ...guide } },
+        { provide: ChannelSetupGuideService, useValue: { overview, view, current, progress, busy, errorKey, unconnected, picked, ...guide } },
         { provide: SignalHelperInstallService, useValue: { installing, resultKey, succeeded, installs, install, reset } },
         { provide: SetupPlaybookRunService, useValue: { run: playbookRun, pick: vi.fn(), aiReady: signal(true) } },
       ],
@@ -72,7 +73,18 @@ describe('ChannelSetupBubbleComponent', () => {
     busy = signal(false);
     errorKey = signal<string | null>(null);
     unconnected = signal<readonly ChannelSetupEntry[]>([]);
-    guide = { choose: vi.fn(), postpone: vi.fn(), reopenCurrent: vi.fn(), skipCurrent: vi.fn(), close: vi.fn(), loadOverview: vi.fn() };
+    picked = signal<ReadonlySet<SourceKind>>(new Set<SourceKind>());
+    guide = {
+      choose: vi.fn(),
+      postpone: vi.fn(),
+      reopenCurrent: vi.fn(),
+      skipCurrent: vi.fn(),
+      close: vi.fn(),
+      loadOverview: vi.fn(),
+      togglePick: vi.fn((kind: SourceKind) =>
+        picked.update((kinds) => (kinds.has(kind) ? new Set([...kinds].filter((each) => each !== kind)) : new Set([...kinds, kind]))),
+      ),
+    };
     installing = signal(false);
     resultKey = signal<string | null>(null);
     succeeded = signal(false);
@@ -217,6 +229,56 @@ describe('ChannelSetupBubbleComponent', () => {
     button('button.channel-go').click();
 
     expect(guide['choose']).toHaveBeenCalledWith(['Imap', 'Telegram']);
+  });
+
+  it('a tick is taken while the guide reads its state, and only "Los" waits for it', async () => {
+    overview.set(channelSetupOverviewOf());
+    view.set('selection');
+    busy.set(true);
+    await render();
+
+    expect(checkbox(items()[1]).disabled).toBe(false);
+    checkbox(items()[1]).click();
+    await settle(fixture);
+
+    expect(checkbox(items()[1]).checked).toBe(true);
+    expect(button('button.channel-go').disabled).toBe(true);
+    busy.set(false);
+    await settle(fixture);
+    expect(button('button.channel-go').disabled).toBe(false);
+  });
+
+  it('a click on the line "what you need" ticks the kind like a click on its name', async () => {
+    overview.set(channelSetupOverviewOf());
+    view.set('selection');
+    await render();
+
+    (items()[1].querySelector('label.channel-need') as HTMLLabelElement).click();
+    await settle(fixture);
+
+    expect(checkbox(items()[1]).checked).toBe(true);
+    expect(guide['togglePick']).toHaveBeenCalledWith('Telegram');
+  });
+
+  it('shows the ticks the guide holds, so a bubble built again keeps them', async () => {
+    overview.set(channelSetupOverviewOf());
+    view.set('selection');
+    picked.set(new Set<SourceKind>(['Telegram']));
+    await render();
+
+    expect(checkbox(items()[0]).checked).toBe(false);
+    expect(checkbox(items()[1]).checked).toBe(true);
+  });
+
+  it('"Los" leaves out a ticked kind that is no longer available', async () => {
+    overview.set(channelSetupOverviewOf({ channels: [channelSetupEntryOf(), { ...TELEGRAM, available: false, reason: 'HelperMissing' }] }));
+    view.set('selection');
+    picked.set(new Set<SourceKind>(['Imap', 'Telegram']));
+    await render();
+
+    button('button.channel-go').click();
+
+    expect(guide['choose']).toHaveBeenCalledWith(['Imap']);
   });
 
   it('"Später" in the selection postpones the guide', async () => {

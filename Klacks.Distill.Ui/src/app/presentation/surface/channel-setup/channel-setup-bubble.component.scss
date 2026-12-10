@@ -43,7 +43,8 @@
     align-items: baseline;
   }
 
-  li > span {
+  li > span,
+  li > label.channel-need {
     grid-column: 2;
     font-size: var(--fontSizeSmall);
   }

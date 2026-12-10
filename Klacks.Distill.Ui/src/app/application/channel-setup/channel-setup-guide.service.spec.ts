@@ -215,6 +215,31 @@ describe('ChannelSetupGuideService', () => {
     expect(guide.errorKey()).toBeNull();
   });
 
+  it('the selection ticks the chosen kinds that are still open, so choosing again does not drop them unseen', () => {
+    overviews.push(channelSetupOverviewOf({ state: 'Postponed', open: ['Telegram'] }));
+
+    guide.openSelection();
+
+    expect(guide.view()).toBe('selection');
+    expect([...guide.picked()]).toEqual(['Telegram']);
+  });
+
+  it('keeps the ticks across a reload of the state and clears them when the kinds are chosen', () => {
+    guide.openSelection();
+    guide.togglePick('Imap');
+    guide.togglePick('Telegram');
+    guide.togglePick('Imap');
+
+    guide.loadOverview();
+
+    expect([...guide.picked()]).toEqual(['Telegram']);
+
+    overviews.push(walking(['Telegram']));
+    guide.choose(['Telegram']);
+
+    expect(guide.picked().size).toBe(0);
+  });
+
   it('asks nothing after the AI step while the guide is already shown', () => {
     guide.openSelection();
     guide.offerAfterAiStep();

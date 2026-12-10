@@ -33,3 +33,4 @@ export const CHANNEL_UNAVAILABLE_KEYS: Readonly<Record<ChannelUnavailableReason,
 };
 export const CHANNEL_GUIDE_CLOSED_VIEW: ChannelGuideView = 'closed';
 export const CHANNEL_GUIDE_LATER_VIEW: ChannelGuideView = 'later';
+export const CHANNEL_GUIDE_SELECTION_VIEW: ChannelGuideView = 'selection';

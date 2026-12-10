@@ -10,7 +10,9 @@
  * when the AI step may just have been finished there (a default model was chosen, or a model update that may have set one ended),
  * as a start while the start's ask is still pending. A refused ask after either reloads the state quietly, since the AI may have
  * changed.
- * Nothing is asked while the guide is shown. openSelection starts it with the selection at any time
+ * Nothing is asked while the guide is shown. The ticks of the selection live here, not in the bubble, so they survive the bubble
+ * being rebuilt (the bar folded and unfolded) and a reload of the state; showing the selection ticks the kinds that are chosen and
+ * still open, so choosing again never drops them unseen (a choice replaces the earlier one on the server); choose clears them. openSelection starts it with the selection at any time
  * (button "Kanal mit Hilfe hinzufügen", the welcome of the greeting); continueGuide resumes it (the greeting's reminder); a request
  * of the assistant to open the guide continues at the first open kind, or shows the selection when no kind is open (no write). For the
  * current kind it opens the settings at the accounts and asks the accounts card, through pendingAdd, to open the add dialog of that
@@ -29,6 +31,7 @@
  * @param progress - Position of the current kind among the chosen ones
  * @param unconnected - The chosen kinds that are not connected (skipped or still open), named by the view "later"
  * @param pendingAdd - The kind whose add dialog the accounts card shall open, null when none
+ * @param picked - The kinds ticked in the selection
  * @param busy - A call runs
  * @param errorKey - Text key of the last failure, null when none
  */
@@ -36,7 +39,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, Observable } from 'rxjs';
-import { CHANNEL_GUIDE_CLOSED_VIEW, CHANNEL_GUIDE_LATER_VIEW, CHANNEL_SETUP_ERROR_KEY } from '../../domain/constants/channel-setup.constants';
+import { CHANNEL_GUIDE_CLOSED_VIEW, CHANNEL_GUIDE_LATER_VIEW, CHANNEL_GUIDE_SELECTION_VIEW, CHANNEL_SETUP_ERROR_KEY } from '../../domain/constants/channel-setup.constants';
 import { isSourceKind } from '../../domain/constants/source-kind-list.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { GuidedFirstStep } from '../../domain/models/assistant/guided-first-step.type';
@@ -54,7 +57,7 @@ import { statusOf } from '../shared/http-status.helper';
 
 const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
 const FIRST_POSITION = 1;
-const SILENT = true;
+const SILENT = true;
 
 @Injectable({ providedIn: 'root' })
 export class ChannelSetupGuideService {
@@ -68,6 +71,7 @@ export class ChannelSetupGuideService {
   private readonly addRequest = signal<SourceKind | null>(null);
   private readonly running = signal(false);
   private readonly failure = signal<string | null>(null);
+  private readonly picks = signal<ReadonlySet<SourceKind>>(new Set<SourceKind>());
   private startPending = false;
   private awaitingFirstPage = false;
   private onSettings = false;
@@ -77,6 +81,7 @@ export class ChannelSetupGuideService {
   readonly pendingAdd = this.addRequest.asReadonly();
   readonly busy = this.running.asReadonly();
   readonly errorKey = this.failure.asReadonly();
+  readonly picked = this.picks.asReadonly();
   readonly current = computed<SourceKind | null>(() => this.state()?.open.find(isSourceKind) ?? null);
   readonly unconnected = computed<readonly ChannelSetupEntry[]>(
     () => this.state()?.channels.filter((channel) => channel.chosen && !channel.done) ?? [],
@@ -105,7 +110,7 @@ export class ChannelSetupGuideService {
   }
 
   openSelection(): void {
-    this.reload(() => this.show('selection'));
+    this.reload(() => this.show(CHANNEL_GUIDE_SELECTION_VIEW));
   }
 
   continueGuide(): void {
@@ -122,7 +127,15 @@ export class ChannelSetupGuideService {
     this.reload(() => undefined, SILENT);
   }
 
+  togglePick(kind: SourceKind): void {
+    const next = new Set(this.picks());
+    if (next.has(kind)) next.delete(kind);
+    else next.add(kind);
+    this.picks.set(next);
+  }
+
   choose(kinds: readonly SourceKind[]): void {
+    this.picks.set(new Set<SourceKind>());
     this.call(this.api.choose(kinds), () => this.reload(() => this.walkOrFinish()));
   }
 
@@ -198,7 +211,7 @@ export class ChannelSetupGuideService {
   }
 
   private showClaimed(): void {
-    if (this.current() === null) this.show('selection');
+    if (this.current() === null) this.show(CHANNEL_GUIDE_SELECTION_VIEW);
     else this.walkOrFinish();
   }
 
@@ -232,6 +245,7 @@ export class ChannelSetupGuideService {
   }
 
   private show(view: ChannelGuideView): void {
+    if (view === CHANNEL_GUIDE_SELECTION_VIEW) this.picks.set(new Set(this.state()?.open.filter(isSourceKind) ?? []));
     this.failure.set(null);
     this.shown.set(view);
     this.bar.expand();
