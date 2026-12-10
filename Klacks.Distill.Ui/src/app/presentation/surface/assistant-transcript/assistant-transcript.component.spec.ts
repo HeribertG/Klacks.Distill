@@ -79,6 +79,35 @@ describe('AssistantTranscriptComponent', () => {
     expect(Array.from(host.querySelectorAll('.line-role')).map((element) => textOf(element))).toEqual(['You', 'Assistant']);
   });
 
+  it('shows the Markdown of an answer formatted, and the line of the owner exactly as typed', async () => {
+    await open();
+    turns.messages.set([
+      { key: '1', role: 'User', createdUtc: LINE_UTC, content: '**Was** macht Distill?\n- eins' },
+      { key: '2', role: 'Assistant', createdUtc: LINE_UTC, content: '**Distill macht** Notizen:\n\n- aus Mails\n- aus [Chats](javascript:alert(1))' },
+    ]);
+    await settle(fixture);
+
+    const [own, answer] = Array.from(host.querySelectorAll('.line-text'));
+    expect(own.textContent).toBe('**Was** macht Distill?\n- eins');
+    expect(own.children).toHaveLength(0);
+    expect(answer.textContent).toBe('Distill macht Notizen:aus Mailsaus Chats');
+    expect(Array.from(answer.querySelectorAll('strong')).map((element) => element.textContent)).toEqual(['Distill macht']);
+    expect(Array.from(answer.querySelectorAll('ul > li')).map((element) => element.textContent)).toEqual(['aus Mails', 'aus Chats']);
+    expect(host.querySelector('.transcript-body a, .transcript-body [href]')).toBeNull();
+  });
+
+  it('hands the answer with its Markdown to the speaker, which leaves the markers to the voice route', async () => {
+    await open();
+    TestBed.inject(AssistantSpeechService).status.set({ ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' });
+    const readMessage = vi.spyOn(TestBed.inject(AssistantSpeechService), 'readMessage').mockImplementation(() => undefined);
+    turns.messages.set([{ key: '2', role: 'Assistant', createdUtc: LINE_UTC, content: '**Fett** und\n- Punkt' }]);
+    await settle(fixture);
+
+    (host.querySelector('button.message-speak') as HTMLButtonElement).click();
+
+    expect(readMessage).toHaveBeenCalledWith('2', '**Fett** und\n- Punkt');
+  });
+
   it('shows the small no-lookup icon with its tooltip text only on an answer marked without lookup', async () => {
     await open();
     turns.messages.set([

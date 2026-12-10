@@ -1,0 +1,20 @@
+<ng-template #runs let-runs>@for (run of runs; track $index) {@if (run.code) {<code class="md-code">{{ run.text }}</code>} @else if (run.bold && run.italic) {<strong><em>{{ run.text }}</em></strong>} @else if (run.bold) {<strong>{{ run.text }}</strong>} @else if (run.italic) {<em>{{ run.text }}</em>} @else {<span>{{ run.text }}</span>}}</ng-template>
+@for (block of blocks(); track $index) {
+  @switch (block.kind) {
+    @case ('bullets') {
+      <ul class="md-list">@for (item of block.items; track $index) {<li><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: item }" /></li>}</ul>
+    }
+    @case ('numbers') {
+      <ol class="md-list" [attr.start]="block.start">@for (item of block.items; track $index) {<li><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: item }" /></li>}</ol>
+    }
+    @case ('code') {
+      <pre class="md-pre">{{ block.items[0][0].text }}</pre>
+    }
+    @case ('heading') {
+      <p class="md-paragraph md-heading"><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: block.items[0] }" /></p>
+    }
+    @default {
+      <p class="md-paragraph"><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: block.items[0] }" /></p>
+    }
+  }
+}

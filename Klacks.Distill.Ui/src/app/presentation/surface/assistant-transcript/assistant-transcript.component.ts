@@ -2,11 +2,13 @@
 
 /**
  * The overlay over the page that shows the thread with the assistant as chat bubbles: the lines of the assistant on the start
- * side with the robot avatar, the lines of the owner on the end side with the person avatar in the accent colour, every line as
- * escaped plain text (never as HTML) with its date and time in the UI language (the role is kept as hidden text for screen
- * readers; the round icons of a line sit below its bubble). It also shows a hint while the assistant answers (with the skill it
- * uses), a small info icon with a tooltip on an answer that holds a number although no skill ran in its turn, the text of the last
- * failure by its code, the text of a failed spoken reply, an icon to delete the whole thread (after a confirmation), the start
+ * side with the robot avatar, the lines of the owner on the end side with the person avatar in the accent colour, an answer with
+ * its simple Markdown formatting built from text nodes (ChatMarkdownComponent: bold, italic, code, lists, paragraphs; never HTML,
+ * never a link) and a line of the owner as escaped plain text, each with its date and time in the UI language (the role is kept
+ * as hidden text for screen readers; the round icons of a line sit below its bubble). It also shows a hint while the assistant
+ * answers (with the skill it uses), a small info icon with a tooltip on an answer that holds a number although no skill ran in
+ * its turn, the text of the last failure by its code, the text of a failed spoken reply, an icon to delete the whole thread
+ * (after a confirmation), the start
  * greeting as the first line when there is one (outside the thread: it is not stored and not counted), an action card for each
  * proposed or executed action of this session, and an icon to hide the overlay. Below the bubble of each finished answer sits a
  * round speaker icon that reads it aloud (only while the voice is ready and spoken replies are on, and not while a turn runs, so
@@ -27,6 +29,7 @@ import { AssistantMessage } from '../../../domain/models/assistant/assistant-mes
 import { AssistantRole } from '../../../domain/models/assistant/assistant-role.type';
 import { CONFIRM_DIALOG_TITLE_ID } from '../../shared/confirm-dialog/confirm-dialog-title.constants';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
+import { ChatMarkdownComponent } from '../../shared/chat-markdown/chat-markdown.component';
 import { openGuardedDialog } from '../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { TimestampPipe } from '../../shared/pipes/timestamp.pipe';
@@ -44,7 +47,7 @@ const OWNER_ROLE: AssistantRole = 'User';
 
 @Component({
   selector: 'app-assistant-transcript',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, NgbTooltip, TimestampPipe, AssistantActionCardComponent, AssistantGreetingSpeakComponent, AssistantMessageSpeakComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, NgbTooltip, TimestampPipe, AssistantActionCardComponent, AssistantGreetingSpeakComponent, AssistantMessageSpeakComponent, ChatMarkdownComponent],
   templateUrl: './assistant-transcript.component.html',
   styleUrl: './assistant-transcript.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

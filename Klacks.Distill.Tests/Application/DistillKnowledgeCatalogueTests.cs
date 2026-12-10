@@ -128,13 +128,15 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
-    public void The_history_nugget_names_the_thirty_days_the_delete_command_and_the_plain_text()
+    public void The_history_nugget_names_the_thirty_days_the_delete_command_the_plain_text_and_the_answer_formatting()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.AssistantHistory);
 
         text.ShouldContain("30 days");
         text.ShouldContain("delete");
         text.ShouldContain("plain text");
+        text.ShouldContain("simple formatting");
+        text.ShouldContain("only its text and cannot be clicked");
     }
 
     [Test]
