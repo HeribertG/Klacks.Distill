@@ -276,7 +276,7 @@
     "message": "La password della cassaforte cifra i tuoi accessi qui nel browser. Non è la tua password di Distill, e Distill non la conosce. Una volta sbloccata, la cassaforte resta aperta finché la blocchi, finché non succede nulla per 15 minuti o finché il computer è bloccato o inattivo. Se dimentichi la password, nessuno può recuperare gli accessi: in quel caso elimini la cassaforte in Distill e li inserisci di nuovo."
   },
   "helpEntries": {
-    "message": "Un accesso per servizio: nome utente, password e indirizzo di accesso. Quando in una nota di Distill clicchi su «Apri», l'estensione apre la pagina di accesso e compila una volta nome utente e password; su «Accedi» clicchi tu. Una password salvata non viene mai più mostrata. Al primo salvataggio il browser chiede se l'estensione può accedere all'indirizzo di accesso."
+    "message": "Un accesso per servizio: nome utente, password e indirizzo di accesso. Quando in una nota di Distill clicchi su «Apri», l'estensione apre la pagina di accesso e compila una volta nome utente e password; su «Accedi» clicchi tu. Quando modifichi un accesso, la password salvata compare nascosta nel campo; l'icona a forma di occhio la mostra. Al primo salvataggio il browser chiede se l'estensione può accedere all'indirizzo di accesso."
   },
   "pairedWith": {
     "message": "Collegata a"

@@ -276,7 +276,7 @@
     "message": "The vault password encrypts your logins here in the browser. It is not your Distill password, and Distill does not know it. Once unlocked, the vault stays open until you lock it, nothing happens for 15 minutes, or the computer is locked or idle. If you forget the password, nobody can recover the logins: you then delete the vault in Distill and enter them again."
   },
   "helpEntries": {
-    "message": "One login per service: user name, password and the login address. When you click \"Open\" on a note in Distill, the extension opens the login page and fills user name and password once; you click \"Sign in\" yourself. A stored password is never shown again. On the first save the browser asks whether the extension may access the login address."
+    "message": "One login per service: user name, password and the login address. When you click \"Open\" on a note in Distill, the extension opens the login page and fills user name and password once; you click \"Sign in\" yourself. When you edit a login, its stored password stands masked in the field; the eye icon shows it. On the first save the browser asks whether the extension may access the login address."
   },
   "pairedWith": {
     "message": "Connected to"

@@ -276,7 +276,7 @@
     "message": "Das Tresor-Passwort verschlüsselt deine Anmeldungen hier im Browser. Es ist nicht dein Distill-Passwort, und Distill kennt es nicht. Nach dem Entsperren bleibt der Tresor offen, bis du ihn sperrst, 15 Minuten nichts geschieht oder der Computer gesperrt oder untätig ist. Vergisst du das Passwort, kann niemand die Anmeldungen wiederherstellen: Dann löschst du den Tresor in Distill und legst sie neu an."
   },
   "helpEntries": {
-    "message": "Eine Anmeldung pro Dienst: Benutzername, Passwort und die Login-Adresse. Klickst du in einer Notiz in Distill auf «Öffnen», öffnet die Erweiterung die Login-Seite und füllt Benutzername und Passwort einmal ein; auf «Anmelden» klickst du selbst. Ein gespeichertes Passwort wird nie mehr angezeigt. Der Browser fragt beim ersten Speichern, ob die Erweiterung auf die Login-Adresse zugreifen darf."
+    "message": "Eine Anmeldung pro Dienst: Benutzername, Passwort und die Login-Adresse. Klickst du in einer Notiz in Distill auf «Öffnen», öffnet die Erweiterung die Login-Seite und füllt Benutzername und Passwort einmal ein; auf «Anmelden» klickst du selbst. Beim Ändern steht das gespeicherte Passwort verdeckt im Feld; das Augen-Symbol zeigt es an. Der Browser fragt beim ersten Speichern, ob die Erweiterung auf die Login-Adresse zugreifen darf."
   },
   "pairedWith": {
     "message": "Verbunden mit"

@@ -276,7 +276,7 @@
     "message": "Le mot de passe du coffre chiffre vos identifiants ici, dans le navigateur. Ce n'est pas votre mot de passe Distill, et Distill ne le connaît pas. Une fois déverrouillé, le coffre reste ouvert jusqu'à ce que vous le verrouilliez, que rien ne se passe pendant 15 minutes ou que l'ordinateur soit verrouillé ou inactif. Si vous oubliez le mot de passe, personne ne peut récupérer les identifiants : vous supprimez alors le coffre dans Distill et vous les saisissez à nouveau."
   },
   "helpEntries": {
-    "message": "Un identifiant par service : nom d'utilisateur, mot de passe et adresse de connexion. Quand vous cliquez sur « Ouvrir » dans une note de Distill, l'extension ouvre la page de connexion et remplit une fois le nom d'utilisateur et le mot de passe ; vous cliquez vous-même sur « Se connecter ». Un mot de passe enregistré n'est plus jamais affiché. Au premier enregistrement, le navigateur demande si l'extension peut accéder à l'adresse de connexion."
+    "message": "Un identifiant par service : nom d'utilisateur, mot de passe et adresse de connexion. Quand vous cliquez sur « Ouvrir » dans une note de Distill, l'extension ouvre la page de connexion et remplit une fois le nom d'utilisateur et le mot de passe ; vous cliquez vous-même sur « Se connecter ». Quand vous modifiez un identifiant, son mot de passe enregistré apparaît masqué dans le champ ; l'icône en forme d'œil l'affiche. Au premier enregistrement, le navigateur demande si l'extension peut accéder à l'adresse de connexion."
   },
   "pairedWith": {
     "message": "Connecté à"
