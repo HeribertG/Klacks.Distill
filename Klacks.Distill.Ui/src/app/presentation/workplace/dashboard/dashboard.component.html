@@ -184,18 +184,24 @@
             [value]="ring.valueKey | translate: ring.params"
             [label]="ring.labelKey === null ? null : (ring.labelKey | translate)"
             [description]="ring.descriptionKey | translate: ring.params"
+            [spinning]="ring.spinning"
           />
           <div class="hero-text">
-            @if (lastPass(); as pass) {
-              <p class="hero-sub run-outcome">
-                <span [class]="passDotClass(pass)" aria-hidden="true"></span>
-                {{ outcomeKey(pass) | translate }}
-              </p>
-              <p class="tile-note run-last">
-                {{ 'dashboard.run.last' | translate: { time: (pass.finishedUtc | shortTimestamp: language() : page.now()) } }}
-              </p>
-            } @else {
-              <p class="hero-sub run-none">{{ 'dashboard.run.none' | translate }}</p>
+            @if (runLine(); as line) {
+              <p class="hero-sub run-line">{{ line.key | translate: line.params }}</p>
+            }
+            @if (!passRunning()) {
+              @if (lastPass(); as pass) {
+                <p class="tile-note run-outcome">
+                  <span [class]="passDotClass(pass)" aria-hidden="true"></span>
+                  {{ outcomeKey(pass) | translate }}
+                </p>
+                <p class="tile-note run-last">
+                  {{ 'dashboard.run.last' | translate: { time: (pass.finishedUtc | shortTimestamp: language() : page.now()) } }}
+                </p>
+              } @else {
+                <p class="tile-note run-none">{{ 'dashboard.run.none' | translate }}</p>
+              }
             }
           </div>
         </div>

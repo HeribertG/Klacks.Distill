@@ -30,6 +30,7 @@ import { DashboardPageService } from './dashboard-page.service';
 const NOW = Date.UTC(2026, 10, 28, 12, 0);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const POLL_MS = 30000;
+const RUNNING_POLL_MS = 5000;
 
 describe('DashboardPageService', () => {
   let http: HttpTestingController;
@@ -221,7 +222,7 @@ describe('DashboardPageService', () => {
   });
 
   describe('the pipeline status', () => {
-    it('reads the status every 30 seconds and reads the other tiles only once a new pass has finished', () => {
+    it('reads the status every 30 seconds, every 5 while a pass runs, and reads the other tiles only once a new pass has finished', () => {
       const service = open();
       answerTiles(http);
       http.expectOne(STATUS_URL).flush(dashboardStatus());
@@ -240,7 +241,7 @@ describe('DashboardPageService', () => {
 
       answerTiles(http);
       http.expectNone(STATUS_URL);
-      expect(wait.requested).toEqual([POLL_MS, POLL_MS, POLL_MS]);
+      expect(wait.requested).toEqual([POLL_MS, RUNNING_POLL_MS, POLL_MS]);
     });
 
     it('reads the other tiles again when the first pass since the start has finished', () => {

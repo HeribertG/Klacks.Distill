@@ -9,14 +9,20 @@ export const AI_RING_KEYS = {
 
 export const RUN_RING_KEYS = {
   running: 'dashboard.run.running-short',
+  ready: 'dashboard.run.ready',
   runningDescription: 'run.status.running-no-time',
   off: 'dashboard.run.off-short',
   offDescription: 'dashboard.run.off',
-  minutes: 'dashboard.run.minutes',
-  interval: 'dashboard.run.interval',
   intervalDescription: 'dashboard.run.every',
-  until: 'dashboard.run.until',
   nextIn: 'dashboard.run.next-in',
   nextInOne: 'dashboard.run.next-in-one',
   nextSoon: 'dashboard.run.next-soon',
+} as const;
+
+export const RUN_LINE_KEYS = {
+  running: 'run.status.running',
+  runningNoTime: 'run.status.running-no-time',
+  off: 'dashboard.run.off',
+  every: 'dashboard.run.every',
+  nextAt: 'dashboard.run.next-at',
 } as const;

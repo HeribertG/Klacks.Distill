@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { formatTimeOfDate } from '../../../domain/helpers/date-format.helper';
+import { LanguageService } from '../../../application/preferences/language.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
@@ -355,23 +357,29 @@ describe('DashboardComponent', () => {
   });
 
   describe('the tile "pass"', () => {
-    it('shows the minutes to the next pass in a ring and a green dot for a completed last pass', async () => {
+    it('stands still as "ready" with the time of the next pass beside it, and a green dot for a completed last pass', async () => {
       now = Date.parse('2026-11-28T10:11:00Z');
       await open();
 
-      expect(textOf(tile('run').querySelector('.ring-value'))).toBe('4′');
-      expect(textOf(tile('run').querySelector('.ring-label'))).toBe('until pass');
+      expect(textOf(tile('run').querySelector('.ring-value'))).toBe('ready');
+      expect(tile('run').querySelector('.ring-label')).toBeNull();
+      expect(ringOf('run').classList.contains('spinning')).toBe(false);
       expect(ringOf('run').getAttribute('aria-label')).toBe('4 minutes until the next pass');
+      expect(textOf(tile('run').querySelector('.run-line'))).toBe(`Next pass at ${formatTimeOfDate(new Date('2026-11-28T10:15:00Z'), TestBed.inject(LanguageService).language())}`);
       expect(textOf(tile('run').querySelector('.run-outcome'))).toBe('completed');
       expect(tile('run').querySelector('.run-outcome .dot')?.classList.contains('dot-ok')).toBe(true);
       expect(textOf(tile('run').querySelector('.run-last'))).toMatch(/^Last pass /);
     });
 
-    it('fills the ring while a pass runs and disables "Read now"', async () => {
+    it('turns the ring while a pass runs, says since when instead of the last outcome, and disables "Read now"', async () => {
       await open({}, dashboardStatus({ running: true, runningSinceUtc: '2026-11-28T10:15:00Z' }));
 
       expect(textOf(tile('run').querySelector('.ring-value'))).toBe('running');
       expect(ringOf('run').classList.contains('tone-info')).toBe(true);
+      expect(ringOf('run').classList.contains('spinning')).toBe(true);
+      expect(textOf(tile('run').querySelector('.run-line'))).toContain(formatTimeOfDate(new Date('2026-11-28T10:15:00Z'), TestBed.inject(LanguageService).language()));
+      expect(tile('run').querySelector('.run-outcome')).toBeNull();
+      expect(textOf(tile('run'))).not.toContain('completed');
       expect(button('.run-now').disabled).toBe(true);
     });
 
@@ -379,8 +387,9 @@ describe('DashboardComponent', () => {
       await open({}, dashboardStatus({ lastPass: null }));
 
       expect(textOf(tile('run').querySelector('.run-none'))).toBe('No pass yet since the start.');
-      expect(textOf(tile('run').querySelector('.ring-value'))).toBe('15′');
+      expect(textOf(tile('run').querySelector('.ring-value'))).toBe('ready');
       expect(ringOf('run').getAttribute('aria-label')).toBe('Automatic pass every 15 minutes');
+      expect(textOf(tile('run').querySelector('.run-line'))).toBe('Automatic pass every 15 minutes');
     });
 
     it('shows a red dot and the outcome in words for a failed pass, and an unknown outcome neutrally, never raw', async () => {
@@ -405,6 +414,7 @@ describe('DashboardComponent', () => {
       expect(ringOf('run').classList.contains('tone-off')).toBe(true);
       expect(textOf(tile('run').querySelector('.ring-value'))).toBe('off');
       expect(ringOf('run').getAttribute('aria-label')).toBe('Automatic pass off');
+      expect(ringOf('run').classList.contains('spinning')).toBe(false);
     });
 
     it('shows its own error with a retry', async () => {

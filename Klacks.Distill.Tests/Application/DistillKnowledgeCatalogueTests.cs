@@ -952,6 +952,16 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_automatic_reading_nugget_says_the_ring_turns_only_while_a_pass_runs()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.AutomaticReading);
+
+        text.ShouldContain("says \"läuft\" only while a pass really runs");
+        text.ShouldContain("stands still and says \"bereit\"");
+        text.ShouldContain("the time of the next automatic pass");
+    }
+
+    [Test]
     public void The_guide_nugget_says_there_is_no_closing_card_and_names_what_is_left_in_one_line()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.ChannelSetupGuide);

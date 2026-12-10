@@ -9,6 +9,7 @@
  * @param value - The short text in the centre, already translated (e.g. "64 %")
  * @param label - The small text under the value, already translated; null shows none
  * @param description - The accessible name of the gauge, already translated, a full sentence
+ * @param spinning - The arc turns round (something runs now); it stands still when the browser asks for reduced motion
  */
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { clampFraction } from '../../../domain/helpers/gauge-fraction.helper';
@@ -24,7 +25,7 @@ const TONE_CLASS_PREFIX = 'ring-gauge tone-';
 
 @Component({
   selector: 'app-ring-gauge',
-  template: `<div [class]="toneClass()" role="img" [attr.aria-label]="description()">
+  template: `<div [class]="toneClass()" [class.spinning]="spinning()" role="img" [attr.aria-label]="description()">
     <svg [attr.viewBox]="viewBox" aria-hidden="true" focusable="false">
       <circle class="track" fill="none" [attr.cx]="centre" [attr.cy]="centre" [attr.r]="radius" [attr.stroke-width]="strokeWidth" />
       @if (shown() > 0) {
@@ -57,6 +58,7 @@ export class RingGaugeComponent {
   readonly value = input('');
   readonly label = input<string | null>(null);
   readonly description = input('');
+  readonly spinning = input(false);
 
   protected readonly viewBox = VIEW_BOX;
   protected readonly centre = CENTRE;

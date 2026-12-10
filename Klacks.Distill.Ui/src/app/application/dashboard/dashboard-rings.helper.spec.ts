@@ -19,27 +19,41 @@ describe('aiRingOf', () => {
 });
 
 describe('runRingOf', () => {
-  it('fills the ring while a pass runs', () => {
-    expect(runRingOf(dashboardStatus({ running: true }), 0, 0)).toMatchObject({ fraction: 1, tone: 'info', valueKey: 'dashboard.run.running-short' });
+  it('turns a short arc and says "running" only while a pass runs', () => {
+    expect(runRingOf(dashboardStatus({ running: true }), 0, 0)).toMatchObject({
+      fraction: 0.25,
+      tone: 'info',
+      valueKey: 'dashboard.run.running-short',
+      spinning: true,
+    });
+    expect(runRingOf(dashboardStatus(), 4 * MINUTE, 0).spinning).toBe(false);
+    expect(runRingOf(dashboardStatus({ lastPass: null }), null, 0).spinning).toBe(false);
   });
 
   it('shows a grey, empty ring when the automatic pass is off', () => {
-    expect(runRingOf(dashboardStatus({ pollingEnabled: false }), null, 0)).toMatchObject({ fraction: 0, tone: 'off', valueKey: 'dashboard.run.off-short' });
+    expect(runRingOf(dashboardStatus({ pollingEnabled: false }), null, 0)).toMatchObject({
+      fraction: 0,
+      tone: 'off',
+      valueKey: 'dashboard.run.off-short',
+      spinning: false,
+    });
   });
 
-  it('shows the interval when no next pass is known', () => {
+  it('stands still as "ready" and describes the interval when no next pass is known', () => {
     expect(runRingOf(dashboardStatus({ lastPass: null }), null, 0)).toMatchObject({
-      valueKey: 'dashboard.run.minutes',
-      labelKey: 'dashboard.run.interval',
+      fraction: 1,
+      valueKey: 'dashboard.run.ready',
+      labelKey: null,
       descriptionKey: 'dashboard.run.every',
       params: { minutes: 15 },
     });
   });
 
-  it('shows the share of the interval and the minutes left to the next pass', () => {
+  it('stands still as "ready" with the share of the interval left, and describes the minutes left', () => {
     expect(runRingOf(dashboardStatus(), 4 * MINUTE, 0)).toMatchObject({
       tone: 'ok',
-      labelKey: 'dashboard.run.until',
+      valueKey: 'dashboard.run.ready',
+      labelKey: null,
       descriptionKey: 'dashboard.run.next-in',
       params: { minutes: 4 },
     });

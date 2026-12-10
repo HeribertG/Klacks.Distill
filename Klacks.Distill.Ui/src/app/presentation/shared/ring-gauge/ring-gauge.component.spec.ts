@@ -52,4 +52,19 @@ describe('RingGaugeComponent', () => {
     expect(host.querySelector('.track')).not.toBeNull();
     expect(host.querySelector('.arc')).toBeNull();
   });
+
+  it('turns only while told to spin, and keeps its tone class', () => {
+    render(0.25, 'info');
+    const gauge = (): Element | null => host.querySelector('[role="img"]');
+    expect(gauge()?.classList.contains('spinning')).toBe(false);
+
+    fixture.componentRef.setInput('spinning', true);
+    fixture.detectChanges();
+    expect(gauge()?.classList.contains('spinning')).toBe(true);
+    expect(gauge()?.classList.contains('tone-info')).toBe(true);
+
+    fixture.componentRef.setInput('spinning', false);
+    fixture.detectChanges();
+    expect(gauge()?.classList.contains('spinning')).toBe(false);
+  });
 });

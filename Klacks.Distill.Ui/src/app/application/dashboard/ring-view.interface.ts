@@ -9,4 +9,5 @@ export interface RingView {
   readonly labelKey: string | null;
   readonly descriptionKey: string;
   readonly params: Readonly<Record<string, number>>;
+  readonly spinning: boolean;
 }

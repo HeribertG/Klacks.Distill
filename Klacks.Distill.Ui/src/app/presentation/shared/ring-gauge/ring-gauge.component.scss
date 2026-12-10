@@ -68,3 +68,19 @@ $ring-size: 96px;
   font-size: 0.7rem;
   color: var(--colorLabel);
 }
+
+@keyframes ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinning svg {
+  animation: ring-spin 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinning svg {
+    animation: none;
+  }
+}

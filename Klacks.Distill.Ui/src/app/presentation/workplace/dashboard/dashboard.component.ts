@@ -5,7 +5,8 @@
  * commands as round icon buttons with a tooltip. A hero row of tiles, each a link to its page: "Neue Notizen" (the number
  * since the mark, "100+" when it is only a lower bound, with "ansehen" and "als gesehen markieren"), "Fristen" (due today
  * or overdue, a red pill for the overdue), "Warteschlange" (waiting, a red pill for the given up), "KI heute" (a ring of
- * today's token use) and "Abruf" (a ring of the time to the next pass and the outcome of the last); the icon "Jetzt
+ * today's token use) and "Abruf" (a ring that turns and says "läuft" only while a pass runs, with since when beside it, and
+ * otherwise stands still and says "bereit", with the time of the next pass and the outcome of the last beside it); the icon "Jetzt
  * abrufen" in the page head starts a pass. Below: a bar chart of the notes written in the last 14 days (every state, done ones too;
  * its link opens the tab "All"), the importance of the new
  * notes as a stacked bar with the most important ones, and the accounts as large icons with a count of their new notes and
@@ -19,6 +20,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
 import { aiRingOf, runRingOf } from '../../../application/dashboard/dashboard-rings.helper';
+import { runLineOf } from '../../../application/dashboard/run-line.helper';
 import { DashboardPageService } from '../../../application/dashboard/dashboard-page.service';
 import { accountDotOf, passDotOf } from '../../../application/shared/status-dot.helper';
 import { StatusDot } from '../../../application/shared/status-dot.type';
@@ -100,6 +102,11 @@ export class DashboardComponent implements OnInit {
     const status = this.page.status();
     return status === null ? null : runRingOf(status, this.page.nextPass(), this.page.now());
   });
+  protected readonly runLine = computed(() => {
+    const status = this.page.status();
+    return status === null ? null : runLineOf(status, this.page.nextPass(), this.language());
+  });
+  protected readonly passRunning = computed(() => this.page.status()?.running === true);
   protected readonly chartPartial = computed(() => this.page.dailyCounts()?.some((day) => day.count === null) ?? false);
   protected readonly importanceTotal = computed(() => {
     const importance = this.page.importance();

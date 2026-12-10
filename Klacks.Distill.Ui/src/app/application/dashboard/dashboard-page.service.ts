@@ -7,7 +7,7 @@
  * notes of every state for the 14-day chart (also from loadNoteCounts: the chart counts the notes Distill wrote, done or not),
  * the accounts, the queue (totals of the waiting bulk mail and of the given-up messages) and the
  * general settings with today's token use; the readiness of the default model is read once. The pipeline status is read on
- * open and then every 30 seconds while the page lives; when a pass has finished since the last read (another finishedUtc),
+ * open and then every 30 seconds while the page lives (every 5 seconds while a pass runs, so the tile shows its end soon); when a pass has finished since the last read (another finishedUtc),
  * the other tiles are read again once. runNow starts a pass in the background and then reads the status at once (a 409, a
  * pass already runs, is no error). A 401 ends the polling (the sign-in page takes over). The "seen until" mark comes
  * from the browser (the last 24 hours without one) and moves only through markSeen, never by opening or reloading the page.
@@ -34,7 +34,7 @@ import { finalize, forkJoin, map, Subject, Subscription, switchMap } from 'rxjs'
 import { DASHBOARD_COUNT_PAGE_SIZE } from '../../domain/constants/dashboard.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
 import { FIRST_PAGE } from '../../domain/constants/paging.constants';
-import { DASHBOARD_STATUS_POLL_INTERVAL_MS } from '../../domain/constants/polling.constants';
+import { DASHBOARD_RUNNING_STATUS_POLL_INTERVAL_MS, DASHBOARD_STATUS_POLL_INTERVAL_MS } from '../../domain/constants/polling.constants';
 import { StorageKeys } from '../../domain/constants/storage-keys.constants';
 import { countNotesPerDay } from '../../domain/helpers/daily-note-counts.helper';
 import { countDeadlines } from '../../domain/helpers/deadline-counts.helper';
@@ -225,7 +225,9 @@ export class DashboardPageService {
       this.followPasses(answer.value);
       this.statusState.set(answer.value);
     }
-    this.pendingWait = this.wait(DASHBOARD_STATUS_POLL_INTERVAL_MS).subscribe(() => this.reloadStatus());
+    const running = this.statusState()?.running === true;
+    const interval = running ? DASHBOARD_RUNNING_STATUS_POLL_INTERVAL_MS : DASHBOARD_STATUS_POLL_INTERVAL_MS;
+    this.pendingWait = this.wait(interval).subscribe(() => this.reloadStatus());
   }
 
   private followPasses(status: PipelineStatus): void {
