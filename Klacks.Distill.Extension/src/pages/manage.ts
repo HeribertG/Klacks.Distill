@@ -5,16 +5,18 @@
  * next step and, while unlocked, the lock icon), then three cards with a collapsed help each: the connection to Distill (pairing form
  * in steps, or the paired address with an unlink icon that asks inside the page first), the vault password (create, unlock, or the
  * change form under its own disclosure) and the logins (list with edit and delete, delete asks inside its row first; the form opens
- * only to add or edit and closes after saving). Errors go to the alert line, confirmations to the status line. It keeps no vault state
- * of its own: every command goes to the service worker and the state is read again afterwards. A host permission is asked for inside
- * the click, before anything is sent, for exactly the Distill host or exactly the login host. Editing a login asks the service worker
- * for its stored password and puts it, masked, into the password field (only while that form is still open for that login and the
- * field is still empty); the eye icon shows or masks it, and every closing of the form masks it again. Once the service, the login
- * address or the sites are changed, the filled-in stored password is taken out again (also when the change comes before the stored
- * password arrives, which then stays out), so it never travels to another address unless the owner types it there. When the vault
- * locks by itself (auto-lock, idle), the page reads the state again and so clears the form. An empty password field keeps the stored one only while login address and sites stay the same (the service worker decides). Every password field is cleared as
- * soon as its value is sent, and the login form with its password is cleared when it is cancelled or the vault is no longer unlocked.
- * Texts from the server or the vault are set as text.
+ * only to add or edit and closes after saving). Errors go to the alert line, confirmations to the status line. It keeps no vault
+ * state of its own: every command goes to the service worker and the state is read again afterwards. A host permission is asked for
+ * inside the click, before anything is sent, for exactly the Distill host or exactly the login host. Editing a login asks the service
+ * worker for its stored password and puts it, masked, into the password field (only while that form is still open for that login and
+ * the field is still empty); the eye icon shows or masks it, and every closing of the form masks it again. Once the service, the
+ * login address or the sites are changed, the filled-in stored password is taken out again (also when the change comes before the
+ * stored password arrives, which then stays out, and also when the owner only edited it; a password typed into the emptied field
+ * stays), so it never travels to another address unless the owner types it there. When the vault locks by itself (auto-lock, idle),
+ * the page reads the state again and so clears the form. An empty password field keeps the stored one only while login address and
+ * sites stay the same (the service worker decides). Every password field is cleared as soon as its value is sent, and the login form
+ * with its password is cleared when it is cancelled or the vault is no longer unlocked. Texts from the server or the vault are set as
+ * text.
  */
 import { hostPattern, toDistillOrigin, toServiceOrigin } from '../origin/origin-rules.js';
 import type { EntrySummary } from '../shared/entry-summary.interface.js';
@@ -405,6 +407,9 @@ entryForm.addEventListener('submit', (event) => void saveEntry(event));
 cancelEntryButton.addEventListener('click', closeEntryForm);
 revealButton.addEventListener('click', () => reveal(entryPassword.type === PASSWORD_INPUT));
 chrome.storage.onChanged.addListener(refreshWhenLocked);
+entryPassword.addEventListener('input', () => {
+  if (entryPassword.value === EMPTY) passwordFromVault = false;
+});
 loginUrlField.addEventListener('input', dropFilledPasswordOnNewTarget);
 sitesField.addEventListener('input', dropFilledPasswordOnNewTarget);
 serviceField.addEventListener('change', () => {

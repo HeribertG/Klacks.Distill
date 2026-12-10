@@ -94,7 +94,7 @@ export class VaultSettingsCardComponent implements OnInit {
   protected readonly copied = signal<VaultCopyTarget | null>(null);
   private readonly wait = inject(WAIT);
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
-  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  private copiedMark: Subscription | null = null;
   private poll: Subscription | null = null;
   private activeBeforeCode: ReadonlySet<string> | null = null;
   private destroyed = false;
@@ -142,7 +142,7 @@ export class VaultSettingsCardComponent implements OnInit {
         return;
       }
       this.copied.set(target);
-      this.copiedTimer = setTimeout(() => this.clearCopied(), COPIED_MARK_MS);
+      this.copiedMark = this.wait(COPIED_MARK_MS).subscribe(() => this.clearCopied());
     });
   }
 
@@ -278,8 +278,8 @@ export class VaultSettingsCardComponent implements OnInit {
   }
 
   private clearCopied(): void {
-    if (this.copiedTimer !== null) clearTimeout(this.copiedTimer);
-    this.copiedTimer = null;
+    this.copiedMark?.unsubscribe();
+    this.copiedMark = null;
     this.copied.set(null);
   }
 

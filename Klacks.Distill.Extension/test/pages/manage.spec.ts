@@ -453,6 +453,7 @@ describe('manage page: logins', () => {
     expect(element<HTMLInputElement>('entry-password').value).toBe('');
     await press('cancel-entry');
     await editInstagram();
+    await type('entry-password', '');
     await type('entry-password', 'N3w!-pass-word');
     await type('entry-login-url', 'https://www.instagram.com/login/');
     expect(element<HTMLInputElement>('entry-password').value).toBe('N3w!-pass-word');

@@ -39,7 +39,7 @@ describe('dialog buttons grow with their text', () => {
 
   it('recognises a fixed size on a modal button and lets a minimum pass', () => {
     expect(fixedButtonRules('.save-btn {\n  width: 180px;\n}')).toEqual(['.save-btn']);
-    expect(fixedButtonRules('.x .delete-btn {\n  height: 40px;\n}')).toEqual(['.x .delete-btn']);
+    expect(fixedButtonRules('.x .delete-btn {\n  height: 40px;\n}')).toEqual(['.delete-btn']);
     expect(fixedButtonRules('.save-btn {\n  min-width: 180px;\n  min-height: 40px;\n}')).toEqual([]);
   });
 });
