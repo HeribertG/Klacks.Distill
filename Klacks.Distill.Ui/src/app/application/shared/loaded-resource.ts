@@ -5,7 +5,8 @@
  * one, and a failure becomes an i18n key instead of an exception; the last good value stays. A 401 gives no text: the
  * session interceptor opens the sign-in page. Owned by a page service, so the data ends with the page; it hands out only
  * read-only signals. refresh asks again quietly (a poll, a window that got the focus back): it does not mark the resource as
- * loading, and its failure keeps the last value and the last error text, so a passing network problem does not flash an error.
+ * loading, it is skipped while a load runs, and once a value arrived its failure keeps that value and the last error text, so a
+ * passing network problem does not flash an error.
  * @param fetch - Asks the API for the value
  * @param initial - The value before the first answer
  * @param destroyRef - Ends the resource with the page service that owns it
@@ -53,12 +54,12 @@ export class LoadedResource<TValue> {
   }
 
   refresh(): void {
-    this.requests.next(true);
+    if (!this.busy()) this.requests.next(true);
   }
 
   private accept(answer: LoadAnswer<TValue>, quiet: boolean): void {
     this.busy.set(false);
-    if (!quiet || answer.ok) this.error.set(errorKeyOfLoad(answer));
+    if (!quiet || answer.ok || !this.ok()) this.error.set(errorKeyOfLoad(answer));
     if (answer.ok) {
       this.current.set(answer.value);
       this.ok.set(true);

@@ -99,7 +99,7 @@ const revealButton = required<HTMLButtonElement>(document, 'entry-password-revea
 
 let currentEntries: readonly EntrySummary[] = [];
 let entryFormOpening = 0;
-let filledPassword: string | null = null;
+let passwordFromVault = false;
 let targetChanged = false;
 
 function text(key: string, substitutions?: string[]): string {
@@ -157,7 +157,7 @@ function reveal(shown: boolean): void {
 
 function closeEntryForm(): void {
   entryFormOpening += 1;
-  filledPassword = null;
+  passwordFromVault = false;
   targetChanged = false;
   reveal(false);
   entryPassword.value = EMPTY;
@@ -195,13 +195,13 @@ async function fillStoredPassword(entryId: string, opening: number): Promise<voi
   const stillThisForm = opening === entryFormOpening && !entryForm.hidden;
   if (!stillThisForm || targetChanged || !answer.ok || typeof answer.password !== 'string' || entryPassword.value !== EMPTY) return;
   entryPassword.value = answer.password;
-  filledPassword = answer.password;
+  passwordFromVault = true;
 }
 
 function dropFilledPasswordOnNewTarget(): void {
   targetChanged = true;
-  if (filledPassword !== null) entryPassword.value = EMPTY;
-  filledPassword = null;
+  if (passwordFromVault) entryPassword.value = EMPTY;
+  passwordFromVault = false;
 }
 
 function refreshWhenLocked(changes: Record<string, chrome.storage.StorageChange>, areaName: string): void {

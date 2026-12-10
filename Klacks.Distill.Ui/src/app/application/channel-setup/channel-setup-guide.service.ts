@@ -57,7 +57,7 @@ import { statusOf } from '../shared/http-status.helper';
 
 const ACCOUNTS_STEP: GuidedFirstStep = 'ConnectSource';
 const FIRST_POSITION = 1;
-const SILENT = true;
+const SILENT = true;
 
 @Injectable({ providedIn: 'root' })
 export class ChannelSetupGuideService {

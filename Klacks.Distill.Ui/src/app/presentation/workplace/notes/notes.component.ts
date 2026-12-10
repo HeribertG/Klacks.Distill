@@ -475,6 +475,7 @@ export class NotesComponent implements OnInit {
     const address = this.route.snapshot.queryParamMap;
     const remembered = this.filterMemory.recall();
     if (remembered === null || hasNoteFilterInQuery((name) => address.get(name))) return false;
+    this.notes.select(noteFilterFromQuery((name) => remembered[name] ?? null));
     this.writeQuery(remembered);
     return true;
   }

@@ -30,6 +30,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { filter, finalize, fromEvent, merge, Subscription } from 'rxjs';
 import { WAIT } from '../../../application/polling/wait.token';
 import { VAULT_PAIRING_POLL_INTERVAL_MS } from '../../../domain/constants/polling.constants';
+import { activeVaultDeviceIds, newlyPairedVaultDevice } from '../../../domain/helpers/vault-devices.helper';
 import { VaultOverview } from '../../../domain/models/vault/vault-overview.interface';
 import { copyTextToClipboard } from '../../shared/clipboard/copy-text-to-clipboard.helper';
 import { VaultCopyTarget } from './vault-copy-target.type';
@@ -61,9 +62,6 @@ const PAIRED_KEY = 'vault.pairing.paired';
 const COPY_FAILED_KEY = 'vault.pairing.copy-failed';
 const COPIED_MARK_MS = 2000;
 const HIDDEN = 'hidden';
-
-const activeDeviceIds = (overview: VaultOverview): ReadonlySet<string> =>
-  new Set(overview.devices.filter((device) => device.revokedUtc === null).map((device) => device.id));
 
 @Component({
   selector: 'app-vault-settings-card',
@@ -99,16 +97,17 @@ export class VaultSettingsCardComponent implements OnInit {
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private poll: Subscription | null = null;
   private activeBeforeCode: ReadonlySet<string> | null = null;
+  private destroyed = false;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
       this.clearPairing();
       this.clearCopied();
     });
     effect(() => {
       const overview = this.page.overview();
-      if (this.pairing() === null || overview === null) return;
-      untracked(() => this.watchPairing(overview));
+      if (overview !== null) untracked(() => this.watchPairing(overview));
     });
     const view = this.document.defaultView;
     if (view !== null) {
@@ -136,6 +135,7 @@ export class VaultSettingsCardComponent implements OnInit {
   protected copy(target: VaultCopyTarget, text: string): void {
     this.errorKey.set(null);
     void copyTextToClipboard(text).then((done) => {
+      if (this.destroyed) return;
       this.clearCopied();
       if (!done) {
         this.errorKey.set(COPY_FAILED_KEY);
@@ -241,7 +241,7 @@ export class VaultSettingsCardComponent implements OnInit {
     const remainingMs = expires === null ? 0 : expires.getTime() - Date.now();
     if (remainingMs <= 0) return;
     const overview = this.page.overview();
-    this.activeBeforeCode = overview === null ? null : activeDeviceIds(overview);
+    this.activeBeforeCode = overview === null ? null : activeVaultDeviceIds(overview);
     this.pairing.set(code);
     this.expiryTimer = setTimeout(() => this.clearPairing(), remainingMs);
     this.schedulePoll();
@@ -250,20 +250,19 @@ export class VaultSettingsCardComponent implements OnInit {
   private schedulePoll(): void {
     this.poll = this.wait(VAULT_PAIRING_POLL_INTERVAL_MS).subscribe(() => {
       if (this.pairing() === null) return;
-      this.page.refresh();
+      if (this.document.visibilityState !== HIDDEN) this.page.refresh();
       this.schedulePoll();
     });
   }
 
   private watchPairing(overview: VaultOverview): void {
-    const active = activeDeviceIds(overview);
+    if (this.pairing() === null) return;
     if (this.activeBeforeCode === null) {
-      this.activeBeforeCode = active;
+      this.activeBeforeCode = activeVaultDeviceIds(overview);
       return;
     }
-    const before = this.activeBeforeCode;
-    const paired = overview.devices.find((device) => active.has(device.id) && !before.has(device.id));
-    if (paired === undefined) return;
+    const paired = newlyPairedVaultDevice(overview, this.activeBeforeCode);
+    if (paired === null) return;
     this.clearPairing();
     this.toast.showSuccess(this.translate.instant(PAIRED_KEY, { name: paired.name }));
   }

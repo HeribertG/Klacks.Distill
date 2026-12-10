@@ -3,7 +3,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { LoadedResource } from './loaded-resource';
 
 describe('LoadedResource', () => {
@@ -42,6 +42,23 @@ describe('LoadedResource', () => {
 
     expect(resource.errorKey()).not.toBeNull();
     expect(resource.value()).toBe(7);
+  });
+
+  it('lets a running load finish instead of a quiet refresh, and shows the error of a refresh while no value arrived yet', () => {
+    const pending = new Subject<number>();
+    answers.push(pending.asObservable(), failure());
+    resource.load();
+
+    resource.refresh();
+    pending.next(4);
+    pending.complete();
+
+    expect(resource.value()).toBe(4);
+    expect(answers.length).toBe(1);
+
+    const fresh = TestBed.runInInjectionContext(() => new LoadedResource<number>(() => failure(), 0, TestBed.inject(DestroyRef)));
+    fresh.refresh();
+    expect(fresh.errorKey()).not.toBeNull();
   });
 
   it('clears the error of a load once a quiet refresh worked', () => {
