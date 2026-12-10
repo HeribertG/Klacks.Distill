@@ -8,7 +8,9 @@
  * The supervisor's sessions of the WhatsApp and Signal accounts are read when the set of those accounts changes, after each of
  * their connection tests and after a re-link, never by a timer. A Signal account offers «Hilfsprogramm einspielen» while Distill can
  * install its helper itself, and its state and test texts then point there (watchSignalAccounts, LinkedDevicesPageService). The channel setup guide can ask the card to open the add dialog of
- * one kind (it skips the kind dialog), and the button «Kanal mit Hilfe hinzufügen» starts the guide's selection.
+ * one kind (it skips the kind dialog), and the button «Kanal mit Hilfe hinzufügen» starts the guide's selection. After the sign-in of
+ * a new Microsoft mailbox the list is read only once its "Open in Outlook" offer is answered (and, for "Set up now", once that second
+ * sign-in is closed), so the guide, which moves on when the list changes, never opens the next channel over either dialog.
  * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  * @param loaded - Emits once, when the first load of the list has ended (answered or failed), so the page can scroll again after the card has grown
  */
@@ -770,7 +772,6 @@ export class AccountsCardComponent implements OnInit {
     }
     if (this.page.gone()) return;
     if (result.followUp === 'set-up-open-links' && completion !== null) {
-      this.page.load();
       this.openSignIn({ mode: 'open-links', accountId: completion.accountId, displayName: request.displayName });
     } else if (result.testConnection && completion !== null) {
       this.page.test(completion.accountId);

@@ -378,7 +378,7 @@ describe('DeviceCodeDialogComponent', () => {
       expect(wait.pendingCount).toBe(0);
     });
 
-    it('waits for the open answer before it closes, so a mailbox that was just created is not lost', async () => {
+    it('waits for the open answer, and when it adds the mailbox stays open with the "Open in Outlook" offer instead of closing', async () => {
       await startNew();
       const open = await ask();
 
@@ -389,7 +389,28 @@ describe('DeviceCodeDialogComponent', () => {
       open.flush(CREATED, { status: 201, statusText: 'Created' });
       await settle(fixture);
 
+      expect(activeModal.close).not.toHaveBeenCalled();
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+      expect(statusText()).toBe('Done. The mailbox is signed in and the connection is checked.');
+      expect(textOf(el('#device-code-open-links-offer'))).toContain('So that you can open mails in Outlook straight from Distill');
+      await click('#device-code-later');
       expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false, followUp: 'none' });
+      expect(openWhenLeaving).toBe(false);
+    });
+
+    it('waits for the open answer of a renewal and then closes with its result', async () => {
+      fixture.componentInstance.configure({ mode: 'renew', accountId: 'a-1', displayName: 'Privat' });
+      await settle(fixture);
+      http.expectOne({ method: 'POST', url: '/api/microsoft-sign-ins/accounts/a-1' }).flush(STARTED);
+      await settle(fixture);
+      const open = await ask();
+      const renewed: MicrosoftSignInCompletion = { accountId: 'a-1', renewed: true, mailboxVerified: true };
+
+      await click('#device-code-close');
+      open.flush(renewed, { status: 200, statusText: 'OK' });
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: renewed, testConnection: false, followUp: 'none' });
       expect(openWhenLeaving).toBe(false);
     });
 

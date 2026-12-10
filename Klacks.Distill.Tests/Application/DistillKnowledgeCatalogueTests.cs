@@ -1089,5 +1089,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("Ihre Anforderung kann nicht abgeschlossen werden");
         text.ShouldContain("typing the address by hand works");
         text.ShouldContain("also when Distill could not check the mailbox yet");
+        text.ShouldContain("the dialog was closed while Microsoft confirmed");
+        text.ShouldContain("the channel guide moves on only after that offer");
     }
 }

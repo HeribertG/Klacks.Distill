@@ -16,7 +16,8 @@
  * closes with the follow-up 'set-up-open-links', so the opener starts the second sign-in. With openMailAfter the closing button of a finished setup says that it opens the mail. The page service of the card
  * "Konten" is optional: opened from a note there is none, and then the dialog only closes with its opener.
  * Closing while waiting abandons the sign-in (the code simply runs out); while a question to the API is open, closing waits
- * for its answer, so a mailbox that was just created is not lost. When the session ends (401) it closes by itself. Open it
+ * for its answer, so a mailbox that was just created is not lost; when that answer adds the new mailbox, the dialog stays open with
+ * the "Open in Outlook" offer instead of closing (the close was asked before the result was known), unless the page behind it ended. When the session ends (401) it closes by itself. Open it
  * with openGuardedDialog, the page's injector, canLeave = allowDismiss() and dismissWhenOwnerEnds false, and configure()
  * it. When the page behind the dialog ends (browser back), it closes like a click on Close: at once, or after the open
  * question is answered.
@@ -110,7 +111,8 @@ export class DeviceCodeDialogComponent {
     effect(() => {
       const sessionEnded = this.signIn.phase() === 'failed' && this.signIn.messageKey() === null;
       const closeNow = this.closing() && !this.signIn.requestOpen();
-      if (sessionEnded || closeNow) untracked(() => this.leave(false));
+      if (sessionEnded) untracked(() => this.leave(false));
+      else if (closeNow) untracked(() => this.closeOrOffer());
     });
     effect(() => {
       if (this.page?.gone()) untracked(() => this.close());
@@ -199,6 +201,14 @@ export class DeviceCodeDialogComponent {
 
   testNow(): void {
     this.leave(true);
+  }
+
+  private closeOrOffer(): void {
+    if (this.offersOpenLinks() && !this.page?.gone()) {
+      this.closing.set(false);
+      return;
+    }
+    this.leave(false);
   }
 
   private promptAccountId(): string | null {
