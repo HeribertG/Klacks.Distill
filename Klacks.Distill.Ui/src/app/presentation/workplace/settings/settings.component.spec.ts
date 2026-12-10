@@ -129,6 +129,15 @@ describe('SettingsComponent', () => {
     expect(body('settings-section-vault').querySelector('app-vault-settings-card')).not.toBeNull();
   });
 
+  it('gives the channel vault card the width of the MCP card above it', async () => {
+    await open();
+
+    const mcp = body('settings-section-mcp').querySelector('app-mcp-settings-card');
+    const vault = body('settings-section-vault').querySelector('app-vault-settings-card');
+    expect(vault?.classList.contains('container-setting-double')).toBe(true);
+    expect(vault?.className).toBe(mcp?.className);
+  });
+
   it('holds the closed block "Advanced" for an own Microsoft application id below the accounts card', async () => {
     await open();
 
