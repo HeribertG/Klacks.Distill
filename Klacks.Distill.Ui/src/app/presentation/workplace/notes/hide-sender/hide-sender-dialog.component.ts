@@ -7,11 +7,13 @@
  * the choice "Ganze Domain ausblenden" with the domain beside it and, while it is on, a warning that every address of that domain
  * is hidden (also real messages and security notices of the service), and "Diese Notiz als erledigt markieren" (on at the start;
  * only when the note can be marked done). A note of a recognised service (LinkedIn, GitHub …) offers no whole domain: that would also
- * hide the genuine security notices of the service; the API refuses it as well (400 WholeDomain, shown as one text). Confirm sends one request; while it runs the fields are frozen and the dialog cannot be
+ * hide the genuine security notices of the service; the API refuses it as well (400 WholeDomain, shown as one text). The
+ * domain counts as a recognised service by the domain itself (also its sub-domains), whatever the check of the mail said. A sender
+ * that is not verified gets a hint below the address: it might be forged, and a rule then also hides mail of the real sender. Confirm sends one request; while it runs the fields are frozen and the dialog cannot be
  * closed. A success closes the dialog with whether the note is to be marked done; a twin rule shows its text at the word field,
  * every other refusal one text for the dialog. Cancel and Esc close it without a request. Open it with openGuardedDialog and
  * HIDE_SENDER_DIALOG_TITLE_ID, then configure().
- * @param target - The note: its id, its sender address, whether it can be marked done and whether it is of a recognised service
+ * @param target - The note: its id, its sender address, whether it can be marked done, whether its domain is of a recognised service and whether its sender is verified
  * @param subjectPhrase - The text of the field "Wort im Betreff"
  * @param wholeDomain - The whole domain is hidden instead of the one address
  * @param markDone - The note is marked done after the rule was made
@@ -31,7 +33,7 @@ import { SenderBlockWriteResult } from '../../../../domain/models/sender-block/s
 import { HideSenderResult } from './hide-sender-result.interface';
 import { HideSenderTarget } from './hide-sender-target.interface';
 
-const NO_TARGET: HideSenderTarget = { messageRefId: '', senderAddress: '', offersDone: false, knownService: false };
+const NO_TARGET: HideSenderTarget = { messageRefId: '', senderAddress: '', offersDone: false, knownService: false, senderVerified: false };
 
 @Component({
   selector: 'app-hide-sender-dialog',

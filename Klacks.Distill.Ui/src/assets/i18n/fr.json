@@ -1538,6 +1538,7 @@
   "notes.hide-sender.subject-hint": "Vide : tous les courriels de cet expéditeur. Sinon seulement ceux dont l'objet contient ce mot.",
   "notes.hide-sender.subject-label": "Mot dans l'objet (facultatif)",
   "notes.hide-sender.title": "Ne plus afficher ces courriels dans Distill",
+  "notes.hide-sender.unverified-hint": "L’expéditeur n’est pas confirmé et pourrait être falsifié. Une règle masquerait alors aussi les courriels du véritable expéditeur.",
   "notes.hide-sender.whole-domain": "Masquer tout le domaine",
   "notes.hide-sender.whole-domain-warning": "Cela masque toutes les adresses de {{domain}}, y compris les vrais messages et les avis de sécurité de ce service.",
   "notes.importance": "Importance {{value}}",

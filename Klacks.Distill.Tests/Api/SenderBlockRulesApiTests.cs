@@ -81,12 +81,12 @@ public class SenderBlockRulesApiTests
     [Test]
     public async Task The_whole_domain_is_taken_only_when_asked()
     {
-        var note = await AddNoteAsync(SourceKind.Imap, JobsAddress);
+        var note = await AddNoteAsync(SourceKind.Imap, "Offers@Shop.Example.org");
 
         var response = await _client.PostAsJsonAsync(RulesPath, new { messageRefId = note, wholeDomain = true });
 
         var created = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        created.GetProperty("sender").GetString().ShouldBe("linkedin.com");
+        created.GetProperty("sender").GetString().ShouldBe("shop.example.org");
         created.GetProperty("scope").GetString().ShouldBe("Domain");
     }
 
@@ -112,6 +112,17 @@ public class SenderBlockRulesApiTests
 
         await ShouldBeRefusedWithAsync(await _client.PostAsJsonAsync(RulesPath, new { messageRefId = note, wholeDomain = true }), "WholeDomain");
         (await PostAsync(note)).StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Test]
+    public async Task The_whole_domain_of_a_service_is_refused_also_for_a_mail_without_a_verdict_and_for_its_sub_domains()
+    {
+        var plain = await AddNoteAsync(SourceKind.Imap, "Jobs@LinkedIn.com", ServiceAuthenticity.None);
+        var sub = await AddNoteAsync(SourceKind.Imap, "news@e.linkedin.com", ServiceAuthenticity.None);
+
+        await ShouldBeRefusedWithAsync(await _client.PostAsJsonAsync(RulesPath, new { messageRefId = plain, wholeDomain = true }), "WholeDomain");
+        await ShouldBeRefusedWithAsync(await _client.PostAsJsonAsync(RulesPath, new { messageRefId = sub, wholeDomain = true }), "WholeDomain");
+        (await PostAsync(plain)).StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 
     [Test]
@@ -178,6 +189,8 @@ public class SenderBlockRulesApiTests
 
         items.Single(item => item.GetProperty("messageRefId").GetGuid() == mail).GetProperty("fromMailbox").GetBoolean().ShouldBeTrue();
         items.Single(item => item.GetProperty("messageRefId").GetGuid() == chat).GetProperty("fromMailbox").GetBoolean().ShouldBeFalse();
+        items.Single(item => item.GetProperty("messageRefId").GetGuid() == mail).GetProperty("knownServiceDomain").GetBoolean().ShouldBeTrue();
+        items.Single(item => item.GetProperty("messageRefId").GetGuid() == chat).GetProperty("knownServiceDomain").GetBoolean().ShouldBeFalse();
     }
 
     private Task<HttpResponseMessage> PostAsync(Guid messageRefId) => _client.PostAsJsonAsync(RulesPath, new { messageRefId });

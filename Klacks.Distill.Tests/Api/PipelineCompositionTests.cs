@@ -13,7 +13,7 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// The application's own service registrations build the pipeline with the kind-routing chat reader (scoped, because the Telegram
 /// reader is), the singleton Slack reader and name cache, with scope validation and build validation switched on, so no singleton holds
-/// a scoped service.
+/// a scoped service. The pipeline gets the sender block rules (without them nothing would be held back, silently).
 /// </summary>
 [TestFixture]
 public class PipelineCompositionTests
@@ -40,7 +40,7 @@ public class PipelineCompositionTests
         scope.ServiceProvider.GetRequiredService<SlackChatReader>().ShouldBeSameAs(slack);
         scope.ServiceProvider.GetRequiredService<TelegramChatReader>()
             .ShouldNotBeSameAs(otherScope.ServiceProvider.GetRequiredService<TelegramChatReader>());
-        scope.ServiceProvider.GetRequiredService<DistillPipeline>().ShouldNotBeNull();
+        scope.ServiceProvider.GetRequiredService<DistillPipeline>().HoldsBackSenders.ShouldBeTrue();
         scope.ServiceProvider.GetRequiredService<IDistillPipeline>().ShouldBeOfType<StatusRecordingPipeline>();
         Should.Throw<InvalidOperationException>(() => factory.Services.GetRequiredService<DistillPipeline>());
     }

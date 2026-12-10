@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Adds a sender block rule made from a mail note. The sender comes from the note's stored reference, never from the client. Refused:
 /// a full list (<see cref="SenderBlockLimits.MaxRules"/>), an unknown note, a note that is not from a mailbox, a note whose sender was
-/// judged forged (a rule would hide the genuine sender's mail), the whole domain of a recognised service (it would hide the service's
+/// judged forged (a rule would hide the genuine sender's mail), the whole domain of a recognised service, judged by the domain whatever
+/// the verdict (it would hide the service's
 /// genuine security notices too; one address of it may be hidden), an address without a domain, and a rule that already says the same.
 /// The time is the UTC system time.
 /// </summary>
@@ -48,7 +49,7 @@ public sealed class AddSenderBlockRuleCommandHandler(ISenderBlockRuleRepository 
             return new SenderBlockWriteResult(SenderBlockWriteOutcome.ForgedSender);
         }
 
-        if (request.Input.WholeDomain && note.ServiceKey is not null)
+        if (request.Input.WholeDomain && (note.ServiceKey is not null || note.KnownServiceDomain))
         {
             return new SenderBlockWriteResult(SenderBlockWriteOutcome.DomainOfKnownService);
         }

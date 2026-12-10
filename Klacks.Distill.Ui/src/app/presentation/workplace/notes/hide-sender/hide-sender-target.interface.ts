@@ -5,4 +5,5 @@ export interface HideSenderTarget {
   readonly senderAddress: string;
   readonly offersDone: boolean;
   readonly knownService: boolean;
+  readonly senderVerified: boolean;
 }

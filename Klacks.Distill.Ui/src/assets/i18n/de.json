@@ -1538,6 +1538,7 @@
   "notes.hide-sender.subject-hint": "Leer: alle Mails dieses Absenders. Sonst nur die, deren Betreff dieses Wort enthält.",
   "notes.hide-sender.subject-label": "Wort im Betreff (freiwillig)",
   "notes.hide-sender.title": "Solche Mails nicht mehr in Distill",
+  "notes.hide-sender.unverified-hint": "Der Absender ist nicht bestätigt und könnte gefälscht sein. Eine Regel blendet dann auch Mails des echten Absenders aus.",
   "notes.hide-sender.whole-domain": "Ganze Domain ausblenden",
   "notes.hide-sender.whole-domain-warning": "Damit verschwinden alle Adressen von {{domain}}, auch echte Nachrichten und Sicherheitshinweise dieses Dienstes.",
   "notes.importance": "Wichtigkeit {{value}}",

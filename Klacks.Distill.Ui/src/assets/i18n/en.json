@@ -1538,6 +1538,7 @@
   "notes.hide-sender.subject-hint": "Empty: every mail of this sender. Otherwise only those whose subject contains this word.",
   "notes.hide-sender.subject-label": "Word in the subject (optional)",
   "notes.hide-sender.title": "Stop showing such mails in Distill",
+  "notes.hide-sender.unverified-hint": "The sender is not confirmed and could be forged. A rule then also hides mails of the real sender.",
   "notes.hide-sender.whole-domain": "Hide the whole domain",
   "notes.hide-sender.whole-domain-warning": "This hides every address of {{domain}}, also real messages and security notices of this service.",
   "notes.importance": "Importance {{value}}",

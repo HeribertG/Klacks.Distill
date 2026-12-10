@@ -14,6 +14,11 @@
   overflow-wrap: anywhere;
 }
 
+.unverified-hint {
+  margin: 4px 0 0;
+  color: var(--colorLabel);
+}
+
 .hint {
   display: block;
   margin: 4px 0 0;

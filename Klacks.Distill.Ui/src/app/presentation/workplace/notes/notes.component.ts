@@ -145,7 +145,7 @@ import { DEADLINE_KEYS } from './deadline-keys.constants';
 import { HideSenderResult } from './hide-sender/hide-sender-result.interface';
 import { HideSenderDialogComponent } from './hide-sender/hide-sender-dialog.component';
 import { NoteHideSenderCommandComponent } from './hide-sender/note-hide-sender-command.component';
-import { HIDE_SENDER_DIALOG_TITLE_ID, HIDE_SENDER_DONE_TOAST_KEY, HIDE_SENDER_MARKED_DONE_TOAST_KEY } from './hide-sender/hide-sender.constants';
+import { HIDE_SENDER_DIALOG_TITLE_ID, HIDE_SENDER_DONE_TOAST_KEY, HIDE_SENDER_MARKED_DONE_TOAST_KEY, SERVICE_VERIFIED } from './hide-sender/hide-sender.constants';
 import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from './gist-display.constants';
 import { GistDisplay } from './gist-display.type';
 import { NotesFilterMenuComponent } from './notes-filter-menu/notes-filter-menu.component';
@@ -399,7 +399,8 @@ export class NotesComponent implements OnInit {
           messageRefId: note.messageRefId,
           senderAddress: note.senderAddress,
           offersDone: noteActionsFor(note).includes(NOTE_ACTION_DONE),
-          knownService: !!note.serviceKey,
+          knownService: note.knownServiceDomain === true,
+          senderVerified: note.serviceAuthenticity === SERVICE_VERIFIED,
         }),
     });
     this.askingState.set(true);

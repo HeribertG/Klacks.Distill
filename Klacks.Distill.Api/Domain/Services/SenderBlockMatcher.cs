@@ -38,6 +38,9 @@ public static class SenderBlockMatcher
     }
 
     /// <returns>The part after the last "@" of a plausible address, or null when there is none</returns>
+    public static bool IsKnownServiceDomain(string address) =>
+        DomainOf(address.Trim()) is { } domain && ServiceDomainRule.Claimed([MailDomain.Normalize(domain)]) is not null;
+
     public static string? DomainOf(string address)
     {
         var at = address.LastIndexOf(SenderBlockLimits.AddressSeparator);

@@ -2,6 +2,7 @@
 
 using System.Text;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services;
 
 namespace Klacks.Distill.Api.Application.Resources;
 
@@ -14,6 +15,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// service mail opens the service there, while <see cref="OpenUrl"/> stays the link to the mail. <see cref="Notice"/> is the stored
 /// notice of a linked-device note (None otherwise). <see cref="FromMailbox"/> says that the note's account is a mailbox (also for
 /// a LinkedIn or Reddit notification mail, whose platform is the service): only such a note offers a sender block rule.
+/// <see cref="KnownServiceDomain"/> says that the sender's domain (or a parent domain) belongs to a recognised service, whatever the
+/// verdict: such a domain is never hidden as a whole.
 /// </summary>
 public sealed record NoteListItem(
     Guid MessageRefId,
@@ -51,6 +54,8 @@ public sealed record NoteListItem(
     string? ServiceEntryUrl = null,
     bool FromMailbox = false)
 {
+    public bool KnownServiceDomain => SenderBlockMatcher.IsKnownServiceDomain(SenderAddress);
+
     private const string MemberSeparator = ", ";
     private const string Assignment = " = ";
 
@@ -88,6 +93,7 @@ public sealed record NoteListItem(
         Append(builder, nameof(ServiceAuthenticity), ServiceAuthenticity);
         Append(builder, nameof(Notice), Notice);
         Append(builder, nameof(FromMailbox), FromMailbox);
+        Append(builder, nameof(KnownServiceDomain), KnownServiceDomain);
         return true;
     }
 

@@ -201,8 +201,8 @@ describe('NotesComponent: hide such mails', () => {
     expect(toasts.toasts()[0].actionText).toBe('Undo');
   });
 
-  it('offers no whole domain in the dialog for a note of a recognised service', async () => {
-    await open(pageOf([mailNote('a', { platform: 'LinkedIn', serviceKey: 'linkedin', serviceAuthenticity: 'Verified' })]));
+  it('offers no whole domain in the dialog for a domain of a recognised service, also without a service verdict', async () => {
+    await open(pageOf([mailNote('a', { knownServiceDomain: true, serviceKey: null })]));
 
     await openDialog();
 
@@ -210,12 +210,21 @@ describe('NotesComponent: hide such mails', () => {
     expect(inModal('#hide-sender-whole-domain')).toBeNull();
   });
 
-  it('offers the whole domain in the dialog for a plain mail note', async () => {
+  it('offers the whole domain in the dialog for a plain mail note and hints that its unverified sender might be forged', async () => {
     await open(pageOf([mailNote('a')]));
 
     await openDialog();
 
     expect(inModal('#hide-sender-whole-domain')).not.toBeNull();
+    expect(inModal('#hide-sender-unverified-hint')).not.toBeNull();
+  });
+
+  it('gives no forgery hint for a verified sender', async () => {
+    await open(pageOf([mailNote('a', { platform: 'LinkedIn', serviceKey: 'linkedin', serviceAuthenticity: 'Verified', knownServiceDomain: true })]));
+
+    await openDialog();
+
+    expect(inModal('#hide-sender-unverified-hint')).toBeNull();
   });
 
   it('makes the rule but keeps the note open when "mark this note as done" was unchecked', async () => {

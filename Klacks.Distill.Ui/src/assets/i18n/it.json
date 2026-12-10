@@ -1538,6 +1538,7 @@
   "notes.hide-sender.subject-hint": "Vuoto: tutte le mail di questo mittente. Altrimenti solo quelle il cui oggetto contiene questa parola.",
   "notes.hide-sender.subject-label": "Parola nell'oggetto (facoltativa)",
   "notes.hide-sender.title": "Non mostrare più queste mail in Distill",
+  "notes.hide-sender.unverified-hint": "Il mittente non è confermato e potrebbe essere falsificato. Una regola nasconderebbe allora anche le mail del mittente vero.",
   "notes.hide-sender.whole-domain": "Nascondi l'intero dominio",
   "notes.hide-sender.whole-domain-warning": "Così spariscono tutti gli indirizzi di {{domain}}, anche i messaggi veri e gli avvisi di sicurezza di questo servizio.",
   "notes.importance": "Importanza {{value}}",

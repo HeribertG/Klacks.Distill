@@ -9,6 +9,9 @@
     <div class="field">
       <span class="form-label" id="hide-sender-sender-label">{{ 'notes.hide-sender.sender' | translate }}</span>
       <p class="sender" id="hide-sender-sender">{{ target().senderAddress }}</p>
+      @if (!target().senderVerified) {
+        <p class="unverified-hint" id="hide-sender-unverified-hint" role="note">{{ 'notes.hide-sender.unverified-hint' | translate }}</p>
+      }
     </div>
 
     <div class="field">

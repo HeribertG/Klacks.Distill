@@ -10,7 +10,7 @@ import { HideSenderDialogComponent } from './hide-sender-dialog.component';
 import { HideSenderTarget } from './hide-sender-target.interface';
 
 const URL = '/api/sender-block-rules';
-const TARGET: HideSenderTarget = { messageRefId: 'ref-1', senderAddress: 'jobs-noreply@LinkedIn.com', offersDone: true, knownService: false };
+const TARGET: HideSenderTarget = { messageRefId: 'ref-1', senderAddress: 'jobs-noreply@LinkedIn.com', offersDone: true, knownService: false, senderVerified: true };
 const CREATED = { status: 201, statusText: 'Created' };
 const RULE = {
   id: 'r-1',
@@ -76,6 +76,18 @@ describe('HideSenderDialogComponent', () => {
       expect(textOf(el('label[for="hide-sender-subject"]'))).toBe('Word in the subject (optional)');
       expect(el<HTMLInputElement>('#hide-sender-subject').value).toBe('');
       expect(el<HTMLInputElement>('#hide-sender-subject').maxLength).toBe(100);
+    });
+
+    it('shows no forgery hint for a verified sender', async () => {
+      await open();
+
+      expect(el('#hide-sender-unverified-hint')).toBeNull();
+    });
+
+    it('says below the address that an unverified sender might be forged', async () => {
+      await open({ ...TARGET, senderVerified: false });
+
+      expect(textOf(el('#hide-sender-unverified-hint'))).toBe('The sender is not confirmed and could be forged. A rule then also hides mails of the real sender.');
     });
 
     it('offers the whole domain unchecked, with the domain beside it and no warning yet', async () => {

@@ -74,4 +74,14 @@ public class SenderBlockMatcherTests
     [Test]
     public void No_rule_holds_nothing_back() =>
         SenderBlockMatcher.FirstMatch([], SenderBlockChannel.Mail, JobsAddress, "x", ServiceAuthenticity.None).ShouldBeNull();
+
+    [Test]
+    public void A_domain_of_a_recognised_service_or_below_it_is_known_whatever_the_case()
+    {
+        SenderBlockMatcher.IsKnownServiceDomain("Jobs@LinkedIn.com").ShouldBeTrue();
+        SenderBlockMatcher.IsKnownServiceDomain("news@e.linkedin.com").ShouldBeTrue();
+        SenderBlockMatcher.IsKnownServiceDomain("anna@example.org").ShouldBeFalse();
+        SenderBlockMatcher.IsKnownServiceDomain("evil@notlinkedin.com").ShouldBeFalse();
+        SenderBlockMatcher.IsKnownServiceDomain("no-domain").ShouldBeFalse();
+    }
 }

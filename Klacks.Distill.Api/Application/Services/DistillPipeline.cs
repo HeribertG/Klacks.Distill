@@ -114,6 +114,8 @@ public sealed class DistillPipeline(
 
     private MessageProcessor? _processor;
 
+    internal bool HoldsBackSenders => blockRules is not null;
+
     private MessageProcessor Processor =>
         _processor ??= new MessageProcessor(
             accounts, messages, usage, distiller, bulkChecker, clock, settings, usageBreaker ?? new UsageRecordingBreaker(), logger,
