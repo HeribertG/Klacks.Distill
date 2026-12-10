@@ -5,7 +5,7 @@ These are the places where owners got stuck. The assistant explains them; it nev
 ## Slack
 
 1. Sign in to Slack in the browser first. Without a sign-in, api.slack.com/apps ("Your Apps") shows only an empty sign-in page.
-2. "Create New App" opens Slack's window "Create new app". Choose "Paste a manifest". The templates "AI agent" and "Starter app" and the box for a coding agent are not needed.
+2. If the app already exists (for example "Distill (nur lesen) Server" from an earlier installation), do not create a new one: open it under "Your Apps", "OAuth & Permissions", copy the "User OAuth Token" (xoxp-) and go on in Distill with "Weiter" up to "Schlüssel einfügen". Otherwise: "Create New App" opens Slack's window "Create new app". Choose "Paste a manifest". The templates "AI agent" and "Starter app" and the box for a coding agent are not needed.
 3. Click the tab "YAML", delete Slack's sample text completely and paste the "Text für Slack" from Distill's dialog. Then choose the workspace and "Create and Install".
 4. With more than one Distill (for example at home and on a server), give each app its own name: change the line "name:" after pasting, for example to "Distill Server (nur lesen)".
 5. After creating and installing, Slack may show a window for developers with steps for the "Slack CLI". Close it; nothing has to be installed. (An older Slack shows "… is ready!" with "Go to App Settings".)

@@ -2119,6 +2119,7 @@
   "slack-add.create.copy": "Copy text",
   "slack-add.create.copy-failed": "Copying did not work. The text in the field is selected: press Ctrl+C to copy it. If nothing is selected, click into the field, select everything with Ctrl+A and copy with Ctrl+C.",
   "slack-add.create.create-and-install": "Click \"Create and Install\". Slack creates the app and installs it in one go.",
+  "slack-add.create.existing": "Does the app already exist, for example from an earlier installation (such as \"Distill (nur lesen) Server\")? Then do not create a new one: open it at Slack under \"Your Apps\", click \"OAuth & Permissions\" on the left and copy the \"User OAuth Token\" (it starts with \"xoxp-\"). Then go on here with \"Next\" up to the step \"Paste the key\".",
   "slack-add.create.link": "Open \"Your Apps\" at Slack",
   "slack-add.create.load-failed": "The text for Slack could not be loaded.",
   "slack-add.create.loading": "Loading the text for Slack …",

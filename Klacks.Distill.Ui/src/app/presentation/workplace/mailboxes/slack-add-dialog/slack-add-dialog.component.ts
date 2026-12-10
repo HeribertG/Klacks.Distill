@@ -4,7 +4,8 @@
  * Dialog that connects a Slack account in four numbered steps for someone without technical knowledge: what Distill reads
  * (with the earlier messages it reads as context, that it never sends anything in Slack or marks anything there as read,
  * and everything the key of the app would technically allow),
- * creating and installing the app at Slack from the text Distill gives (copied with one button; when the clipboard is
+ * creating and installing the app at Slack from the text Distill gives (a note above says to skip creating an app that already
+ * exists, e.g. from an earlier installation, and to copy its user token instead) (copied with one button; when the clipboard is
  * missing or refuses, the text in the read-only field is selected and the dialog says to press Ctrl+C), opening its
  * settings, and pasting the key together with the processing mode, the preview switch and the switch for messages from bots
  * and apps (on by default, in both modes). Then one request creates the account, and the last screen

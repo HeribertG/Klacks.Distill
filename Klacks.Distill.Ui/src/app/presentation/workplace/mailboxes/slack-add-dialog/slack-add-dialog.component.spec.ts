@@ -184,6 +184,21 @@ describe('SlackAddDialogComponent', () => {
       expect(host.querySelectorAll('a').length).toBe(1);
     });
 
+    it('says before the steps that an app that already exists is not created again, and where its user token is', async () => {
+      await open();
+      await answerManifest();
+      await toStep(1);
+
+      const note = el('.existing-app');
+      expect(note.getAttribute('role')).toBe('note');
+      expect(textOf(note)).toContain('Then do not create a new one');
+      expect(textOf(note)).toContain('"Distill (nur lesen) Server"');
+      expect(textOf(note)).toContain('"OAuth & Permissions"');
+      expect(textOf(note)).toContain('"xoxp-"');
+      expect(textOf(note)).toContain('"Next" up to the step "Paste the key"');
+      expect(note.compareDocumentPosition(el('ol.instructions')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it("walks through Slack's current labels in short numbered steps, the text for Slack before the workspace, and names the older labels once", async () => {
       await open();
       await answerManifest();
