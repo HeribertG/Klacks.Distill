@@ -64,6 +64,13 @@ namespace Klacks.Distill.Api.Application.Services;
 /// (<see cref="SourceMessage.ReadStateAtCapture"/>), with the note's creation time as read time (read or gone) and check time, and
 /// whether it was answered then (<see cref="SourceMessage.AnsweredAtCapture"/>); a note
 /// without a message at hand, of a chat or of a linked device starts unknown.
+/// A mail of a mailbox account that one of the owner's sender block rules holds back (<see cref="SenderBlockMatcher"/>, rules read once
+/// per pass by <see cref="LoadBlockRulesAsync"/>) gets no reference, no note and no model call, right after its reference was built
+/// and before anything is stored (so it never reaches the bulk check, NotifyOnly or a model); a pending reference found again is set to
+/// checked bulk without a note (<see cref="TryHoldBackStoredAsync"/>, also used for stored bulk mail before its re-check). A reference
+/// whose verdict is Failed is never held back: its warning note always comes. Each held-back mail counts one hit on its rule; a hit that
+/// cannot be stored is logged and never fails the pass. Rules that cannot be read end the pass before any mail is read (fail closed).
+/// The mailbox is never touched.
 /// </summary>
 /// <param name="accounts">Reads a chat account's mode, preview switch and enabled flag again before each message</param>
 /// <param name="messages">Message references and notes</param>
@@ -75,6 +82,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="breaker">The process-wide tally of unstored usage and the model gate it closes</param>
 /// <param name="logger">The pipeline's logger</param>
 /// <param name="verdictProviders">The provider rows whose verdict is trusted (<see cref="TrustedVerdictProviders.All"/> when not given)</param>
+/// <param name="blockRules">The owner's sender block rules; when not given, no mail is held back</param>
 internal sealed class MessageProcessor(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
@@ -85,9 +93,12 @@ internal sealed class MessageProcessor(
     IDistillSettingsProvider settings,
     UsageRecordingBreaker breaker,
     ILogger logger,
-    IReadOnlyList<TrustedVerdictProvider>? verdictProviders = null)
+    IReadOnlyList<TrustedVerdictProvider>? verdictProviders = null,
+    ISenderBlockRuleRepository? blockRules = null)
 {
     private static readonly IReadOnlySet<string> NoExcludedIds = new HashSet<string>(StringComparer.Ordinal);
+
+    private IReadOnlyList<SenderBlockRule> _rules = [];
 
     private readonly IReadOnlyList<TrustedVerdictProvider> _verdictProviders = verdictProviders ?? TrustedVerdictProviders.All;
 
@@ -122,6 +133,12 @@ internal sealed class MessageProcessor(
         {
             var verdict = VerdictOf(account, message);
             messageRef = NewRef(account, message, await SubjectOfAsync(message, cancellationToken), readWithoutAi, verdict);
+            if (BlockingRuleOf(account, messageRef) is { } rule)
+            {
+                await RecordHitAsync(rule, cancellationToken);
+                return MessageStep.Passed;
+            }
+
             if (message.IsChatBacklog)
             {
                 await messages.AddChatBacklogRefAsync(messageRef, cancellationToken);
@@ -145,6 +162,11 @@ internal sealed class MessageProcessor(
         if (messageRef.ServiceAuthenticity == ServiceAuthenticity.Failed)
         {
             return await WarnAsync(messageRef, message, counters, cancellationToken);
+        }
+
+        if (await TryHoldBackStoredAsync(account, messageRef, counters, cancellationToken) is { } heldBack)
+        {
+            return heldBack;
         }
 
         if (readWithoutAi || RequiresNotifyOnly(account, messageRef))
@@ -246,6 +268,66 @@ internal sealed class MessageProcessor(
         account.NotifyPreviewEnabled = state.NotifyPreviewEnabled;
         account.IncludeBotMessages = state.IncludeBotMessages;
         return true;
+    }
+
+    /// <summary>
+    /// Reads the owner's sender block rules for this pass. A failure is not caught: the pass ends before any mail is read, so a
+    /// mail of a hidden sender never reaches a model because its rule could not be read (the next pass tries again).
+    /// </summary>
+    internal async Task LoadBlockRulesAsync(CancellationToken cancellationToken) =>
+        _rules = blockRules is null ? [] : await blockRules.ListAsync(cancellationToken);
+
+    /// <summary>
+    /// Holds back a stored mail reference that a sender block rule matches: it becomes checked bulk without a note and without its
+    /// Message-ID, and is flagged excluded from AI, so no model (assistant, MCP, bulk re-check) ever sees it and no note follows. A reference of a chat account or with the verdict Failed is never held
+    /// back.
+    /// </summary>
+    /// <returns>Null when no rule holds it back; otherwise the step of the message (passed, or the attempt counting when the save
+    /// failed)</returns>
+    internal async Task<MessageStep?> TryHoldBackStoredAsync(
+        SourceAccount account, MessageRef messageRef, PipelineCounters counters, CancellationToken cancellationToken)
+    {
+        if (BlockingRuleOf(account, messageRef) is not { } rule)
+        {
+            return null;
+        }
+
+        messageRef.State = ProcessingState.Bulk;
+        messageRef.BulkPreChecked = true;
+        messageRef.BulkPromoted = false;
+        messageRef.ExcludedFromAi = true;
+        MessageIdRetention.ForgetWhenNoNoteCanFollow(messageRef);
+        if (!await TrySaveStateAsync(messageRef, null, cancellationToken))
+        {
+            return await FailedAttemptStepAsync(messageRef, counters, cancellationToken);
+        }
+
+        await RecordHitAsync(rule, cancellationToken);
+        return MessageStep.Passed;
+    }
+
+    private SenderBlockRule? BlockingRuleOf(SourceAccount account, MessageRef messageRef) =>
+        SourceAccountKinds.IsMailbox(account)
+            ? SenderBlockMatcher.FirstMatch(
+                _rules, SenderBlockChannel.Mail, messageRef.SenderAddress, messageRef.Subject, messageRef.ServiceAuthenticity)
+            : null;
+
+    private async Task RecordHitAsync(SenderBlockRule rule, CancellationToken cancellationToken)
+    {
+        if (blockRules is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await blockRules.RecordHitAsync(rule.Id, clock.UtcNow, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                "The hit of sender block rule {RuleId} could not be counted ({ExceptionType})", rule.Id, exception.GetType().Name);
+        }
     }
 
     internal static bool RequiresNotifyOnly(SourceAccount account, MessageRef messageRef) =>

@@ -1,0 +1,10 @@
+@use "../../page";
+
+:host {
+  display: block;
+  flex: none;
+}
+
+.icon-command {
+  @include page.icon-command;
+}

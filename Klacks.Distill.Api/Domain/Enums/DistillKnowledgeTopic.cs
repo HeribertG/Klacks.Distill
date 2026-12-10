@@ -49,4 +49,5 @@ public enum DistillKnowledgeTopic
     CompanyServer,
     MailAnsweredAndRecheck,
     SpeechNameListAndCorrection,
+    SenderBlockRules,
 }

@@ -86,6 +86,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// singleton in the application; when not given, one that lives as long as this pipeline instance)</param>
 /// <param name="verdictProviders">The provider rows whose verdict is trusted; the shipped table (<see cref="TrustedVerdictProviders.All"/>) when not given. Tests pass their own rows.</param>
 /// <param name="readStates">Lists the mail notes to check and stores the read state the mailbox reports; when not given (tests of other things) no read state is asked or stored</param>
+/// <param name="blockRules">The owner's sender block rules, read once per pass; a held-back mail gets no note and no model call, also
+/// a stored bulk mail before its re-check (<see cref="MessageProcessor.TryHoldBackStoredAsync"/>). Rules that cannot be read end the pass
+/// before any account is read. When not given, nothing is held back.</param>
 public sealed class DistillPipeline(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
@@ -103,7 +106,8 @@ public sealed class DistillPipeline(
     TimeProvider? timeProvider = null,
     UsageRecordingBreaker? usageBreaker = null,
     IReadOnlyList<TrustedVerdictProvider>? verdictProviders = null,
-    IMailReadStateRepository? readStates = null) : IDistillPipeline
+    IMailReadStateRepository? readStates = null,
+    ISenderBlockRuleRepository? blockRules = null) : IDistillPipeline
 {
     private const int MailFirst = 0;
     private const int OthersAfterMail = 1;
@@ -113,7 +117,7 @@ public sealed class DistillPipeline(
     private MessageProcessor Processor =>
         _processor ??= new MessageProcessor(
             accounts, messages, usage, distiller, bulkChecker, clock, settings, usageBreaker ?? new UsageRecordingBreaker(), logger,
-            verdictProviders);
+            verdictProviders, blockRules);
 
     private ChatAccountPass? _chatPass;
 
@@ -135,6 +139,7 @@ public sealed class DistillPipeline(
         var counters = new PipelineCounters();
         var llm = await llmFactory.ResolveDefaultAsync(cancellationToken);
         await Processor.ProbeUsageAsync(counters, cancellationToken);
+        await Processor.LoadBlockRulesAsync(cancellationToken);
         var readAccounts = new List<(SourceAccount Account, long UidValidity)>();
 
         var enabled = await accounts.ListEnabledAsync(cancellationToken);
@@ -399,6 +404,11 @@ public sealed class DistillPipeline(
             cancellationToken);
         foreach (var messageRef in candidates)
         {
+            if (await Processor.TryHoldBackStoredAsync(account, messageRef, counters, cancellationToken) is not null)
+            {
+                continue;
+            }
+
             if (!ExternalMessageId.TryParse(messageRef.ExternalId, out var storedUidValidity, out var uid) || storedUidValidity != uidValidity)
             {
                 await MarkGoneAsync(messageRef, counters, cancellationToken);

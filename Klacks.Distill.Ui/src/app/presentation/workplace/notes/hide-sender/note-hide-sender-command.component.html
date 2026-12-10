@@ -1,0 +1,10 @@
+<button
+  appIconCommand
+  type="button"
+  class="hide-sender"
+  [label]="'notes.hide-sender.command' | translate"
+  [attr.aria-disabled]="busy() ? true : null"
+  (click)="choose()"
+>
+  <fa-icon [icon]="icon" aria-hidden="true" />
+</button>

@@ -31,7 +31,10 @@
  * The state of a note has three tabs above the list (Open, Done, All; Done also holds the notes Distill took out of Open itself,
  * marked "read" or "moved"), with their counts (NoteStateTabsComponent; the
  * tab lives in the address as "state" and is not a filter, so "reset filters" keeps it), a reason badge among the badges of
- * the header and the state commands as icons in the top right of the header (NoteStateActionsComponent). "Erledigt" hides
+ * the header and the state commands as icons in the top right of the header (NoteStateActionsComponent); before them
+ * a mail note with a genuine sender address offers "Solche nicht mehr in Distill" (NoteHideSenderCommandComponent); the page opens its dialog
+ * (HideSenderDialogComponent) with its own injector, so a recheck that takes the card away does not close it, and marks the note
+ * done on the same way as "Erledigt" when the dialog asks for it (its undo toast then names both, so one message shows). "Erledigt" hides
  * the card at once, moves the focus to the next card (else the previous one, else the page title) and offers "Rückgängig"
  * for 8 seconds (the undo only clears "done" and restores the exact earlier state without a confirmation toast, an explicit "reopen" also keeps a note read
  * or moved in its source open); only the newest undo stays. An action that leaves the card in its tab gives the focus to that card.
@@ -111,9 +114,10 @@ import {
   sameNoteFilter,
 } from '../../../domain/helpers/note-filter-query.helper';
 import { noteActionForKey } from '../../../domain/helpers/note-key-action.helper';
-import { leavesStateTab } from '../../../domain/helpers/note-state-action.helper';
+import { leavesStateTab, noteActionsFor } from '../../../domain/helpers/note-state-action.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
 import { hasOpenControl } from '../../../domain/helpers/note-open-link.helper';
+import { offersHideSender } from '../../../domain/helpers/sender-block-offer.helper';
 import { BulkDoneTarget } from '../../../domain/models/notes/bulk-done-target.interface';
 import { DeadlineState } from '../../../domain/models/notes/deadline-state.type';
 import { NoteAction } from '../../../domain/models/notes/note-action.type';
@@ -138,6 +142,10 @@ import { HeaderSlotService } from '../../surface/header/header-slot.service';
 import { Toast } from '../../toast/toast.interface';
 import { ToastService } from '../../toast/toast.service';
 import { DEADLINE_KEYS } from './deadline-keys.constants';
+import { HideSenderResult } from './hide-sender/hide-sender-result.interface';
+import { HideSenderDialogComponent } from './hide-sender/hide-sender-dialog.component';
+import { NoteHideSenderCommandComponent } from './hide-sender/note-hide-sender-command.component';
+import { HIDE_SENDER_DIALOG_TITLE_ID, HIDE_SENDER_DONE_TOAST_KEY, HIDE_SENDER_MARKED_DONE_TOAST_KEY } from './hide-sender/hide-sender.constants';
 import { FALLBACK_GIST_DISPLAY, GIST_DISPLAYS, OTHER_CONTENT_LABEL_KEY } from './gist-display.constants';
 import { GistDisplay } from './gist-display.type';
 import { NotesFilterMenuComponent } from './notes-filter-menu/notes-filter-menu.component';
@@ -201,6 +209,7 @@ const cardIdOf = (messageRefId: string): string => `${CARD_ID_PREFIX}${messageRe
     NoteOpenButtonComponent,
     NoteStateTabsComponent,
     NoteStateActionsComponent,
+    NoteHideSenderCommandComponent,
     IconDoubleCheckComponent,
     NoteCardFocusDirective,
   ],
@@ -376,6 +385,34 @@ export class NotesComponent implements OnInit {
     return `${TOPIC_ID_PREFIX}${note.messageRefId}`;
   }
 
+  protected offersHideSender(note: NoteListItem): boolean {
+    return offersHideSender(note);
+  }
+
+  protected askHideSender(note: NoteListItem): void {
+    if (this.askingState()) return;
+    const dialog = openGuardedDialog(this.modal, HideSenderDialogComponent, {
+      injector: this.injector,
+      titleId: HIDE_SENDER_DIALOG_TITLE_ID,
+      configure: (hide) =>
+        hide.configure({
+          messageRefId: note.messageRefId,
+          senderAddress: note.senderAddress,
+          offersDone: noteActionsFor(note).includes(NOTE_ACTION_DONE),
+          knownService: !!note.serviceKey,
+        }),
+    });
+    this.askingState.set(true);
+    dialog.result.then(
+      (result: HideSenderResult) => {
+        this.askingState.set(false);
+        if (result.markDone) this.act(note, NOTE_ACTION_DONE, false, HIDE_SENDER_MARKED_DONE_TOAST_KEY);
+        else this.toast.showSuccess(this.translate.instant(HIDE_SENDER_DONE_TOAST_KEY));
+      },
+      () => this.askingState.set(false),
+    );
+  }
+
   protected reasonKey(note: NoteListItem): string | null {
     return noteStateReasonKey(note);
   }
@@ -397,11 +434,11 @@ export class NotesComponent implements OnInit {
     openGuardedDialog(this.modal, NoteShortcutsDialogComponent, { injector: this.injector, titleId: NOTE_SHORTCUTS_DIALOG_TITLE_ID });
   }
 
-  protected act(note: NoteListItem, action: NoteAction, undo = false): void {
+  protected act(note: NoteListItem, action: NoteAction, undo = false, doneKey = DONE_TOAST_KEY): void {
     if (this.notes.busy().has(note.messageRefId)) return;
     const leaves = !undo && leavesStateTab(noteStateQuery(this.notes.filter()), action);
     const focusTarget = leaves ? this.neighbourOf(note) : note.messageRefId;
-    this.notes.act(note, action, undo).subscribe((result) => this.afterAct(note, action, result, undo));
+    this.notes.act(note, action, undo).subscribe((result) => this.afterAct(note, action, result, undo, doneKey));
     this.focusAfterRender(focusTarget);
   }
 
@@ -421,7 +458,7 @@ export class NotesComponent implements OnInit {
     );
   }
 
-  private afterAct(note: NoteListItem, action: NoteAction, result: NoteActionResult, undo: boolean): void {
+  private afterAct(note: NoteListItem, action: NoteAction, result: NoteActionResult, undo: boolean, doneKey: string): void {
     if (this.destroyed) return;
     if (result.kind === 'gone') {
       this.toast.showError(this.translate.instant(GONE_TOAST_KEY));
@@ -432,7 +469,7 @@ export class NotesComponent implements OnInit {
       return;
     }
     if (action === NOTE_ACTION_DONE) {
-      this.showUndoToast(() => this.act(note, NOTE_ACTION_REOPEN, true));
+      this.showUndoToast(() => this.act(note, NOTE_ACTION_REOPEN, true), doneKey);
       return;
     }
     if (undo) return;
@@ -444,9 +481,9 @@ export class NotesComponent implements OnInit {
     return action === NOTE_ACTION_KEEP_OPEN ? KEPT_OPEN_TOAST_KEY : RELEASED_TOAST_KEY;
   }
 
-  private showUndoToast(undo: () => void): void {
+  private showUndoToast(undo: () => void, doneKey: string): void {
     this.toast.remove(this.actionToast ?? undefined);
-    this.actionToast = this.toast.showAction(this.translate.instant(DONE_TOAST_KEY), this.translate.instant(UNDO_ACTION_KEY), undo, UNDO_TOAST_DELAY_MS);
+    this.actionToast = this.toast.showAction(this.translate.instant(doneKey), this.translate.instant(UNDO_ACTION_KEY), undo, UNDO_TOAST_DELAY_MS);
   }
 
   protected confirmMarkAllShown(): void {

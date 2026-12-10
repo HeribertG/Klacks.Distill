@@ -107,6 +107,13 @@
                       </time>
                     </div>
                   </div>
+                  @if (offersHideSender(note)) {
+                    <app-note-hide-sender-command
+                      class="note-hide-sender"
+                      [busy]="notes.busy().has(note.messageRefId)"
+                      (requested)="askHideSender(note)"
+                    />
+                  }
                   <app-note-state-actions
                     class="note-commands"
                     [note]="note"

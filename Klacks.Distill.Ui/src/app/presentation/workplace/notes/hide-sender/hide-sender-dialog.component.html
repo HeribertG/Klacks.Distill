@@ -1,0 +1,90 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" id="hide-sender-title">{{ 'notes.hide-sender.title' | translate }}</h2>
+</div>
+
+<div class="modal-body">
+  <form id="hide-sender-form" (submit)="submit($event)" novalidate>
+    <p class="intro" id="hide-sender-intro">{{ 'notes.hide-sender.intro' | translate }}</p>
+
+    <div class="field">
+      <span class="form-label" id="hide-sender-sender-label">{{ 'notes.hide-sender.sender' | translate }}</span>
+      <p class="sender" id="hide-sender-sender">{{ target().senderAddress }}</p>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="hide-sender-subject">{{ 'notes.hide-sender.subject-label' | translate }}</label>
+      <input
+        #subjectInput
+        id="hide-sender-subject"
+        ngbAutofocus
+        class="form-control"
+        type="text"
+        name="hide-sender-subject"
+        autocomplete="off"
+        [value]="subjectPhrase()"
+        [disabled]="busy()"
+        [maxLength]="subjectMaxLength"
+        [attr.aria-invalid]="subjectErrorKey() !== null ? 'true' : null"
+        aria-describedby="hide-sender-subject-hint hide-sender-subject-error"
+        (input)="setSubjectPhrase(subjectInput.value)"
+      />
+      <small class="hint" id="hide-sender-subject-hint">{{ 'notes.hide-sender.subject-hint' | translate }}</small>
+      <div class="field-error" id="hide-sender-subject-error" role="alert" aria-live="assertive">
+        @if (subjectErrorKey(); as key) {
+          <p class="error-text">{{ key | translate }}</p>
+        }
+      </div>
+    </div>
+
+    @if (domain(); as shownDomain) {
+      <div class="form-check">
+        <input
+          #domainInput
+          class="form-check-input"
+          type="checkbox"
+          id="hide-sender-whole-domain"
+          name="hide-sender-whole-domain"
+          [checked]="wholeDomain()"
+          [disabled]="busy()"
+          (change)="setWholeDomain(domainInput.checked)"
+        />
+        <label class="form-check-label" for="hide-sender-whole-domain">
+          {{ 'notes.hide-sender.whole-domain' | translate }}
+          <span class="domain" id="hide-sender-domain">({{ shownDomain }})</span>
+        </label>
+      </div>
+      @if (wholeDomain()) {
+        <p class="domain-warning" id="hide-sender-domain-warning" role="note">{{ 'notes.hide-sender.whole-domain-warning' | translate: domainParams() }}</p>
+      }
+    }
+
+    @if (target().offersDone) {
+      <div class="form-check">
+        <input
+          #doneInput
+          class="form-check-input"
+          type="checkbox"
+          id="hide-sender-mark-done"
+          name="hide-sender-mark-done"
+          [checked]="markDone()"
+          [disabled]="busy()"
+          (change)="markDone.set(doneInput.checked)"
+        />
+        <label class="form-check-label" for="hide-sender-mark-done">{{ 'notes.hide-sender.mark-done' | translate }}</label>
+      </div>
+    }
+  </form>
+
+  <div class="field-error" id="hide-sender-error" role="alert" aria-live="assertive">
+    @if (errorKey(); as key) {
+      <p class="error-text">{{ key | translate }}</p>
+    }
+  </div>
+</div>
+
+<div class="modal-footer">
+  <button type="button" class="btn cancel-btn" id="hide-sender-cancel" [disabled]="busy()" (click)="cancel()">{{ 'common.cancel' | translate }}</button>
+  <button type="submit" form="hide-sender-form" class="btn save-btn" id="hide-sender-confirm" [disabled]="busy()" [attr.aria-busy]="busy()">
+    {{ 'notes.hide-sender.confirm' | translate }}
+  </button>
+</div>

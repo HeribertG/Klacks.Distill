@@ -29,6 +29,7 @@ const SPEECH_VOICE = '/api/speech/voice';
 const SPEECH_GLOSSARY = '/api/speech/glossary';
 const NOTIFICATION_SETTINGS = '/api/owner-notifications/settings';
 const MICROSOFT_SETTINGS = '/api/microsoft-sign-in/settings';
+const SENDER_BLOCK_RULES = '/api/sender-block-rules';
 const SETTINGS_URL = '/settings';
 
 describe('SettingsComponent', () => {
@@ -57,6 +58,7 @@ describe('SettingsComponent', () => {
     http.expectOne(SPEECH_GLOSSARY).flush({ builtIn: [], own: [] });
     http.expectOne(NOTIFICATION_SETTINGS).flush(ownerNotificationSettingsOf());
     http.expectOne(MICROSOFT_SETTINGS).flush({ ready: true, ownClientId: null });
+    http.expectOne(SENDER_BLOCK_RULES).flush([]);
     answerMcpReads(http);
     answerVaultReads(http);
   };
@@ -230,6 +232,15 @@ describe('SettingsComponent', () => {
     expect(cards.every((card) => card.classList.contains('container-setting-small'))).toBe(true);
     expect(textOf(cards[1].querySelector('h3'))).toBe('Name list');
     expect(textOf(cards[3].querySelector('h3'))).toBe('Microphone & speech recognition test');
+  });
+
+  it('shows the hidden senders after the accounts card in the accounts section, in the width of a small card', async () => {
+    await open();
+
+    const cards = Array.from(body('settings-section-accounts').querySelectorAll('.container-profilline > *'));
+    expect(cards.map((card) => card.tagName.toLowerCase())).toEqual(['app-accounts-card', 'app-sender-block-card']);
+    expect(cards[1].classList.contains('container-setting-small')).toBe(true);
+    expect(textOf(cards[1].querySelector('h3'))).toBe('Hidden senders');
   });
 
   it('gives the accounts card the anchor "accounts" and does not scroll without the fragment', async () => {

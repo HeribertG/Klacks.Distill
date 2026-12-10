@@ -338,6 +338,7 @@ builder.Services.AddScoped<IPollingScheduleProvider, PollingScheduleProvider>();
 builder.Services.AddScoped<IProfilePictureRepository, ProfilePictureRepository>();
 builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>();
 builder.Services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository>();
+builder.Services.AddScoped<ISenderBlockRuleRepository, SenderBlockRuleRepository>();
 builder.Services.AddScoped<ISpeechGlossaryNameSource, SpeechGlossaryNameSource>();
 builder.Services.AddScoped<ISpeechAiCorrector, SpeechAiCorrector>();
 builder.Services.AddScoped<ISpeechTranscriptRefiner, SpeechTranscriptRefiner>();

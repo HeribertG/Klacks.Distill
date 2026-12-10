@@ -12,7 +12,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// (null for an ordinary mail); a client shows the service as a label only for Verified and shows the warning for Failed.
 /// <see cref="ServiceEntryUrl"/> is the fixed https entry page of the service, given only for Verified (like the name): a verified
 /// service mail opens the service there, while <see cref="OpenUrl"/> stays the link to the mail. <see cref="Notice"/> is the stored
-/// notice of a linked-device note (None otherwise).
+/// notice of a linked-device note (None otherwise). <see cref="FromMailbox"/> says that the note's account is a mailbox (also for
+/// a LinkedIn or Reddit notification mail, whose platform is the service): only such a note offers a sender block rule.
 /// </summary>
 public sealed record NoteListItem(
     Guid MessageRefId,
@@ -47,7 +48,8 @@ public sealed record NoteListItem(
     string? ServiceName = null,
     ServiceAuthenticity? ServiceAuthenticity = null,
     NoteNotice Notice = NoteNotice.None,
-    string? ServiceEntryUrl = null)
+    string? ServiceEntryUrl = null,
+    bool FromMailbox = false)
 {
     private const string MemberSeparator = ", ";
     private const string Assignment = " = ";
@@ -85,6 +87,7 @@ public sealed record NoteListItem(
         Append(builder, nameof(ServiceName), ServiceName);
         Append(builder, nameof(ServiceAuthenticity), ServiceAuthenticity);
         Append(builder, nameof(Notice), Notice);
+        Append(builder, nameof(FromMailbox), FromMailbox);
         return true;
     }
 

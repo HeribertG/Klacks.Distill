@@ -1,0 +1,47 @@
+@use "../../../../../assets/standard-styles/standard-modal.scss";
+
+.intro {
+  margin: 0 0 12px;
+}
+
+.field {
+  margin-bottom: 12px;
+}
+
+.sender {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--colorLabel);
+}
+
+.form-check {
+  margin-bottom: 8px;
+}
+
+.domain {
+  color: var(--colorLabel);
+  overflow-wrap: anywhere;
+}
+
+.domain-warning {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--bs-warning);
+  color: var(--colorHeadline);
+}
+
+.field-error {
+  min-height: 1.5em;
+  margin-top: 4px;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}

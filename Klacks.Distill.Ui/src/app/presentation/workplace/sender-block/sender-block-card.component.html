@@ -1,0 +1,137 @@
+<section class="card" aria-labelledby="sender-block-title">
+  <div class="card-head">
+    <h3 class="container-header" id="sender-block-title">{{ 'settings.sender-block.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <app-explanation
+      explanationId="sender-block-intro"
+      [title]="'settings.sender-block.intro-title' | translate"
+      [text]="'settings.sender-block.intro' | translate"
+    />
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.loading() && page.rules() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="sender-block-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button appIconCommand type="button" id="sender-block-reload" [label]="'settings.sender-block.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.rules(); as rules) {
+      @if (rules.length === 0) {
+        <p class="empty" id="sender-block-empty">{{ 'settings.sender-block.empty' | translate }}</p>
+      } @else {
+        <ul class="rule-list" id="sender-block-list" aria-labelledby="sender-block-title">
+          @for (rule of rules; track rule.id) {
+            <li class="rule-row">
+              @if (editingId() === rule.id) {
+                <div class="editor" id="sender-block-editor" role="group" [attr.aria-label]="'settings.sender-block.edit' | translate: { sender: rule.sender }">
+                  <strong class="rule-sender">{{ rule.sender }}</strong>
+                  <div class="field">
+                    <label class="form-label" for="sender-block-subject">{{ 'settings.sender-block.subject-label' | translate }}</label>
+                    <input
+                      #subjectInput
+                      class="form-control"
+                      type="text"
+                      id="sender-block-subject"
+                      name="sender-block-subject"
+                      autocomplete="off"
+                      [maxLength]="subjectMaxLength"
+                      [value]="draftSubject()"
+                      [disabled]="busy()"
+                      [attr.aria-invalid]="subjectErrorKey() !== null ? 'true' : null"
+                      aria-describedby="sender-block-subject-hint sender-block-subject-error"
+                      (input)="draftSubject.set(subjectInput.value)"
+                      (keydown.enter)="save()"
+                      (keydown.escape)="cancel()"
+                    />
+                    <div class="form-text" id="sender-block-subject-hint">{{ 'settings.sender-block.subject-hint' | translate }}</div>
+                    <div class="field-error" id="sender-block-subject-error" role="alert" aria-live="assertive">
+                      @if (subjectErrorKey(); as key) {
+                        <p class="error-text">{{ key | translate }}</p>
+                      }
+                    </div>
+                  </div>
+                  <div class="editor-commands">
+                    <button
+                      appIconCommand
+                      type="button"
+                      id="sender-block-save"
+                      tone="attention"
+                      [label]="'settings.sender-block.save' | translate"
+                      [disabled]="busy()"
+                      [attr.aria-busy]="busy()"
+                      (click)="save()"
+                    >
+                      <fa-icon [icon]="icons.save" aria-hidden="true" />
+                    </button>
+                    <button appIconCommand type="button" id="sender-block-cancel" [label]="'settings.sender-block.cancel' | translate" [disabled]="busy()" (click)="cancel()">
+                      <fa-icon [icon]="icons.cancel" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <div class="rule-text">
+                  <div class="rule-line">
+                    <strong class="rule-sender">{{ rule.sender }}</strong>
+                    @if (isDomain(rule)) {
+                      <span class="rule-scope">{{ 'settings.sender-block.whole-domain' | translate }}</span>
+                    }
+                  </div>
+                  @if (rule.subjectPhrase) {
+                    <div class="rule-subject">{{ 'settings.sender-block.subject' | translate: { phrase: rule.subjectPhrase } }}</div>
+                  }
+                  <div class="rule-hits">
+                    @if (hasHits(rule)) {
+                      {{ 'settings.sender-block.hits' | translate: { count: rule.hitCount, date: (rule.lastHitUtc | timestamp: language()) } }}
+                    } @else {
+                      {{ 'settings.sender-block.never' | translate }}
+                    }
+                  </div>
+                </div>
+                <div class="rule-commands">
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="rule-edit"
+                    [label]="'settings.sender-block.edit' | translate: { sender: rule.sender }"
+                    [disabled]="busy()"
+                    (click)="startEdit(rule)"
+                  >
+                    <fa-icon [icon]="icons.edit" aria-hidden="true" />
+                  </button>
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="rule-remove"
+                    tone="danger"
+                    [label]="'settings.sender-block.delete' | translate: { sender: rule.sender }"
+                    [disabled]="busy()"
+                    (click)="remove(rule)"
+                  >
+                    <fa-icon [icon]="icons.remove" aria-hidden="true" />
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    <div class="field-error" id="sender-block-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>

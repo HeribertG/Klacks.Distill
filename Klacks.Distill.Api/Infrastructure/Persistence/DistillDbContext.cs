@@ -56,6 +56,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<SpeechGlossaryEntry> SpeechGlossaryEntries => Set<SpeechGlossaryEntry>();
 
+    public DbSet<SenderBlockRule> SenderBlockRules => Set<SenderBlockRule>();
+
     public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
 
     public DbSet<AssistantActionLogEntry> AssistantActionLog => Set<AssistantActionLogEntry>();
@@ -365,6 +367,12 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
         {
             entity.ToTable("speech_glossary_entry");
             entity.Property(entry => entry.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<SenderBlockRule>(entity =>
+        {
+            entity.ToTable("sender_block_rule");
+            entity.Property(rule => rule.Id).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<OwnerNotificationSetting>(entity =>

@@ -1072,6 +1072,38 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_sender_block_nugget_names_the_icon_the_card_the_default_of_one_address_and_that_forged_mail_always_shows()
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var text = _knowledge.Read(DistillKnowledgeTopic.SenderBlockRules);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.SenderBlockRules).ShouldBe("sender_block_rules");
+        foreach (var label in new[]
+                 {
+                     "Solche nicht mehr in Distill", "Ausgeblendete Absender", "Wort im Betreff (freiwillig)", "Ganze Domain ausblenden",
+                     "Diese Notiz als erledigt markieren",
+                 })
+        {
+            text.ShouldContain($"\"{label}\"");
+            german.RootElement.EnumerateObject().Select(property => property.Value.GetString()).ShouldContain(label);
+        }
+
+        text.ShouldContain("Distill never writes to the mailbox");
+        text.ShouldContain("By default only the one exact address is hidden");
+        text.ShouldContain("never goes to the AI, so it costs no tokens");
+        text.ShouldContain("before any model call");
+        text.ShouldContain("Notes that already exist stay");
+        text.ShouldContain("the fraud warning note always appears");
+        text.ShouldContain("security alerts (Telegram) are not mail");
+        text.ShouldContain("does not bring back mails it hid earlier");
+        text.ShouldContain("needs a normal sign-in");
+        text.ShouldContain("The assistant cannot make, change or delete a rule");
+        text.ShouldContain("messengers are not covered yet");
+        _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain("sender_block_rules");
+        _knowledge.Read(DistillKnowledgeTopic.WhatGoesToTheModel).ShouldContain("sender_block_rules");
+    }
+
+    [Test]
     public void The_notes_nugget_says_the_filters_stay_across_pages_but_not_across_a_reload()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.NotesAndStates);

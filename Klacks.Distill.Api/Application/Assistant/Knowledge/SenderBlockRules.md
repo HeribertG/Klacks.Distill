@@ -1,0 +1,11 @@
+# Hidden senders (sender block rules)
+
+The owner can tell Distill to stop showing mail of a sender, for example the daily job offers of LinkedIn, while the mail itself stays in the mailbox. Distill never writes to the mailbox: nothing is moved, deleted or marked read there.
+
+How a rule is made: on a mail note, the icon "Solche nicht mehr in Distill" opens a small dialog. It shows the sender address of that note. Optional: "Wort im Betreff (freiwillig)", a word or phrase; then only mails of that sender whose subject contains it are hidden (letter case ignored). Optional and with a warning: "Ganze Domain ausblenden", which hides every address of that domain (only that domain, not its sub-domains); not offered for a recognised service such as LinkedIn or GitHub, only its one address. By default only the one exact address is hidden, because a service like LinkedIn also sends real messages of contacts and security notices from other addresses. The dialog can also mark the note done ("Diese Notiz als erledigt markieren"). The icon is offered only on notes of a mailbox, not on chat notes and not on a warning of a forged sender.
+
+What a rule does: from the next fetch on, a matching mail gets no note and never goes to the AI, so it costs no tokens. It is checked before any model call, also for bulk mail that waits for its re-check (such a mail stays in the bulk list, marked checked, and the assistant no longer sees it). Notes that already exist stay; they are not removed and the assistant can still read them. A mail whose sender was judged forged is never hidden: the fraud warning note always appears, whatever the rules say. Distill's own security alerts (Telegram) are not mail and are never affected.
+
+Where the rules are: settings, card "Ausgeblendete Absender". Each rule shows the address or the domain, the subject word, how many mails it hid and when it last hid one. The pen icon changes the subject word, the trash icon deletes the rule. Deleting a rule does not bring back mails it hid earlier; they are still in the mailbox. At most 200 rules. Making, changing or deleting a rule needs a normal sign-in; a session signed in with a recovery code cannot hide mail.
+
+The assistant cannot make, change or delete a rule and cannot read the list; it can only explain them. Rules apply to mail only; messengers are not covered yet.

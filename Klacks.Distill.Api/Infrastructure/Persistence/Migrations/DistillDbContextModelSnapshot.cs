@@ -1467,6 +1467,49 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SenderBlockRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<int>("HitCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("hit_count");
+
+                    b.Property<DateTime?>("LastHitUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_hit_utc");
+
+                    b.Property<int>("Scope")
+                        .HasColumnType("integer")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("Sender")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("sender");
+
+                    b.Property<string>("SubjectPhrase")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("subject_phrase");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sender_block_rule");
+
+                    b.ToTable("sender_block_rule", (string)null);
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SetupFallbackUse", b =>
                 {
                     b.Property<long>("Id")

@@ -126,6 +126,15 @@ $bulk-reserve-gap: 8px;
   margin-block-start: -4px;
 }
 
+.note-hide-sender {
+  margin-inline-start: auto;
+  margin-block-start: -4px;
+}
+
+.note-hide-sender + .note-commands {
+  margin-inline-start: 0;
+}
+
 .note-title {
   margin: 0;
   font-size: $note-title-size;

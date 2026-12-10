@@ -131,7 +131,10 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
                     row.Note.GistKind, row.Message.ChatContext, row.Note.WithoutAi, null, row.Message.SenderIsBot,
                     NoteState.Open, null, row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Note.SourceReadUtc,
                     null, null, row.Message.ServiceKey, null,
-                    row.Message.ServiceKey == null ? null : (ServiceAuthenticity?)row.Message.ServiceAuthenticity, row.Note.Notice),
+                    row.Message.ServiceKey == null ? null : (ServiceAuthenticity?)row.Message.ServiceAuthenticity, row.Note.Notice,
+                    null,
+                    row.Account.Kind == SourceKind.Imap
+                    && (row.Account.AuthKind == SourceAuthKind.Password || row.Account.AuthKind == SourceAuthKind.MicrosoftOAuth)),
                 Facts = new NoteStateFacts(
                     row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Account.StepBackWhenRead,
                     row.Note.ExpectedAction, row.Note.Deadline, row.Note.SourceAnswered, row.Account.StepBackWhenAnswered),
