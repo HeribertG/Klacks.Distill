@@ -7,7 +7,8 @@ Focus: a click on a card (not on its buttons or links) or the Tab key chooses a 
 Keys on the chosen card:
 - Arrow left and right: the previous or the next note in reading order. Arrow up and down: the note above or below in the grid of cards.
 - Home and End ("Pos1" and "Ende" on a German keyboard): the first or the last note of the page.
-- Enter: opens the note like its open icon (the link of the message, or the mail in Outlook). Opened this way, a link of the channel vault opens as an ordinary link: the browser extension of the vault only reacts to a real click.
+- Enter twice: the first Enter moves the focus to the open icon of the note (the link of the message, the mail in Outlook, or the setup of Outlook), which then shows its focus frame; the second Enter opens the note like a click on that icon. This way a link of the channel vault also signs in: the browser extension of the vault only reacts to a real click, and the second Enter is one. Holding Enter down never opens a note. A card without an open icon ignores Enter.
+- Esc on the open icon or another button of a card: back to the card. From the icon, the arrow keys go on to the other cards as usual.
 - E: marks the note done ("Erledigt"), with the usual "Rückgängig" for 8 seconds.
 - R: back to "Open": reopens a done note, and keeps a read, moved or deleted note open. On an open note R does nothing.
 - P: keeps the note open, or stops keeping it open (the pin icon).

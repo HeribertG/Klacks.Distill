@@ -213,6 +213,12 @@ describe('VaultSettingsCardComponent', () => {
       expect(textOf(field('vault-status'))).toBe('Vault set up, 3 logins stored.');
     });
 
+    it('says one login in the singular', async () => {
+      await create(vaultOverviewOf({ entryCount: 1 }));
+
+      expect(textOf(field('vault-status'))).toBe('Vault set up, 1 login stored.');
+    });
+
     it('lists name, when it was paired and when it was last used, with a disconnect icon for an active browser', async () => {
       await create(vaultOverviewOf({ devices: [ACTIVE_DEVICE] }));
 

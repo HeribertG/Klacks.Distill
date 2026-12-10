@@ -88,6 +88,9 @@
 
 <div class="modal-footer">
   @if (showsPrompt()) {
+    @if (unverified()) {
+      <button type="button" class="btn normal-btn" id="device-code-test-now" [disabled]="declining()" (click)="testNow()">{{ 'device-code.test-now' | translate }}</button>
+    }
     <button type="button" class="btn cancel-btn" id="device-code-later" [disabled]="declining()" (click)="later()">
       {{ 'device-code.open-links.later' | translate }}
     </button>

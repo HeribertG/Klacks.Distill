@@ -36,7 +36,9 @@
  * for 8 seconds (the undo only clears "done" and restores the exact earlier state without a confirmation toast, an explicit "reopen" also keeps a note read
  * or moved in its source open); only the newest undo stays. An action that leaves the card in its tab gives the focus to that card.
  * The card list is one Tab stop with an active card and is operated by keyboard (NoteCardFocusDirective): the arrow keys, Home and
- * End move between the cards; Enter opens the note like its open command (NoteOpenButtonComponent.activate); E is "Erledigt", R
+ * End move between the cards; Enter on a card moves the focus to its open command (NoteOpenButtonComponent.focusControl), and a second Enter is
+ * the browser's own activation of that link or button (a trusted click, which the vault extension needs); Esc on a command
+ * of a card gives the focus back to the card; E is "Erledigt", R
  * brings a done or read/moved note back to Open and P keeps a note open or stops it (noteActionForKey: only what the card's own
  * commands offer, never while typing in a field, while composing, on a repeated key or with Ctrl, Alt or Meta). "?" anywhere on
  * the page, outside a field and while no dialog is open, shows the shortcuts (NoteShortcutsDialogComponent).
@@ -382,7 +384,7 @@ export class NotesComponent implements OnInit {
     if (command === NOTE_OPEN_COMMAND) {
       this.openButtons()
         .find((button) => button.note().messageRefId === note.messageRefId)
-        ?.activate();
+        ?.focusControl();
       return;
     }
     const action = noteActionForKey(note, command);

@@ -73,7 +73,7 @@
     @if (page.overview(); as overview) {
       <p class="status" id="vault-status">
         @if (overview.initialized) {
-          {{ 'vault.status.ready' | translate: { count: overview.entryCount } }}
+          {{ readyKey() | translate: { count: overview.entryCount } }}
         } @else {
           {{ 'vault.status.empty' | translate }}
         }

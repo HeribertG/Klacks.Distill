@@ -9,5 +9,6 @@ public static class LlmProviderIds
     public const string Google = "google";
     public const string Mistral = "mistral";
     public const string DeepSeek = "deepseek";
+    public const string Qwen = "qwen";
     public const string Ollama = "ollama";
 }

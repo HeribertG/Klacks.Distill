@@ -271,6 +271,33 @@ describe('MailboxPasswordDialogComponent', () => {
       expect(textOf(cancelButton())).toBe('Close');
     });
 
+    it('drops the general app-password sentence after a rejected password at a provider with its own hint', async () => {
+      await open('Privat', 'name@hostpoint.ch', 'imap.mail.hostpoint.ch');
+      await typeSecret();
+
+      await submit();
+      put().flush(null, NO_CONTENT);
+      test().flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      answerList();
+      await settle(fixture);
+
+      expect(alertText()).toBe('The new password is stored, but the connection check did not work: The mail server rejected the password.');
+      expect(textOf(host.querySelector('#mailbox-password-provider-hint'))).toContain('Hostpoint Control Panel');
+    });
+
+    it('keeps the general app-password sentence after a rejected password at a server without a hint', async () => {
+      await open();
+      await typeSecret();
+
+      await submit();
+      put().flush(null, NO_CONTENT);
+      test().flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      answerList();
+      await settle(fixture);
+
+      expect(alertText()).toContain('Many providers require a separate app password');
+    });
+
     it('lets the owner try again after a failed check, with the field empty', async () => {
       await open();
       await typeSecret();

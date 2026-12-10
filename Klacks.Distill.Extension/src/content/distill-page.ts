@@ -2,8 +2,9 @@
 
 /**
  * Runs only in the paired Distill page, on Distill's own "open" link of a note. On a trusted, plain primary click on a link that
- * carries the vault attribute it proposes two things to the extension's service worker, and nothing else: the service key from the
- * attribute and the link's own HTTPS address. The click is held back while the extension decides. Only when the extension answers
+ * carries the vault attribute (also the click the browser itself makes for the key Enter on the focused link) it proposes two
+ * things to the extension's service worker, and nothing else: the service key from the attribute and the link's own HTTPS address.
+ * The click is held back while the extension decides. Only when the extension answers
  * that it opened the link itself does the click stay held back; in every other case (no answer, a refusal, a failure, or no answer
  * within the waiting time) the link is opened as usual by one replayed click, which this script ignores because it is not trusted.
  * When the extension cannot be reached at all the click is not touched. The script never chooses where anything is filled and reads

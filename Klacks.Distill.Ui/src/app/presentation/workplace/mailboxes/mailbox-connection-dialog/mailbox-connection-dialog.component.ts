@@ -41,6 +41,7 @@ import { UsernameHintComponent } from '../../../shared/username-hint/username-hi
 import { ToastService } from '../../../toast/toast.service';
 import { MailProviderHintComponent } from '../mail-provider-hint/mail-provider-hint.component';
 import { MailboxConnectionTarget } from './mailbox-connection-target.interface';
+import { PasswordRejectionTextPipe } from '../../../shared/pipes/password-rejection-text.pipe';
 
 const MICROSOFT_HOST_KEY = 'mailbox-connection.error.microsoft-host';
 const PASSWORD_REQUIRED_KEY = 'mailbox-connection.error.password-required';
@@ -49,7 +50,7 @@ const EMPTY_DRAFT: MailboxServerDraft = { host: '', port: MailboxLimits.DEFAULT_
 
 @Component({
   selector: 'app-mailbox-connection-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent, MailProviderHintComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent, MailProviderHintComponent, PasswordRejectionTextPipe],
   templateUrl: './mailbox-connection-dialog.component.html',
   styleUrl: './mailbox-connection-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

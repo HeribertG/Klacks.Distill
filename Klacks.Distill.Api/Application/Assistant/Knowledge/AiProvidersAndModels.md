@@ -1,6 +1,8 @@
 # AI providers, keys and models
 
-In the AI settings, the card of the providers lists the AI providers Distill can use (OpenAI, Anthropic, Google Gemini, Mistral AI, DeepSeek and Ollama come preset, switched off and without a key). To use one, the owner opens it, enters the API key from the provider's own website and saves.
+In the AI settings, the card of the providers lists the AI providers Distill can use (OpenAI, Anthropic, Google Gemini, Mistral AI, DeepSeek, Qwen Cloud and Ollama come preset on a new installation, switched off and without a key; an installation that already had providers keeps its list, and the owner adds Qwen Cloud with "Discover providers"). To use one, the owner opens it, enters the API key from the provider's own website and saves.
+
+Qwen Cloud uses its pay-as-you-go address in Singapore (https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/) and needs a pay-as-you-go key from Qwen Cloud. A key of the Qwen Cloud "Token Plan" belongs to its own address, and Qwen Cloud allows Token Plan keys only in interactive coding and agent tools, not in an app that calls the model on its own like Distill; Distill therefore never offers the Token Plan address.
 
 Saving a key (a new one or a changed one) always switches the provider on, also when it was switched off by hand. Saving without a new key (for example only the name or the address) keeps the switch as the owner set it. The owner can switch a provider off by hand at any time; it stays off until a key is entered again. Adding a new provider with a key also switches it on.
 

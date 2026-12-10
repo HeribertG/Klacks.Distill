@@ -362,6 +362,25 @@ describe('AccountsCardComponent: adding and signing in', () => {
       ]);
     });
 
+    it('offers "Open in Outlook" also after a sign-in whose mailbox could not be checked yet, and starts its setup', async () => {
+      await open([]);
+      await proposeAddress(MICROSOFT_PROPOSAL);
+      answerList([]);
+      http.expectOne(START).flush(STARTED);
+      await render();
+      (await ask()).flush({ accountId: 'm-1', renewed: false, mailboxVerified: false }, { status: 201, statusText: 'Created' });
+      await render();
+
+      expect(textOf(inModal('#device-code-open-links-offer'))).toContain('So that you can open mails in Outlook straight from Distill');
+      await clickInModal('#device-code-set-up-now');
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+
+      http.expectOne({ method: 'POST', url: '/api/microsoft-sign-ins/accounts/m-1/open-links' }).flush(STARTED);
+      await render();
+      expect(textOf(inModal('.modal-title'))).toBe('Set up opening in Outlook: me@outlook.com');
+    });
+
     it('tests the connection when the owner asks for it after an unchecked sign-in', async () => {
       await open([]);
       await proposeAddress(MICROSOFT_PROPOSAL);

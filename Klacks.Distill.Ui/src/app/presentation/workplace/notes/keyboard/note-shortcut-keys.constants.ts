@@ -23,6 +23,8 @@ export const NOTE_COMMAND_KEYS: Readonly<Record<string, NoteKeyCommand>> = {
 
 export const NOTE_OPEN_COMMAND = 'open' satisfies NoteKeyCommand;
 export const NOTE_SHORTCUTS_HELP_KEY = '?';
+export const NOTE_BACK_TO_CARD_KEY = 'Escape';
+export const NOTE_ACTIVATION_KEY = 'Enter';
 export const NOTE_CARD_KEY_SHORTCUTS = 'Enter E R P';
 
 export const NOTE_ACTION_SHORTCUT_KEYS: Readonly<Record<NoteAction, string>> = {
@@ -39,6 +41,7 @@ export const NOTE_SHORTCUT_ROWS: readonly NoteShortcutRow[] = [
   { keysKey: 'notes.shortcuts.keys.up-down', textKey: 'notes.shortcuts.text.up-down' },
   { keysKey: 'notes.shortcuts.keys.home-end', textKey: 'notes.shortcuts.text.home-end' },
   { keysKey: 'notes.shortcuts.keys.enter', textKey: 'notes.shortcuts.text.enter' },
+  { keysKey: 'notes.shortcuts.keys.back', textKey: 'notes.shortcuts.text.back' },
   { keysKey: 'notes.shortcuts.keys.done', textKey: 'notes.shortcuts.text.done' },
   { keysKey: 'notes.shortcuts.keys.reopen', textKey: 'notes.shortcuts.text.reopen' },
   { keysKey: 'notes.shortcuts.keys.pin', textKey: 'notes.shortcuts.text.pin' },

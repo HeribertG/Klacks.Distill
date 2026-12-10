@@ -11,9 +11,11 @@
  * the page title when the list empties); this directive covers the notes that leave when the list is read again, and finds the
  * focus already placed in that case.
  * The arrow keys move between the cards (left and right in reading order, up and down by visual row), Home and End to the first
- * and the last card. Enter on the card itself and the letters E, R and P on the card or one of its commands are emitted as a
- * command of that note; the page decides what they do. No key acts while the owner types in a field, with Ctrl, Alt or Meta, or
- * while composing.
+ * and the last card, also from a command of a card. Enter on the card itself and the letters E, R and P on the card or one of its
+ * commands are emitted as a command of that note; the page decides what they do. Enter on a command is left to the browser (its
+ * own, trusted activation), but a held Enter there is held back, so keeping Enter pressed on a card never opens the note. Esc on a
+ * command gives the focus back to its card. No key acts while the owner types in a field, with Ctrl, Alt or Meta, or while
+ * composing.
  * @param notes - The notes of the cards in list order
  * @param cardCommand - Emits the key command and the note of its card
  */
@@ -23,7 +25,7 @@ import { isTypingTarget } from '../typing-target.helper';
 import { cardIndexAfter } from './card-grid-step.helper';
 import { NoteCardCommand } from './note-card-command.interface';
 import { NoteNavigation } from './note-navigation.type';
-import { noteCommandOf, noteNavigationOf } from './note-key-event.helper';
+import { isBackToCardKey, isHeldActivation, noteCommandOf, noteNavigationOf } from './note-key-event.helper';
 import { NOTE_OPEN_COMMAND } from './note-shortcut-keys.constants';
 
 const NOTE_CARD_ID_ATTRIBUTE = 'data-note-id';
@@ -89,6 +91,12 @@ export class NoteCardFocusDirective {
     if (event.defaultPrevented || isTypingTarget(event.target)) return;
     const card = this.cardOf(event.target);
     if (card === null) return;
+    const backToCard = isBackToCardKey(event);
+    if (event.target !== card && (backToCard || isHeldActivation(event))) {
+      event.preventDefault();
+      if (backToCard) card.focus();
+      return;
+    }
     const move = noteNavigationOf(event);
     if (move !== null) {
       event.preventDefault();

@@ -114,7 +114,10 @@
                 </div>
                 <div class="state-cell">
                   <app-status-dot [dot]="dotOf(row.account)" [label]="linkedDevices.shownKeyFor(row.account.kind, row.state.key) | translate" [decorative]="true" />
-                  <span class="state" [class.attention]="row.state.needsAttention">{{ linkedDevices.shownKeyFor(row.account.kind, row.state.key) | translate }}</span>
+                  @let stateText = linkedDevices.shownKeyFor(row.account.kind, row.state.key) | passwordRejectionText: row.account.host;
+                  <span class="state" [class.attention]="row.state.needsAttention"
+                    >{{ stateText.key | translate }}{{ stateText.adviceKey ? ' ' + (stateText.adviceKey | translate) : '' }}</span
+                  >
                   @if (row.state.detail; as detail) {
                     <small class="error-detail">{{ 'last-error.detail' | translate: { type: detail } }}</small>
                   }
@@ -150,8 +153,9 @@
                     @if (!result.ok && page.keyStoredIds().has(row.account.id)) {
                       <p class="result result-failed">{{ 'mailboxes.key-stored-check-failed' | translate }}</p>
                     }
+                    @let resultText = linkedDevices.shownKeyFor(row.account.kind, result.key) | passwordRejectionText: row.account.host;
                     <p class="result" [class.result-ok]="result.ok" [class.result-failed]="!result.ok">
-                      {{ linkedDevices.shownKeyFor(row.account.kind, result.key) | translate: { count: result.messageCount } }}
+                      {{ resultText.key | translate: { count: result.messageCount } }}{{ resultText.adviceKey ? ' ' + (resultText.adviceKey | translate) : '' }}
                     </p>
                     <app-sign-in-halt-release [outcomeKey]="result.key" [accountId]="row.account.id" />
                     @if (page.staleErrorIds().has(row.account.id)) {

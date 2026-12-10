@@ -91,6 +91,7 @@ import { ExplanationComponent } from '../../shared/explanation/explanation.compo
 import { SignInHaltReleaseComponent } from '../../shared/sign-in-halt-release/sign-in-halt-release.component';
 import { StepBackSwitchComponent } from './step-back-switch/step-back-switch.component';
 import { OpenLinksAskSwitchComponent } from './open-links-ask-switch/open-links-ask-switch.component';
+import { PasswordRejectionTextPipe } from '../../shared/pipes/password-rejection-text.pipe';
 
 const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
@@ -174,6 +175,7 @@ const LINKED_DEVICE_CHOICES: Readonly<Partial<Record<AccountKindChoice, LinkedDe
     OpenLinksAskSwitchComponent,
     SignalHelperInstallComponent,
     SignInHaltReleaseComponent,
+    PasswordRejectionTextPipe,
   ],
   providers: [MailboxesPageService, LinkedDevicesPageService],
   templateUrl: './accounts-card.component.html',

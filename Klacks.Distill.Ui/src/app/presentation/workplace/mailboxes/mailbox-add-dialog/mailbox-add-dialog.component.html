@@ -207,7 +207,7 @@
     }
     @case ('result') {
       @if (flow.outcome(); as outcome) {
-        <p class="result" [class.result-ok]="outcome.ok" [class.result-failed]="!outcome.ok">{{ outcome.key | translate: outcomeParams() }}</p>
+        <p class="result" [class.result-ok]="outcome.ok" [class.result-failed]="!outcome.ok">{{ (outcome.key | passwordRejectionText: flow.server()?.host).key | translate: outcomeParams() }}</p>
         <div role="status" aria-live="polite">
           <app-sign-in-halt-release [outcomeKey]="outcome.key" [accountId]="flow.accountId()" />
         </div>

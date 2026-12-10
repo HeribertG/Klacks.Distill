@@ -469,6 +469,32 @@ describe('AccountsCardComponent', () => {
       expect(rows()[0].querySelector('.result.result-failed')).not.toBeNull();
     });
 
+    it('names what Hostpoint wants instead of the general app-password sentence when Hostpoint rejects the password', async () => {
+      const hostpoint = account({ host: 'imap.mail.hostpoint.ch', userName: 'name@hostpoint.ch' });
+      await open([hostpoint]);
+
+      await clickTest();
+      http.expectOne({ method: 'POST', url: '/api/source-accounts/a-1/test' }).flush({ ok: false, kind: 'AuthenticationFailed', messageCount: null });
+      answerList([hostpoint]);
+      await settle(fixture);
+
+      expect(rowStatus(rows()[0])).toBe(
+        'The mail server rejected the password. Use the password you set for this e-mail address in the Hostpoint Control Panel. The user name is the full e-mail address.',
+      );
+    });
+
+    it('names what Hostpoint wants in the state of a mailbox whose last pass was refused, and the general sentence elsewhere', async () => {
+      await open([
+        account({ host: 'imap.mail.hostpoint.ch', lastError: 'AuthenticationException' }),
+        account({ id: 'a-2', lastError: 'AuthenticationException' }),
+      ]);
+
+      expect(textOf(rows()[0].querySelector('.state'))).toBe(
+        'At the last pass the sign-in at the mail server did not work. Check the password and the encryption. Use the password you set for this e-mail address in the Hostpoint Control Panel. The user name is the full e-mail address.',
+      );
+      expect(textOf(rows()[1].querySelector('.state'))).toContain('many providers need an app password');
+    });
+
     it('offers the deliberate release after the sign-in halt, and no release after another failure', async () => {
       await open();
 

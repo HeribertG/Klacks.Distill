@@ -120,7 +120,7 @@
         <p class="error-text">{{ key | translate }}</p>
       }
       @if (failedCheck(); as check) {
-        <p class="error-text">{{ 'mailbox-connection.not-saved' | translate }} {{ check.key | translate: { count: check.messageCount } }}</p>
+        <p class="error-text">{{ 'mailbox-connection.not-saved' | translate }} {{ (check.key | passwordRejectionText: testedHost()).key | translate: { count: check.messageCount } }}</p>
       }
     </div>
     @if (rejectedHint(); as hint) {

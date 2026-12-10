@@ -37,13 +37,14 @@ import { ToastService } from '../../../toast/toast.service';
 import { MailboxPasswordTarget } from './mailbox-password-target.interface';
 import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
 import { MailProviderHintComponent } from '../mail-provider-hint/mail-provider-hint.component';
+import { PasswordRejectionTextPipe } from '../../../shared/pipes/password-rejection-text.pipe';
 
 const EMPTY_PASSWORD_KEY = 'mailbox-password.error.empty';
 const DONE_KEY = 'mailbox-password.done';
 
 @Component({
   selector: 'app-mailbox-password-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent, MailProviderHintComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent, MailProviderHintComponent, PasswordRejectionTextPipe],
   templateUrl: './mailbox-password-dialog.component.html',
   styleUrl: './mailbox-password-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

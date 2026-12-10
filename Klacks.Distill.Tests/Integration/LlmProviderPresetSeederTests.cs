@@ -13,7 +13,7 @@ namespace Klacks.Distill.Tests.Integration;
 [TestFixture]
 public class LlmProviderPresetSeederTests
 {
-    private const int PresetCount = 6;
+    private const int PresetCount = 7;
     private const string ExistingProtectedKey = "protected-key-kept";
 
     [SetUp]
@@ -31,6 +31,10 @@ public class LlmProviderPresetSeederTests
         providers.ShouldAllBe(provider => !provider.IsEnabled && provider.ProtectedApiKey == null);
         providers.Single(provider => provider.ProviderId == LlmProviderIds.Ollama).RequiresApiKey.ShouldBeFalse();
         providers.Single(provider => provider.ProviderId == LlmProviderIds.Anthropic).ApiVersion.ShouldBe("2023-06-01");
+        var qwen = providers.Single(provider => provider.ProviderId == LlmProviderIds.Qwen);
+        qwen.ProviderName.ShouldBe("Qwen Cloud");
+        qwen.BaseUrl.ShouldBe("https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/");
+        qwen.RequiresApiKey.ShouldBeTrue();
         providers.ShouldAllBe(provider => provider.Priority == LlmProviderRules.DefaultPriority);
         (await check.LlmModelSettings.CountAsync()).ShouldBe(0);
     }
@@ -74,7 +78,7 @@ public class LlmProviderPresetSeederTests
     }
 
     [Test]
-    public async Task All_six_presets_pass_the_endpoint_rule_with_and_without_a_key()
+    public async Task All_seven_presets_pass_the_endpoint_rule_with_and_without_a_key()
     {
         await SeedAsync();
 

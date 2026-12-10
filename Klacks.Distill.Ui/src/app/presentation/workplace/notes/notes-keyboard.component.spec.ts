@@ -395,30 +395,79 @@ describe('NotesComponent: keyboard', () => {
       await settle();
     });
 
-    it('opens the note with Enter on the card like its open command, the link of a chat note and the Outlook request of a mail', async () => {
-      await open(
-        pageOf([
-          note('slack', { platform: 'Slack', chatContext: 'DirectMessage', openUrl: SLACK_LINK, openLinkKind: 'Exact', openVia: 'Direct' }),
-          note('outlook', { openLinkKind: 'Exact', openVia: 'OnRequest' }),
-        ]),
-      );
-      const opened: string[] = [];
+    it('moves the focus to the open link with the first Enter and leaves the second Enter to the browser, without a click of its own', async () => {
+      await open(pageOf([note('slack', { platform: 'Slack', chatContext: 'DirectMessage', openUrl: SLACK_LINK, openLinkKind: 'Exact', openVia: 'Direct' })]));
+      const clicks: boolean[] = [];
       const link = cards()[0].querySelector('a.open-original-link') as HTMLAnchorElement;
       link.addEventListener('click', (event) => {
         event.preventDefault();
-        opened.push(link.href);
+        clicks.push(event.isTrusted);
       });
       cards()[0].focus();
 
-      const pressed = await press('Enter');
-      expect([opened, pressed.defaultPrevented]).toEqual([[SLACK_LINK], true]);
+      const first = await press('Enter');
+      expect([first.defaultPrevented, document.activeElement === link, clicks]).toEqual([true, true, []]);
 
-      cards()[1].focus();
+      const second = await press('Enter');
+      expect([second.defaultPrevented, document.activeElement === link, clicks]).toEqual([false, true, []]);
+    });
+
+    it('also only moves the focus to the Outlook button of a mail, and asks for nothing until the button itself is used', async () => {
+      await open(pageOf([note('outlook', { openLinkKind: 'Exact', openVia: 'OnRequest' })]));
+      const button = cards()[0].querySelector('button.open-original-link') as HTMLButtonElement;
+      cards()[0].focus();
+
+      const pressed = await press('Enter');
+
+      expect([pressed.defaultPrevented, document.activeElement === button]).toEqual([true, true]);
+      expect(http.match((candidate) => candidate.method === 'POST')).toEqual([]);
+    });
+
+    it('holds back a held Enter on the open link, so keeping Enter pressed never opens the note', async () => {
+      await open(pageOf([note('slack', { platform: 'Slack', chatContext: 'DirectMessage', openUrl: SLACK_LINK, openLinkKind: 'Exact', openVia: 'Direct' })]));
+      const link = cards()[0].querySelector('a.open-original-link') as HTMLAnchorElement;
+      cards()[0].focus();
       await press('Enter');
-      const resolve = http.match((candidate) => candidate.method === 'POST' && candidate.url.includes('ref-outlook'));
-      expect(resolve.length).toBe(1);
-      resolve[0].flush(null, { status: 500, statusText: 'Server Error' });
-      await settle();
+
+      const held = await press('Enter', { repeat: true });
+
+      expect([held.defaultPrevented, document.activeElement === link]).toEqual([true, true]);
+    });
+
+    it('gives the focus back to the card with Esc on its open link, and the arrow keys go on from the link to the next card', async () => {
+      await open(
+        pageOf([
+          note('a', { platform: 'Slack', chatContext: 'DirectMessage', openUrl: SLACK_LINK, openLinkKind: 'Exact', openVia: 'Direct' }),
+          note('b'),
+        ]),
+      );
+      cards()[0].focus();
+      await press('Enter');
+
+      const escape = await press('Escape');
+      expect([escape.defaultPrevented, document.activeElement === cards()[0]]).toEqual([true, true]);
+
+      await press('Enter');
+      await press('ArrowRight');
+      expect(document.activeElement === cards()[1]).toBe(true);
+    });
+
+    it('leaves Esc on the card itself alone', async () => {
+      await open(pageOf([note('a'), note('b')]));
+      cards()[1].focus();
+
+      const escape = await press('Escape');
+
+      expect([escape.defaultPrevented, focusedTopic()]).toEqual([false, 'b']);
+    });
+
+    it('does nothing with Enter on a card without an open command', async () => {
+      await open(pageOf([note('a')]));
+      cards()[0].focus();
+
+      await press('Enter');
+
+      expect([focusedTopic(), document.activeElement === cards()[0]]).toEqual(['a', true]);
     });
 
     it('leaves Enter on a command of the card to that command', async () => {
@@ -485,7 +534,7 @@ describe('NotesComponent: keyboard', () => {
       expect(modalIsOpen()).toBe(true);
       expect(modalAccessibleName()).toBe('Keyboard shortcuts');
       const rows = Array.from(inModal('.shortcut-list').querySelectorAll('dt')).map((term) => term.textContent?.trim());
-      expect(rows).toEqual(['← →', '↑ ↓', 'Home / End', 'Enter', 'E', 'R', 'P', '?']);
+      expect(rows).toEqual(['← →', '↑ ↓', 'Home / End', 'Enter', 'Esc', 'E', 'R', 'P', '?']);
       expect(inModal('.shortcut-list').textContent).toContain('Back to "Open": reopen a done note, keep a read, moved or deleted note open');
 
       await pressEscapeInModal(fixture);

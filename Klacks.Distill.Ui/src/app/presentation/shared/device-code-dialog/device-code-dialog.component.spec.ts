@@ -589,13 +589,16 @@ describe('DeviceCodeDialogComponent', () => {
       expect(el('#device-code-restart')).not.toBeNull();
     });
 
-    it('offers nothing about the open links after a new mailbox that could not be checked', async () => {
+    it('offers the open links also after a new mailbox that could not be checked, beside the check', async () => {
       await startNew();
+      const unverified = { ...CREATED, mailboxVerified: false };
 
-      await answer(201, { ...CREATED, mailboxVerified: false });
+      await answer(201, unverified);
 
-      expect(el('#device-code-open-links-offer')).toBeNull();
-      expect(el('#device-code-set-up-now')).toBeNull();
+      expect(textOf(el('#device-code-open-links-offer'))).toContain('So that you can open mails in Outlook straight from Distill');
+      expect(el('#device-code-test-now')).not.toBeNull();
+      await click('#device-code-set-up-now');
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: unverified, testConnection: false, followUp: 'set-up-open-links' });
     });
 
     it('shows none of it for a renewal and for a new mailbox', async () => {

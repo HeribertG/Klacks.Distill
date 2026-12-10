@@ -3,7 +3,7 @@
 /**
  * Card "Channel vault" of the settings page: what the vault is (and that a forgotten vault password loses it), how to install the
  * browser extension, an icon that downloads the packed extension of this installation as a zip (saved through a temporary object
- * address that is revoked at once; a missing package is said in the error line), the status (set up or not, how many logins are stored), the icon that creates a one-time pairing code, the
+ * address that is revoked at once; a missing package is said in the error line), the status (set up or not, how many logins are stored, in the singular or plural form of the UI language, see pluralKey), the icon that creates a one-time pairing code, the
  * list of paired browsers with an icon to disconnect an active one after a question, and an icon that deletes the vault after a
  * question. The pairing code lives only in one signal of this card, as the text of one element beside the address of Distill and the
  * time it stops working; it is set to null when that time passes, when a newer code replaces it, when a browser paired with it and
@@ -49,6 +49,8 @@ import { IconCommandDirective } from '../../shared/icon-command/icon-command.dir
 import { IconCommandTone } from '../../shared/icon-command/icon-command-tone.type';
 import { ToastService } from '../../toast/toast.service';
 import { VAULT_ICONS } from './vault-icons.constants';
+import { VAULT_READY_KEYS } from './vault-status-keys.constants';
+import { pluralKey } from '../../../domain/helpers/plural-key.helper';
 
 const REVOKE_TITLE_KEY = 'vault.revoke.title';
 const REVOKE_MESSAGE_KEY = 'vault.revoke.message';
@@ -87,6 +89,7 @@ export class VaultSettingsCardComponent implements OnInit {
     this.page.answered() && this.page.overview()?.devices.every((device) => device.revokedUtc !== null) === true ? 'attention' : 'default',
   );
 
+  protected readonly readyKey = computed(() => pluralKey(VAULT_READY_KEYS, this.page.overview()?.entryCount ?? 0, this.language()));
   protected readonly busy = signal(false);
   protected readonly busyDeviceId = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);

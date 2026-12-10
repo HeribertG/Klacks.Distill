@@ -506,6 +506,8 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("refused the key");
         text.ShouldContain("never changes a default model the owner chose");
         text.ShouldContain("deepseek-flash");
+        text.ShouldContain("DeepSeek, Qwen Cloud and Ollama come preset");
+        text.ShouldContain("Qwen Cloud allows Token Plan keys only in interactive coding and agent tools");
         text.ShouldContain("has a key but is switched off");
         text.ShouldContain("daily token budget");
         _knowledge.Read(DistillKnowledgeTopic.ProviderDiscovery).ShouldContain("switches it on");
@@ -707,6 +709,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("stores them only when the test connects");
         text.ShouldContain("the stored one is kept");
         text.ShouldContain("never sends the stored password to another server");
+        text.ShouldContain("name the provider's own rule instead of the general sentence about app passwords");
     }
 
     [Test]
@@ -999,13 +1002,16 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("the next card gets the focus, or the previous one at the end");
         text.ShouldContain("Arrow up and down");
         text.ShouldContain("Home and End");
-        text.ShouldContain("Enter: opens the note like its open icon");
+        text.ShouldContain("Enter twice: the first Enter moves the focus to the open icon");
+        text.ShouldContain("the second Enter opens the note");
+        text.ShouldContain("Holding Enter down never opens a note");
+        text.ShouldContain("Esc on the open icon or another button of a card: back to the card");
         text.ShouldContain("E: marks the note done");
         text.ShouldContain("R: back to \"Open\"");
         text.ShouldContain("P: keeps the note open");
         text.ShouldContain("?: shows a small overview");
         text.ShouldContain("while the owner types in a field");
-        text.ShouldContain("only reacts to a real click");
+        text.ShouldContain("only reacts to a real click, and the second Enter is one");
         text.ShouldContain(doneTooltip, Case.Sensitive);
         _knowledge.Read(DistillKnowledgeTopic.NotesAndStates).ShouldContain("notes_keyboard");
     }
@@ -1059,5 +1065,6 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("Microsoft does not offer that");
         text.ShouldContain("Ihre Anforderung kann nicht abgeschlossen werden");
         text.ShouldContain("typing the address by hand works");
+        text.ShouldContain("also when Distill could not check the mailbox yet");
     }
 }

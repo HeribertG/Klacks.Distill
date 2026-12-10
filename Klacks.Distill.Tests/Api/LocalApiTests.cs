@@ -106,7 +106,7 @@ public class LocalApiTests
     }
 
     [Test]
-    public async Task The_lists_start_empty_and_the_six_presets_are_listed_disabled_without_a_key()
+    public async Task The_lists_start_empty_and_the_seven_presets_are_listed_disabled_without_a_key()
     {
         var accounts = await _client.GetStringAsync("/api/source-accounts");
         var notes = JsonDocument.Parse(await _client.GetStringAsync("/api/notes")).RootElement;
@@ -119,7 +119,7 @@ public class LocalApiTests
         notes.GetProperty("page").GetInt32().ShouldBe(ListPaging.FirstPage);
         notes.GetProperty("pageSize").GetInt32().ShouldBe(ListPaging.DefaultPageSize);
         models.ShouldBe("[]");
-        providers.Count.ShouldBe(6);
+        providers.Count.ShouldBe(7);
         providers.ShouldAllBe(provider => !provider.GetProperty("hasApiKey").GetBoolean() && !provider.GetProperty("isEnabled").GetBoolean());
     }
 

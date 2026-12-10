@@ -11,9 +11,9 @@
  * explains that permission and the known first-pass message of Microsoft's page, and asks only for that permission; when the mailbox could not be checked it says so and offers the connection test.
  * Asked with ask: true (from the open icon of a note), the open-links mode first shows the setup prompt with three commands: set
  * up now (starts the sign-in), later (closes without a result) and do not ask again (stores the choice for this mailbox, then closes
- * with the follow-up 'declined-open-links'; a refusal is said in the dialog). The same prompt follows a finished new mailbox whose
- * mail server accepted the sign-in: set up now closes with the follow-up 'set-up-open-links', so the opener starts the second
- * sign-in. With openMailAfter the closing button of a finished setup says that it opens the mail. The page service of the card
+ * with the follow-up 'declined-open-links'; a refusal is said in the dialog). The same prompt follows every finished sign-in of a new
+ * mailbox, also one whose mail server could not be checked right then (that one keeps its "test now" beside the prompt): set up now
+ * closes with the follow-up 'set-up-open-links', so the opener starts the second sign-in. With openMailAfter the closing button of a finished setup says that it opens the mail. The page service of the card
  * "Konten" is optional: opened from a note there is none, and then the dialog only closes with its opener.
  * Closing while waiting abandons the sign-in (the code simply runs out); while a question to the API is open, closing waits
  * for its answer, so a mailbox that was just created is not lost. When the session ends (401) it closes by itself. Open it
@@ -93,7 +93,7 @@ export class DeviceCodeDialogComponent {
   });
   readonly openLinks = computed(() => this.request()?.mode === 'open-links');
   readonly offersOpenLinks = computed(
-    () => this.request()?.mode === 'new' && this.signIn.phase() === 'done' && this.signIn.completion()?.mailboxVerified === true,
+    () => this.request()?.mode === 'new' && this.signIn.phase() === 'done' && this.signIn.completion() !== null,
   );
   readonly showsPrompt = computed(() => this.asking() || this.offersOpenLinks());
   readonly opensMail = computed(() => {
