@@ -4,7 +4,8 @@ Angular web UI of Klacks Distill, served by the API on its own origin (`http://1
 
 - Install: `npm ci`
 - Development: start the API, then `npm start` and open `http://localhost:4200` (the dev server forwards `/api` to the API, so the session cookie stays on one origin).
-- Production build: `npm run build` writes into `../Klacks.Distill.Api/wwwroot` (git-ignored) and checks the index file against the API's Content-Security-Policy.
+- Production build: `npm run build` first checks the tab icons in `public/` against their generator, then writes into `../Klacks.Distill.Api/wwwroot` (git-ignored) and checks the index file against the API's Content-Security-Policy.
+- Tab icons: `node scripts/generate-favicons.mjs` draws `public/favicon.svg`, `favicon.ico` (32 px) and `apple-touch-icon.png` (180 px) from the logo paths of `icon-logo.component.ts` (badge like the vault extension icon); run it again after changing the logo, `--check` only compares.
 - Staging build: `npm run build:staging` writes into `dist/staging` (git-ignored) and checks that index file; `scripts/start-distill.ps1` uses it and moves the result into `wwwroot` only after it succeeded, because the Angular builder empties its output folder before it builds.
 - Checks: `npx ngc -p tsconfig.app.json --noEmit`, `npx tsc --noEmit -p tsconfig.spec.json`, `npm test`, `npm run lint`.
 
