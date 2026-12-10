@@ -20,8 +20,8 @@
 ///   .btn-lg         48px — emphasis / hero
 ///
 /// Modal-action shortcuts (.save-btn, .delete-btn, …) live in
-/// modal-buttons.scss and reuse the same colour palette but with a
-/// fixed 180px width that is unsuitable for inline use.
+/// modal-buttons.scss and reuse the same colour palette with a
+/// minimum width of 180px that is unsuitable for inline use.
 
 %btn-klacks-base {
   display: inline-flex;

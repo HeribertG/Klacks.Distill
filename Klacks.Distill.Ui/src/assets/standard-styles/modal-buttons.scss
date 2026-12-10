@@ -1,8 +1,15 @@
 @use "colors.scss" as colors;
 
+/// Modal footer buttons grow with their text: a minimum width, never a fixed one, so a longer label or a language with longer
+/// words never overflows its button; a label too wide for the dialog wraps (the footer wraps too).
+
 .save-btn {
-  width: 180px;
-  height: 40px;
+  min-width: 180px;
+  max-width: 100%;
+  padding-inline: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 40px;
   font-size: 13px;
   background-color: var(--primaryActionColor);
   color: colors.$standartWhiteColor;
@@ -34,8 +41,12 @@
 }
 
 .save-btn-ok {
-  width: 80px;
-  height: 40px;
+  min-width: 80px;
+  max-width: 100%;
+  padding-inline: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 40px;
   font-size: 13px;
   background-color: var(--primaryActionColor);
   color: colors.$standartWhiteColor;
@@ -55,8 +66,12 @@
 }
 
 .new-btn {
-  width: 180px;
-  height: 40px;
+  min-width: 180px;
+  max-width: 100%;
+  padding-inline: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 40px;
   font-size: 13px;
   background-color: var(--accentColor);
   color: colors.$standartWhiteColor;
@@ -76,8 +91,12 @@
 }
 
 .delete-btn {
-  width: 180px;
-  height: 40px;
+  min-width: 180px;
+  max-width: 100%;
+  padding-inline: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 40px;
   font-size: 13px;
   background-color: var(--standartRedColor);
   color: colors.$standartWhiteColor;
@@ -97,8 +116,12 @@
 }
 
 .edit-btn {
-  width: 180px;
-  height: 40px;
+  min-width: 180px;
+  max-width: 100%;
+  padding-inline: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 40px;
   font-size: 13px;
   background-color: var(--accentColor);
   color: colors.$standartWhiteColor;
@@ -156,7 +179,11 @@
 }
 
 .normal-btn {
-  height: 40px;
+  max-width: 100%;
+  padding-inline: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 40px;
   font-size: 13px;
   margin-inline-end: 20px;
   border: 1px solid var(--cardBorderColor);
