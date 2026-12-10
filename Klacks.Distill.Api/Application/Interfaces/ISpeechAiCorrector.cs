@@ -10,9 +10,8 @@ public interface ISpeechAiCorrector
 {
     /// <param name="text">The text after the name list</param>
     /// <param name="language">The language of the speech (de, en, fr or it)</param>
-    /// <param name="terms">The terms of the name list (built-in and the owner's)</param>
-    /// <param name="localOnlyNames">Sender and account names; sent only to a model that runs locally (nothing masked)</param>
+    /// <param name="terms">The terms of the name list (built-in and the owner's); the sender and account names are added, and only then
+    /// read, when the model runs locally (nothing masked)</param>
     /// <param name="cancellationToken">Cancels the call</param>
-    Task<string?> CorrectAsync(
-        string text, string language, IReadOnlyList<string> terms, IReadOnlyList<string> localOnlyNames, CancellationToken cancellationToken);
+    Task<string?> CorrectAsync(string text, string language, IReadOnlyList<string> terms, CancellationToken cancellationToken);
 }

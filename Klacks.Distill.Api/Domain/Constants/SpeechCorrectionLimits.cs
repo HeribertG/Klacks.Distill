@@ -20,6 +20,8 @@ public static class SpeechCorrectionLimits
     public const int MinChangedWords = 1;
     public const double MaxChangedCharShare = 0.3;
     public const int MinChangedChars = 4;
+    public const int ShortTextMaxWords = 2;
+    public const int ShortTextMaxChars = 8;
     public const double MaxLengthChangeShare = 0.4;
     public const int LengthSlackChars = 12;
 }

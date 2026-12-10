@@ -10,8 +10,10 @@ namespace Klacks.Distill.Api.Domain.Services.Speech;
 /// when more words changed (word-level edit distance, letter case ignored) than <see cref="SpeechCorrectionLimits.MaxChangedWordShare"/>
 /// of the recognised words, at least <see cref="SpeechCorrectionLimits.MinChangedWords"/>, or when more characters changed than
 /// <see cref="SpeechCorrectionLimits.MaxChangedCharShare"/> of the text, at least <see cref="SpeechCorrectionLimits.MinChangedChars"/>.
-/// A model that answered, added or left out a sentence, or rewrote a short command into another one, is caught by these bounds; a
-/// misheard name is a small change of characters and passes.
+/// A short text (at most <see cref="SpeechCorrectionLimits.ShortTextMaxWords"/> words or <see cref="SpeechCorrectionLimits.ShortTextMaxChars"/>
+/// characters) may only change letter case and punctuation, so a one-word answer or command ("ja", "stopp") is never flipped. A model
+/// that answered, added or left out a sentence, or rewrote a command into another one, is caught by these bounds; a misheard name in a
+/// longer text is a small change of characters and passes.
 /// </summary>
 public static class SpeechCorrectionGuard
 {
@@ -32,6 +34,11 @@ public static class SpeechCorrectionGuard
 
         var before = Words(recognised);
         var after = Words(corrected);
+        if (before.Length <= SpeechCorrectionLimits.ShortTextMaxWords || recognised.Length <= SpeechCorrectionLimits.ShortTextMaxChars)
+        {
+            return string.Equals(LettersAndDigits(recognised), LettersAndDigits(corrected), StringComparison.Ordinal);
+        }
+
         var allowedWords = Math.Max(
             SpeechCorrectionLimits.MinChangedWords, (int)Math.Ceiling(before.Length * SpeechCorrectionLimits.MaxChangedWordShare));
         var allowedChars = Math.Max(
@@ -40,6 +47,9 @@ public static class SpeechCorrectionGuard
             && Distance(recognised.ToUpperInvariant().ToCharArray(), corrected.ToUpperInvariant().ToCharArray(), EqualityComparer<char>.Default)
                 <= allowedChars;
     }
+
+    private static string LettersAndDigits(string text) =>
+        string.Concat(text.Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     private static string[] Words(string text) =>
         text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

@@ -3,13 +3,14 @@
 /// <summary>
 /// The AI correction of a recognised text (stage 3 of the speech input). It asks the owner's default model through the one door of the
 /// assistant (<see cref="IAssistantLlmResolver"/>), so the masking of the assistant applies unchanged: the transcript is masked by the
-/// session. The names of senders and accounts go along only when nothing is masked (a local model), never to a cloud model; a term of
+/// session. The names of senders and accounts are read and go along only when nothing is masked (a local model), never to a cloud model; a term of
 /// the name list goes along only when the session would not mask it. No usable model, a budget that does not fit (also a budget of 0),
 /// usage that cannot be recorded, a failure, an answer that is empty, cut off, only thinking, still holds a token or moved too far
 /// from the transcript (<see cref="SpeechCorrectionGuard"/>), and the time limit of
 /// <see cref="SpeechCorrectionLimits.ModelTimeLimitSeconds"/> seconds all give null: the caller keeps the text. The tokens of every call
 /// that was made are stored, whatever came of it. No turn lock, no history; the log names outcomes and counts only, never text.
 /// @param resolver - Gives the default model with its masking session
+/// @param names - Reads the sender and account names, only for a local model
 /// @param usage - Reads and stores the day's token usage
 /// @param settings - The effective daily budget
 /// @param breaker - The tally of usage that could not be stored
@@ -33,6 +34,7 @@ namespace Klacks.Distill.Api.Application.Assistant.SpeechCorrection;
 
 public sealed partial class SpeechAiCorrector(
     IAssistantLlmResolver resolver,
+    ISpeechGlossaryNameSource names,
     ILlmUsageRepository usage,
     IDistillSettingsProvider settings,
     UsageRecordingBreaker breaker,
@@ -52,8 +54,7 @@ public sealed partial class SpeechAiCorrector(
 
     private readonly AssistantUsageMeter _meter = new(usage, settings, breaker, clock, logger);
 
-    public async Task<string?> CorrectAsync(
-        string text, string language, IReadOnlyList<string> terms, IReadOnlyList<string> localOnlyNames, CancellationToken cancellationToken)
+    public async Task<string?> CorrectAsync(string text, string language, IReadOnlyList<string> terms, CancellationToken cancellationToken)
     {
         var llm = await ResolveAsync(cancellationToken);
         if (llm is null)
@@ -61,7 +62,10 @@ public sealed partial class SpeechAiCorrector(
             return Ended(NoModel, null);
         }
 
-        var sentTerms = ModelSafeTerms(llm.Session, llm.Session.IsActive ? terms : [.. terms, .. localOnlyNames]);
+        IReadOnlyList<string> offered = llm.Session.IsActive
+            ? terms
+            : [.. terms, .. await names.ListLocalModelNamesAsync(SpeechGlossaryLimits.MaxSenderNames, cancellationToken)];
+        var sentTerms = ModelSafeTerms(llm.Session, offered);
         var request = SpeechCorrectionPrompt.Build(llm.ApiModelId, language, llm.Session.PseudonymizeText(text), sentTerms);
         var requestChars = SpeechCorrectionPrompt.CountChars(request);
         if (await _meter.CheckAsync(UsageEstimate.Tokens(requestChars) + SpeechCorrectionLimits.MaxOutputTokens, cancellationToken) is not null)

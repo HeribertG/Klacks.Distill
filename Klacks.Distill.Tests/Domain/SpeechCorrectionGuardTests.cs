@@ -40,6 +40,21 @@ public class SpeechCorrectionGuardTests
     public void A_short_command_rewritten_into_another_one_is_refused(string heard, string corrected) =>
         SpeechCorrectionGuard.Accept(heard, corrected).ShouldBeFalse();
 
+    [TestCase("ja", "nein")]
+    [TestCase("stopp", "start")]
+    [TestCase("Ja", "Ja nein")]
+    [TestCase("frag Quen", "Frag Qwen.")]
+    [TestCase("Distel", "Distill")]
+    public void A_short_text_that_changes_a_word_is_refused(string heard, string corrected) =>
+        SpeechCorrectionGuard.Accept(heard, corrected).ShouldBeFalse();
+
+    [TestCase("ja", "Ja.")]
+    [TestCase("stopp", "Stopp!")]
+    [TestCase("frag qwen", "Frag Qwen?")]
+    public void A_short_text_may_change_only_letter_case_and_punctuation(string heard, string corrected) =>
+        SpeechCorrectionGuard.Accept(heard, corrected).ShouldBeTrue();
+
     [Test]
-    public void A_short_text_may_change_a_few_words() => SpeechCorrectionGuard.Accept("frag Quen", "Frag Qwen.").ShouldBeTrue();
+    public void A_longer_text_may_change_a_misheard_name() =>
+        SpeechCorrectionGuard.Accept("frag Quen nach dem Stand", "Frag Qwen nach dem Stand.").ShouldBeTrue();
 }
