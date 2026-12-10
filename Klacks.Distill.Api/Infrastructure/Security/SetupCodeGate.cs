@@ -11,10 +11,13 @@ namespace Klacks.Distill.Api.Infrastructure.Security;
 
 /// <summary>
 /// Holds the one-time setup code of the internet mode in memory, only as its SHA-256, and writes the code itself only to the code file;
-/// the log only names the command that shows the setup link (<see cref="SetupCodeRules.LinkCommand"/>). On Linux and macOS the file is created with the mode 0600 (and its folder, when it is new, with 0700); on Windows it
-/// inherits the folder's rights. The code is never replaced while the setup is open: after <see cref="SetupCodeRules.MaxFailedAttempts"/>
-/// wrong candidates every check is blocked for <see cref="SetupCodeRules.BlockMinutes"/> minutes (one window for all callers), then the
-/// count starts again. Thread-safe.
+/// the log only names the command that shows the setup link (<see cref="SetupCodeRules.LinkCommand"/>). The code file is the code's only
+/// store at rest: the server command reads it to print the link, so it cannot hold a hash. On Linux and macOS it is written with the mode
+/// 0600 (owner: the service user; its folder, when it is new, with 0700), atomically through a temporary file, and a kept file gets 0600
+/// again on every start; on Windows it inherits the folder's rights. <see cref="Issue"/> keeps a code that is still in the file, so a
+/// restart (a reboot, another deploy) never kills the setup link; only a missing or damaged file makes a new code. The code is never
+/// replaced while the setup is open: after <see cref="SetupCodeRules.MaxFailedAttempts"/> wrong candidates every check is blocked for
+/// <see cref="SetupCodeRules.BlockMinutes"/> minutes (one window for all callers, in memory), then the count starts again. Thread-safe.
 /// </summary>
 /// <param name="isRequired">True in the internet mode; in the local mode nothing is issued, written, accepted or deleted</param>
 /// <param name="filePath">The code file</param>
@@ -41,9 +44,13 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
 
         lock (_lock)
         {
-            var code = RandomNumberGenerator.GetString(SetupCodeRules.Alphabet, SetupCodeRules.Length);
-            var shown = Format(code);
-            WriteFile(shown);
+            var code = ReadKeptCode();
+            if (code is null)
+            {
+                code = RandomNumberGenerator.GetString(SetupCodeRules.Alphabet, SetupCodeRules.Length);
+                WriteFile(Format(code));
+            }
+
             _hash = Hash(code);
             _failures = 0;
             _blockedUntil = null;
@@ -104,14 +111,7 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
             _hash = null;
             _failures = 0;
             _blockedUntil = null;
-            try
-            {
-                if (File.Exists(filePath))
-                {
-                    File.Delete(filePath);
-                }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            if (!SetupCodeFile.TryDelete(filePath))
             {
                 logger.LogWarning("The setup code file could not be deleted after the setup; delete it by hand: {SetupCodeFile}", filePath);
             }
@@ -142,6 +142,35 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
     internal static string Format(string code) =>
         string.Join(SetupCodeRules.GroupSeparator, code.Chunk(SetupCodeRules.GroupLength).Select(group => new string(group)));
 
+    private string? ReadKeptCode()
+    {
+        try
+        {
+            var file = new FileInfo(filePath);
+            if (!file.Exists || file.Length > SetupCodeRules.MaxInputLength)
+            {
+                return null;
+            }
+
+            var code = Normalize(File.ReadAllText(filePath, Encoding.ASCII));
+            if (code is null || !code.All(SetupCodeRules.Alphabet.Contains))
+            {
+                return null;
+            }
+
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(filePath, OwnerReadWrite);
+            }
+
+            return code;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private void WriteFile(string shown)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(filePath));
@@ -157,9 +186,10 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
             }
         }
 
-        if (File.Exists(filePath))
+        var temporary = filePath + SetupCodeRules.TemporaryFileSuffix;
+        if (File.Exists(temporary))
         {
-            File.Delete(filePath);
+            File.Delete(temporary);
         }
 
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
@@ -168,8 +198,20 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
             options.UnixCreateMode = OwnerReadWrite;
         }
 
-        using var writer = new StreamWriter(filePath, Encoding.ASCII, options);
-        writer.WriteLine(shown);
+        try
+        {
+            using (var writer = new StreamWriter(temporary, Encoding.ASCII, options))
+            {
+                writer.WriteLine(shown);
+            }
+
+            File.Move(temporary, filePath, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temporary);
+            throw;
+        }
     }
 
     private static byte[] Hash(string code) => SHA256.HashData(Encoding.ASCII.GetBytes(code));

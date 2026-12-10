@@ -15,8 +15,9 @@ namespace Klacks.Distill.Api.Presentation.Hosting;
 /// should be checked (recipient, AI providers, accounts).
 /// It runs only when the first argument is exactly <see cref="ResetSwitch"/>; it reads the same configuration as the API (so the same
 /// database), but never migrates, starts a background service or listens on a port. Access to the server is the proof of ownership.
-/// It first names the database and its host (never a password); nothing it prints names a password or a code; it names the file the
-/// next start writes the setup code to.
+/// It first names the database and its host (never a password); nothing it prints names a password or a code. A confirmed reset first
+/// deletes the setup code file (<see cref="SetupCodeFile.TryDelete"/>), so the next start of the internet mode makes a new code and an older
+/// setup link stops working; when the file cannot be deleted nothing is reset (fail-closed). It names that file.
 /// </summary>
 public static class OwnerResetCommandLine
 {
@@ -74,6 +75,13 @@ public static class OwnerResetCommandLine
                 return SucceededExitCode;
             }
 
+            var codeFile = SetupCodePath(builder.Configuration);
+            if (!SetupCodeFile.TryDelete(codeFile))
+            {
+                Console.Error.WriteLine($"The old setup code file could not be deleted, so nothing was reset; delete it by hand and run the reset again: {codeFile}");
+                return FailedExitCode;
+            }
+
             var clearRecipient = IsClearRecipient(args);
             var existed = await reset.ResetAsync(TimeProvider.System.GetUtcNow().UtcDateTime, clearRecipient, CancellationToken.None);
             Console.WriteLine(existed ? "The owner was removed and every lock lifted." : "No owner existed; every lock was lifted.");
@@ -81,7 +89,7 @@ public static class OwnerResetCommandLine
                 ? "The notification recipient was removed; pair your own bot and chat again after the setup."
                 : $"The notification recipient was kept ({ClearRecipientSwitch} removes it).");
             Console.WriteLine(KeptSettingsNotice);
-            Console.WriteLine($"Restart Distill now. In the internet mode the start writes a new setup code to {SetupCodePath(builder.Configuration)}; on a Linux server `sudo {SetupCodeRules.LinkCommand}` then shows the setup link.");
+            Console.WriteLine($"Restart Distill now. In the internet mode the start writes a new setup code to {codeFile}; on a Linux server `sudo {SetupCodeRules.LinkCommand}` then shows the setup link.");
             return SucceededExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

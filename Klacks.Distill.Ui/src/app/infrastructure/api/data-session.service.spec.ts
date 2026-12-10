@@ -78,6 +78,10 @@ describe('DataSessionService', () => {
     expectNoBearer(request);
     request.flush({ items: [], totalCount: 0, page: 2, pageSize: 10 });
   });
+  it('checks the setup code on its own route', () => {
+    service.checkSetupCode('ABCD').subscribe();
+    expect(http.expectOne({ method: 'POST', url: '/api/session/setup/code' }).request.body).toEqual({ setupCode: 'ABCD' });
+  });
   it('uses the routes of the second factor', () => {
     service.startSetupAuthenticator('ABCD').subscribe();
     expect(http.expectOne({ method: 'POST', url: '/api/session/setup/authenticator' }).request.body).toEqual({ setupCode: 'ABCD' });

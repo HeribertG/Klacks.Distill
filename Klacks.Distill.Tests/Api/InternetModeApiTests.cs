@@ -407,7 +407,7 @@ public class InternetModeApiTests
 
     /// <summary>The whole first setup of the internet mode: the authenticator step with the setup code, then the setup with a current
     /// code.</summary>
-    private static async Task<HttpResponseMessage> SetupAsync(HttpClient client, string? code)
+    internal static async Task<HttpResponseMessage> SetupAsync(HttpClient client, string? code)
     {
         var start = await SendAsync(client, HttpMethod.Post, SetupAuthenticatorPath, new { setupCode = code }, null);
         if (start.StatusCode != HttpStatusCode.OK)

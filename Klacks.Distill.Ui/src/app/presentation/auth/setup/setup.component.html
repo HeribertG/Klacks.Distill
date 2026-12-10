@@ -3,8 +3,13 @@
     <h1 class="auth-title">{{ 'setup.title' | translate }}</h1>
 
     @switch (phase()) {
+      @case ('checking') {
+        <p class="intro" id="setup-checking-link" role="status">{{ 'setup.checking-link' | translate }}</p>
+      }
       @case ('server') {
-        <p class="intro" id="setup-server-intro">{{ 'setup.server-intro' | translate }}</p>
+        @if (!ownerExists()) {
+          <p class="intro" id="setup-server-intro">{{ 'setup.server-intro' | translate }}</p>
+        }
       }
       @case ('password') {
         <p class="intro">{{ 'setup.intro' | translate: ruleParams() }}</p>
@@ -28,7 +33,7 @@
     }
 
     <form class="auth-form" (submit)="submit($event)" novalidate>
-      @if (phase() === 'server') {
+      @if (phase() === 'server' && !ownerExists()) {
         <label class="form-label" for="setup-code">{{ 'setup.code' | translate }}</label>
         <input
           class="form-control"
@@ -46,6 +51,7 @@
           (input)="setupCode.set(setupCodeField.value)"
         />
         <p class="code-hint" id="setup-code-hint">{{ 'setup.code-hint' | translate }}</p>
+        <p class="admin-hint" id="setup-admin-hint">{{ 'setup.admin-hint' | translate }}</p>
       }
 
       @if (phase() === 'password') {
@@ -159,7 +165,7 @@
         <button type="button" class="btn normal-btn mt-2" id="setup-back-to-choice" [disabled]="busy()" (click)="backToChoice()">
           {{ 'setup.back-to-choice' | translate }}
         </button>
-      } @else if (phase() !== 'choice') {
+      } @else if (phase() !== 'choice' && phase() !== 'checking') {
         <button type="submit" class="btn btn-primary save-btn mt-3" id="setup-submit" [disabled]="busy()">
           {{ (phase() === 'authenticator' ? 'setup.confirm-authenticator' : codeRequired() ? 'setup.next' : 'setup.submit') | translate }}
         </button>

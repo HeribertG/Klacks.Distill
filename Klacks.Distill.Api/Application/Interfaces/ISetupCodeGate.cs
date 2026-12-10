@@ -14,8 +14,9 @@ public interface ISetupCodeGate
     bool IsRequired { get; }
 
     /// <summary>
-    /// Makes the code and writes it to the code file only (the log names the setup link command, never the code); the code becomes
-    /// valid only after the file was written, so a failed write throws and keeps the previous state. Does nothing in the local mode.
+    /// Keeps a valid code that is still in the code file (so a restart keeps the setup link), otherwise makes a new code and writes
+    /// it to the code file only (the log names the setup link command, never the code); a new code becomes valid only after the file
+    /// was written, so a failed write throws and keeps the previous state. Does nothing in the local mode.
     /// </summary>
     void Issue();
 
@@ -26,7 +27,7 @@ public interface ISetupCodeGate
     SetupCodeVerdict Verify(string? candidate);
 
     /// <summary>
-    /// Forgets the code and deletes the code file, after the owner was created. Does nothing in the local mode and never throws: a
+    /// Forgets the code and deletes the code file (and its temporary file), after the owner was created or at a start with an owner. Does nothing in the local mode and never throws: a
     /// file that cannot be deleted is logged.
     /// </summary>
     void Retire();

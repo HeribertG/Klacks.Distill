@@ -38,6 +38,10 @@ export class DataSessionService {
     return this.http.post<RecoveryCodesAnswer | null>(ApiRoutes.SESSION_SETUP, body);
   }
 
+  checkSetupCode(setupCode: string): Observable<void> {
+    return this.http.post<void>(ApiRoutes.SESSION_SETUP_CODE, { setupCode });
+  }
+
   startSetupAuthenticator(setupCode: string): Observable<TotpEnrolment> {
     return this.http.post<TotpEnrolment>(ApiRoutes.SESSION_SETUP_AUTHENTICATOR, { setupCode });
   }

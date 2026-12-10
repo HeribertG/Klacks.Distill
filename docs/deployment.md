@@ -86,13 +86,19 @@ of Windows does, and so do both scripts on a PC without Git for Windows.)
    fingerprint reader the phone works by QR code) or the authenticator app, and shows the recovery codes. The other way can be
    added later in "Mein Profil". A browser without passkey support is offered only the app. Lost the link? `sudo distill-setup-link` on the server shows it again (it
    reads `PublicOrigin` and `SetupCodePath` from `/etc/distill/distill.env`, default **`/var/lib/distill/setup-code.txt`**, 0600, user
-   `distill`, and first asks the API over its socket whether the setup is still open, so it never shows a dead link). Without a link the page first asks to confirm the server with the code. The code is never written to the journal; the
+   `distill`, and first asks the API over its socket whether the setup is still open, so it never shows a dead link). Opening the link
+   checks the code silently (`POST /api/session/setup/code`) and goes straight on to the password; the code window appears only when
+   the link brought no code or a wrong one, and then tells the user to open the setup link again (the server command is only a small
+   hint for administrators). The code is never written to the journal; the
    journal only says that the setup is open and names `distill-setup-link`. Without the code file the command says whether Distill is
    set up already, not running (`systemctl status distill-api`), or needs a restart (after `distill-reset-owner`).
    **Servers prepared before 2026-12-06:** run `bash deploy/server-setup.sh <host>` once more (it never overwrites a secret); it
    installs `distill-setup-link` and the `distill-install-release` that calls it.
-   Every restart of Distill before the setup (also another deploy) makes a new code, so an older link stops working; `sudo
-   distill-setup-link` always shows the current one.
+   A restart of Distill before the setup (a reboot, another deploy) **keeps** the code: the start reuses the code still in the file
+   (and sets the file back to 0600), so the link from the installation stays valid until the setup is done. Only a missing or damaged
+   file makes a new code, and `distill-reset-owner --confirm` deletes the file, so the next start after a reset makes a new one. The
+   count of wrong codes lives in memory: a restart lifts a running block, the code stays. `sudo distill-setup-link` always shows the
+   current link.
 
 ## Deploying a release (update)
 
@@ -182,7 +188,7 @@ release; not before.
 distill-reset-owner            # only says whether an owner exists, and which database it would touch
 distill-reset-owner --confirm  # removes password, authenticator, recovery codes, passkeys, sessions, MCP tokens, announced changes; lifts every lock
 distill-reset-owner --confirm --clear-recipient  # the same, and removes the notification recipient (bot and paired chat)
-systemctl restart distill-api  # the start writes a new setup code to /var/lib/distill/setup-code.txt
+systemctl restart distill-api  # --confirm deleted the old setup code file; the start writes a new code to /var/lib/distill/setup-code.txt
 distill-setup-link             # shows the new setup link
 ```
 

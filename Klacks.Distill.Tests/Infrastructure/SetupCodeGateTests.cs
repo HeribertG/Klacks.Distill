@@ -11,7 +11,8 @@ namespace Klacks.Distill.Tests.Infrastructure;
 /// <summary>
 /// The one-time setup code of the internet mode: the code is written to its file (0600 outside Windows) and never to the log (the log
 /// names the command that shows the setup link once per issue), it is
-/// accepted in any letter case and with or without separators, it is never replaced while the setup is open, six wrong codes block every
+/// accepted in any letter case and with or without separators, it is never replaced while the setup is open (a new gate, as after a
+/// restart, keeps the code still in the file; a damaged file gets a new code), six wrong codes block every
 /// check for fifteen minutes (also the right code), a failed write keeps the previous code, retiring deletes the file and never throws,
 /// and the local mode never issues, writes, accepts or deletes anything.
 /// </summary>
@@ -218,6 +219,90 @@ public class SetupCodeGateTests
         File.WriteAllText(_file, "not the gate's file");
         gate.Retire();
         File.Exists(_file).ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_new_gate_keeps_the_code_still_in_the_file_so_a_restart_keeps_the_setup_link()
+    {
+        InternetGate().Issue();
+        var code = ReadCode();
+
+        var restarted = InternetGate();
+        restarted.Issue();
+
+        ReadCode().ShouldBe(code);
+        restarted.Verify(code).Result.ShouldBe(SetupCodeCheck.Accepted);
+        _logs.AllText.ShouldNotContain(text => text.Contains(code, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [TestCase("damaged")]
+    [TestCase("IIII-IIII-IIII-IIII")]
+    [TestCase("")]
+    public void A_damaged_code_file_gets_a_new_code_at_the_start(string content)
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(_file, content);
+        var gate = InternetGate();
+
+        gate.Issue();
+
+        var code = ReadCode();
+        code.ShouldNotBe(content);
+        SetupCodeGate.Normalize(code).ShouldNotBeNull().ShouldAllBe(character => SetupCodeRules.Alphabet.Contains(character));
+        gate.Verify(code).Result.ShouldBe(SetupCodeCheck.Accepted);
+        gate.Verify(content).Result.ShouldBe(SetupCodeCheck.Refused);
+    }
+
+    [Test]
+    public void A_code_file_longer_than_the_input_limit_gets_a_new_code()
+    {
+        Directory.CreateDirectory(_folder);
+        var padded = "ABCD-EFGH-JKMN-PQRS" + new string(' ', SetupCodeRules.MaxInputLength);
+        File.WriteAllText(_file, padded);
+
+        InternetGate().Issue();
+
+        ReadCode().ShouldNotBe("ABCD-EFGH-JKMN-PQRS");
+    }
+
+    [Test]
+    public void A_kept_code_file_is_readable_by_the_owner_only_again_outside_windows()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("File modes are a Unix feature; on Windows the file inherits the folder's rights.");
+        }
+
+        InternetGate().Issue();
+        File.SetUnixFileMode(_file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+
+        InternetGate().Issue();
+
+        File.GetUnixFileMode(_file).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
+    [Test]
+    public void After_retiring_the_next_start_makes_a_new_code()
+    {
+        var gate = InternetGate();
+        gate.Issue();
+        var code = ReadCode();
+        gate.Retire();
+
+        var restarted = InternetGate();
+        restarted.Issue();
+
+        ReadCode().ShouldNotBe(code);
+        restarted.Verify(code).Result.ShouldBe(SetupCodeCheck.Refused);
+    }
+
+    [Test]
+    public void The_write_leaves_no_temporary_file_behind()
+    {
+        InternetGate().Issue();
+
+        File.Exists(_file + SetupCodeRules.TemporaryFileSuffix).ShouldBeFalse();
+        Directory.GetFiles(_folder).ShouldBe([_file]);
     }
 
     private SetupCodeGate InternetGate() => new(true, _file, _time, new CapturingLogger<SetupCodeGate>(_logs));

@@ -28,6 +28,7 @@ public sealed class UnrestrictedRouteGuardTests
     private static readonly Dictionary<string, string> AllowList = new(StringComparer.Ordinal)
     {
         ["POST api/session/setup"] = Anonymous,
+        ["POST api/session/setup/code"] = Anonymous,
         ["POST api/session/setup/authenticator"] = Anonymous,
         ["POST api/session/setup/passkey/options"] = Anonymous,
         ["POST api/session/login"] = Anonymous,

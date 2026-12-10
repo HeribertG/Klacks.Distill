@@ -317,8 +317,8 @@ Api hängen. Bei der Ersteinrichtung verlangt Distill im Internet-Modus einen
 Einrichtungscode. Er steht nur in der Datei `setup-code.txt` im Datenordner neben dem Schlüsselbund (nur für das Serverkonto
 lesbar; nimm sie von Backups aus), nie im Log. Auf dem Linux-Server zeigt die Installation am Ende einen Einrichtungslink
 (`https://<host>/setup#code=…`), der den Code schon enthält; `sudo distill-setup-link` zeigt ihn erneut. Ohne Link fragt die
-Einrichtungsseite zuerst nach dem Code. Im Docker-Betrieb gibt es `distill-setup-link` nicht: Dort liest du den Code aus
-`setup-code.txt` im Daten-Volume und tippst ihn auf der Einrichtungsseite ein. Der Code bleibt bis zur Einrichtung derselbe; nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
+Einrichtungsseite nach dem Code; mit Link prüft sie ihn still und geht gleich zum Passwort. Im Docker-Betrieb gibt es `distill-setup-link` nicht: Dort liest du den Code aus
+`setup-code.txt` im Daten-Volume und tippst ihn auf der Einrichtungsseite ein. Der Code bleibt bis zur Einrichtung derselbe, auch über einen Neustart; erst `distill-reset-owner --confirm` macht einen neuen. Nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
 es wieder. Danach wählst du im selben Ablauf den zweiten Weg: einen Passkey (empfohlen) oder die Authenticator-App (QR-Code, ein Code);
 kann der Browser keine Passkeys, bleibt nur die App. Zum Schluss zeigt Distill einmal die
 Wiederherstellungscodes. Nach der Einrichtung wird die Datei gelöscht. Ein Server im Internet-Modus,

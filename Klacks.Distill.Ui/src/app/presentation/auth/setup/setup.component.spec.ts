@@ -99,6 +99,13 @@ describe('SetupComponent', () => {
     await fixture.whenStable();
   };
 
+  const CODE_CHECK = { method: 'POST', url: '/api/session/setup/code' };
+  const codeAnswer = async (status: number, headers?: Record<string, string>): Promise<void> => {
+    http.expectOne(CODE_CHECK).flush(null, { status, statusText: 'x', headers });
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
   it('refuses a password of only spaces with its own plain message and sends nothing', async () => {
     await create();
     await fill(' '.repeat(20));
@@ -221,24 +228,40 @@ describe('SetupComponent', () => {
   it('asks first to confirm the server with the setup code in the internet mode without a link and sends nothing without it', async () => {
     await create(true);
 
-    expect(host.querySelector('#setup-server-intro')?.textContent?.trim()).toBe('First confirm that this server belongs to you.');
-    expect(host.querySelector('#setup-code-hint')?.textContent).toContain('sudo distill-setup-link');
+    expect(host.querySelector('#setup-server-intro')?.textContent?.trim()).toBe(
+      'To set up Distill you need the code from the setup link. That makes sure this server belongs to you.',
+    );
+    expect(host.querySelector('#setup-code-hint')?.textContent).not.toContain('sudo');
+    expect(host.querySelector('#setup-admin-hint')?.textContent).toContain('For administrators: sudo distill-setup-link');
     expect(host.querySelector('#setup-code-hint')?.textContent).not.toContain('log');
     expect(host.querySelector('#setup-password')).toBeNull();
     expect(host.querySelector('#setup-code-from-link')).toBeNull();
 
     await submit();
 
-    expect(alertText()).toBe('Enter the setup code, or open the setup link from the installation.');
+    expect(alertText()).toBe('Open the setup link from the installation again, or type the code from it.');
     expect(host.querySelector('#setup-password')).toBeNull();
     http.expectNone('/api/session/setup/authenticator');
+    http.expectNone('/api/session/setup/code');
   });
 
-  it('goes on to the password after the server step without asking the API yet', async () => {
+  it('checks a typed code with the API before it goes on to the password', async () => {
     await create(true);
     await type('setup-code', 'abcd-efgh-jkmn-pqrs');
 
     await submit();
+    expect(http.expectOne(CODE_CHECK).request.body).toEqual({ setupCode: 'abcd-efgh-jkmn-pqrs' });
+    expect(host.querySelector('#setup-password')).toBeNull();
+    await submit();
+    http.expectNone('/api/session/setup/code');
+  });
+
+  it('goes on to the password after the server step once the API accepted the code', async () => {
+    await create(true);
+    await type('setup-code', 'abcd-efgh-jkmn-pqrs');
+    await submit();
+
+    await codeAnswer(204);
 
     expect(host.querySelector('#setup-code')).toBeNull();
     expect(host.querySelector('#setup-password')).not.toBeNull();
@@ -246,10 +269,20 @@ describe('SetupComponent', () => {
     http.expectNone('/api/session/setup/authenticator');
   });
 
-  it('takes the code from the setup link, removes it from the address at once and hides the code field', async () => {
+  it('checks the code from the setup link silently, removes it from the address at once and never shows the code window', async () => {
     await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
 
     expect(platform.url).toBe('/setup');
+    expect(host.querySelector('#setup-code')).toBeNull();
+    expect(host.querySelector('#setup-server-intro')).toBeNull();
+    expect(host.querySelector('#setup-submit')).toBeNull();
+    expect(host.querySelector('#setup-checking-link')?.textContent).toContain('Distill is checking the setup link');
+    const check = http.expectOne(CODE_CHECK);
+    expect(check.request.body).toEqual({ setupCode: 'ABCD-EFGH-JKMN-PQRS' });
+    check.flush(null, { status: 204, statusText: 'x' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
     expect(host.querySelector('#setup-code')).toBeNull();
     expect(host.querySelector('#setup-code-from-link')?.textContent).toContain('Setup code taken from the link');
     await fill('a long enough password');
@@ -270,17 +303,72 @@ describe('SetupComponent', () => {
     expect(host.querySelector('#setup-code-from-link')).toBeNull();
   });
 
-  it('shows the code field with the error and the hint when the API refuses the code from the link (403)', async () => {
+  it('shows the code window with an empty field and the plain hint when the silent check refuses the code from the link (403)', async () => {
     await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+
+    await codeAnswer(403);
+
+    expect(alertText()).toBe('This setup code does not fit. Open the current setup link from the installation; after a reset an older link no longer works.');
+    expect(input('setup-code').value).toBe('');
+    expect(host.querySelector('#setup-admin-hint')?.textContent).toContain('sudo distill-setup-link');
+    expect(host.querySelector('#setup-code-from-link')).toBeNull();
+    expect(host.querySelector('#setup-password')).toBeNull();
+  });
+
+  it('shows the wait when the silent check of the link code is blocked (429)', async () => {
+    await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+
+    await codeAnswer(429, { 'Retry-After': '900' });
+
+    expect(alertText()).toBe('Too many wrong codes. The setup is blocked for 15 min; try again afterwards.');
+    expect(input('setup-code').value).toBe('ABCD-EFGH-JKMN-PQRS');
+  });
+
+  it('offers the sign-in without a code field when the silent check finds an owner (404)', async () => {
+    await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+
+    await codeAnswer(404);
+
+    expect(alertText()).toBe('Distill is already set up. Sign in with your password.');
+    expect(host.querySelector('#setup-to-login')).not.toBeNull();
+    expect(host.querySelector('#setup-code')).toBeNull();
+    expect(host.querySelector('#setup-server-intro')).toBeNull();
+  });
+
+  it('keeps the link code in the window after a failure that is not about the code, so "Next" tries again', async () => {
+    await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+
+    await codeAnswer(500);
+
+    expect(input('setup-code').value).toBe('ABCD-EFGH-JKMN-PQRS');
+    await submit();
+    await codeAnswer(204);
+    expect(host.querySelector('#setup-password')).not.toBeNull();
+  });
+
+  it('does not claim the link when the owner typed another code after a failed check', async () => {
+    await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+    await codeAnswer(500);
+    await type('setup-code', 'abcd-efgh-jkmn-pqrt');
+
+    await submit();
+    await codeAnswer(204);
+
+    expect(host.querySelector('#setup-password')).not.toBeNull();
+    expect(host.querySelector('#setup-code-from-link')).toBeNull();
+  });
+
+  it('empties the link code when the code is refused later at the authenticator (403)', async () => {
+    await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+    await codeAnswer(204);
     await fill('a long enough password');
     await submit();
     await chooseApp();
 
     await authenticatorAnswer(403);
 
-    expect(alertText()).toBe('This setup code does not fit. Type sudo distill-setup-link on the server and open the link it shows now (a restart of Distill makes a new code).');
-    expect(input('setup-code').value).toBe('ABCD-EFGH-JKMN-PQRS');
-    expect(host.querySelector('#setup-code-hint')?.textContent).toContain('sudo distill-setup-link');
+    expect(alertText()).toBe('This setup code does not fit. Open the current setup link from the installation; after a reset an older link no longer works.');
+    expect(input('setup-code').value).toBe('');
     expect(host.querySelector('#setup-code-from-link')).toBeNull();
     expect(host.querySelector('#setup-password')).toBeNull();
   });
@@ -294,6 +382,7 @@ describe('SetupComponent', () => {
 
   it('gives the code from the link to the page once only', async () => {
     await create(true, false, '#code=ABCD-EFGH-JKMN-PQRS');
+    await codeAnswer(204);
 
     expect(TestBed.inject(SetupLinkCodeService).take()).toBeNull();
   });
@@ -318,6 +407,7 @@ describe('SetupComponent', () => {
     expect(router.url).toBe('/setup');
     platform.back();
     expect(platform.url).not.toContain('code');
+    http.match(CODE_CHECK).forEach((request) => request.flush(null, { status: 204, statusText: 'x' }));
     http.verify();
     http = TestBed.inject(HttpTestingController);
   });
@@ -341,6 +431,7 @@ describe('SetupComponent', () => {
   const confirmServer = async (): Promise<void> => {
     await type('setup-code', 'abcd-efgh-jkmn-pqrs');
     await submit();
+    await codeAnswer(204);
   };
   const toAuthenticator = async (passkeysEnabled = false): Promise<void> => {
     await create(true, passkeysEnabled);
@@ -505,7 +596,7 @@ describe('SetupComponent', () => {
 
     await authenticatorAnswer(403);
 
-    expect(alertText()).toBe('This setup code does not fit. Type sudo distill-setup-link on the server and open the link it shows now (a restart of Distill makes a new code).');
+    expect(alertText()).toBe('This setup code does not fit. Open the current setup link from the installation; after a reset an older link no longer works.');
     expect(input('setup-code').value).toBe('abcd-efgh-jkmn-pqrs');
     expect((host.querySelector('#setup-submit') as HTMLButtonElement).disabled).toBe(false);
   });
@@ -519,7 +610,7 @@ describe('SetupComponent', () => {
 
     expect(host.querySelector('#setup-manual-key')).toBeNull();
     expect(input('setup-code')).not.toBeNull();
-    expect(alertText()).toBe('This setup code does not fit. Type sudo distill-setup-link on the server and open the link it shows now (a restart of Distill makes a new code).');
+    expect(alertText()).toBe('This setup code does not fit. Open the current setup link from the installation; after a reset an older link no longer works.');
   });
 
   it('shows the wait in minutes on 429 with Retry-After, and a plain text without it', async () => {
@@ -534,6 +625,7 @@ describe('SetupComponent', () => {
     expect(input('setup-code')).not.toBeNull();
 
     await submit();
+    await codeAnswer(204);
     await fill('a long enough password');
     await submit();
     await chooseApp();

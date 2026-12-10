@@ -73,6 +73,11 @@ export class SessionService {
     );
   }
 
+  /** Checks the one-time setup code of the internet mode on its own, before the password step (204 right, 403 wrong, 429 blocked). */
+  checkSetupCode(setupCode: string): Observable<void> {
+    return this.api.checkSetupCode(setupCode);
+  }
+
   /** Starts the authenticator of the first setup in the internet mode; the answer carries its key once. */
   startSetupAuthenticator(setupCode: string): Observable<TotpEnrolment> {
     return this.api.startSetupAuthenticator(setupCode);

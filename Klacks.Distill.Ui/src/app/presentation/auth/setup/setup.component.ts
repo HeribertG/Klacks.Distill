@@ -7,8 +7,12 @@
  * the answer. When someone else set the password meanwhile (409, or 404 in the internet mode), the page says so and offers the
  * sign-in instead. In the internet mode (the API reports setupCodeRequired) the setup needs the one-time setup code. The setup link
  * of the installation carries it in the fragment (/setup#code=…); SetupLinkCodeService took it out of the address before the router
- * started, and the page takes it from there once: then the code field is hidden and a line says that the code came from the link
- * (nothing is checked yet). Without a valid code in the link the first step asks the owner to confirm the server with the code. After
+ * started, and the page takes it from there once and checks it silently with the API (POST setup/code) before anything is shown: a
+ * right code goes straight on to the password with a line that the code came from the link, so the code window never shows. A wrong
+ * or outdated code (403) brings the code window with an empty field and a plain hint to open the setup link of the installation again;
+ * a block (429) says how long to wait; an owner that exists meanwhile (404) offers the sign-in; any other failure keeps the code in the
+ * window so that "Next" tries again. Without a valid code in the link the first step asks the owner to confirm the server with the
+ * code, checked the same way before the password. After
  * the password the owner chooses the second way in (owner decision 2026-12-07): a passkey (recommended; offered only when the browser
  * can do passkeys, otherwise a line says why only the app is left) or the authenticator app; the other can be added later in the
  * profile. The password and the setup code wait in memory only until the setup is sent. The passkey step explains in plain words what
@@ -81,7 +85,7 @@ export class SetupComponent implements OnDestroy {
   readonly codeRequired = this.session.setupCodeRequired;
   readonly codeMaxLength = SETUP_CODE_MAX_LENGTH;
   readonly codeFromLink = signal(this.linkCode !== null);
-  readonly phase = signal<SetupPhase>(this.codeRequired() && this.linkCode === null ? 'server' : 'password');
+  readonly phase = signal<SetupPhase>(this.initialPhase());
   readonly setupCode = signal(this.linkCode ?? '');
   readonly password = signal('');
   readonly repeat = signal('');
@@ -105,6 +109,10 @@ export class SetupComponent implements OnDestroy {
   readonly groupedKey = computed(() => groupTotpKey(this.enrolment()?.secret ?? ''));
   readonly passkeyPossible = computed(() => this.session.passkeysEnabled() && this.passkeys.supported());
 
+  constructor() {
+    if (this.phase() === 'checking') this.checkCode(this.setupCode());
+  }
+
   submit(event: Event): void {
     event.preventDefault();
     if (this.busy() || this.ownerExists()) return;
@@ -116,7 +124,7 @@ export class SetupComponent implements OnDestroy {
       this.setUpWithPasskey();
       return;
     }
-    if (this.phase() === 'choice') return;
+    if (this.phase() === 'choice' || this.phase() === 'checking') return;
     if (this.phase() === 'server') {
       this.confirmServer();
       return;
@@ -196,7 +204,7 @@ export class SetupComponent implements OnDestroy {
       this.ownerExists.set(true);
     } else if (BACK_TO_CODE_STATUSES.includes(status)) {
       this.forgetSecrets();
-      this.backToCode();
+      this.backToCode(status);
     }
     this.errorParams.set({});
     this.errorKey.set(passkeyErrorKey(error, SETUP_PASSKEY_ERROR_KEYS));
@@ -208,17 +216,60 @@ export class SetupComponent implements OnDestroy {
     this.phase.set('codes');
   }
 
+  private initialPhase(): SetupPhase {
+    if (!this.codeRequired()) return 'password';
+    return this.linkCode === null ? 'server' : 'checking';
+  }
+
   private confirmServer(): void {
     if (this.setupCode().trim() === '') {
       this.showKey(SETUP_CODE_MISSING_KEY);
       return;
     }
-    this.errorKey.set(null);
-    this.phase.set('password');
+    if (this.setupCode() !== this.linkCode) this.codeFromLink.set(false);
+    this.checkCode(this.setupCode());
   }
 
-  private backToCode(): void {
-    this.codeFromLink.set(false);
+  private checkCode(code: string): void {
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.session
+      .checkSetupCode(code)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => {
+          this.errorKey.set(null);
+          this.phase.set('password');
+        },
+        error: (error: unknown) => this.showCodeFailure(error),
+      });
+  }
+
+  private showCodeFailure(error: unknown): void {
+    const status = statusOf(error);
+    if (status === HttpStatus.NOT_FOUND) {
+      this.forgetSecrets();
+      this.ownerExists.set(true);
+      this.phase.set('server');
+      this.showKey(SETUP_EXISTS_KEY);
+      return;
+    }
+    if (BACK_TO_CODE_STATUSES.includes(status)) {
+      this.backToCode(status);
+      const minutes = lockedWaitMinutes(error);
+      if (minutes !== null) this.showKey(SETUP_CODE_BLOCKED_KEY, { minutes });
+      else this.showKey(errorKeyFor(status, SETUP_ERROR_KEYS));
+      return;
+    }
+    this.phase.set('server');
+    this.showKey(errorKeyFor(status, SETUP_ERROR_KEYS));
+  }
+
+  private backToCode(status: number): void {
+    if (status === HttpStatus.FORBIDDEN) {
+      if (this.codeFromLink()) this.setupCode.set('');
+      this.codeFromLink.set(false);
+    }
     this.phase.set('server');
   }
 
@@ -277,7 +328,7 @@ export class SetupComponent implements OnDestroy {
       this.ownerExists.set(true);
     } else if (this.codeRequired() && BACK_TO_CODE_STATUSES.includes(status)) {
       this.forgetSecrets();
-      this.backToCode();
+      this.backToCode(status);
     } else if (status === HttpStatus.CONFLICT) {
       this.forgetSecrets();
       this.phase.set('password');
@@ -291,7 +342,7 @@ export class SetupComponent implements OnDestroy {
     if (this.ownerExists()) this.forgetSecrets();
     if (this.codeRequired() && BACK_TO_CODE_STATUSES.includes(status)) {
       this.forgetSecrets();
-      this.backToCode();
+      this.backToCode(status);
     }
     const minutes = lockedWaitMinutes(error);
     if (minutes !== null) {

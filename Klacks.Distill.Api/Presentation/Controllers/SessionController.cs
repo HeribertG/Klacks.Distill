@@ -31,7 +31,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// <c>Retry-After</c> in seconds. A body over <see cref="SessionRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The setup answers 409 when an owner exists in the local mode and 404 in the internet mode (the route then does not exist for a
 /// caller); in the internet mode a wrong or missing setup code is 403, and 429 with <c>Retry-After</c> while the code is blocked. The
-/// internet mode sets up the authenticator in the setup: <c>setup/authenticator</c> (anonymous, setup code) starts it, the setup confirms
+/// internet mode checks the code on its own first: <c>setup/code</c> (anonymous, setup code) answers 204 for the right code, so the page
+/// from the setup link goes straight on. The internet mode sets up the authenticator in the setup: <c>setup/authenticator</c> (anonymous,
+/// setup code) starts it, the setup confirms
 /// it and answers 200 with the first recovery codes. The second factor of a signed-in owner (login design §7.1): its state, the step-up
 /// (renews only the freshness of this session), and, behind a fresh sign-in, the set-up, confirmation and removal of the authenticator
 /// and new recovery codes; a wrong password or code there is 422 (never 401, which would end the session in the UI). Setup, sign-in,
@@ -90,6 +92,22 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
             SetupOwnerResult.TotpRefused or SetupOwnerResult.PasskeyRefused => UnprocessableEntity(),
             SetupOwnerResult.InvalidPasskeyLabel => InvalidPasskeyLabel(),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Result, null),
+        };
+    }
+
+    [AllowAnonymous]
+    [HttpPost("setup/code")]
+    [EnableRateLimiting(SessionRateLimit.PolicyName)]
+    public async Task<IActionResult> CheckSetupCode([FromBody] SetupCodeCheckInput input, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(new CheckSetupCodeCommand(input.SetupCode, SignInDeviceReader.Read(HttpContext)), cancellationToken);
+        return outcome.Result switch
+        {
+            SecondFactorResult.Done => NoContent(),
+            SecondFactorResult.NotPossible or SecondFactorResult.AlreadyExists => NotFound(),
+            SecondFactorResult.SetupCodeRefused => StatusCode(StatusCodes.Status403Forbidden),
+            SecondFactorResult.SetupCodeBlocked => TooManyAttempts(outcome.RetryAfter!.Value),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null),
         };
     }
 

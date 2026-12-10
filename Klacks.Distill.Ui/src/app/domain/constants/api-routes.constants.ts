@@ -4,6 +4,7 @@ export const ApiRoutes = {
   PREFIX: '/api',
   SESSION: '/api/session',
   SESSION_SETUP: '/api/session/setup',
+  SESSION_SETUP_CODE: '/api/session/setup/code',
   SESSION_SETUP_AUTHENTICATOR: '/api/session/setup/authenticator',
   SESSION_SETUP_PASSKEY_OPTIONS: '/api/session/setup/passkey/options',
   SESSION_LOGIN: '/api/session/login',
