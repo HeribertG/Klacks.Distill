@@ -318,7 +318,7 @@ Einrichtungscode. Er steht nur in der Datei `setup-code.txt` im Datenordner nebe
 lesbar; nimm sie von Backups aus), nie im Log. Auf dem Linux-Server zeigt die Installation am Ende einen Einrichtungslink
 (`https://<host>/setup#code=…`), der den Code schon enthält; `sudo distill-setup-link` zeigt ihn erneut. Ohne Link fragt die
 Einrichtungsseite nach dem Code; mit Link prüft sie ihn still und geht gleich zum Passwort. Im Docker-Betrieb gibt es `distill-setup-link` nicht: Dort liest du den Code aus
-`setup-code.txt` im Daten-Volume und tippst ihn auf der Einrichtungsseite ein. Der Code bleibt bis zur Einrichtung derselbe, auch über einen Neustart; erst `distill-reset-owner --confirm` macht einen neuen. Nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
+`setup-code.txt` im Daten-Volume und tippst ihn auf der Einrichtungsseite ein. Der Code bleibt bis zur Einrichtung derselbe, auch über einen Neustart, höchstens aber 7 Tage; danach oder nach `distill-reset-owner --confirm` gibt es einen neuen, und `sudo distill-setup-link` zeigt den aktuellen Link. Nach sechs falschen Codes ist die Einrichtung 15 Minuten gesperrt, danach geht
 es wieder. Danach wählst du im selben Ablauf den zweiten Weg: einen Passkey (empfohlen) oder die Authenticator-App (QR-Code, ein Code);
 kann der Browser keine Passkeys, bleibt nur die App. Zum Schluss zeigt Distill einmal die
 Wiederherstellungscodes. Nach der Einrichtung wird die Datei gelöscht. Ein Server im Internet-Modus,

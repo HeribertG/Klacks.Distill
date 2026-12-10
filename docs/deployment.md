@@ -95,10 +95,13 @@ of Windows does, and so do both scripts on a PC without Git for Windows.)
    **Servers prepared before 2026-12-06:** run `bash deploy/server-setup.sh <host>` once more (it never overwrites a secret); it
    installs `distill-setup-link` and the `distill-install-release` that calls it.
    A restart of Distill before the setup (a reboot, another deploy) **keeps** the code: the start reuses the code still in the file
-   (and sets the file back to 0600), so the link from the installation stays valid until the setup is done. Only a missing or damaged
-   file makes a new code, and `distill-reset-owner --confirm` deletes the file, so the next start after a reset makes a new one. The
-   count of wrong codes lives in memory: a restart lifts a running block, the code stays. `sudo distill-setup-link` always shows the
-   current link.
+   (and sets the file back to 0600), so the link from the installation stays valid until the setup is done, for at most **7 days**
+   (`SetupCodeRules.MaxAgeDays`). The age counts from the file's last write time, which Distill sets when it writes a new code and
+   never touches for a kept one, so a restart keeps the age too. An older code is replaced at the next start, the next setup step and
+   the next read of the session state; `sudo distill-setup-link` asks that state first, so it always shows the current link (after
+   7 days a new one: open the link it shows, not the old one). A missing or damaged file also makes a new code, and
+   `distill-reset-owner --confirm` deletes the file, so the next start after a reset makes a new one with a new age. The count of
+   wrong codes lives in memory: a restart lifts a running block, the code stays.
 
 ## Deploying a release (update)
 

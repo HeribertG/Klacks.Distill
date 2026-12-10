@@ -21,8 +21,16 @@ public interface ISetupCodeGate
     void Issue();
 
     /// <summary>
-    /// Compares a candidate with the current code in constant time. A wrong or missing candidate is counted; after the limit every
-    /// check is blocked for a while, also the right code. Without an issued code every candidate is refused.
+    /// Replaces a code older than <c>SetupCodeRules.MaxAgeDays</c> with a new one (written to the code file first); a younger code
+    /// stays. Called when the session state is read, so the server command that shows the setup link always finds the current code.
+    /// Does nothing in the local mode or when no code is issued.
+    /// </summary>
+    void RenewIfExpired();
+
+    /// <summary>
+    /// Compares a candidate with the current code in constant time, after replacing an expired code (so an expired code is refused).
+    /// A wrong or missing candidate is counted; after the limit every check is blocked for a while, also the right code. Without an
+    /// issued code every candidate is refused.
     /// </summary>
     SetupCodeVerdict Verify(string? candidate);
 

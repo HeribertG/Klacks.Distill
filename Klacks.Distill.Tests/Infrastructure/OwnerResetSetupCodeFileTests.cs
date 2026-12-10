@@ -55,6 +55,25 @@ public class OwnerResetSetupCodeFileTests
     }
 
     [Test]
+    public void A_code_made_after_a_reset_starts_a_new_age()
+    {
+        var logs = new LogCapture();
+        var time = new AdjustableTimeProvider(DateTimeOffset.UnixEpoch);
+        new SetupCodeGate(true, _file, time, new CapturingLogger<SetupCodeGate>(logs)).Issue();
+        time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays - 1));
+        SetupCodeFile.TryDelete(_file).ShouldBeTrue();
+        new SetupCodeGate(true, _file, time, new CapturingLogger<SetupCodeGate>(logs)).Issue();
+        var code = File.ReadAllText(_file).Trim();
+        time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays - 1));
+
+        var restarted = new SetupCodeGate(true, _file, time, new CapturingLogger<SetupCodeGate>(logs));
+        restarted.Issue();
+
+        File.ReadAllText(_file).Trim().ShouldBe(code);
+        restarted.Verify(code).Result.ShouldBe(SetupCodeCheck.Accepted);
+    }
+
+    [Test]
     public void A_code_file_that_cannot_be_deleted_is_reported()
     {
         if (!OperatingSystem.IsWindows())

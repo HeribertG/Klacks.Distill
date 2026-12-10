@@ -15,8 +15,12 @@ namespace Klacks.Distill.Api.Infrastructure.Security;
 /// store at rest: the server command reads it to print the link, so it cannot hold a hash. On Linux and macOS it is written with the mode
 /// 0600 (owner: the service user; its folder, when it is new, with 0700), atomically through a temporary file, and a kept file gets 0600
 /// again on every start; on Windows it inherits the folder's rights. <see cref="Issue"/> keeps a code that is still in the file, so a
-/// restart (a reboot, another deploy) never kills the setup link; only a missing or damaged file makes a new code. The code is never
-/// replaced while the setup is open: after <see cref="SetupCodeRules.MaxFailedAttempts"/> wrong candidates every check is blocked for
+/// restart (a reboot, another deploy) never kills the setup link; only a missing or damaged file makes a new code. A code lives at most
+/// <see cref="SetupCodeRules.MaxAgeDays"/> days, counted from the file's last write time, which the gate sets to its own clock when it
+/// writes the file and never touches for a kept file (no extra field in the file, so <c>distill-setup-link</c> reads it unchanged; a
+/// time in the future counts as expired): an older code is replaced at the start, at the next check and when the session state is
+/// read (<see cref="RenewIfExpired"/>, which <c>distill-setup-link</c> triggers before it reads the file). Apart from that the code is
+/// never replaced while the setup is open: after <see cref="SetupCodeRules.MaxFailedAttempts"/> wrong candidates every check is blocked for
 /// <see cref="SetupCodeRules.BlockMinutes"/> minutes (one window for all callers, in memory), then the count starts again. Thread-safe.
 /// </summary>
 /// <param name="isRequired">True in the internet mode; in the local mode nothing is issued, written, accepted or deleted</param>
@@ -32,6 +36,8 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
     private byte[]? _hash;
     private int _failures;
     private DateTimeOffset? _blockedUntil;
+    private DateTimeOffset _issuedUtc;
+    private bool _renewalFailed;
 
     public bool IsRequired => isRequired;
 
@@ -44,14 +50,18 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
 
         lock (_lock)
         {
-            var code = ReadKeptCode();
-            if (code is null)
+            var now = time.GetUtcNow();
+            if (ReadKeptCode(now) is { } kept)
             {
-                code = RandomNumberGenerator.GetString(SetupCodeRules.Alphabet, SetupCodeRules.Length);
-                WriteFile(Format(code));
+                _hash = Hash(kept.Code);
+                _issuedUtc = kept.IssuedUtc;
+            }
+            else
+            {
+                MakeNewCode(now);
             }
 
-            _hash = Hash(code);
+            _renewalFailed = false;
             _failures = 0;
             _blockedUntil = null;
             logger.LogWarning("Distill setup is open: run `sudo {SetupLinkCommand}` on the server to show the setup link.",
@@ -69,6 +79,12 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
             }
 
             var now = time.GetUtcNow();
+            RenewWhenExpired(now);
+            if (_hash is null)
+            {
+                return new SetupCodeVerdict(SetupCodeCheck.Refused, null);
+            }
+
             if (_blockedUntil is { } until)
             {
                 if (now < until)
@@ -99,6 +115,19 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
         }
     }
 
+    public void RenewIfExpired()
+    {
+        if (!isRequired)
+        {
+            return;
+        }
+
+        lock (_lock)
+        {
+            RenewWhenExpired(time.GetUtcNow());
+        }
+    }
+
     public void Retire()
     {
         if (!isRequired)
@@ -109,6 +138,7 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
         lock (_lock)
         {
             _hash = null;
+            _renewalFailed = false;
             _failures = 0;
             _blockedUntil = null;
             if (!SetupCodeFile.TryDelete(filePath))
@@ -142,12 +172,53 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
     internal static string Format(string code) =>
         string.Join(SetupCodeRules.GroupSeparator, code.Chunk(SetupCodeRules.GroupLength).Select(group => new string(group)));
 
-    private string? ReadKeptCode()
+    private static bool IsExpired(DateTimeOffset issuedUtc, DateTimeOffset now) =>
+        issuedUtc > now || now - issuedUtc >= TimeSpan.FromDays(SetupCodeRules.MaxAgeDays);
+
+    private void RenewWhenExpired(DateTimeOffset now)
+    {
+        var due = _renewalFailed || (_hash is not null && IsExpired(_issuedUtc, now));
+        if (!due)
+        {
+            return;
+        }
+
+        try
+        {
+            MakeNewCode(now);
+            _renewalFailed = false;
+            logger.LogWarning(
+                "The setup code was older than {MaxAgeDays} days and was replaced: run `sudo {SetupLinkCommand}` on the server to show the new setup link.",
+                SetupCodeRules.MaxAgeDays, SetupCodeRules.LinkCommand);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _hash = null;
+            _renewalFailed = true;
+            logger.LogWarning("The expired setup code could not be replaced; the next check or session read tries again");
+        }
+    }
+
+    private void MakeNewCode(DateTimeOffset now)
+    {
+        var code = RandomNumberGenerator.GetString(SetupCodeRules.Alphabet, SetupCodeRules.Length);
+        WriteFile(Format(code), now);
+        _hash = Hash(code);
+        _issuedUtc = now;
+    }
+
+    private KeptSetupCode? ReadKeptCode(DateTimeOffset now)
     {
         try
         {
             var file = new FileInfo(filePath);
             if (!file.Exists || file.Length > SetupCodeRules.MaxInputLength)
+            {
+                return null;
+            }
+
+            var issuedUtc = new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero);
+            if (IsExpired(issuedUtc, now))
             {
                 return null;
             }
@@ -163,7 +234,7 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
                 File.SetUnixFileMode(filePath, OwnerReadWrite);
             }
 
-            return code;
+            return new KeptSetupCode(code, issuedUtc);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -171,7 +242,7 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
         }
     }
 
-    private void WriteFile(string shown)
+    private void WriteFile(string shown, DateTimeOffset now)
     {
         var folder = Path.GetDirectoryName(Path.GetFullPath(filePath));
         if (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder))
@@ -205,6 +276,7 @@ public sealed class SetupCodeGate(bool isRequired, string filePath, TimeProvider
                 writer.WriteLine(shown);
             }
 
+            File.SetLastWriteTimeUtc(temporary, now.UtcDateTime);
             File.Move(temporary, filePath, overwrite: true);
         }
         catch

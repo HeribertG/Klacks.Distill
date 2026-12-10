@@ -6,7 +6,8 @@
 # stays in the fragment, which a browser never sends to the server. Reads PublicOrigin and the code file (SetupCodePath, default
 # /var/lib/distill/setup-code.txt) from distill.env. It first asks the API over its unix socket (with the public Host header) whether
 # the setup is still open, so it never shows a dead link: "not running", "set up already" and "restart needed" (after
-# distill-reset-owner) get their own answer. The link is printed only when the code has the shape of a setup code; nothing else
+# distill-reset-owner) get their own answer. Asking the state also makes the API replace a code older than its maximum age (7 days), so
+# the file read next always holds the current code. The link is printed only when the code has the shape of a setup code; nothing else
 # secret is printed. The paths can be overridden for a test run (DISTILL_ENV_FILE, DISTILL_SETUP_CODE_FILE, DISTILL_API_SOCKET).
 #
 # Usage (as root): distill-setup-link

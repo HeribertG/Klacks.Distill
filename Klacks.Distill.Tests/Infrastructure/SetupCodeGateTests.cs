@@ -12,7 +12,8 @@ namespace Klacks.Distill.Tests.Infrastructure;
 /// The one-time setup code of the internet mode: the code is written to its file (0600 outside Windows) and never to the log (the log
 /// names the command that shows the setup link once per issue), it is
 /// accepted in any letter case and with or without separators, it is never replaced while the setup is open (a new gate, as after a
-/// restart, keeps the code still in the file; a damaged file gets a new code), six wrong codes block every
+/// restart, keeps the code still in the file and its age; a damaged file or a code older than the maximum age gets a new code, at the
+/// start, at the next check and when renewing), six wrong codes block every
 /// check for fifteen minutes (also the right code), a failed write keeps the previous code, retiring deletes the file and never throws,
 /// and the local mode never issues, writes, accepts or deletes anything.
 /// </summary>
@@ -303,6 +304,144 @@ public class SetupCodeGateTests
 
         File.Exists(_file + SetupCodeRules.TemporaryFileSuffix).ShouldBeFalse();
         Directory.GetFiles(_folder).ShouldBe([_file]);
+    }
+
+    [Test]
+    public void A_fresh_code_file_carries_the_issue_time_of_the_gate_clock()
+    {
+        var gate = InternetGate();
+
+        gate.Issue();
+
+        File.GetLastWriteTimeUtc(_file).ShouldBe(Start.UtcDateTime);
+        gate.Verify(ReadCode()).Result.ShouldBe(SetupCodeCheck.Accepted);
+    }
+
+    [Test]
+    public void A_code_six_days_old_is_kept_at_the_start()
+    {
+        InternetGate().Issue();
+        var code = ReadCode();
+        _time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays - 1));
+
+        var restarted = InternetGate();
+        restarted.Issue();
+
+        ReadCode().ShouldBe(code);
+        restarted.Verify(code).Result.ShouldBe(SetupCodeCheck.Accepted);
+    }
+
+    [Test]
+    public void A_code_eight_days_old_is_replaced_at_the_start()
+    {
+        InternetGate().Issue();
+        var code = ReadCode();
+        _time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays + 1));
+
+        var restarted = InternetGate();
+        restarted.Issue();
+
+        ReadCode().ShouldNotBe(code);
+        restarted.Verify(code).Result.ShouldBe(SetupCodeCheck.Refused);
+        restarted.Verify(ReadCode()).Result.ShouldBe(SetupCodeCheck.Accepted);
+    }
+
+    [Test]
+    public void A_restart_keeps_the_age_of_the_code()
+    {
+        InternetGate().Issue();
+        var code = ReadCode();
+        _time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays - 1));
+        var restarted = InternetGate();
+        restarted.Issue();
+        _time.Advance(TimeSpan.FromDays(2));
+
+        restarted.Verify(code).Result.ShouldBe(SetupCodeCheck.Refused);
+
+        ReadCode().ShouldNotBe(code);
+        restarted.Verify(ReadCode()).Result.ShouldBe(SetupCodeCheck.Accepted);
+    }
+
+    [Test]
+    public void An_expired_code_is_replaced_at_the_next_check_without_a_restart()
+    {
+        var gate = InternetGate();
+        gate.Issue();
+        var code = ReadCode();
+        _time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays + 1));
+
+        gate.Verify(code).Result.ShouldBe(SetupCodeCheck.Refused);
+
+        var renewed = ReadCode();
+        renewed.ShouldNotBe(code);
+        File.GetLastWriteTimeUtc(_file).ShouldBe(_time.GetUtcNow().UtcDateTime);
+        gate.Verify(renewed).Result.ShouldBe(SetupCodeCheck.Accepted);
+        _logs.AllText.ShouldNotContain(text => text.Contains(renewed, StringComparison.OrdinalIgnoreCase)
+            || text.Contains(code, StringComparison.OrdinalIgnoreCase));
+        _logs.Messages.ShouldContain(message => message.Contains($"sudo {SetupCodeRules.LinkCommand}", StringComparison.Ordinal)
+            && message.Contains("replaced", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public void Renewing_replaces_the_code_only_once_it_is_seven_days_old()
+    {
+        var gate = InternetGate();
+        gate.Issue();
+        var code = ReadCode();
+        _time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays) - TimeSpan.FromMinutes(1));
+
+        gate.RenewIfExpired();
+        ReadCode().ShouldBe(code);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        gate.RenewIfExpired();
+        ReadCode().ShouldNotBe(code);
+        gate.Verify(ReadCode()).Result.ShouldBe(SetupCodeCheck.Accepted);
+    }
+
+    [Test]
+    public void A_code_file_written_in_the_future_is_replaced()
+    {
+        InternetGate().Issue();
+        var code = ReadCode();
+        File.SetLastWriteTimeUtc(_file, Start.UtcDateTime.AddDays(1));
+
+        InternetGate().Issue();
+
+        ReadCode().ShouldNotBe(code);
+    }
+
+    [Test]
+    public void A_failed_renewal_refuses_everything_and_is_tried_again_at_the_next_read()
+    {
+        var gate = InternetGate();
+        gate.Issue();
+        var code = ReadCode();
+        File.Delete(_file);
+        Directory.CreateDirectory(_file);
+        _time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays + 1));
+
+        gate.RenewIfExpired();
+        gate.Verify(code).Result.ShouldBe(SetupCodeCheck.Refused);
+
+        Directory.Delete(_file);
+        gate.RenewIfExpired();
+        var renewed = ReadCode();
+        renewed.ShouldNotBe(code);
+        gate.Verify(renewed).Result.ShouldBe(SetupCodeCheck.Accepted);
+    }
+
+    [Test]
+    public void Renewing_does_nothing_after_retiring()
+    {
+        var gate = InternetGate();
+        gate.Issue();
+        gate.Retire();
+        _time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays + 1));
+
+        gate.RenewIfExpired();
+
+        File.Exists(_file).ShouldBeFalse();
     }
 
     private SetupCodeGate InternetGate() => new(true, _file, _time, new CapturingLogger<SetupCodeGate>(_logs));

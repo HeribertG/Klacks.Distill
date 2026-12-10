@@ -6,6 +6,7 @@ using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Presentation.Constants;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Api;
@@ -13,8 +14,9 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// The setup code of the internet mode on the real application across restarts (a new test server on the same code file): the code
 /// survives a restart while the setup is open, <c>POST api/session/setup/code</c> checks it on its own (204 right, 403 wrong or missing,
-/// 429 while blocked, 404 once an owner exists and in the local mode), a wrong check is counted like a wrong setup, and a start with an
-/// owner deletes a left-over code file.
+/// 429 while blocked, 404 once an owner exists and in the local mode), a wrong check is counted like a wrong setup, a start with an
+/// owner deletes a left-over code file, and reading the session state (as distill-setup-link does first) replaces a code older than
+/// the maximum age.
 /// </summary>
 [TestFixture]
 public class SetupCodeAcrossRestartApiTests
@@ -102,6 +104,29 @@ public class SetupCodeAcrossRestartApiTests
 
         File.Exists(_codeFile).ShouldBeFalse();
         (await CheckAsync(restarted, LeftOverCode)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task Reading_the_session_state_replaces_a_code_older_than_the_maximum_age()
+    {
+        var time = new AdjustableTimeProvider(DateTimeOffset.UtcNow);
+        _factory = new DistillApiFactory(
+            overrides: services => services.AddSingleton<TimeProvider>(time),
+            settings: InternetModeApiTests.InternetSettings(_codeFile, ProxyNetwork));
+        using var client = PublicClient(_factory);
+        (await client.GetAsync(StatePath)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var code = File.ReadAllText(_codeFile).Trim();
+        time.Advance(TimeSpan.FromDays(SetupCodeRules.MaxAgeDays - 1));
+        (await client.GetAsync(StatePath)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        File.ReadAllText(_codeFile).Trim().ShouldBe(code);
+
+        time.Advance(TimeSpan.FromDays(2));
+        (await client.GetAsync(StatePath)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var renewed = File.ReadAllText(_codeFile).Trim();
+        renewed.ShouldNotBe(code);
+        (await CheckAsync(client, code)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await CheckAsync(client, renewed)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [Test]
