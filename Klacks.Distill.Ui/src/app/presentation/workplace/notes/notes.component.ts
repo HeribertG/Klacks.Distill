@@ -20,7 +20,9 @@
  * cannot write notes. The filters live in the filter menu, which the page shows in the top bar (HeaderSlotService) while
  * it is open. Filters and order live in the query parameters of the address (see noteFilterFromQuery), next to the search
  * term "q" of the header search: the page asks with what the address holds and asks again on page 1 when it changes; a
- * change in the menu only writes the address, replacing the history entry. "Reset filters" removes every filter and "q",
+ * change in the menu only writes the address, replacing the history entry. The filter, tab and order are remembered for the
+ * session (NotesFilterMemoryService, memory only): an address without any of them (the menu link, coming back from another page)
+ * gets the remembered ones before the first request, so the page asks once; an address that names any of them wins. "Reset filters" removes every filter and "q",
  * and keeps the order. Each card starts with a header band: the account with its icon (the default of the kind while the
  * account list is not there) and the received time in short form (the full time as tooltip and for screen readers) with
  * the open link, below them importance, kind, "without AI" and the deadline. The "App" badge stands next to the sender. A WhatsApp or
@@ -71,12 +73,14 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { skip } from 'rxjs';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteWritingReadinessService } from '../../../application/ai-settings/note-writing-readiness.service';
 import { MarkShownDoneResult } from '../../../application/notes/mark-shown-done-result.type';
 import { NoteActionResult } from '../../../application/notes/note-action-result.type';
 import { NotesPageService } from '../../../application/notes/notes-page.service';
+import { NotesFilterMemoryService } from '../../../application/notes/notes-filter-memory.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { HttpStatus } from '../../../domain/constants/http-status.constants';
@@ -91,6 +95,7 @@ import { deadlineState } from '../../../domain/helpers/deadline-state.helper';
 import {
   hasActiveNoteFilter,
   NOTE_FILTER_RESET_QUERY,
+  hasNoteFilterInQuery,
   noteFilterFromQuery,
   noteFilterQuery,
   noteStateQuery,
@@ -196,6 +201,7 @@ export class NotesComponent implements OnInit {
   private readonly readiness = inject(NoteWritingReadinessService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly filterMemory = inject(NotesFilterMemoryService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly headerSlot = inject(HeaderSlotService);
   private readonly notesPage = viewChild.required<ElementRef<HTMLElement>>('notesPage');
@@ -256,9 +262,14 @@ export class NotesComponent implements OnInit {
 
   ngOnInit(): void {
     this.notes.loadAccounts();
+    const restored = this.restoreRememberedFilter();
     this.route.queryParamMap
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((params) => this.notes.select(noteFilterFromQuery((name) => params.get(name))));
+      .pipe(skip(restored ? 1 : 0), takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const selection = noteFilterFromQuery((name) => params.get(name));
+        this.filterMemory.remember(selection);
+        this.notes.select(selection);
+      });
   }
 
   private publishStickyHeight(): void {
@@ -458,6 +469,14 @@ export class NotesComponent implements OnInit {
       return;
     }
     if (result.status !== HttpStatus.UNAUTHORIZED) this.toast.showError(this.translate.instant(FAILED_TOAST_KEY));
+  }
+
+  private restoreRememberedFilter(): boolean {
+    const address = this.route.snapshot.queryParamMap;
+    const remembered = this.filterMemory.recall();
+    if (remembered === null || hasNoteFilterInQuery((name) => address.get(name))) return false;
+    this.writeQuery(remembered);
+    return true;
   }
 
   private writeQuery(queryParams: QueryValues): void {

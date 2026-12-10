@@ -952,6 +952,15 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_notes_nugget_says_the_filters_stay_across_pages_but_not_across_a_reload()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.NotesAndStates);
+
+        text.ShouldContain("stay while the owner visits other pages and comes back");
+        text.ShouldContain("a reload or another device starts fresh");
+    }
+
+    [Test]
     public void The_automatic_reading_nugget_says_the_ring_turns_only_while_a_pass_runs()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.AutomaticReading);

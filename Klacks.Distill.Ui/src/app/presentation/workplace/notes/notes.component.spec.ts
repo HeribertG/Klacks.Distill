@@ -1205,6 +1205,58 @@ describe('NotesComponent with the search term of the address', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  const reopenAt = async (url: string): Promise<TestRequest> => {
+    fixture.destroy();
+    await router.navigateByUrl(url);
+    fixture = TestBed.createComponent(PageWithHeaderComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle();
+    http.expectOne('/api/source-accounts').flush([ACCOUNT]);
+    return notesRequest();
+  };
+
+  it('keeps filter, tab and order when the owner comes back from another page, asking only once', async () => {
+    (await open('/?kind=Reply&state=Done&sort=Received')).flush(pageOf([note()]));
+    await settle();
+
+    const request = await reopenAt('/');
+
+    expect(router.url).toBe('/?kind=Reply&state=Done&sort=Received');
+    expect(request.request.params.get('kind')).toBe('Reply');
+    expect(request.request.params.get('sort')).toBe('Received');
+    request.flush(pageOf([note()]));
+  });
+
+  it('lets an address that names a filter win over the remembered one, and keeps the search term of the address', async () => {
+    (await open('/?kind=Reply')).flush(pageOf([note()]));
+    await settle();
+
+    const named = await reopenAt('/?deadline=yes');
+    expect(router.url).toBe('/?deadline=yes');
+    expect(named.request.params.has('kind')).toBe(false);
+    named.flush(pageOf([note()]));
+    await settle();
+
+    const searched = await reopenAt('/?q=anna');
+    expect(router.url).toBe('/?q=anna&deadline=yes');
+    expect(searched.request.params.get('search')).toBe('anna');
+    searched.flush(pageOf([note()]));
+  });
+
+  it('remembers nothing after the filters were reset to the defaults', async () => {
+    (await open('/?kind=Reply')).flush(pageOf([note()]));
+    await settle();
+    await navigate('/');
+    notesRequest().flush(pageOf([note()]));
+    await settle();
+
+    const request = await reopenAt('/');
+
+    expect(router.url).toBe('/');
+    expect(request.request.params.has('kind')).toBe(false);
+    request.flush(pageOf([note()]));
+  });
+
   it('asks without search when the address has no term', async () => {
     const request = await open('/');
 

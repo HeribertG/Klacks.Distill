@@ -12,6 +12,7 @@
  * @param read - Returns the value of one query parameter, or null when it is missing
  * @param change - The filter fields that changed; a field that is not named stays in the address as it is
  * @param filter - A selection; it is active when any filter or the search term is set (the order does not count)
+ * hasNoteFilterInQuery says whether the address names any filter, the tab or the order (the search term does not count).
  */
 import {
   DEADLINE_NO_VALUE,
@@ -69,6 +70,10 @@ export function noteFilterQuery(change: NoteFilterChange): QueryValues {
   if ('state' in change) query[NOTE_FILTER_QUERY.state] = change.state === undefined || change.state === DEFAULT_NOTE_STATE ? null : change.state;
   if ('sort' in change) query[NOTE_FILTER_QUERY.sort] = change.sort === undefined || change.sort === DEFAULT_NOTE_SORT ? null : change.sort;
   return query;
+}
+
+export function hasNoteFilterInQuery(read: (name: string) => string | null): boolean {
+  return Object.values(NOTE_FILTER_QUERY).some((name) => read(name) !== null);
 }
 
 export function hasActiveNoteFilter(filter: NoteFilterSelection): boolean {
