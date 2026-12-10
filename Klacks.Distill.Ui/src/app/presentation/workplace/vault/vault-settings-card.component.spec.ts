@@ -20,6 +20,8 @@ import {
 } from '../../../testing/vault.testing';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { ToastService } from '../../toast/toast.service';
+import { WAIT } from '../../../application/polling/wait.token';
+import { ManualWait } from '../../../testing/manual-wait.testing';
 import { VaultSettingsCardComponent } from './vault-settings-card.component';
 
 const VAULT_URL = '/api/vault';
@@ -40,11 +42,19 @@ describe('VaultSettingsCardComponent', () => {
   let fixture: ComponentFixture<VaultSettingsCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
+  let wait: ManualWait;
 
   const create = async (overview: VaultOverview | null = emptyVaultOverview()): Promise<void> => {
+    wait = new ManualWait();
     TestBed.configureTestingModule({
       imports: [VaultSettingsCardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), englishTranslation(), noAnimationProvider],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        englishTranslation(),
+        noAnimationProvider,
+        { provide: WAIT, useFactory: () => wait.wait },
+      ],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -227,6 +237,125 @@ describe('VaultSettingsCardComponent', () => {
       expect(textOf(part(row, 'revoked'))).toBe(`Disconnected ${formatShortTimestamp(REVOKED_DEVICE.revokedUtc, 'en', Date.now())}`);
       expect(row.querySelector('button.revoke')).toBeNull();
       expect(host.querySelectorAll('button.revoke').length).toBe(1);
+    });
+  });
+
+  describe('the copy icons of the pairing box', () => {
+    let clipboard: { writeText: ReturnType<typeof vi.fn> };
+
+    beforeEach(() => {
+      clipboard = { writeText: vi.fn().mockResolvedValue(undefined) };
+      Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+    });
+
+    it('copies the code and the address on a click and marks the icon with a check for a moment', async () => {
+      await create();
+      await showCode();
+      const copyCode = field<HTMLButtonElement>('vault-pairing-code-copy');
+      expect(copyCode.getAttribute('aria-label')).toBe('Copy pairing code');
+      expect(textOf(copyCode)).toBe('');
+
+      copyCode.click();
+      await afterClick();
+
+      expect(clipboard.writeText).toHaveBeenCalledWith(VAULT_PAIRING_CODE);
+      expect(field('vault-pairing-code-copy').getAttribute('aria-label')).toBe('Copied');
+
+      field<HTMLButtonElement>('vault-pairing-address-copy').click();
+      await afterClick();
+
+      expect(clipboard.writeText).toHaveBeenLastCalledWith(window.location.origin);
+      expect(field('vault-pairing-address-copy').getAttribute('aria-label')).toBe('Copied');
+      expect(field('vault-pairing-code-copy').getAttribute('aria-label')).toBe('Copy pairing code');
+    });
+
+    it('keeps the code out of every attribute, also of the copy icons', async () => {
+      await create();
+      await showCode();
+      field<HTMLButtonElement>('vault-pairing-code-copy').click();
+      await afterClick();
+
+      expect(secretPlacesIn(host, VAULT_PAIRING_CODE)).toEqual(['code#text']);
+      expect(secretPlacesOutsideThePage(VAULT_PAIRING_CODE)).toEqual([]);
+    });
+
+    it('says in the error line how to copy by hand when the clipboard refuses', async () => {
+      await create();
+      await showCode();
+      clipboard.writeText.mockRejectedValue(new Error('denied'));
+
+      field<HTMLButtonElement>('vault-pairing-code-copy').click();
+      await afterClick();
+
+      expect(textOf(field('vault-error'))).toBe('Copying did not work. Select the text and copy it with Ctrl+C.');
+      expect(field('vault-pairing-code-copy').getAttribute('aria-label')).toBe('Copy pairing code');
+    });
+  });
+
+  describe('keeping the card up to date', () => {
+    it('reads the overview again while a code is shown and takes the code away once a new browser paired with it', async () => {
+      await create(vaultOverviewOf({ initialized: false, entryCount: 0, devices: [REVOKED_DEVICE] }));
+      await showCode();
+      expect(wait.requested).toEqual([3000]);
+
+      wait.elapse();
+      answerRead(vaultOverviewOf({ initialized: false, entryCount: 0, devices: [REVOKED_DEVICE] }));
+      await settle(fixture);
+      expect(field('vault-pairing-code')).not.toBeNull();
+
+      wait.elapse();
+      answerRead(vaultOverviewOf({ initialized: false, entryCount: 0, devices: [REVOKED_DEVICE, ACTIVE_DEVICE] }));
+      await settle(fixture);
+
+      expect(field('vault-pairing-code')).toBeNull();
+      expect(toastTexts()).toEqual(['"Chrome on the office PC" is now paired.']);
+      expect(devices().length).toBe(2);
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('counts a browser that was already active when the code was shown as no new pairing', async () => {
+      await create(vaultOverviewOf({ devices: [ACTIVE_DEVICE] }));
+      await showCode();
+
+      wait.elapse();
+      answerRead(vaultOverviewOf({ devices: [ACTIVE_DEVICE] }));
+      await settle(fixture);
+
+      expect(field('vault-pairing-code')).not.toBeNull();
+      expect(toastTexts()).toEqual([]);
+    });
+
+    it('shows no error when a read in between fails, and keeps what it showed', async () => {
+      await create(vaultOverviewOf());
+      await showCode();
+
+      wait.elapse();
+      answerRead(null);
+      await settle(fixture);
+
+      expect(field('vault-load-error')).toBeNull();
+      expect(textOf(field('vault-status'))).toContain('3');
+    });
+
+    it('stops reading when the code runs out', async () => {
+      await create();
+      startFakeTime();
+      showCodeUnderFakeTime();
+
+      vi.advanceTimersByTime(10 * MILLISECONDS_PER_MINUTE);
+      fixture.detectChanges();
+
+      expect(wait.pendingCount).toBe(0);
+    });
+
+    it('reads the overview again when the window gets the focus back, so stored logins show without a reload', async () => {
+      await create();
+
+      window.dispatchEvent(new Event('focus'));
+      answerRead(vaultOverviewOf({ entryCount: 2 }));
+      await settle(fixture);
+
+      expect(textOf(field('vault-status'))).toContain('2');
     });
   });
 

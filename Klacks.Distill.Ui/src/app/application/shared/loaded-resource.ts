@@ -4,7 +4,8 @@
  * Loads one value for a page service: a newer request cancels an older one, so a slow answer never overwrites a newer
  * one, and a failure becomes an i18n key instead of an exception; the last good value stays. A 401 gives no text: the
  * session interceptor opens the sign-in page. Owned by a page service, so the data ends with the page; it hands out only
- * read-only signals.
+ * read-only signals. refresh asks again quietly (a poll, a window that got the focus back): it does not mark the resource as
+ * loading, and its failure keeps the last value and the last error text, so a passing network problem does not flash an error.
  * @param fetch - Asks the API for the value
  * @param initial - The value before the first answer
  * @param destroyRef - Ends the resource with the page service that owns it
@@ -15,12 +16,12 @@
  */
 import { DestroyRef, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, Subject, switchMap } from 'rxjs';
+import { map, Observable, Subject, switchMap } from 'rxjs';
 import { LoadAnswer } from './load-answer.type';
 import { errorKeyOfLoad, toLoadAnswer } from './load-answer.helper';
 
 export class LoadedResource<TValue> {
-  private readonly requests = new Subject<void>();
+  private readonly requests = new Subject<boolean>();
   private readonly current;
   private readonly busy = signal(false);
   private readonly error = signal<string | null>(null);
@@ -40,20 +41,24 @@ export class LoadedResource<TValue> {
     this.value = this.current.asReadonly();
     this.requests
       .pipe(
-        switchMap(() => toLoadAnswer(this.fetch())),
+        switchMap((quiet) => toLoadAnswer(this.fetch()).pipe(map((answer) => ({ answer, quiet })))),
         takeUntilDestroyed(destroyRef),
       )
-      .subscribe((answer) => this.accept(answer));
+      .subscribe(({ answer, quiet }) => this.accept(answer, quiet));
   }
 
   load(): void {
     this.busy.set(true);
-    this.requests.next();
+    this.requests.next(false);
   }
 
-  private accept(answer: LoadAnswer<TValue>): void {
+  refresh(): void {
+    this.requests.next(true);
+  }
+
+  private accept(answer: LoadAnswer<TValue>, quiet: boolean): void {
     this.busy.set(false);
-    this.error.set(errorKeyOfLoad(answer));
+    if (!quiet || answer.ok) this.error.set(errorKeyOfLoad(answer));
     if (answer.ok) {
       this.current.set(answer.value);
       this.ok.set(true);

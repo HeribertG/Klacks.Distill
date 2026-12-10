@@ -52,12 +52,16 @@ Symbols zeigt denselben Zustand und ein Symbol zur Verwaltungsseite.
    Code erzeugen. Der Code besteht aus zwei Vierergruppen, gilt **10 Minuten** und nur **einmal**. Ein neuer Code ersetzt den
    wartenden. Nach **fünf falschen Eingaben** ist der wartende Code verbraucht, auch wenn danach der richtige eingegeben wird; das
    gilt auch, wenn viele Eingaben gleichzeitig eintreffen. Sind schon **10 Browser** gekoppelt, lehnt Distill das Koppeln ab, ohne den
-   Code zu verbrauchen: Nach dem Widerrufen eines Browsers funktioniert derselbe Code noch, solange er gilt.
+   Code zu verbrauchen: Nach dem Widerrufen eines Browsers funktioniert derselbe Code noch, solange er gilt. Neben dem Code und neben
+   der Adresse von Distill steht je ein Kopier-Symbol; ein Klick legt den Text in die Zwischenablage (kurz erscheint ein Häkchen).
 2. **Verbinden.** In der Erweiterung die Optionen öffnen (Rechtsklick auf das Symbol, «Optionen», oder im Fenster des Symbols das
    Symbol «Verwaltung öffnen»). Dort die Adresse von Distill (`https`; auf demselben PC `http://127.0.0.1:5080`), den Code und einen
    Namen für diesen Browser eintragen und das Ketten-Symbol «Verbinden» wählen. Der Browser fragt, ob die
-   Erweiterung auf die Distill-Adresse zugreifen darf: erlauben. In den Einstellungen von Distill erscheint der Browser danach in der
-   Liste «Gekoppelte Browser».
+   Erweiterung auf die Distill-Adresse zugreifen darf: erlauben. In den Einstellungen von Distill erscheint der Browser danach von selbst
+   in der Liste «Gekoppelte Browser» (die Karte fragt nach, solange der Code angezeigt wird) und der verbrauchte Code verschwindet.
+   Stand und Anzahl der Anmeldungen liest die Karte neu, wenn du zum Fenster von Distill zurückkehrst.
+   Die Erweiterung füllt die Adresse nicht von selbst aus einem offenen Tab: Eine Seite, die sich als Distill ausgibt, bekäme sonst
+   den Code. Nur nach einer abgelehnten Kopplung steht die zuletzt gekoppelte Adresse schon im Feld.
 3. **Tresor-Passwort festlegen.** Mindestens 12 Zeichen, eigenes Passwort, nicht das Passwort von Distill. Es wird nie gesendet und nie
    gespeichert; mit ihm entschlüsselt die Erweiterung den Tresor. Das Entsperren kann einen Moment dauern (die Ableitung
    des Schlüssels ist absichtlich rechenintensiv; die Abnahme misst die Dauer).

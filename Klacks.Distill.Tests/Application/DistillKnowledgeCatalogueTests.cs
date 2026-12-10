@@ -749,6 +749,8 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("channel_vault_extension");
         text.ShouldContain("Anmeldung hinzufügen");
         text.ShouldNotContain("npm");
+        text.ShouldContain("copy icons next to both in Distill");
+        text.ShouldContain("shows the new browser and the stored logins by itself");
     }
 
     [Test]

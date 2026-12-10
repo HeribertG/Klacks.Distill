@@ -5,8 +5,9 @@
  * failed load becomes an i18n key, a 401 gives none (the sign-in page takes over); the last good overview stays. downloadExtension
  * hands the packed extension to the caller; a 404 says this installation has none. createPairingCode
  * hands the created code to the caller and keeps nothing of it. revokeDevice and deleteVault return the i18n key of a refusal or that
- * the session ended; whatever worked reloads the overview, and a revoke that found no such browser reloads it too. Provided by the
- * card, so the data ends with it.
+ * the session ended; whatever worked reloads the overview, and a revoke that found no such browser reloads it too. refresh reads the
+ * overview again quietly (no loading state, a failure shows no error), for a poll or a window that got the focus back. Provided by
+ * the card, so the data ends with it.
  * @param overview - The overview; null before the first answer
  */
 import { DestroyRef, inject, Injectable } from '@angular/core';
@@ -38,6 +39,10 @@ export class VaultSettingsPageService {
 
   load(): void {
     this.overviewResource.load();
+  }
+
+  refresh(): void {
+    this.overviewResource.refresh();
   }
 
   downloadExtension(): Observable<VaultExtensionDownloadResult> {

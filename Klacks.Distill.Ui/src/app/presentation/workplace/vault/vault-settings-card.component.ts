@@ -6,21 +6,33 @@
  * address that is revoked at once; a missing package is said in the error line), the status (set up or not, how many logins are stored), the icon that creates a one-time pairing code, the
  * list of paired browsers with an icon to disconnect an active one after a question, and an icon that deletes the vault after a
  * question. The pairing code lives only in one signal of this card, as the text of one element beside the address of Distill and the
- * time it stops working; it is set to null when that time passes, when a newer code replaces it and when the card is destroyed, and
- * it is never stored, toasted, logged or put into an address. The card provides the page service, so the data ends with it.
+ * time it stops working; it is set to null when that time passes, when a newer code replaces it, when a browser paired with it and
+ * when the card is destroyed, and it is never stored, toasted, logged or put into an address. Code and address each have a copy
+ * icon: a click puts that text on the clipboard (only then, by the owner's click) and the icon shows a check mark for a moment; a
+ * refused clipboard says so in the error line. While a code is shown the card reads the overview again every few seconds (quietly,
+ * without an error flash); a browser that is active now and was not when the code was shown counts as paired: the code goes away
+ * and a toast names the browser. The overview is also read again quietly when the window gets the focus back or the page becomes
+ * visible, so logins stored in the extension show without a reload. The card provides the page service, so the data ends with it.
  * @param busy - A pairing code or a deletion is being asked for or sent
  * @param busyDeviceId - The browser whose disconnect is being asked or sent; null when none
  * @param errorKey - i18n key of the refusal of the last action; null when there is none
  * @param pairing - The code on show; null when there is none
  * @param expiryTimer - The timer that takes the code away when it stops working
+ * @param copied - The text whose copy icon shows the check mark; null when none
+ * @param activeBeforeCode - The ids of the browsers that were active when the code was shown; null until the overview is known
  */
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, OnInit, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { finalize } from 'rxjs';
+import { filter, finalize, fromEvent, merge, Subscription } from 'rxjs';
+import { WAIT } from '../../../application/polling/wait.token';
+import { VAULT_PAIRING_POLL_INTERVAL_MS } from '../../../domain/constants/polling.constants';
+import { VaultOverview } from '../../../domain/models/vault/vault-overview.interface';
+import { copyTextToClipboard } from '../../shared/clipboard/copy-text-to-clipboard.helper';
+import { VaultCopyTarget } from './vault-copy-target.type';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { WriteResult } from '../../../application/shared/write-result.interface';
 import { VaultSettingsPageService } from '../../../application/vault/vault-settings-page.service';
@@ -45,6 +57,13 @@ const DELETE_TITLE_KEY = 'vault.delete.title';
 const DELETE_MESSAGE_KEY = 'vault.delete.message';
 const DELETE_CONFIRM_KEY = 'vault.delete.confirm';
 const DELETED_KEY = 'vault.delete.done';
+const PAIRED_KEY = 'vault.pairing.paired';
+const COPY_FAILED_KEY = 'vault.pairing.copy-failed';
+const COPIED_MARK_MS = 2000;
+const HIDDEN = 'hidden';
+
+const activeDeviceIds = (overview: VaultOverview): ReadonlySet<string> =>
+  new Set(overview.devices.filter((device) => device.revokedUtc === null).map((device) => device.id));
 
 @Component({
   selector: 'app-vault-settings-card',
@@ -74,10 +93,32 @@ export class VaultSettingsCardComponent implements OnInit {
   protected readonly busyDeviceId = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly pairing = signal<VaultPairingCode | null>(null);
+  protected readonly copied = signal<VaultCopyTarget | null>(null);
+  private readonly wait = inject(WAIT);
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  private poll: Subscription | null = null;
+  private activeBeforeCode: ReadonlySet<string> | null = null;
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.clearPairing());
+    this.destroyRef.onDestroy(() => {
+      this.clearPairing();
+      this.clearCopied();
+    });
+    effect(() => {
+      const overview = this.page.overview();
+      if (this.pairing() === null || overview === null) return;
+      untracked(() => this.watchPairing(overview));
+    });
+    const view = this.document.defaultView;
+    if (view !== null) {
+      merge(fromEvent(view, 'focus'), fromEvent(this.document, 'visibilitychange'))
+        .pipe(
+          filter(() => this.document.visibilityState !== HIDDEN),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe(() => this.page.refresh());
+    }
   }
 
   ngOnInit(): void {
@@ -90,6 +131,19 @@ export class VaultSettingsCardComponent implements OnInit {
 
   protected expiresAt(code: VaultPairingCode): string {
     return formatTime(code.expiresUtc, this.language());
+  }
+
+  protected copy(target: VaultCopyTarget, text: string): void {
+    this.errorKey.set(null);
+    void copyTextToClipboard(text).then((done) => {
+      this.clearCopied();
+      if (!done) {
+        this.errorKey.set(COPY_FAILED_KEY);
+        return;
+      }
+      this.copied.set(target);
+      this.copiedTimer = setTimeout(() => this.clearCopied(), COPIED_MARK_MS);
+    });
   }
 
   protected downloadExtension(): void {
@@ -186,14 +240,48 @@ export class VaultSettingsCardComponent implements OnInit {
     const expires = parseTimestamp(code.expiresUtc);
     const remainingMs = expires === null ? 0 : expires.getTime() - Date.now();
     if (remainingMs <= 0) return;
+    const overview = this.page.overview();
+    this.activeBeforeCode = overview === null ? null : activeDeviceIds(overview);
     this.pairing.set(code);
     this.expiryTimer = setTimeout(() => this.clearPairing(), remainingMs);
+    this.schedulePoll();
+  }
+
+  private schedulePoll(): void {
+    this.poll = this.wait(VAULT_PAIRING_POLL_INTERVAL_MS).subscribe(() => {
+      if (this.pairing() === null) return;
+      this.page.refresh();
+      this.schedulePoll();
+    });
+  }
+
+  private watchPairing(overview: VaultOverview): void {
+    const active = activeDeviceIds(overview);
+    if (this.activeBeforeCode === null) {
+      this.activeBeforeCode = active;
+      return;
+    }
+    const before = this.activeBeforeCode;
+    const paired = overview.devices.find((device) => active.has(device.id) && !before.has(device.id));
+    if (paired === undefined) return;
+    this.clearPairing();
+    this.toast.showSuccess(this.translate.instant(PAIRED_KEY, { name: paired.name }));
   }
 
   private clearPairing(): void {
     if (this.expiryTimer !== null) clearTimeout(this.expiryTimer);
     this.expiryTimer = null;
+    this.poll?.unsubscribe();
+    this.poll = null;
+    this.activeBeforeCode = null;
     this.pairing.set(null);
+    if (this.copied() === 'code') this.clearCopied();
+  }
+
+  private clearCopied(): void {
+    if (this.copiedTimer !== null) clearTimeout(this.copiedTimer);
+    this.copiedTimer = null;
+    this.copied.set(null);
   }
 
   private sendRevoke(device: VaultDeviceSummary): void {

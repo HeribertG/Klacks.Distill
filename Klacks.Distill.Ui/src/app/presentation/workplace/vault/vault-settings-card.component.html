@@ -83,9 +83,31 @@
     @if (pairing(); as code) {
       <div class="pairing" id="vault-pairing" role="status">
         <p class="pairing-label">{{ 'vault.pairing.code-label' | translate }}</p>
-        <code class="pairing-code" id="vault-pairing-code">{{ code.code }}</code>
+        <div class="pairing-value">
+          <code class="pairing-code" id="vault-pairing-code">{{ code.code }}</code>
+          <button
+            appIconCommand
+            type="button"
+            id="vault-pairing-code-copy"
+            [label]="(copied() === 'code' ? 'vault.pairing.copied' : 'vault.pairing.copy-code') | translate"
+            (click)="copy('code', code.code)"
+          >
+            <fa-icon [icon]="copied() === 'code' ? icons.copied : icons.copy" aria-hidden="true" />
+          </button>
+        </div>
         <p class="pairing-label">{{ 'vault.pairing.address-label' | translate }}</p>
-        <code class="pairing-address" id="vault-pairing-address">{{ address }}</code>
+        <div class="pairing-value">
+          <code class="pairing-address" id="vault-pairing-address">{{ address }}</code>
+          <button
+            appIconCommand
+            type="button"
+            id="vault-pairing-address-copy"
+            [label]="(copied() === 'address' ? 'vault.pairing.copied' : 'vault.pairing.copy-address') | translate"
+            (click)="copy('address', address)"
+          >
+            <fa-icon [icon]="copied() === 'address' ? icons.copied : icons.copy" aria-hidden="true" />
+          </button>
+        </div>
         <p class="pairing-expires" id="vault-pairing-expires">{{ 'vault.pairing.expires' | translate: { time: expiresAt(code) } }}</p>
         <p class="pairing-hint" id="vault-pairing-hint">{{ 'vault.pairing.hint' | translate }}</p>
       </div>
