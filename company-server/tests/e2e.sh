@@ -190,6 +190,20 @@ expect "anna does not reach 169.254.169.254:80 (dropped by $forward_chain)" bloc
 expect "anna reaches postgres on her own network" from_api "$anna" "$anna_db_ip" 5432
 iptables -w -nvL "$forward_chain"; iptables -w -nvL "$input_chain"
 
+note "== 4b the egress rules never wait for the tool lock (a backup or an update)"
+lock_held="$work/tool-lock-held"; lock_released="$work/tool-lock-released"
+flock "$work/etc/distill-instance.lock" bash -c 'touch "$1"; for _ in $(seq 600); do [[ -e "$2" ]] && break; sleep 0.2; done' \
+  _ "$lock_held" "$lock_released" &
+lock_holder=$!
+for _ in $(seq 100); do [[ -e "$lock_held" ]] && break; sleep 0.1; done
+expect "another command holds the tool lock" test -e "$lock_held"
+expect "rules removed while another command holds the tool lock" timeout 20 bash "$tool" firewall --remove
+expect "rules applied again while another command holds the tool lock" timeout 20 bash "$tool" firewall
+expect "the tool lock was held all the time" kill -0 "$lock_holder"
+expect "after the new apply anna still does not reach bob's API (dropped by $forward_chain)" blocked_by "$forward_chain" from_api "$anna" "$bob_api_ip" 8080
+expect "after the new apply anna still does not reach the host (dropped by $input_chain)" blocked_by "$input_chain" from_api "$anna" "$gateway" 22
+touch "$lock_released"; wait "$lock_holder"
+
 note "== 5 speech keys"
 stt_key() { cat "$work/etc/instances/$1/secrets/Distill__Speech__ApiKey"; }
 expect "anna's key lists the models (200)" test "$(stt_key "$anna" | stt_status "$anna" GET /v1/models)" = 200

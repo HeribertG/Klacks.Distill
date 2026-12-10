@@ -2,10 +2,11 @@
 #
 # Egress rules of the Distill instances (distill-instance firewall): no instance reaches another instance, the host itself or the
 # cloud metadata address. Docker keeps DOCKER-USER over its own restarts, but a reboot empties iptables, so this unit applies the
-# rules again at every boot and after every start of Docker. Remove them with: distill-instance firewall --remove. A running
-# distill-instance command (a backup can take long) holds the tool's lock; the firewall waits up to an hour for it. A oneshot unit
-# has no start timeout by default; the explicit bound lies just above that hour, so a hung start still ends, and a failed start is
-# tried again after 30 seconds, so the instances never stay without rules until the next boot.
+# rules again at every boot and after every start of Docker. Remove them with: distill-instance firewall --remove. The firewall has
+# its own lock (never the tool's lock), so it never waits for a backup or an update; it waits a few minutes at most
+# (firewall_lock_wait_seconds) for another change of the rules (create, remove). A oneshot unit has no start timeout by default; the
+# explicit bound lies above that wait, so a hung start (iptables waits for the xtables lock without end) still ends, and a failed
+# start is tried again after 30 seconds, so the instances never stay without rules until the next boot.
 
 [Unit]
 Description=Egress rules of the Distill instances
@@ -16,7 +17,7 @@ PartOf=docker.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-TimeoutStartSec=65min
+TimeoutStartSec=10min
 Restart=on-failure
 RestartSec=30
 ExecStart=/usr/local/sbin/distill-instance firewall

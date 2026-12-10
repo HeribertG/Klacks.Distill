@@ -1,7 +1,7 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
 # Nightly encrypted backup of every Distill instance of this company server (distill-instance backup --all nightly). Starts after the
-# egress rules, so a backup made up at boot never holds the tool's lock while the firewall unit waits for it.
+# egress rules, so the host is protected before anything else of Distill runs at boot (the two use different locks).
 
 [Unit]
 Description=Encrypted backup of every Distill instance

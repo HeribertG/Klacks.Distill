@@ -70,11 +70,14 @@ readonly code_shape='^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJKLMNPQRST
 readonly setup_open='"state":"SetupRequired"'
 readonly api_port=8080
 readonly max_index=1023
+readonly index_shape='^(0|[1-9][0-9]{0,3})$'
+readonly subnet_base_shape='^(10\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.0\.0$'
 readonly health_attempts=60
 readonly backup_retention_days=14
 readonly line="=============================================================================="
 readonly private_ranges="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10"
 readonly lock_wait_seconds=3600
+readonly firewall_lock_wait_seconds=300
 
 die() { echo "$*" >&2; exit 1; }
 need_root() { [[ "$test_mode" == "1" || $EUID -eq 0 ]] || die "Run as root."; }
@@ -229,20 +232,30 @@ firewall_forward_chain() { echo "DISTILL-$project-F"; }
 firewall_input_chain() { echo "DISTILL-$project-I"; }
 firewall() { "$iptables_bin" -w "$@"; }
 
-apply_firewall() {
-  local base forward input name block range
+write_firewall_rules() {
+  local base forward input name index block range
+  local -a blocks=() damaged=()
   base="$(setting "$etc_dir/server.env" DISTILL_SUBNET_BASE)"
+  [[ "$base" =~ $subnet_base_shape ]] || die "DISTILL_SUBNET_BASE in $etc_dir/server.env is no address; the egress rules were not changed."
+  for name in $(instance_names); do
+    index="$(setting "$(instance_env "$name")" INDEX)" || continue
+    if [[ "$index" =~ $index_shape ]] && (( index <= max_index )); then
+      block="$(subnet_of "$base" "$index" 0)"
+      blocks+=("${block%/*}/26")
+    else
+      damaged+=("$name")
+    fi
+  done
   forward="$(firewall_forward_chain)"; input="$(firewall_input_chain)"
   firewall -N "$forward" 2>/dev/null || true
   firewall -F "$forward"
   firewall -A "$forward" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
   firewall -A "$forward" -s "$base/16" -d 169.254.0.0/16 -j DROP
-  for name in $(instance_names); do
-    block="$(subnet_of "$base" "$(setting "$(instance_env "$name")" INDEX)" 0)"
-    block="${block%/*}/26"
+  for block in "${blocks[@]}"; do
     firewall -A "$forward" -s "$block" -d "$block" -j RETURN
     firewall -A "$forward" -s "$block" -d "$base/16" -j DROP
   done
+  firewall -A "$forward" -s "$base/16" -d "$base/16" -j DROP
   if [[ "$(setting "$etc_dir/server.env" DISTILL_EGRESS_BLOCK_PRIVATE)" == "1" ]]; then
     for range in $private_ranges; do firewall -A "$forward" -s "$base/16" -d "$range" -j DROP; done
   fi
@@ -252,9 +265,10 @@ apply_firewall() {
   firewall -A "$input" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
   firewall -A "$input" -s "$base/16" -j DROP
   firewall -C INPUT -j "$input" 2>/dev/null || firewall -I INPUT 1 -j "$input"
+  (( ${#damaged[@]} == 0 )) || echo "No valid INDEX in instance.env of: ${damaged[*]}; these instances reach no instance network, not even their own." >&2
 }
 
-remove_firewall() {
+delete_firewall_rules() {
   local hook chain
   for hook in "DOCKER-USER $(firewall_forward_chain)" "INPUT $(firewall_input_chain)"; do
     chain="${hook#* }"
@@ -264,10 +278,26 @@ remove_firewall() {
   done
 }
 
+# The firewall lock serialises every write of the egress rules and is held only around the iptables calls, in a subshell, so it is
+# released on every way out and never inherited by compose. Lock order: the tool lock first, then the firewall lock, never the other
+# way. create and remove hold the tool lock and take the firewall lock for their rewrite; the firewall command takes only the firewall
+# lock, so the rules are applied at boot without waiting for a backup or an update.
+with_firewall_lock() (
+  exec 8>> "$etc_dir/distill-firewall.lock"
+  if ! flock -n 8; then
+    echo "Waiting up to $firewall_lock_wait_seconds seconds for another change of the egress rules." >&2
+    flock -w "$firewall_lock_wait_seconds" 8 || die "Another change of the egress rules ran for more than $firewall_lock_wait_seconds seconds; nothing was done."
+  fi
+  "$@"
+)
+
+apply_firewall() { with_firewall_lock write_firewall_rules; }
+remove_firewall() { with_firewall_lock delete_firewall_rules; }
+
 cmd_firewall() {
   need_root
   case "${1:-}" in
-    "") apply_firewall; echo "Egress rules of every instance are in force." ;;
+    "") apply_firewall; echo "Egress rules are in force (an instance named in a warning above has no instance network at all)." ;;
     --remove) remove_firewall; echo "The egress rules are removed." ;;
     *) die "Usage: distill-instance firewall [--remove]" ;;
   esac
@@ -346,7 +376,8 @@ cmd_create() {
   trap undo_create EXIT
   install -d -m 0700 "$dir" "$dir/secrets" "$dir/keyring"
   index="$(free_index)"
-  printf 'INDEX=%s\nHOST=%s\nLOCKED=%s\n' "$index" "$host" "$locked" > "$dir/instance.env"
+  printf 'INDEX=%s\nHOST=%s\nLOCKED=%s\n' "$index" "$host" "$locked" > "$dir/instance.env.partial"
+  mv -f "$dir/instance.env.partial" "$dir/instance.env"
   db_password="$(openssl rand -hex 32)"
   stt_key="$(openssl rand -hex 32)"
   write_secret "$dir/secrets/ConnectionStrings__Default" \
@@ -834,6 +865,7 @@ cmd_drop_preupdate() {
 
 usage() { sed -n '4,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
+# The tool lock serialises every changing command. It is always taken before the firewall lock (with_firewall_lock), never after.
 take_lock() {
   local wait="${1:-}"
   exec 9>> "$etc_dir/distill-instance.lock"
@@ -851,7 +883,7 @@ main() {
   shift || true
   case "$command" in
     create|reset-owner|set-ai-key|lock-ai|allow|remove|update|drop-preupdate|restart) need_root; take_lock ;;
-    backup|firewall) need_root; take_lock "$lock_wait_seconds" ;;
+    backup) need_root; take_lock "$lock_wait_seconds" ;;
     *) ;;
   esac
   case "$command" in
