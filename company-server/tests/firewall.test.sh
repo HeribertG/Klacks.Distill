@@ -67,9 +67,12 @@ test_firewall_waits_for_a_running_backup() (
   bash "$tool" create anna anna.distill.test < /dev/null > /dev/null 2>&1
   : > "$STUB_CALLS"
   flock "$DISTILL_COMPANY_ETC/distill-instance.lock" sleep 2 &
-  local holder=$!
+  local holder=$! started out
   sleep 0.5
-  bash "$tool" firewall > /dev/null 2>&1 || assert_eq refused waited "firewall while a backup runs"
+  started=$SECONDS
+  out="$(bash "$tool" firewall 2>&1)" || assert_eq refused waited "firewall while a backup runs"
+  (( SECONDS - started >= 1 )) || assert_eq instant waited "firewall waited for the lock"
+  assert_contains "$out" "Waiting up to 3600 seconds for another distill-instance command" "says that it waits"
   wait "$holder"
   assert_contains "$(rules)" "iptables -w -A DISTILL-distill-F -s 10.213.0.0/26 -d 10.213.0.0/16 -j DROP" "rules applied after the wait"
 )
@@ -80,6 +83,8 @@ test_the_units_start_the_firewall_before_the_backup_and_let_it_wait() (
     || assert_eq unordered ordered "the backup starts after the firewall"
   grep -qx 'TimeoutStartSec=65min' "$units/distill-company-firewall.service" \
     || assert_eq unbounded 65min "the start of the firewall is bounded just above the lock wait of one hour"
+  grep -qx 'Restart=on-failure' "$units/distill-company-firewall.service" \
+    || assert_eq "no retry" retried "a failed firewall start is tried again"
 )
 
 test_create_applies_the_rules_of_every_instance

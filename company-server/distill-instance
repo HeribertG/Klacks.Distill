@@ -838,6 +838,8 @@ take_lock() {
   local wait="${1:-}"
   exec 9>> "$etc_dir/distill-instance.lock"
   if [[ -n "$wait" ]]; then
+    flock -n 9 && return 0
+    echo "Waiting up to $wait seconds for another distill-instance command to finish." >&2
     flock -w "$wait" 9 || die "Another distill-instance command ran for more than $wait seconds; nothing was done."
   else
     flock -n 9 || die "Another distill-instance command runs; try again when it is done."

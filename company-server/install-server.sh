@@ -184,8 +184,8 @@ if [[ "$host_integration" == "1" ]]; then
   install -m 0644 "$here/systemd/distill-company-backup.service" "$here/systemd/distill-company-backup.timer" \
     "$here/systemd/distill-company-firewall.service" /etc/systemd/system/
   systemctl daemon-reload
-  systemctl enable --now distill-company-backup.timer > /dev/null
   systemctl enable --now distill-company-firewall.service > /dev/null
+  systemctl enable --now distill-company-backup.timer > /dev/null
 fi
 
 echo "== Containers"
