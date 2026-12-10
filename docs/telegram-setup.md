@@ -212,7 +212,7 @@ gesendet; nur neue Nachrichten werden zusammengefasst. Eine Nachricht, die noch 
 einmal neu aus Telegram (über die Chatliste und den Nachrichtenverlauf, höchstens 8 Anfragen).
 
 **Die Vorschau.** Ist «Vorschau speichern» an (am Anfang ist sie es), zeigt die Notiz zusätzlich höchstens 280 Zeichen vom Anfang der
-Nachricht, unverändert, und Distill **speichert diesen Text in seiner Datenbank auf deinem Rechner**. Bei einer Nachricht ohne Text
+Nachricht, unverändert, und Distill **speichert diesen Text in seiner eigenen Datenbank**. Bei einer Nachricht ohne Text
 (Foto, Datei, Sprachnachricht …) steht eine Bezeichnung dafür. Keine KI sieht den Text, solange das Konto auf «nur melden» steht. Ausschalten: Seite «Einstellungen», Bereich «Konten», beim Konto
 das Modus-Symbol (Hinweis «Modus von … ändern»), «Vorschau speichern» abwählen. Das gilt für neue Notizen. Distill löscht heute keine Notiz von selbst; alle
 Notizen eines Kontos verschwinden, wenn du das Konto entfernst. Eine Nachricht, die du in Telegram später änderst oder löschst,
