@@ -1,10 +1,11 @@
 # Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 #
-# Nightly encrypted backup of every Distill instance of this company server (distill-instance backup --all nightly).
+# Nightly encrypted backup of every Distill instance of this company server (distill-instance backup --all nightly). Starts after the
+# egress rules, so a backup made up at boot never holds the tool's lock while the firewall unit waits for it.
 
 [Unit]
 Description=Encrypted backup of every Distill instance
-After=docker.service
+After=docker.service distill-company-firewall.service
 Requires=docker.service
 
 [Service]

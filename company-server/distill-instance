@@ -848,8 +848,8 @@ main() {
   local command="${1:-}"
   shift || true
   case "$command" in
-    create|reset-owner|set-ai-key|lock-ai|allow|remove|update|drop-preupdate|restart|firewall) need_root; take_lock ;;
-    backup) need_root; take_lock "$lock_wait_seconds" ;;
+    create|reset-owner|set-ai-key|lock-ai|allow|remove|update|drop-preupdate|restart) need_root; take_lock ;;
+    backup|firewall) need_root; take_lock "$lock_wait_seconds" ;;
     *) ;;
   esac
   case "$command" in
