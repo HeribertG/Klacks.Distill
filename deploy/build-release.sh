@@ -6,7 +6,8 @@
 # (Go, linux/amd64, the flags of Klacks.Distill.Helpers/scripts/build-release.ps1, with the toolchain pinned in go.mod, downloaded
 # into the work folder and checked against go.dev's SHA-256), and Klacks.Stt at the tag of deploy/stt-version. The result is
 # <work>/out/distill-<version>.tar.gz plus a .sha256 file; RELEASE inside names the commit, the versions and the SHA-256 of the
-# helper. The channel vault's browser extension is built (npm ci --ignore-scripts, npm run build) and packed as
+# helper; INSTALL-WITH-AI.md (the guide for an AI assistant that helps with an installation) lies at the top of the archive.
+# The channel vault's browser extension is built (npm ci --ignore-scripts, npm run build) and packed as
 # api/vault-extension/distill-vault-extension.zip (manifest.json at the top of the zip, outside wwwroot, so only the owner's route
 # GET /api/vault/extension hands it out); RELEASE names its SHA-256. Klacks.Stt must be exactly the commit of deploy/stt-commit (a
 # moved tag stops the build). The UI packages install with
@@ -114,6 +115,8 @@ git clone --quiet --depth 1 --branch "v$stt_version" "$stt_repository" "$work/st
 dotnet publish "$work/stt-src/Klacks.Stt/Klacks.Stt.csproj" -c Release -r linux-x64 --self-contained false \
   -p:UseAppHost=false -o "$stage/stt" -v quiet -nologo
 rm -f "$stage/stt/appsettings.Development.json"
+
+install -m 0644 "$src/INSTALL-WITH-AI.md" "$stage/INSTALL-WITH-AI.md"
 
 cat > "$stage/RELEASE" <<EOF
 version $version

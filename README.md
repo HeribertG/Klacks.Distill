@@ -1,5 +1,9 @@
 # Klacks.Distill
 
+> **Installation mit Hilfe einer KI** (Claude, ChatGPT, Copilot …): Gib ihr zuerst [`INSTALL-WITH-AI.md`](INSTALL-WITH-AI.md) zu lesen.
+> Die Datei liegt auch oben im Release-Archiv und beschreibt Wege, Voraussetzungen, Prüfbefehle, bekannte Stolpersteine und die Regeln
+> für die KI (nie Passwörter, Schlüssel, Codes oder den Einrichtungslink in den Chat).
+
 Distill liest ein IMAP-Postfach (mit Passwort, oder bei Outlook.com, Hotmail und Microsoft 365 über die Anmeldung bei Microsoft) nur lesend und lässt jede neue Mail von einem KI-Modell zu einer kurzen Notiz verdichten:
 Thema, Kern, erwartete Aktion, Frist, Art und Wichtigkeit von 1 bis 5. Für die Art gilt die erste passende Regel: 1. `Request` = Anfrage
 (jemand will etwas von dir, auch automatisch, zum Beispiel "Bestätige deine Anmeldung"), auch wenn die Mail zugleich eine Antwort ist;
