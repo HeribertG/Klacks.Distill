@@ -26,6 +26,7 @@ const PIPELINE_STATUS = '/api/pipeline/status';
 const SPEECH_SETTINGS = '/api/speech/settings';
 const SPEECH_STATUS = '/api/speech/status';
 const SPEECH_VOICE = '/api/speech/voice';
+const SPEECH_GLOSSARY = '/api/speech/glossary';
 const NOTIFICATION_SETTINGS = '/api/owner-notifications/settings';
 const MICROSOFT_SETTINGS = '/api/microsoft-sign-in/settings';
 const SETTINGS_URL = '/settings';
@@ -47,12 +48,13 @@ describe('SettingsComponent', () => {
   };
 
   const answerSpeech = (): void => {
-    const stored = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' };
+    const stored = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1', aiCorrection: true };
     for (const request of http.match(SPEECH_SETTINGS)) request.flush(stored);
     const statusRequests = http.match(SPEECH_STATUS);
     expect(statusRequests.length).toBe(2);
     for (const request of statusRequests) request.flush({ engine: 'LocalStt', ready: true, reason: null });
     http.expectOne(SPEECH_VOICE).flush({ ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1' });
+    http.expectOne(SPEECH_GLOSSARY).flush({ builtIn: [], own: [] });
     http.expectOne(NOTIFICATION_SETTINGS).flush(ownerNotificationSettingsOf());
     http.expectOne(MICROSOFT_SETTINGS).flush({ ready: true, ownClientId: null });
     answerMcpReads(http);
@@ -215,13 +217,19 @@ describe('SettingsComponent', () => {
     expect(host.querySelector('app-profile-custom-setting, app-profile-password')).toBeNull();
   });
 
-  it('shows the test of the microphone and the speech recognition as the third card of the speech section, in the width of the other cards', async () => {
+  it('shows the name list after the speech recognition and the test of the microphone and the speech recognition as the last card of the speech section, in the width of the other cards', async () => {
     await open();
 
     const cards = Array.from(body('settings-section-speech').querySelectorAll('.container-profilline > *'));
-    expect(cards.map((card) => card.tagName.toLowerCase())).toEqual(['app-speech-settings-card', 'app-speech-voice-card', 'app-speech-microphone-test-card']);
-    expect(cards[2].classList.contains('container-setting-small')).toBe(true);
-    expect(textOf(cards[2].querySelector('h3'))).toBe('Microphone & speech recognition test');
+    expect(cards.map((card) => card.tagName.toLowerCase())).toEqual([
+      'app-speech-settings-card',
+      'app-speech-glossary-card',
+      'app-speech-voice-card',
+      'app-speech-microphone-test-card',
+    ]);
+    expect(cards.every((card) => card.classList.contains('container-setting-small'))).toBe(true);
+    expect(textOf(cards[1].querySelector('h3'))).toBe('Name list');
+    expect(textOf(cards[3].querySelector('h3'))).toBe('Microphone & speech recognition test');
   });
 
   it('gives the accounts card the anchor "accounts" and does not scroll without the fragment', async () => {

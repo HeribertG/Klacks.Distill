@@ -1802,11 +1802,46 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SpeechGlossaryEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.PrimitiveCollection<List<string>>("Mishearings")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("mishearings");
+
+                    b.Property<string>("Term")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("term");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_speech_glossary_entry");
+
+                    b.ToTable("speech_glossary_entry", (string)null);
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SpeechSetting", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("integer")
                         .HasColumnName("id");
+
+                    b.Property<bool?>("AiCorrection")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ai_correction");
 
                     b.Property<int>("Engine")
                         .HasColumnType("integer")

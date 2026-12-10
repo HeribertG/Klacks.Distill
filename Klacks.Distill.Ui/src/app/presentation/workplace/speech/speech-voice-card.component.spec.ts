@@ -19,6 +19,7 @@ const STORED: SpeechSettings = {
   engine: 'LocalStt',
   spokenReplies: true,
   replyVoice: 'supertonic:F1',
+  aiCorrection: true,
 };
 const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };

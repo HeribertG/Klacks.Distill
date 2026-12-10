@@ -32,6 +32,7 @@ public class SpeechTranscribeApiTests
 {
     private const string TranscribePath = "/api/speech/transcribe";
     private const string SettingsPath = "/api/speech/settings";
+    private const string GlossaryPath = "/api/speech/glossary";
     private const string ServiceAddress = "https://stt.example.org:8443/base/";
     private const string Heard = "Guten Tag zusammen";
     private const string EngineWords = "engine-words-never-shown-8f2a";
@@ -100,6 +101,22 @@ public class SpeechTranscribeApiTests
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         body.EnumerateObject().Select(property => property.Name).ShouldBe(["text"]);
         body.GetProperty("text").GetString().ShouldBe(Heard);
+    }
+
+    [TestCase("")]
+    [TestCase("&correct=true")]
+    public async Task The_name_list_puts_the_names_into_the_text_and_without_a_model_the_correction_keeps_it(string correct)
+    {
+        await ConfigureAsync();
+        (await _client.PostAsJsonAsync(GlossaryPath, new { term = "Rösti Bar", mishearings = new[] { "Rösti Baar" } }))
+            .StatusCode.ShouldBe(HttpStatusCode.Created);
+        _answer = _ => Task.FromResult(Json(HttpStatusCode.OK, "{\"text\":\"Frag Quen und die Style nach der Rösti Baar\"}"));
+
+        var response = await _client.PostAsync($"{TranscribePath}?language=de{correct}", WavContent(TestWav.Pcm16Mono()));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("text").GetString()
+            .ShouldBe("Frag Qwen und Distill nach der Rösti Bar");
     }
 
     [TestCase("de")]

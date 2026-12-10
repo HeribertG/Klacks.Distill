@@ -20,6 +20,6 @@ public sealed class GetSpeechSettingsQueryHandler(ISpeechSettingsRepository repo
     public async Task<SpeechSettingsSummary> Handle(GetSpeechSettingsQuery request, CancellationToken cancellationToken)
     {
         var settings = target.Resolve(await repository.FindAsync(cancellationToken));
-        return new SpeechSettingsSummary(settings.Engine, settings.SpokenReplies, settings.ReplyVoice);
+        return new SpeechSettingsSummary(settings.Engine, settings.SpokenReplies, settings.ReplyVoice, settings.AiCorrection);
     }
 }

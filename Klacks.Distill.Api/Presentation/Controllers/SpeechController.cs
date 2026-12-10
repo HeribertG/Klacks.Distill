@@ -22,7 +22,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// refuses is a 400 with the problem-details key of the field. The transcription: the recording is
 /// the raw request body (<c>audio/wav</c> only, otherwise 415; a language outside <see cref="SpeechRules.Languages"/> is a 400 before
 /// that), refused with 413 when it is over <see cref="SpeechRules.MaxAudioBytes"/> (before it is read when the length says so, and
-/// the body is never read beyond the limit), 400 unless it passes <see cref="WavHeaderRule"/>; the answer is the text, or a body that
+/// the body is never read beyond the limit), 400 unless it passes <see cref="WavHeaderRule"/>; the answer is the text after the name
+/// list (and, with the query <c>correct=true</c> of the assistant bar, after the AI correction), or a body that
 /// names the kind of failure (409, 429 with its Retry-After, 502) and never the service's own words. The audio is never stored or
 /// logged. The status asks the service whether it is ready. The synthesis (<c>POST synthesize</c>, JSON <c>{ text, language }</c>, at most
 /// <see cref="SpeechSynthesisRules.MaxBodyBytes"/> bytes, 415 for another content type, 413 over the limit, 400 with the field key for
@@ -85,7 +86,8 @@ public sealed class SpeechController(IMediator mediator) : ControllerBase
             return BadRequest();
         }
 
-        var result = await mediator.Send(new TranscribeSpeechCommand(wav, query.Language), cancellationToken);
+        var correct = bool.TryParse(Request.Query[SpeechRules.CorrectQueryKey].ToString(), out var asked) && asked;
+        var result = await mediator.Send(new TranscribeSpeechCommand(wav, query.Language, correct), cancellationToken);
         return Answer(result);
     }
 

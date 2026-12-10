@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// The single row of <c>speech_setting</c>: the engine for speech input, whether answers are read aloud and the voice that reads them
 /// (one of <see cref="SpeechVoiceIds.All"/>). No row means the defaults (Application <c>LocalSpeechTarget</c>); a null
 /// <see cref="SpokenReplies"/> or <see cref="ReplyVoice"/> means "never chosen" and also takes the default, so saving the engine alone
-/// never fixes a default as the owner's choice. One row at most (<see cref="SingleRowIds.SpeechSetting"/>). The address of the speech
+/// never fixes a default as the owner's choice. A null <see cref="AiCorrection"/> means "never chosen" too and takes the default (on):
+/// the recognised text of the assistant bar is then corrected by the owner's default model. One row at most (<see cref="SingleRowIds.SpeechSetting"/>). The address of the speech
 /// service is configured and the local service needs no key, so the row holds neither.
 /// </summary>
 public class SpeechSetting
@@ -23,6 +24,8 @@ public class SpeechSetting
 
     [MaxLength(FieldLimits.ReplyVoiceLength)]
     public string? ReplyVoice { get; set; }
+
+    public bool? AiCorrection { get; set; }
 
     public DateTime UpdatedUtc { get; set; }
 }

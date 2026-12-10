@@ -10,4 +10,5 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="Engine">The engine for speech input; <c>LocalStt</c> when nothing is stored</param>
 /// <param name="SpokenReplies">Whether answers are read aloud</param>
 /// <param name="ReplyVoice">The voice that reads them</param>
-public sealed record SpeechSettingsSummary(SpeechEngine Engine, bool SpokenReplies, string ReplyVoice);
+/// <param name="AiCorrection">Whether the recognised text of the assistant bar is corrected by the default model; on when nothing is stored</param>
+public sealed record SpeechSettingsSummary(SpeechEngine Engine, bool SpokenReplies, string ReplyVoice, bool AiCorrection);

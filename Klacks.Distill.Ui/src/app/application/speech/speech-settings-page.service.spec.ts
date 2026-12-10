@@ -10,7 +10,7 @@ import { SpeechSettingsPageService } from './speech-settings-page.service';
 
 const SETTINGS = '/api/speech/settings';
 const STATUS = '/api/speech/status';
-const STORED = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' };
+const STORED = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1', aiCorrection: true };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
 describe('SpeechSettingsPageService', () => {
@@ -84,6 +84,18 @@ describe('SpeechSettingsPageService', () => {
 
       expect(await result).toEqual({ errorKey: null, sessionEnded: false });
       expect(http.match(SETTINGS).map((request) => request.request.method)).toEqual(['GET']);
+      http.expectOne(STATUS);
+    });
+
+    it('sends the switch of the AI correction next to the engine', async () => {
+      const result = firstValueFrom(page.save({ engine: 'LocalStt', aiCorrection: false }));
+
+      const put = http.expectOne(SETTINGS);
+      expect(put.request.body).toEqual({ engine: 'LocalStt', aiCorrection: false });
+      put.flush(null, NO_CONTENT);
+
+      expect(await result).toEqual({ errorKey: null, sessionEnded: false });
+      http.expectOne(SETTINGS);
       http.expectOne(STATUS);
     });
 

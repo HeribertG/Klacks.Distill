@@ -8,8 +8,9 @@
  * runs); a refusal puts the select back and shows its text, a success shows a toast and reloads the settings and the state. The
  * slider of the speech pause (the silence that ends a recording of the assistant microphone) is a preference of this browser, not
  * of the server: it is stored when the slider is let go, never per step. When Klacks.Stt does not answer, the state says in words
- * that the speech recognition on this computer is not running and that the Distill start script starts it. The card provides the
- * page service, so the data ends with it.
+ * that the speech recognition on this computer is not running and that the Distill start script starts it. The switch of the AI
+ * correction (the default model mends obvious mishearings after the recognition; on by default) is saved at once like the engine,
+ * sharing its busy state; a refusal puts the switch back. The card provides the page service, so the data ends with it.
  * @param busy - A save of the engine is running
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
  * @param pauseMs - The speech pause shown by the slider, in milliseconds
@@ -19,6 +20,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
+import { UpdateSpeechSettingsRequest } from '../../../domain/models/speech/update-speech-settings-request.interface';
 import { SpeechInputPreferencesService } from '../../../application/speech/speech-input-preferences.service';
 import { SpeechSettingsPageService } from '../../../application/speech/speech-settings-page.service';
 import { SpeechPause } from '../../../domain/constants/assistant-speech.constants';
@@ -69,23 +71,16 @@ export class SpeechSettingsCardComponent implements OnInit {
       select.value = stored?.engine ?? SpeechEngine.LOCAL_STT;
       return;
     }
-    this.busy.set(true);
-    this.errorKey.set(null);
-    this.page
-      .save({ engine })
-      .pipe(
-        finalize(() => this.busy.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((result) => {
-        if (result.sessionEnded) return;
-        this.errorKey.set(result.errorKey);
-        if (result.errorKey !== null) {
-          select.value = stored.engine;
-          return;
-        }
-        this.toast.showSuccess(this.translate.instant(COMMON_SAVED_KEY));
-      });
+    this.save({ engine }, () => (select.value = stored.engine));
+  }
+
+  protected onAiCorrection(input: HTMLInputElement): void {
+    const stored = this.page.settings();
+    if (stored === null || this.busy()) {
+      input.checked = stored?.aiCorrection ?? input.checked;
+      return;
+    }
+    this.save({ engine: stored.engine, aiCorrection: input.checked }, () => (input.checked = stored.aiCorrection));
   }
 
   protected previewPause(value: string): void {
@@ -94,5 +89,25 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected savePause(value: string): void {
     this.preferences.setPauseMs(Number(value));
+  }
+
+  private save(request: UpdateSpeechSettingsRequest, revert: () => void): void {
+    this.busy.set(true);
+    this.errorKey.set(null);
+    this.page
+      .save(request)
+      .pipe(
+        finalize(() => this.busy.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        if (result.sessionEnded) return;
+        this.errorKey.set(result.errorKey);
+        if (result.errorKey !== null) {
+          revert();
+          return;
+        }
+        this.toast.showSuccess(this.translate.instant(COMMON_SAVED_KEY));
+      });
   }
 }

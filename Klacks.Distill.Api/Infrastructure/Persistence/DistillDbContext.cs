@@ -54,6 +54,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<SpeechSetting> SpeechSettings => Set<SpeechSetting>();
 
+    public DbSet<SpeechGlossaryEntry> SpeechGlossaryEntries => Set<SpeechGlossaryEntry>();
+
     public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
 
     public DbSet<AssistantActionLogEntry> AssistantActionLog => Set<AssistantActionLogEntry>();
@@ -357,6 +359,12 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
                     $"reply_voice IN ({string.Join(", ", SpeechVoiceIds.All.Select(voice => $"'{voice}'"))})");
             });
             entity.Property(setting => setting.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<SpeechGlossaryEntry>(entity =>
+        {
+            entity.ToTable("speech_glossary_entry");
+            entity.Property(entry => entry.Id).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<OwnerNotificationSetting>(entity =>

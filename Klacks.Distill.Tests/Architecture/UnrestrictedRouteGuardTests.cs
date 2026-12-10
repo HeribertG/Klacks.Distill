@@ -80,6 +80,7 @@ public sealed class UnrestrictedRouteGuardTests
         ["POST api/setup-playbook/run/provider"] = NormalWork,
         ["POST api/speech/transcribe"] = NormalWork,
         ["POST api/speech/synthesize"] = NormalWork,
+        ["POST api/speech/glossary"] = Additive,
         ["POST api/pipeline/start"] = NormalWork,
         ["POST api/pipeline/run"] = NormalWork,
         ["POST api/owner-notifications/test"] = NormalWork,

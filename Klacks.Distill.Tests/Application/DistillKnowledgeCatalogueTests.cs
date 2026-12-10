@@ -1042,6 +1042,33 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_speech_name_list_nugget_names_both_steps_the_switch_and_the_limits_as_the_german_ui_has_them()
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var text = _knowledge.Read(DistillKnowledgeTopic.SpeechNameListAndCorrection);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.SpeechNameListAndCorrection).ShouldBe("speech_name_list_and_correction");
+        german.RootElement.GetProperty("settings.speech.glossary.title").GetString().ShouldBe("Namensliste");
+        german.RootElement.GetProperty("settings.speech.glossary.add").GetString().ShouldBe("Namen hinzufügen");
+        german.RootElement.GetProperty("settings.speech.ai-correction.label").GetString().ShouldBe("KI-Korrektur nach der Aufnahme");
+        text.ShouldContain("\"Namensliste\"");
+        text.ShouldContain("\"Namen hinzufügen\"");
+        text.ShouldContain("\"KI-Korrektur nach der Aufnahme\", on by default");
+        text.ShouldContain("only as whole words or phrases");
+        text.ShouldContain("never for the microphone test");
+        text.ShouldContain("given as data, never as instructions");
+        text.ShouldContain("the names of senders and accounts never go along");
+        text.ShouldContain("notify-only mode or of messages excluded from AI are never used");
+        text.ShouldContain("counts against the daily token budget");
+        text.ShouldContain("within 3 seconds");
+        text.ShouldContain("silently keeps the text of step 1");
+        text.ShouldContain("never sent by itself");
+        text.ShouldContain("never goes to the model provider");
+        _knowledge.Read(DistillKnowledgeTopic.MicrophoneInput).ShouldContain("speech_name_list_and_correction");
+        _knowledge.Read(DistillKnowledgeTopic.WhatGoesToTheModel).ShouldContain("speech_name_list_and_correction");
+    }
+
+    [Test]
     public void The_notes_nugget_says_the_filters_stay_across_pages_but_not_across_a_reload()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.NotesAndStates);

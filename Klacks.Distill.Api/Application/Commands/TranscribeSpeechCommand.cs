@@ -10,4 +10,5 @@ namespace Klacks.Distill.Api.Application.Commands;
 /// </summary>
 /// <param name="Wav">The audio, a checked PCM mono 16-bit WAV file</param>
 /// <param name="Language">The language of the speech, one of <see cref="Constants.SpeechRules.Languages"/></param>
-public sealed record TranscribeSpeechCommand(byte[] Wav, string Language) : IRequest<SpeechTranscriptionResult>;
+/// <param name="Correct">True when the caller asks for the AI correction of the text (the assistant bar)</param>
+public sealed record TranscribeSpeechCommand(byte[] Wav, string Language, bool Correct = false) : IRequest<SpeechTranscriptionResult>;

@@ -17,7 +17,8 @@ internal sealed class FakeSpeechSettingsRepository : ISpeechSettingsRepository
 
     public Task<SpeechSetting?> FindAsync(CancellationToken cancellationToken) => Task.FromResult(Stored);
 
-    public Task SaveAsync(SpeechEngine engine, bool? spokenReplies, string? replyVoice, DateTime updatedUtc, CancellationToken cancellationToken)
+    public Task SaveAsync(
+        SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, DateTime updatedUtc, CancellationToken cancellationToken)
     {
         SaveCount++;
         Stored = new SpeechSetting
@@ -26,6 +27,7 @@ internal sealed class FakeSpeechSettingsRepository : ISpeechSettingsRepository
             Engine = engine,
             SpokenReplies = spokenReplies ?? Stored?.SpokenReplies,
             ReplyVoice = replyVoice ?? Stored?.ReplyVoice,
+            AiCorrection = aiCorrection ?? Stored?.AiCorrection,
             UpdatedUtc = updatedUtc,
         };
         return Task.CompletedTask;

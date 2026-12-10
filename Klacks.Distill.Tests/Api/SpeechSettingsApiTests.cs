@@ -59,10 +59,21 @@ public class SpeechSettingsApiTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var settings = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        settings.EnumerateObject().Select(property => property.Name).ShouldBe(["engine", "spokenReplies", "replyVoice"], ignoreOrder: true);
+        settings.EnumerateObject().Select(property => property.Name).ShouldBe(["engine", "spokenReplies", "replyVoice", "aiCorrection"], ignoreOrder: true);
         settings.GetProperty("engine").GetString().ShouldBe("LocalStt");
         settings.GetProperty("spokenReplies").GetBoolean().ShouldBeTrue();
         settings.GetProperty("replyVoice").GetString().ShouldBe("supertonic:F1");
+        settings.GetProperty("aiCorrection").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task The_ai_correction_switch_is_stored_and_a_request_without_it_keeps_it()
+    {
+        (await PutAsync(new { engine = "LocalStt", aiCorrection = false })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PutAsync(new { engine = "LocalStt", spokenReplies = true })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var settings = JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement;
+        settings.GetProperty("aiCorrection").GetBoolean().ShouldBeFalse();
     }
 
     [Test]

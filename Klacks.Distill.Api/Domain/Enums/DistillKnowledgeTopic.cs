@@ -48,4 +48,5 @@ public enum DistillKnowledgeTopic
     NoteLanguage,
     CompanyServer,
     MailAnsweredAndRecheck,
+    SpeechNameListAndCorrection,
 }

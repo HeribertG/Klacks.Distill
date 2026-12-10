@@ -1,0 +1,67 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using Klacks.Distill.Api.Domain.Constants;
+
+namespace Klacks.Distill.Api.Domain.Services.Speech;
+
+/// <summary>
+/// Decides whether a correction the model wrote may replace the recognised text. It is refused when it is empty, when its length moved
+/// by more than <see cref="SpeechCorrectionLimits.MaxLengthChangeShare"/> (plus <see cref="SpeechCorrectionLimits.LengthSlackChars"/>),
+/// when more words changed (word-level edit distance, letter case ignored) than <see cref="SpeechCorrectionLimits.MaxChangedWordShare"/>
+/// of the recognised words, at least <see cref="SpeechCorrectionLimits.MinChangedWords"/>, or when more characters changed than
+/// <see cref="SpeechCorrectionLimits.MaxChangedCharShare"/> of the text, at least <see cref="SpeechCorrectionLimits.MinChangedChars"/>.
+/// A model that answered, added or left out a sentence, or rewrote a short command into another one, is caught by these bounds; a
+/// misheard name is a small change of characters and passes.
+/// </summary>
+public static class SpeechCorrectionGuard
+{
+    /// <param name="recognised">The text after the name list</param>
+    /// <param name="corrected">The cleaned answer of the model</param>
+    public static bool Accept(string recognised, string corrected)
+    {
+        if (string.IsNullOrWhiteSpace(corrected))
+        {
+            return false;
+        }
+
+        var slack = recognised.Length * SpeechCorrectionLimits.MaxLengthChangeShare + SpeechCorrectionLimits.LengthSlackChars;
+        if (Math.Abs(corrected.Length - recognised.Length) > slack)
+        {
+            return false;
+        }
+
+        var before = Words(recognised);
+        var after = Words(corrected);
+        var allowedWords = Math.Max(
+            SpeechCorrectionLimits.MinChangedWords, (int)Math.Ceiling(before.Length * SpeechCorrectionLimits.MaxChangedWordShare));
+        var allowedChars = Math.Max(
+            SpeechCorrectionLimits.MinChangedChars, (int)Math.Ceiling(recognised.Length * SpeechCorrectionLimits.MaxChangedCharShare));
+        return Distance(before, after, StringComparer.OrdinalIgnoreCase) <= allowedWords
+            && Distance(recognised.ToUpperInvariant().ToCharArray(), corrected.ToUpperInvariant().ToCharArray(), EqualityComparer<char>.Default)
+                <= allowedChars;
+    }
+
+    private static string[] Words(string text) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static int Distance<T>(T[] before, T[] after, IEqualityComparer<T> comparer)
+    {
+        var previous = Enumerable.Range(0, after.Length + 1).ToArray();
+        var current = new int[after.Length + 1];
+        for (var row = 1; row <= before.Length; row++)
+        {
+            current[0] = row;
+            for (var column = 1; column <= after.Length; column++)
+            {
+                var same = comparer.Equals(before[row - 1], after[column - 1]);
+                current[column] = Math.Min(
+                    Math.Min(previous[column] + 1, current[column - 1] + 1),
+                    previous[column - 1] + (same ? 0 : 1));
+            }
+
+            (previous, current) = (current, previous);
+        }
+
+        return previous[after.Length];
+    }
+}

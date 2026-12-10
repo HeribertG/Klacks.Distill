@@ -23,7 +23,7 @@ public sealed class SetSpokenRepliesCommandHandler(ISpeechSettingsRepository rep
         var now = time.GetUtcNow().UtcDateTime;
         if (!await repository.UpdateSpokenRepliesAsync(request.SpokenReplies, now, cancellationToken))
         {
-            await repository.SaveAsync(current.Engine, request.SpokenReplies, null, now, cancellationToken);
+            await repository.SaveAsync(current.Engine, request.SpokenReplies, null, null, now, cancellationToken);
         }
 
         return current.SpokenReplies;

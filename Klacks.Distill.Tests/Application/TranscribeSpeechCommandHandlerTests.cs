@@ -28,6 +28,7 @@ public class TranscribeSpeechCommandHandlerTests
 
     private FakeSpeechSettingsRepository _repository = null!;
     private ILocalSttClient _client = null!;
+    private ISpeechTranscriptRefiner _refiner = null!;
     private TranscribeSpeechCommandHandler _handler = null!;
     private SpeechModelInstallStatus _models = null!;
     private byte[] _wav = null!;
@@ -40,7 +41,9 @@ public class TranscribeSpeechCommandHandlerTests
         _client.TranscribeAsync(default!, default!, default!, default)
             .ReturnsForAnyArgs(SpeechTranscriptionResult.Transcribed(Heard));
         _models = ReadyModels.Create();
-        _handler = new TranscribeSpeechCommandHandler(_repository, TestSpeechTarget.Create(), _client, _models);
+        _refiner = Substitute.For<ISpeechTranscriptRefiner>();
+        _refiner.RefineAsync(default!, default!, default, default).ReturnsForAnyArgs(call => Task.FromResult(call.ArgAt<string>(0)));
+        _handler = new TranscribeSpeechCommandHandler(_repository, TestSpeechTarget.Create(), _client, _models, _refiner);
         _wav = TestWav.Pcm16Mono();
     }
 
@@ -52,6 +55,39 @@ public class TranscribeSpeechCommandHandlerTests
         result.Text.ShouldBe(Heard);
         result.Failure.ShouldBeNull();
         await _client.Received(1).TranscribeAsync(Address, _wav, Language, Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task The_cleaned_text_goes_through_the_refiner_with_the_wish_of_the_caller_and_its_answer_is_cleaned_again(bool correct)
+    {
+        _refiner.RefineAsync(Heard, Language, correct, Arg.Any<CancellationToken>()).Returns("Distill‮heard\nagain");
+
+        var result = await _handler.Handle(new TranscribeSpeechCommand(_wav, Language, correct), CancellationToken.None);
+
+        result.Text.ShouldBe("Distillheard again");
+        await _refiner.Received(1).RefineAsync(Heard, Language, correct, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task With_the_ai_correction_switched_off_the_refiner_is_never_asked_to_correct()
+    {
+        _repository.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, AiCorrection = false };
+
+        await _handler.Handle(new TranscribeSpeechCommand(_wav, Language, true), CancellationToken.None);
+
+        await _refiner.Received(1).RefineAsync(Heard, Language, false, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task A_failure_of_the_service_never_reaches_the_refiner()
+    {
+        _client.TranscribeAsync(default!, default!, default!, default)
+            .ReturnsForAnyArgs(SpeechTranscriptionResult.Failed(SpeechFailureKind.Unreachable));
+
+        await TranscribeAsync();
+
+        await _refiner.DidNotReceiveWithAnyArgs().RefineAsync(default!, default!, default, default);
     }
 
     [Test]

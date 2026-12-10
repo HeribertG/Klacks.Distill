@@ -1,0 +1,93 @@
+@use "../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.head-commands {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.field {
+  margin-bottom: 8px;
+}
+
+.load-state {
+  min-height: 1.5em;
+  color: var(--colorInactive);
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.built-in {
+  margin: 0 0 8px;
+  color: var(--colorInactive);
+  font-size: var(--fontSizeLabel);
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.entry-list {
+  @include page.settings-list;
+}
+
+.entry-row {
+  @include page.settings-list-row;
+
+  flex-wrap: wrap;
+}
+
+.entry-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.entry-mishearings {
+  margin-inline-start: 8px;
+  color: var(--colorInactive);
+}
+
+.entry-commands,
+.editor-commands {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor {
+  flex: 1 1 100%;
+  padding: 8px 0;
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}
+
+.icon-command {
+  @include page.icon-command;
+}

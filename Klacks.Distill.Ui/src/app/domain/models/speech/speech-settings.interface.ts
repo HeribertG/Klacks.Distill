@@ -6,4 +6,5 @@ export interface SpeechSettings {
   readonly engine: SpeechEngineName;
   readonly spokenReplies: boolean;
   readonly replyVoice: string;
+  readonly aiCorrection: boolean;
 }

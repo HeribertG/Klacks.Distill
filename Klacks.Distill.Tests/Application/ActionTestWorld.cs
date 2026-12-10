@@ -194,6 +194,6 @@ internal sealed class ActionTestWorld : IMediator
     private Task SaveSpeech(bool? spoken = null, string? voice = null)
     {
         var target = TestSpeechTarget.Create().Resolve(Speech.Stored);
-        return Speech.SaveAsync(target.Engine, spoken ?? target.SpokenReplies, voice ?? target.ReplyVoice, default, default);
+        return Speech.SaveAsync(target.Engine, spoken ?? target.SpokenReplies, voice ?? target.ReplyVoice, null, default, default);
     }
 }

@@ -9,7 +9,8 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// channel, <see cref="WavBitsPerSample"/> bits. <see cref="MaxServiceAnswerBytes"/> caps what is read from the service,
 /// <see cref="MaxTextLength"/> the text handed on; the service gets <see cref="TranscribeTimeoutSeconds"/> to transcribe and
 /// <see cref="HealthTimeoutSeconds"/> to answer a health check; a Retry-After of the service is handed on for at most
-/// <see cref="MaxRetryAfterSeconds"/>.
+/// <see cref="MaxRetryAfterSeconds"/>. <see cref="CorrectQueryKey"/> is the query key by which the assistant bar asks for the AI
+/// correction of the text (the value <c>true</c>).
 /// </summary>
 public static class SpeechRules
 {
@@ -25,6 +26,7 @@ public static class SpeechRules
     public const int MaxRetryAfterSeconds = 3600;
     public const string LanguagePattern = "^(de|en|fr|it)$";
     public const string LanguageQueryKey = "language";
+    public const string CorrectQueryKey = "correct";
 
     public static IReadOnlyList<string> Languages { get; } = ["de", "en", "fr", "it"];
 }

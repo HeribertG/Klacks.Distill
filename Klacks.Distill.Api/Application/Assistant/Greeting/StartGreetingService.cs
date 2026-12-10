@@ -29,7 +29,6 @@
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
-using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Domain.Services.Assistant;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
 
@@ -186,21 +185,7 @@ public sealed class StartGreetingService(
 
     private async Task<StartGreetingTokens> ChargeAsync(LLMProviderResponse? response, int requestChars)
     {
-        int input;
-        int output;
-        if (response is { Usage.TotalTokens: > 0 } reported)
-        {
-            var usageOfCall = reported.Usage;
-            input = TokenCount.Sum(usageOfCall.InputTokens, usageOfCall.CacheCreationInputTokens, usageOfCall.CacheReadInputTokens);
-            output = TokenCount.Sum(usageOfCall.OutputTokens, reported.ReasoningTokens);
-        }
-        else
-        {
-            input = UsageEstimate.Tokens(requestChars);
-            output = UsageEstimate.Tokens(response?.Content.Length ?? 0);
-        }
-
-        await _meter.RecordAsync(input, output);
+        var (input, output) = await _meter.RecordCallAsync(response, requestChars);
         return new StartGreetingTokens(input, output);
     }
 

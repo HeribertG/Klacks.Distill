@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Data flow of the section "Sprache" of the settings page: the speech settings that apply (engine, spoken replies, voice; the
+ * Data flow of the section "Sprache" of the settings page: the speech settings that apply (engine, spoken replies, voice, AI correction; the
  * defaults when nothing is stored, and never an address or a key: Distill knows where Klacks.Stt runs) and the state of the service from the status route. Each loads on its own, so one failure does not
  * hide the other; a failure becomes an i18n key, a 401 gives none (the sign-in page takes over). save returns whether it worked, or
  * the i18n key of the refusal (read from the status and the field the API names), or that the session ended (no text then); a

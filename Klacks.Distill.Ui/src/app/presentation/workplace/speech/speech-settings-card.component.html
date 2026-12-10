@@ -46,6 +46,28 @@
         </select>
         <div class="form-text" id="speech-engine-hint">{{ 'settings.speech.engine-hint' | translate }}</div>
       </div>
+
+      <div class="form-check form-switch field">
+        <input
+          #aiCorrection
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="speech-ai-correction"
+          name="speech-ai-correction"
+          [checked]="stored.aiCorrection"
+          [disabled]="busy()"
+          [attr.aria-busy]="busy()"
+          aria-describedby="speech-ai-correction-hint speech-error"
+          (change)="onAiCorrection(aiCorrection)"
+        />
+        <label class="form-check-label" for="speech-ai-correction">{{ 'settings.speech.ai-correction.label' | translate }}</label>
+        <app-explanation
+          explanationId="speech-ai-correction-hint"
+          [title]="'settings.speech.ai-correction.hint-title' | translate"
+          [text]="'settings.speech.ai-correction.hint' | translate"
+        />
+      </div>
     }
 
     <div class="field">

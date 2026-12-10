@@ -2,7 +2,7 @@
 
 /**
  * The microphone of the assistant bar. toggle starts a recording (with the microphone chosen in the microphone test card of the settings, else the
- * system default), a second toggle ends it and sends it once to the speech recognition in the page language; the recognised text
+ * system default), a second toggle ends it and sends it once to the speech recognition in the page language, asking for the AI correction (the server decides whether it runs); the recognised text
  * goes out through transcripts (the bar puts it into the field, the owner sends it) and an empty text gives a hint instead.
  * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once
  * speech was heard; it is then sent like after the second toggle and never sent to the assistant (the text only lands in the
@@ -290,7 +290,7 @@ export class AssistantMicrophoneService {
       return;
     }
     this.phaseValue.set('sending');
-    this.request = this.api.transcribe(new Blob([wav], { type: WAV_MEDIA_TYPE }), this.language()).subscribe({
+    this.request = this.api.transcribe(new Blob([wav], { type: WAV_MEDIA_TYPE }), this.language(), true).subscribe({
       next: (answer) => {
         this.request = null;
         this.phaseValue.set('idle');

@@ -164,15 +164,16 @@ describe('AssistantMicrophoneService', () => {
     expect(microphone.phase()).toBe('recording');
   });
 
-  it('sends exactly one transcription in the page language when the second click ends the recording, and hands out the text', async () => {
+  it('sends exactly one transcription in the page language with the AI correction asked for when the second click ends the recording, and hands out the text', async () => {
     language.set('fr');
     await record();
     microphone.toggle();
 
     expect(microphone.phase()).toBe('sending');
     expect(api.transcribe).toHaveBeenCalledTimes(1);
-    const [blob, lang] = api.transcribe.mock.calls[0] as [Blob, string];
+    const [blob, lang, correct] = api.transcribe.mock.calls[0] as [Blob, string, boolean];
     expect(lang).toBe('fr');
+    expect(correct).toBe(true);
     expect(blob.type).toBe('audio/wav');
 
     transcription.next({ text: '  Quelles notes sont ouvertes ? ' });

@@ -9,9 +9,9 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Changes the speech settings: the engine, the switch for spoken replies and the voice. The address of the speech service is not part
+/// Changes the speech settings: the engine, the switch for spoken replies, the voice and the switch for the AI correction. The address of the speech service is not part
 /// of them (it is configured), so choosing the local engine never fails. It is a partial update: only what the request names is
-/// written (the engine always), so a request with the engine alone never turns the default of the switch or the voice into a stored
+/// written (the engine always), so a request with the engine alone never turns the default of a switch or the voice into a stored
 /// choice. A voice outside <see cref="SpeechVoiceIds.All"/> is refused and nothing is stored then. The time of the change is the UTC
 /// system time, never the installation clock.
 /// </summary>
@@ -28,7 +28,8 @@ public sealed class UpdateSpeechSettingsCommandHandler(ISpeechSettingsRepository
             return UpdateSpeechSettingsResult.ReplyVoiceNotAllowed;
         }
 
-        await repository.SaveAsync(input.Engine!.Value, input.SpokenReplies, input.ReplyVoice, time.GetUtcNow().UtcDateTime, cancellationToken);
+        await repository.SaveAsync(
+            input.Engine!.Value, input.SpokenReplies, input.ReplyVoice, input.AiCorrection, time.GetUtcNow().UtcDateTime, cancellationToken);
         return UpdateSpeechSettingsResult.Updated;
     }
 }

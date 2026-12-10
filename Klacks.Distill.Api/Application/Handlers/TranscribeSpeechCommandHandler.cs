@@ -15,7 +15,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// Turns one recording into text with the local speech service at the configured address (<see cref="LocalSpeechTarget"/>). With
 /// speech switched off the result is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is sent; without a stored row the
 /// local engine applies. The text that comes back is cleaned like an untrusted name (<see cref="TextSanitizer.CleanName"/>: control
-/// and bidirectional characters out, one line) and cut to <see cref="SpeechRules.MaxTextLength"/>; a failure of the service passes
+/// and bidirectional characters out, one line) and cut to <see cref="SpeechRules.MaxTextLength"/>, then improved by the name list and,
+/// when the caller asks for it and the owner's switch is on, by the AI correction (<see cref="ISpeechTranscriptRefiner"/>); a failure of the service passes
 /// through as its kind, explained by the state of the automatic model installation (<see cref="SpeechModelInstallStatus.Explain"/>).
 /// The audio is never stored or logged.
 /// </summary>
@@ -23,20 +24,31 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <param name="target">Supplies the address and the defaults</param>
 /// <param name="client">Talks to the local speech service</param>
 /// <param name="models">Where the automatic installation of the speech models stands</param>
+/// <param name="refiner">Applies the name list and the AI correction</param>
 public sealed class TranscribeSpeechCommandHandler(
-    ISpeechSettingsRepository repository, LocalSpeechTarget target, ILocalSttClient client, SpeechModelInstallStatus models)
+    ISpeechSettingsRepository repository,
+    LocalSpeechTarget target,
+    ILocalSttClient client,
+    SpeechModelInstallStatus models,
+    ISpeechTranscriptRefiner refiner)
     : IRequestHandler<TranscribeSpeechCommand, SpeechTranscriptionResult>
 {
     public async Task<SpeechTranscriptionResult> Handle(TranscribeSpeechCommand request, CancellationToken cancellationToken)
     {
-        if (target.Resolve(await repository.FindAsync(cancellationToken)).Engine != SpeechEngine.LocalStt)
+        var settings = target.Resolve(await repository.FindAsync(cancellationToken));
+        if (settings.Engine != SpeechEngine.LocalStt)
         {
             return SpeechTranscriptionResult.Failed(SpeechFailureKind.NotConfigured);
         }
 
         var result = await client.TranscribeAsync(target.Address, request.Wav, request.Language, cancellationToken);
-        return result.Failure is { } kind
-            ? result with { Failure = models.Explain(kind) }
-            : SpeechTranscriptionResult.Transcribed(TextSanitizer.CleanName(result.Text, SpeechRules.MaxTextLength));
+        if (result.Failure is { } kind)
+        {
+            return result with { Failure = models.Explain(kind) };
+        }
+
+        var cleaned = TextSanitizer.CleanName(result.Text, SpeechRules.MaxTextLength);
+        var refined = await refiner.RefineAsync(cleaned, request.Language, request.Correct && settings.AiCorrection, cancellationToken);
+        return SpeechTranscriptionResult.Transcribed(TextSanitizer.CleanName(refined, SpeechRules.MaxTextLength));
     }
 }

@@ -2,7 +2,7 @@
 
 /**
  * The page "Einstellungen": the AI (providers, models, general), the accounts (mailboxes, Slack, Telegram), the speech
- * recognition, the voice and the test of the microphone and the speech recognition, the notifications, the external AI tools (MCP; a card of its own that loads on its own and takes
+ * recognition, the name list of the speech recognition, the voice and the test of the microphone and the speech recognition, the notifications, the external AI tools (MCP; a card of its own that loads on its own and takes
  * no part in the scrolling) and the channel vault (the last section; its card loads on its own as well), each in a section with a header that opens and closes it (all open when the page opens; a closed section stays in the page, only hidden, so its
  * data and open dialogs are not lost). A link to the page with the fragment "accounts" (the old accounts page, the dashboard)
  * opens the accounts section and scrolls to its card, and scrolls once more when the AI and the accounts section have their first
@@ -36,6 +36,7 @@ import { AccountsCardComponent } from '../mailboxes/accounts-card.component';
 import { MicrosoftAdvancedComponent } from '../mailboxes/microsoft-advanced/microsoft-advanced.component';
 import { McpSettingsCardComponent } from '../mcp/mcp-settings-card.component';
 import { OwnerNotificationSettingsCardComponent } from '../owner-notifications/owner-notification-settings-card.component';
+import { SpeechGlossaryCardComponent } from '../speech/speech-glossary-card.component';
 import { SpeechMicrophoneTestCardComponent } from '../speech/speech-microphone-test-card.component';
 import { SpeechSettingsCardComponent } from '../speech/speech-settings-card.component';
 import { SpeechVoiceCardComponent } from '../speech/speech-voice-card.component';
@@ -66,6 +67,7 @@ const LOADING_SECTION_COUNT = 2;
     AccountsCardComponent,
     MicrosoftAdvancedComponent,
     SpeechSettingsCardComponent,
+    SpeechGlossaryCardComponent,
     SpeechVoiceCardComponent,
     SpeechMicrophoneTestCardComponent,
     OwnerNotificationSettingsCardComponent,

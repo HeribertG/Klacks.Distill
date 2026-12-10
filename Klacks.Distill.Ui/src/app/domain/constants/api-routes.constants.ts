@@ -33,6 +33,7 @@ export const ApiRoutes = {
   SPEECH_TRANSCRIBE: '/api/speech/transcribe',
   SPEECH_SYNTHESIZE: '/api/speech/synthesize',
   SPEECH_VOICE: '/api/speech/voice',
+  SPEECH_GLOSSARY: '/api/speech/glossary',
   NOTES: '/api/notes',
   NOTES_COUNTS: '/api/notes/counts',
   NOTES_DONE: '/api/notes/done',

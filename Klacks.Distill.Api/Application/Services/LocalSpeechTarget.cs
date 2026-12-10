@@ -15,7 +15,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// the defaults apply: speech input with the local service on, answers read aloud when the service runs on this machine
 /// (or is the internal speech service of the same server), the default
 /// voice; so speech works on a fresh installation without the owner choosing anything. A stored row whose switch or voice is null
-/// takes the same default for that field.
+/// takes the same default for that field; the AI correction of the recognised text is on unless the owner switched it off.
 /// </summary>
 /// <param name="options">The configured address of the local speech service</param>
 public sealed class LocalSpeechTarget(IOptions<SpeechServiceOptions> options)
@@ -30,7 +30,8 @@ public sealed class LocalSpeechTarget(IOptions<SpeechServiceOptions> options)
     public EffectiveSpeechSettings Resolve(SpeechSetting? stored) =>
         stored is null
             ? new EffectiveSpeechSettings(SpeechEngine.LocalStt, IsOnThisMachine(), SpeechVoiceIds.Default)
-            : new EffectiveSpeechSettings(stored.Engine, stored.SpokenReplies ?? IsOnThisMachine(), stored.ReplyVoice ?? SpeechVoiceIds.Default);
+            : new EffectiveSpeechSettings(
+                stored.Engine, stored.SpokenReplies ?? IsOnThisMachine(), stored.ReplyVoice ?? SpeechVoiceIds.Default, stored.AiCorrection ?? true);
 
     private bool IsOnThisMachine()
     {

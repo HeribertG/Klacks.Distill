@@ -25,11 +25,11 @@ describe('DataSpeechService', () => {
     api.settings().subscribe((value) => (settings = value));
 
     const request = http.expectOne('/api/speech/settings');
-    request.flush({ engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' });
+    request.flush({ engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1', aiCorrection: true });
 
     expect(request.request.method).toBe('GET');
     expect(request.request.body).toBeNull();
-    expect(settings).toEqual({ engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' });
+    expect(settings).toEqual({ engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1', aiCorrection: true });
   });
 
   it('saves the settings with a PUT of the JSON body and the guard header', () => {
@@ -69,6 +69,38 @@ describe('DataSpeechService', () => {
     expect(request.request.headers.get('Content-Type')).toBe('audio/wav');
     expect(request.request.headers.get('X-Distill-Request')).toBe('1');
     expect(text).toBe('bonjour');
+  });
+
+  it('saves only the switch of the AI correction next to the engine, a partial update', () => {
+    api.updateSettings({ engine: 'LocalStt', aiCorrection: false }).subscribe();
+
+    const request = http.expectOne('/api/speech/settings');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(request.request.body).toEqual({ engine: 'LocalStt', aiCorrection: false });
+  });
+
+  it('asks for the AI correction with correct=true only when the caller wants it', () => {
+    const wav = new Blob([new Uint8Array([82, 73, 70, 70])], { type: 'audio/wav' });
+    let text = '';
+    api.transcribe(wav, 'de', true).subscribe((answer) => (text = answer.text));
+
+    const request = http.expectOne('/api/speech/transcribe?language=de&correct=true');
+    request.flush({ text: 'Klacksy' });
+
+    expect(request.request.body).toBe(wav);
+    expect(request.request.headers.get('X-Distill-Request')).toBe('1');
+    expect(text).toBe('Klacksy');
+  });
+
+  it('sends no correct parameter by default, so the microphone test never spends tokens', () => {
+    api.transcribe(new Blob([]), 'it').subscribe();
+
+    const request = http.expectOne((candidate) => candidate.url === '/api/speech/transcribe');
+    request.flush({ text: '' });
+
+    expect(request.request.params.has('correct')).toBe(false);
+    expect(request.request.urlWithParams).toBe('/api/speech/transcribe?language=it');
   });
 
   it('posts one piece of text as JSON with the guard header and asks for bytes, and gives the audio back', () => {

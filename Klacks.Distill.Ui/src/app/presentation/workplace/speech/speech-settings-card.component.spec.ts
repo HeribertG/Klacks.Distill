@@ -12,7 +12,7 @@ import { SpeechSettingsCardComponent } from './speech-settings-card.component';
 
 const SETTINGS_URL = '/api/speech/settings';
 const STATUS_URL = '/api/speech/status';
-const LOCAL: SpeechSettings = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1' };
+const LOCAL: SpeechSettings = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1', aiCorrection: true };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const READY: SpeechStatus = { engine: 'LocalStt', ready: true, reason: null };
 
@@ -263,6 +263,59 @@ describe('SpeechSettingsCardComponent', () => {
       await settle(fixture);
 
       expect(errorText()).toBe('');
+    });
+  });
+
+  describe('the switch of the AI correction', () => {
+    const aiSwitch = (): HTMLInputElement => field<HTMLInputElement>('speech-ai-correction');
+
+    it('shows the switch with its label and the hint on what goes to the model', async () => {
+      await create();
+
+      expect(aiSwitch().getAttribute('role')).toBe('switch');
+      expect(aiSwitch().checked).toBe(true);
+      expect(textOf(host.querySelector('label[for="speech-ai-correction"]'))).toBe('AI correction after the recording');
+      expect(aiSwitch().getAttribute('aria-describedby')).toBe('speech-ai-correction-hint speech-error');
+      expect(textOf(field('speech-ai-correction-hint'))).toContain('never the recording');
+    });
+
+    it('shows the stored value off', async () => {
+      await create({ ...LOCAL, aiCorrection: false });
+
+      expect(aiSwitch().checked).toBe(false);
+    });
+
+    it('saves the switch at once with the stored engine, busy while it runs, then shows a toast', async () => {
+      await create();
+
+      aiSwitch().click();
+      await settle(fixture);
+
+      const request = put();
+      expect(request.request.body).toEqual({ engine: 'LocalStt', aiCorrection: false });
+      expect(aiSwitch().disabled).toBe(true);
+      expect(engine().disabled).toBe(true);
+
+      await answerSave(request, NO_CONTENT);
+      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, aiCorrection: false });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
+
+      expect(aiSwitch().disabled).toBe(false);
+      expect(aiSwitch().checked).toBe(false);
+      expect(TestBed.inject(ToastService).toasts().length).toBe(1);
+    });
+
+    it('puts the switch back after a refusal and names it', async () => {
+      await create();
+
+      aiSwitch().click();
+      await settle(fixture);
+      await answerSave(put(), { status: 500, statusText: 'x' });
+
+      expect(aiSwitch().checked).toBe(true);
+      expect(errorText()).toBe('That did not work. Please try again.');
+      http.expectNone(SETTINGS_URL);
     });
   });
 

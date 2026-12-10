@@ -1,0 +1,164 @@
+<section class="card" aria-labelledby="glossary-title">
+  <div class="card-head">
+    <h3 class="container-header" id="glossary-title">{{ 'settings.speech.glossary.title' | translate }}</h3>
+    <div class="head-commands">
+      <button
+        appIconCommand
+        type="button"
+        id="glossary-add"
+        [label]="'settings.speech.glossary.add' | translate"
+        [disabled]="busy() || page.glossary() === null"
+        (click)="startAdd()"
+      >
+        <fa-icon [icon]="icons.add" aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <app-explanation
+      explanationId="glossary-intro"
+      [title]="'settings.speech.glossary.intro-title' | translate"
+      [text]="'settings.speech.glossary.intro' | translate"
+    />
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.loading() && page.glossary() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="glossary-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button appIconCommand type="button" id="glossary-reload" [label]="'settings.speech.glossary.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.glossary(); as glossary) {
+      @if (builtInParams(); as params) {
+        <p class="built-in" id="glossary-built-in">{{ 'settings.speech.glossary.built-in' | translate: params }}</p>
+      }
+
+      @if (adding()) {
+        <ng-container [ngTemplateOutlet]="editor" />
+      }
+
+      @if (glossary.own.length === 0) {
+        @if (!adding()) {
+          <p class="empty" id="glossary-empty">{{ 'settings.speech.glossary.empty' | translate }}</p>
+        }
+      } @else {
+        <ul class="entry-list" id="glossary-list" aria-labelledby="glossary-title">
+          @for (entry of glossary.own; track entry.id) {
+            <li class="entry-row">
+              @if (editingId() === entry.id) {
+                <ng-container [ngTemplateOutlet]="editor" />
+              } @else {
+                <div class="entry-text">
+                  <strong class="entry-term">{{ entry.term }}</strong>
+                  @if (entry.mishearings.length > 0) {
+                    <span class="entry-mishearings">{{ mishearingsOf(entry) }}</span>
+                  }
+                </div>
+                <div class="entry-commands">
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="entry-edit"
+                    [label]="'settings.speech.glossary.edit' | translate"
+                    [disabled]="busy()"
+                    (click)="startEdit(entry)"
+                  >
+                    <fa-icon [icon]="icons.edit" aria-hidden="true" />
+                  </button>
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="entry-remove"
+                    tone="danger"
+                    [label]="'settings.speech.glossary.delete' | translate"
+                    [disabled]="busy()"
+                    (click)="remove(entry)"
+                  >
+                    <fa-icon [icon]="icons.remove" aria-hidden="true" />
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    <div class="field-error" id="glossary-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>
+
+<ng-template #editor>
+  <div class="editor" id="glossary-editor" role="group" [attr.aria-label]="(adding() ? 'settings.speech.glossary.add' : 'settings.speech.glossary.edit') | translate">
+    <div class="field">
+      <label class="form-label" for="glossary-term">{{ 'settings.speech.glossary.term' | translate }}</label>
+      <input
+        #termInput
+        class="form-control"
+        type="text"
+        id="glossary-term"
+        name="glossary-term"
+        autocomplete="off"
+        [maxLength]="textMaxLength"
+        [value]="draftTerm()"
+        [disabled]="busy()"
+        [attr.aria-invalid]="termErrorKey() !== null"
+        aria-describedby="glossary-term-error"
+        (input)="draftTerm.set(termInput.value)"
+        (keydown.enter)="save()"
+        (keydown.escape)="cancel()"
+      />
+      <div class="field-error" id="glossary-term-error" role="alert" aria-live="assertive">
+        @if (termErrorKey(); as key) {
+          <p class="error-text">{{ key | translate }}</p>
+        }
+      </div>
+    </div>
+    <div class="field">
+      <label class="form-label" for="glossary-mishearings">{{ 'settings.speech.glossary.mishearings' | translate }}</label>
+      <input
+        #mishearingsInput
+        class="form-control"
+        type="text"
+        id="glossary-mishearings"
+        name="glossary-mishearings"
+        autocomplete="off"
+        [value]="draftMishearings()"
+        [disabled]="busy()"
+        [attr.aria-invalid]="mishearingsErrorKey() !== null"
+        aria-describedby="glossary-mishearings-hint glossary-mishearings-error"
+        (input)="draftMishearings.set(mishearingsInput.value)"
+        (keydown.enter)="save()"
+        (keydown.escape)="cancel()"
+      />
+      <div class="form-text" id="glossary-mishearings-hint">{{ 'settings.speech.glossary.mishearings-hint' | translate }}</div>
+      <div class="field-error" id="glossary-mishearings-error" role="alert" aria-live="assertive">
+        @if (mishearingsErrorKey(); as key) {
+          <p class="error-text">{{ key | translate }}</p>
+        }
+      </div>
+    </div>
+    <div class="editor-commands">
+      <button appIconCommand type="button" id="glossary-save" tone="attention" [label]="'settings.speech.glossary.save' | translate" [disabled]="busy()" [attr.aria-busy]="busy()" (click)="save()">
+        <fa-icon [icon]="icons.save" aria-hidden="true" />
+      </button>
+      <button appIconCommand type="button" id="glossary-cancel" [label]="'settings.speech.glossary.cancel' | translate" [disabled]="busy()" (click)="cancel()">
+        <fa-icon [icon]="icons.cancel" aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+</ng-template>
