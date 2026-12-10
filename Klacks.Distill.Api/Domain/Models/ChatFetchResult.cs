@@ -21,9 +21,12 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="ReadMode">The mode the messages were really read with, when the reader decided it itself (the Telegram reader reads
 /// the account again under its session lock and may read more strictly than it was told); null when it read as told. The chat pass
 /// decides the AI exclusion of the new references by it</param>
+/// <param name="ReadStates">What the source said about the read state and the answered flag of the stored notes the read was asked
+/// about (feature F37), or null when nothing was asked or the reader does not ask (every reader but Telegram and Slack)</param>
 public sealed record ChatFetchResult(
     IReadOnlyList<SourceMessage> Messages, IReadOnlyList<ChatCursor> Cursors, string? LastError, bool SignInRequired, int SkippedFirstRun,
-    bool BacklogWalked = false, string? UsedProtectedSecret = null, SourceProcessingMode? ReadMode = null)
+    bool BacklogWalked = false, string? UsedProtectedSecret = null, SourceProcessingMode? ReadMode = null,
+    ChatReadStateCheck? ReadStates = null)
 {
     private bool PrintMembers(StringBuilder builder)
     {

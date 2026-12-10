@@ -29,6 +29,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// Sign-in: at most <see cref="MaxPendingSignIns"/> waiting, each alive <see cref="SignInLifetimeSeconds"/>, <see cref="MaxCodeTries"/>
 /// codes and <see cref="MaxPasswordTries"/> passwords, a new code not before <see cref="CodeResendAfterSeconds"/>. The device name shown
 /// in the user's Telegram "Devices" list is <see cref="DeviceModel"/>.
+/// The read state of chat notes (feature F37) takes no call of its own in a pass, except at most <see cref="MaxAnsweredChecksPerPass"/>
+/// history calls that look for the owner's reply in a group (each one of the chat calls above); a recheck of notes on the owner's
+/// return looks at most <see cref="MaxRecheckPeers"/> chats up, in the pinned chats and at most <see cref="MaxRecheckDialogPages"/>
+/// chat list pages, with one history call each.
 /// </summary>
 public static class TelegramDefaults
 {
@@ -36,6 +40,9 @@ public static class TelegramDefaults
     public const int DialogPageSize = 100;
     public const int MaxDialogPages = 5;
     public const int MaxPeerCallsPerPass = 40;
+    public const int MaxAnsweredChecksPerPass = 3;
+    public const int MaxRecheckPeers = 5;
+    public const int MaxRecheckDialogPages = 2;
     public const int ReservedOldestPolledCalls = 10;
     public const int MaxSearchCallsPerGroupPerPass = 10;
     public const int MaxHistoryPagesPerChatPerPass = 5;

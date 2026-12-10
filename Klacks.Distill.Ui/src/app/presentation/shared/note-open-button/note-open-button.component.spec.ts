@@ -742,6 +742,30 @@ describe('NoteOpenButtonComponent', () => {
       await settle(fixture);
     });
 
+    it('tells it when the direct link of a Slack note is clicked', async () => {
+      const note = noteOf({ platform: 'Slack', chatContext: 'DirectMessage', openUrl: SLACK, openLinkKind: 'Exact', openVia: 'Direct' });
+      await create(note);
+      const noteOpened = spyOnOpened();
+      const link = control() as HTMLAnchorElement;
+      link.addEventListener('click', (event) => event.preventDefault());
+
+      link.click();
+
+      expect(noteOpened).toHaveBeenCalledWith(note);
+    });
+
+    it('tells it when the Telegram program link is clicked', async () => {
+      const note = noteOf({ platform: 'Telegram', chatContext: 'DirectMessage', openUrl: 'tg://user?id=8556787352', openLinkKind: 'App', openVia: 'Direct' });
+      await create(note);
+      const noteOpened = spyOnOpened();
+      const link = control() as HTMLAnchorElement;
+      link.addEventListener('click', (event) => event.preventDefault());
+
+      link.click();
+
+      expect(noteOpened).toHaveBeenCalledWith(note);
+    });
+
     it('does not count a click that opens no mail, for a note that shows the setup gear', async () => {
       await create(noteOf({ openLinkKind: 'Exact', openVia: 'SetUp' }));
       const noteOpened = spyOnOpened();

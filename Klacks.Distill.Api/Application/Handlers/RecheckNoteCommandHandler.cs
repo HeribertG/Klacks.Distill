@@ -29,13 +29,20 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// holds the account in the gate) or a credential that cannot be produced change no note (the next pass will) and never write the
 /// account's last error, sync state or position; the stored note is answered then. Like a pass, the credential resolver may still
 /// store a rotated Microsoft refresh token or mark the account as needing a new sign-in when Microsoft refuses the refresh. A folder
-/// that now reports another UID validity than the account stored is not recorded (the pass handles that change). Logs carry the
+/// that now reports another UID validity than the account stored is not recorded (the pass handles that change). A note of a Telegram
+/// or Slack account (feature F37) is rechecked the same way through <see cref="IChatReadStateReader"/> (read state and answered flag of
+/// just that message, as a pass asks them, stored by <see cref="ChatReadStatePass.RecordAsync"/>), behind the same gate and the same
+/// rules: done, an account switched off or needing a new sign-in, or both switches off answer the stored note without a call; a source
+/// that refuses the token holds the account in the gate and writes nothing (the next pass marks it); a source that cannot be reached or
+/// answers too slowly (<see cref="ChatReadStateDefaults.RecheckTimeoutSeconds"/>) changes nothing. A note of any other chat or linked
+/// device account is no note that can be rechecked (<see cref="RecheckNoteOutcome.NotMailNote"/>). Logs carry the
 /// reference id, the account id and the exception type only.
 /// </summary>
 /// <param name="readStates">Reads the note as a check candidate and stores what the mailbox says</param>
 /// <param name="accounts">Reads the account of the note</param>
 /// <param name="messages">Reads the note as the list shows it and its link source</param>
 /// <param name="reader">Asks the mailbox</param>
+/// <param name="chatReader">Asks a Telegram or Slack account</param>
 /// <param name="credentials">Produces the login credential</param>
 /// <param name="gate">Limits rechecks per note and in all</param>
 /// <param name="links">Builds the open link of the note</param>
@@ -47,6 +54,7 @@ public sealed class RecheckNoteCommandHandler(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
     ISourceReader reader,
+    IChatReadStateReader chatReader,
     IMailboxCredentialResolver credentials,
     INoteRecheckGate gate,
     NoteLinkResolver links,
@@ -68,6 +76,11 @@ public sealed class RecheckNoteCommandHandler(
         if (account is null)
         {
             return RecheckNoteOutcome.NotFound();
+        }
+
+        if (ChatReadStateKinds.Supports(account))
+        {
+            return await RecheckChatAsync(request.MessageRefId, account, hideExpiredAtUtc, now, cancellationToken);
         }
 
         if (!SourceAccountKinds.IsMailbox(account))
@@ -134,6 +147,61 @@ public sealed class RecheckNoteCommandHandler(
         {
             await new MailReadStatePass(readStates, clock, logger).RecordAsync(account, fetch, cancellationToken);
         }
+    }
+
+    private async Task<RecheckNoteOutcome> RecheckChatAsync(
+        Guid messageRefId, SourceAccount account, DateTime? hideExpiredAtUtc, DateTime now, CancellationToken cancellationToken)
+    {
+        var target = await readStates.FindChatRecheckTargetAsync(messageRefId, hideExpiredAtUtc, cancellationToken);
+        if (target is null)
+        {
+            return RecheckNoteOutcome.NotFound();
+        }
+
+        if (!target.IsDone && account.IsEnabled && !account.NeedsSignIn && ChatReadStatePass.AsksReadState(account))
+        {
+            if (!gate.TryEnter(account.Id, messageRefId, now, out var retryAfterSeconds))
+            {
+                return RecheckNoteOutcome.RateLimited(retryAfterSeconds);
+            }
+
+            await AskChatSourceAsync(messageRefId, account, target.Candidate, cancellationToken);
+        }
+
+        return await AnswerAsync(messageRefId, hideExpiredAtUtc, cancellationToken);
+    }
+
+    private async Task AskChatSourceAsync(
+        Guid messageRefId, SourceAccount account, ChatReadStateCandidate candidate, CancellationToken cancellationToken)
+    {
+        ChatReadStateCheck check;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(ChatReadStateDefaults.RecheckTimeoutSeconds));
+        try
+        {
+            var resolution = await credentials.ResolveAsync(account, cancellationToken);
+            if (resolution.Credential is not { } credential)
+            {
+                return;
+            }
+
+            check = await chatReader.CheckReadStatesAsync(account, credential, [candidate], timeout.Token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(
+                "The note of message reference {MessageRefId} could not be rechecked in source account {AccountId}: {ErrorType}",
+                messageRefId, account.Id, exception.GetType().Name);
+            return;
+        }
+
+        if (check.SignInRequired)
+        {
+            gate.HoldAccount(account.Id, clock.UtcNow);
+            return;
+        }
+
+        await new ChatReadStatePass(readStates, clock, logger).RecordAsync(account.Id, check, cancellationToken);
     }
 
     private async Task<RecheckNoteOutcome> AnswerAsync(Guid messageRefId, DateTime? hideExpiredAtUtc, CancellationToken cancellationToken)

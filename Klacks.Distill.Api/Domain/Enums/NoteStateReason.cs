@@ -4,7 +4,7 @@ namespace Klacks.Distill.Api.Domain.Enums;
 
 /// <summary>
 /// Why a note is where it is. Open notes that were not read in their source and are not kept open have no reason (null).
-/// <see cref="AnsweredInSource"/>: the owner answered the mail and its account counts that as done. <see cref="AnsweredTaskOpen"/>: the
+/// <see cref="AnsweredInSource"/>: the owner answered the mail (or, feature F37, the Telegram or Slack message) and its account counts that as done. <see cref="AnsweredTaskOpen"/>: the
 /// owner answered the mail, but its account does not count that as done, so the note stays open.
 /// </summary>
 public enum NoteStateReason

@@ -21,8 +21,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="MailOpenLinksDeclined">The owner's "do not ask again" for the open links in Outlook (Microsoft mailboxes; false for every other account)</param>
 /// <param name="Port">The stored connection port (meaningful for a mail account; the dialog to change the connection starts from it)</param>
 /// <param name="UseSsl">Whether the mail server connection is encrypted from the start</param>
-/// <param name="StepBackWhenRead">Whether the notes of this account step back once the message was read in its source (read today for mail accounts only)</param>
-/// <param name="StepBackWhenAnswered">Whether the notes of this account step back once the owner answered the mail in its source (mail accounts only)</param>
+/// <param name="StepBackWhenRead">Whether the notes of this account step back once the message was read in its source (read for mail, Telegram and Slack accounts)</param>
+/// <param name="StepBackWhenAnswered">Whether the notes of this account step back once the owner answered the message in its source (mail, Telegram and Slack accounts)</param>
 public sealed record SourceAccountSummary(
     Guid Id,
     string DisplayName,

@@ -8,6 +8,7 @@
     rel="noopener noreferrer"
     [attr.title]="keys().title | translate"
     [attr.aria-label]="keys().label | translate: { topic: note().topic }"
+    (click)="originalOpened()"
   >
     <app-icon-open-external [size]="iconSize()" />
   </a>
@@ -24,7 +25,7 @@
     [attr.data-distill-vault-service]="directVaultKey()"
     [attr.title]="keys().title | translate"
     [attr.aria-label]="keys().label | translate: { topic: note().topic }"
-    (click)="mailOpened()"
+    (click)="originalOpened()"
   >
     @if (envelope()) {
       <fa-icon [icon]="envelopeIcon" aria-hidden="true" />

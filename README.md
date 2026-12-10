@@ -415,7 +415,8 @@ stammen weiter aus Slacks Dokumentation.
 Erwähnungen von dir. Um eine Nachricht zu verstehen, liest Distill dazu bis zu drei frühere Nachrichten desselben Gesprächs; das können
 Nachrichten anderer Leute sein. Allgemeines Kanalgeplauder liest Distill nicht. Distill sendet in Slack nie etwas und markiert dort nie
 etwas als gelesen. Es ruft nur lesende Slack-Methoden auf (`auth.test`, `users.conversations`, `conversations.history`,
-`conversations.replies`, `search.messages`, `users.info`), immer bei `https://slack.com/api/`.
+`conversations.replies`, `conversations.info`, `search.messages`, `users.info`), immer bei `https://slack.com/api/`.
+`conversations.info` liefert nur, bis wohin du eine Direkt- oder Gruppennachricht schon gelesen hast (ohne neue Berechtigung).
 
 **Was die App darf, ehrlich gesagt.** Die App heisst «Distill (nur lesen)». Der Schlüssel der App darf mehr, als Distill liest:
 

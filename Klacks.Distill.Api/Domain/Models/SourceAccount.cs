@@ -31,7 +31,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// processing failed in the last pass, <see cref="FailingMailPasses"/> how many passes in a row failed on that same mail (0 and null when
 /// none; always so for a chat account). <see cref="StepBackWhenRead"/> lets notes read in the source step back (default on; read by the note-state rule, written from Stage B on).
 /// <see cref="StepBackWhenAnswered"/> lets notes whose mail the owner answered in the source step back (default on, owner decision of
-/// 2026-12-10: answering counts as done); mail accounts only.
+/// 2026-12-10: answering counts as done). Both switches act on mail accounts and, since feature F37, on Telegram and Slack accounts
+/// (their passes ask the source for read and answered too, <c>ChatReadStateKinds</c>); every other account has no read facts, so
+/// they change nothing there.
 /// <see cref="MailOpenLinkState"/> says, for a Microsoft mailbox, whether the open link in Outlook is set up (stage 1h); it never
 /// stops the mailbox from being read and is ignored for every other account. <see cref="MailOpenLinksDeclined"/> is the owner's
 /// "do not ask again" for that setup: while the open links are not enabled, the notes of the mailbox open Outlook on the web at the

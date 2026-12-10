@@ -7,7 +7,7 @@ using Shouldly;
 namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
-/// The Slack client may call exactly six read methods, on one fixed host that only the constants file names, and none of its scopes
+/// The Slack client may call exactly seven read methods (<c>conversations.info</c> since feature F37), on one fixed host that only the constants file names, and none of its scopes
 /// writes. The manifest part follows in Task 4.
 /// </summary>
 [TestFixture]
@@ -17,13 +17,27 @@ public partial class SlackMethodAllowListGuardTests
     private const string WriteScopeMarker = ":write";
 
     private static readonly string[] ExpectedMethods =
-        ["auth.test", "users.conversations", "conversations.history", "conversations.replies", "search.messages", "users.info"];
+        [
+            "auth.test", "users.conversations", "conversations.history", "conversations.replies", "conversations.info", "search.messages",
+            "users.info",
+        ];
 
     [Test]
-    public void The_client_may_call_exactly_the_six_read_methods_and_each_has_its_scopes()
+    public void The_client_may_call_exactly_the_seven_read_methods_and_each_has_its_scopes()
     {
         SlackApiMethods.ReadMethods.ShouldBe(ExpectedMethods, ignoreOrder: true);
         SlackApiMethods.ScopesByMethod.Keys.ShouldBe(ExpectedMethods, ignoreOrder: true);
+    }
+
+    [Test]
+    public void Conversations_info_needs_only_the_scopes_of_the_direct_conversation_list_and_no_channel_scope()
+    {
+        SlackApiMethods.ScopesByMethod[SlackApiMethods.ConversationsInfo].ShouldBe(
+            SlackApiMethods.ScopesByMethod[SlackApiMethods.UsersConversations], ignoreOrder: true);
+        SlackApiMethods.ScopesByMethod.Values.SelectMany(scopes => scopes)
+            .ShouldNotContain("channels:read");
+        SlackApiMethods.ScopesByMethod.Values.SelectMany(scopes => scopes)
+            .ShouldNotContain("groups:read");
     }
 
     [Test]

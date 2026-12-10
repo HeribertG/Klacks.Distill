@@ -30,7 +30,10 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// every changed chat was finished. A pass that reads the text (<see cref="WithText"/>: the account's owner switched AI on and the
 /// stored account still says so) also holds what the context needs: the external ids excluded from AI
 /// (<see cref="AiExcluded"/>, never a context line) and the retention floor, and it attaches the context lines of a candidate
-/// (<see cref="SetContext"/>).
+/// (<see cref="SetContext"/>). For the read state of chat notes (feature F37) it keeps every chat of the scanned chat list with its
+/// dialog (<see cref="ChatOf"/>, <see cref="ReadStateOf"/>: read up to Telegram's <c>read_inbox_max_id</c>) and the messages the owner
+/// sent that the session saw (<see cref="NoteOutgoing"/>; a private chat's top message counts when it is his own), which answer a note
+/// (<see cref="IsAnswered"/>: any later one in a private chat, a reply to it in a group).
 /// </summary>
 internal sealed class TelegramPass
 {
@@ -42,6 +45,7 @@ internal sealed class TelegramPass
     private readonly Dictionary<string, TelegramChatEntry> _chats = new(StringComparer.Ordinal);
     private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
     private readonly HashSet<string> _goneKeys = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<(int Id, int? ReplyToId)>> _outgoing = new(StringComparer.Ordinal);
     private string? _stopError;
     private string? _warning;
 
@@ -198,6 +202,11 @@ internal sealed class TelegramPass
             }
 
             _chats[key] = new TelegramChatEntry(dialog, key, label);
+            if (dialog.TopMessageOutgoing && dialog.Peer.Kind == TelegramPeerKind.User)
+            {
+                OutgoingOf(key).Add((dialog.TopMessageId, null));
+            }
+
             var cursor = CursorOf(key);
             var topUtc = TopDateOf(dialog);
             if (cursor is null && topUtc < WindowStartUtc)
@@ -229,6 +238,36 @@ internal sealed class TelegramPass
             .OrderBy(entry => CursorOf(entry.Key)?.LastPolledUtc ?? DateTime.MinValue)
             .ThenBy(entry => entry.Key, StringComparer.Ordinal)
             .ToList();
+
+    /// <summary>
+    /// The chat of the scanned chat list with this peer key (pinned or on a page this session read, changed or not), or null.
+    /// </summary>
+    internal TelegramChatEntry? ChatOf(string peerKey) => _chats.GetValueOrDefault(peerKey);
+
+    /// <summary>
+    /// Records a message the owner sent (feature F37): it answers the notes of a private chat below its id, and in a group the note it
+    /// replies to.
+    /// </summary>
+    internal void NoteOutgoing(string peerKey, TelegramMessageInfo message)
+    {
+        if (message.Outgoing && !message.IsService)
+        {
+            OutgoingOf(peerKey).Add((message.Id, message.ReplyToId));
+        }
+    }
+
+    /// <returns>Read when the chat was seen and Telegram counts the message as read there, unread when seen and not, null when the
+    /// chat was not seen this session</returns>
+    internal SourceReadState? ReadStateOf(string peerKey, int messageId) =>
+        _chats.TryGetValue(peerKey, out var entry)
+            ? messageId <= entry.Dialog.ReadInboxMaxId ? SourceReadState.Read : SourceReadState.Unread
+            : null;
+
+    /// <returns>True when a message the owner sent this session answers the message: in a private chat any later one, in a group one
+    /// that replies to it</returns>
+    internal bool IsAnswered(string peerKey, bool privateChat, int messageId) =>
+        _outgoing.TryGetValue(peerKey, out var sent)
+        && sent.Any(own => privateChat ? own.Id > messageId : own.ReplyToId == messageId);
 
     internal ChatCursor? CursorOf(string peerKey) =>
         _cursors.TryGetValue(peerKey, out var cursor) && !_dropped.Contains(cursor) ? cursor : null;
@@ -465,6 +504,17 @@ internal sealed class TelegramPass
     {
         Stopped = true;
         _stopError ??= error;
+    }
+
+    private List<(int Id, int? ReplyToId)> OutgoingOf(string peerKey)
+    {
+        if (!_outgoing.TryGetValue(peerKey, out var sent))
+        {
+            sent = [];
+            _outgoing[peerKey] = sent;
+        }
+
+        return sent;
     }
 
     private List<TelegramProgressItem> ProgressOf(ChatCursor cursor)

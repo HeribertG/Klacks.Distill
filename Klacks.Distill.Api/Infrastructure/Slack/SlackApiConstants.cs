@@ -73,6 +73,7 @@ internal static class SlackApiConstants
     internal const string MimeTypeProperty = "mimetype";
     internal const string BotProfileProperty = "bot_profile";
     internal const string UsernameProperty = "username";
+    internal const string LastReadProperty = "last_read";
 
     internal const string InvalidAuthError = "invalid_auth";
     internal const string TokenRevokedError = "token_revoked";

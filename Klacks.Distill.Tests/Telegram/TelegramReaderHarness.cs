@@ -95,7 +95,9 @@ internal sealed class TelegramReaderHarness
     /// <param name="cancellationToken">The pass's token (a cancelled one is the chat pass's time limit)</param>
     /// <param name="storeCursors">False for a chat pass that stopped after the references were stored and before the cursors were
     /// (a crash): the messages count as stored, the cursors and the closing of the backlog do not</param>
-    internal async Task<ChatFetchResult> PassAsync(CancellationToken cancellationToken = default, bool storeCursors = true)
+    /// <param name="readState">The stored notes whose read state the pass asks for (feature F37); none when null</param>
+    internal async Task<ChatFetchResult> PassAsync(
+        CancellationToken cancellationToken = default, bool storeCursors = true, IReadOnlyList<ChatReadStateCandidate>? readState = null)
     {
         if (Account.ChatBacklogBoundaryUtc is null)
         {
@@ -112,7 +114,7 @@ internal sealed class TelegramReaderHarness
         Account.ProtectedSecret = Accounts.Read(Account.Id).ProtectedSecret;
         var credential = MailboxCredential.AccessToken(_protector.Unprotect(Account.ProtectedSecret));
         var result = await Reader.FetchNewAsync(
-            Account, credential, Mode, Cursors.Select(Copy).ToList(), Known, AiExcluded, cancellationToken);
+            Account, credential, Mode, Cursors.Select(Copy).ToList(), Known, AiExcluded, cancellationToken, readState);
         Returned.AddRange(result.Messages);
         if (result.SignInRequired)
         {
@@ -140,6 +142,15 @@ internal sealed class TelegramReaderHarness
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The recheck on the owner's return (feature F37) for the listed notes, with the account's stored credential.
+    /// </summary>
+    internal Task<ChatReadStateCheck> CheckAsync(IReadOnlyList<ChatReadStateCandidate> candidates, CancellationToken cancellationToken = default)
+    {
+        var credential = MailboxCredential.AccessToken(_protector.Unprotect(Accounts.Read(Account.Id).ProtectedSecret));
+        return Reader.CheckReadStatesAsync(Account, credential, candidates, cancellationToken);
     }
 
     internal ChatCursor? CursorOf(string peerKey) =>

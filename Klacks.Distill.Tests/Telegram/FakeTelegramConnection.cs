@@ -231,7 +231,8 @@ internal sealed class FakeTelegramConnection : ITelegramConnection
 
     private TelegramDialogPage PageOf(IReadOnlyList<FakeTelegramChat> chats, TelegramDialogOffset? next, bool reachedEnd) =>
         new(
-            chats.Select(chat => new TelegramDialog(chat.Peer, chat.TopId, chat.ReportedTopUtc, chat.FolderId, 0, chat.IsPinned)).ToList(),
+            chats.Select(chat => new TelegramDialog(
+                chat.Peer, chat.TopId, chat.ReportedTopUtc, chat.FolderId, 0, chat.IsPinned, chat.ReadInboxMaxId, chat.TopOutgoing)).ToList(),
             new Dictionary<long, TelegramUserInfo>(_world.Users),
             chats.Where(chat => chat.Peer.Kind != TelegramPeerKind.User && chat.Peer.Kind != TelegramPeerKind.Channel)
                 .ToDictionary(chat => chat.Peer.Key, chat => new TelegramChatInfo(chat.Peer.Key, chat.Title, false), StringComparer.Ordinal),

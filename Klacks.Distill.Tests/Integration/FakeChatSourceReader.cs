@@ -50,16 +50,23 @@ internal sealed class FakeChatSourceReader : IChatSourceReader
 
     internal Func<Guid, Task>? DuringFetch { get; set; }
 
+    internal List<IReadOnlyList<ChatReadStateCandidate>?> ReadStateRequests { get; } = [];
+
+    internal Dictionary<Guid, ChatReadStateCheck> ReadStatesByAccount { get; } = [];
+
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken,
+        IReadOnlyList<ChatReadStateCandidate>? readState = null)
     {
         if (DuringFetch is { } duringFetch)
         {
             await duringFetch(account.Id);
         }
 
-        return Fetch(account, mode, cursors, knownExternalIds, aiExcludedExternalIds);
+        ReadStateRequests.Add(readState);
+        var fetch = Fetch(account, mode, cursors, knownExternalIds, aiExcludedExternalIds);
+        return readState is not null && ReadStatesByAccount.TryGetValue(account.Id, out var states) ? fetch with { ReadStates = states } : fetch;
     }
 
     private ChatFetchResult Fetch(

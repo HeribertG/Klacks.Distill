@@ -14,7 +14,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <param name="StepBackWhenRead">The account's switch "Gelesene Meldungen zurücktreten lassen"</param>
 /// <param name="ExpectedAction">What the recipient is expected to do; null when nothing</param>
 /// <param name="Deadline">The deadline of the note; null when none</param>
-/// <param name="SourceAnswered">Whether a pass saw the mail answered (IMAP <c>\Answered</c>) in the source</param>
+/// <param name="SourceAnswered">Whether a pass saw the message answered in the source (IMAP <c>\Answered</c> for mail; a later
+/// message or reply of the owner for Telegram and Slack, feature F37)</param>
 /// <param name="StepBackWhenAnswered">The account's switch "Beantwortete Notizen automatisch erledigen"</param>
 public sealed record NoteStateFacts(
     DateTime? DoneUtc,

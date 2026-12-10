@@ -17,8 +17,9 @@ internal sealed class KindBoundChatReader(SourceKind kind, IChatSourceReader inn
 
     public Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken) =>
-        inner.FetchNewAsync(account, credential, mode, cursors, knownExternalIds, aiExcludedExternalIds, cancellationToken);
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken,
+        IReadOnlyList<ChatReadStateCandidate>? readState = null) =>
+        inner.FetchNewAsync(account, credential, mode, cursors, knownExternalIds, aiExcludedExternalIds, cancellationToken, readState);
 
     public Task<ChatStoredFetch> FetchStoredAsync(
         SourceAccount account, MailboxCredential credential, MessageRef messageRef, IReadOnlySet<string> aiExcludedExternalIds,

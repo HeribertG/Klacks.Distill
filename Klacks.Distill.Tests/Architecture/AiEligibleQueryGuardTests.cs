@@ -58,6 +58,10 @@ public partial class AiEligibleQueryGuardTests
         ["MessagePurgeRepository.ApplyAsync"] = "retention purge: the deletion and the baring by id; never a selection for a model",
         ["MailReadStateRepository.ListCheckCandidatesAsync"] =
             "external ids, stored read states and Message-IDs of one account's mail notes for the read-state and trash check in the mailbox; never a selection for a model",
+        ["MailReadStateRepository.ListChatCheckCandidatesAsync"] =
+            "lists Telegram and Slack notes to ask their source for the read state (external id, context, thread); no text, nothing reaches a model",
+        ["MailReadStateRepository.FindChatRecheckTargetAsync"] =
+            "reads one chat note as a recheck candidate (external id, context, thread); no text, nothing reaches a model",
         ["MailReadStateRepository.SaveReadStateAsync"] = "writes the read state of notes by external id; not a selection",
         ["MailReadStateRepository.SaveAnsweredAsync"] = "writes the answered flag of notes by external id; not a selection",
         ["MailReadStateRepository.FindRecheckTargetAsync"] =

@@ -274,13 +274,13 @@ public class NoteRecheckApiTests
         var now = DateTime.UtcNow;
         var account = new SourceAccount
         {
-            Id = Guid.NewGuid(), Kind = SourceKind.Slack, AuthKind = SourceAuthKind.SlackUserToken, DisplayName = "Slack", Host = "h",
-            UserName = "u", ProtectedSecret = "secret", IsEnabled = true, CreatedUtc = now, ExternalTeamId = "T0TEAM01",
-            ExternalUserId = "U0SELF01",
+            Id = Guid.NewGuid(), Kind = SourceKind.Mastodon, AuthKind = SourceAuthKind.MastodonToken, DisplayName = "Mastodon",
+            Host = "social.example", Port = 443, UseSsl = true, UserName = "u", ProtectedSecret = "secret", IsEnabled = true,
+            CreatedUtc = now, ExternalUserId = "109",
         };
         var reference = new MessageRef
         {
-            Id = Guid.NewGuid(), SourceAccountId = account.Id, ExternalId = "D0CONV01:1.000001", Platform = MessagePlatform.Slack, ChatContext = ChatContext.DirectMessage,
+            Id = Guid.NewGuid(), SourceAccountId = account.Id, ExternalId = "109:1", Platform = MessagePlatform.Mastodon, ChatContext = ChatContext.DirectMessage,
             SenderName = "Anna", SenderAddress = "U1", Subject = "Subject", ReceivedUtc = now, State = ProcessingState.Distilled, CreatedUtc = now,
         };
         var note = new MessageNote

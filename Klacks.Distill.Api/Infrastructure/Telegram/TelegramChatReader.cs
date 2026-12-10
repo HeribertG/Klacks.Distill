@@ -61,6 +61,22 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// keeps no access hash between sessions), the message and its context by one history call each; it is gone when the chat or the
 /// message is gone, and it is not handed out as text when the account's stored mode is no longer Distill. A reference that was
 /// captured as a preview (flagged excluded) is never read again by the pass: it keeps its template note.
+/// Read state of chat notes (feature F37, owner decision of 2026-12-10), asked only when the chat pass hands stored notes over (one of
+/// the account's step-back switches is on), with no request type beyond the five reading ones (the allow-list is unchanged; nothing is
+/// ever marked read): a note is read when its message id is at or below the <c>read_inbox_max_id</c> of its chat, unread otherwise,
+/// and only when its chat was on the pinned chats or on a chat list page this session read (the scan stops at the watermark, so a chat
+/// further down the list keeps its stored state until it moves up again). A note is answered when the session saw a message of the
+/// owner that answers it: in a private chat any later one (the chat's top message when it is his own, or one of the history pages),
+/// in a group one that replies to it, looked for after the new messages by at most
+/// <see cref="TelegramDefaults.MaxAnsweredChecksPerPass"/> history calls (from the lowest unanswered note of a group whose top message
+/// is newer), each one of the pass's chat calls. "Not answered" is never reported. A message captured in such a pass carries its read
+/// state and answered flag of the moment. <see cref="CheckReadStatesAsync"/> asks the same for a few notes on the owner's return:
+/// under the session lock, on a connection of its own that reads no text (<see cref="NotificationReadMode.None"/>), the account read
+/// again as it is stored (gone or disabled: nothing; flagged or without a usable session: a refused sign-in), the chats found among
+/// the pinned chats and at most <see cref="TelegramDefaults.MaxRecheckDialogPages"/> chat list pages, at most
+/// <see cref="TelegramDefaults.MaxRecheckPeers"/> chats, one history call per unanswered note whose chat has a newer top message; a
+/// flood wait closes the flood gate, a lost session is a refused sign-in, every other failure keeps what was found; a session the
+/// library rotated is kept.
 /// </summary>
 /// <param name="connections">Opens the pass connection</param>
 /// <param name="sessionLock">One user of the session at a time</param>
@@ -78,7 +94,7 @@ public sealed class TelegramChatReader(
     IMailboxCredentialResolver credentials,
     TelegramSessionKeeper keeper,
     IDistillClock clock,
-    ILogger<TelegramChatReader> logger) : IChatSourceKindReader
+    ILogger<TelegramChatReader> logger) : IChatSourceKindReader, IChatReadStateReader
 {
     private const long ChatUid = 0;
 
@@ -88,7 +104,8 @@ public sealed class TelegramChatReader(
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken,
+        IReadOnlyList<ChatReadStateCandidate>? readState = null)
     {
         if (!SourceAccountKinds.IsTelegram(account))
         {
@@ -113,7 +130,7 @@ public sealed class TelegramChatReader(
 
         using (lease)
         {
-            return await ReadUnderLockAsync(account, mode, cursors, knownExternalIds, aiExcludedExternalIds, cancellationToken);
+            return await ReadUnderLockAsync(account, mode, cursors, knownExternalIds, aiExcludedExternalIds, readState, cancellationToken);
         }
     }
 
@@ -151,6 +168,142 @@ public sealed class TelegramChatReader(
         {
             return await ReadStoredUnderLockAsync(
                 account, messageRef, TelegramMessageId.PeerKey(kind, peerId), messageId, aiExcludedExternalIds, cancellationToken);
+        }
+    }
+
+    public async Task<ChatReadStateCheck> CheckReadStatesAsync(
+        SourceAccount account, MailboxCredential credential, IReadOnlyList<ChatReadStateCandidate> candidates,
+        CancellationToken cancellationToken)
+    {
+        if (!SourceAccountKinds.IsTelegram(account) || candidates.Count == 0
+            || floodGate.ClosedUntil(account.Id, clock.UtcNow) is not null)
+        {
+            return ChatReadStateCheck.Empty;
+        }
+
+        IDisposable lease;
+        try
+        {
+            lease = await sessionLock.AcquireAsync(account.Id, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return ChatReadStateCheck.Empty;
+        }
+
+        using (lease)
+        {
+            return await CheckUnderLockAsync(account, candidates, cancellationToken);
+        }
+    }
+
+    private async Task<ChatReadStateCheck> CheckUnderLockAsync(
+        SourceAccount account, IReadOnlyList<ChatReadStateCandidate> candidates, CancellationToken cancellationToken)
+    {
+        SourceAccount? stored;
+        MailboxCredentialResolution resolution;
+        try
+        {
+            stored = await accounts.FindAsync(account.Id, cancellationToken);
+            if (stored is null || !stored.IsEnabled || !SourceAccountKinds.IsTelegram(stored))
+            {
+                return ChatReadStateCheck.Empty;
+            }
+
+            if (stored.NeedsSignIn)
+            {
+                return ChatReadStateCheck.RefusedSignIn;
+            }
+
+            resolution = await credentials.ResolveAsync(stored, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return ChatReadStateCheck.Empty;
+        }
+
+        if (resolution.Credential is not { } credential
+            || !TelegramStoredSecret.TryParse(credential.Secret, out var secret)
+            || !long.TryParse(stored.ExternalUserId, NumberStyles.None, CultureInfo.InvariantCulture, out var selfUserId)
+            || selfUserId <= 0
+            || stored.TelegramApiId is not { } apiId
+            || apiId <= 0)
+        {
+            return ChatReadStateCheck.RefusedSignIn;
+        }
+
+        if (floodGate.ClosedUntil(account.Id, clock.UtcNow) is not null)
+        {
+            return ChatReadStateCheck.Empty;
+        }
+
+        var includeBots = account.IncludeBotMessages && stored.IncludeBotMessages;
+        var pass = new TelegramPass(account.Id, selfUserId, includeBots, false, NoKnownIds, account, [], NoKnownIds, clock.UtcNow);
+        var peers = Parsed(candidates).Select(note => note.PeerKey).Distinct(StringComparer.Ordinal)
+            .Take(TelegramDefaults.MaxRecheckPeers).ToHashSet(StringComparer.Ordinal);
+        var checkedNotes = Parsed(candidates).Where(note => peers.Contains(note.PeerKey)).Select(note => note.Candidate).ToList();
+        var connection = connections.Create(new TelegramConnectionRequest(
+            account.Id, apiId, secret.ApiHash, secret.Session, TelegramConnectionPurpose.Pass, NotificationReadMode.None, selfUserId));
+        try
+        {
+            await connection.ConnectAsync(cancellationToken);
+            await FindChatsAsync(pass, connection, checkedNotes, cancellationToken);
+            foreach (var (_, peerKey, _, messageId) in Unanswered(pass, checkedNotes).ToList())
+            {
+                if (pass.ChatOf(peerKey) is { } entry && entry.Dialog.TopMessageId > messageId)
+                {
+                    await LookForOwnRepliesAsync(pass, connection, entry, messageId, cancellationToken);
+                }
+            }
+        }
+        catch (TelegramCallException exception) when (exception.Kind == TelegramErrorKind.SignInRequired)
+        {
+            logger.LogWarning("Telegram source account {AccountId} needs a new sign-in", account.Id);
+            return ChatReadStateCheck.RefusedSignIn;
+        }
+        catch (TelegramCallException exception)
+        {
+            if (exception.Kind == TelegramErrorKind.FloodWait)
+            {
+                floodGate.Close(account.Id, clock.UtcNow.AddSeconds(exception.RetryAfterSeconds ?? TelegramDefaults.DefaultFloodWaitSeconds));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            await connection.DisposeAsync();
+            await keeper.SaveAsync(stored, secret, connection.LatestSession);
+        }
+
+        var check = ReadStatesOf(pass, checkedNotes);
+        logger.LogInformation(
+            "Telegram source account {AccountId}: {Checked} notes rechecked, {Known} read states known, {Answered} answered",
+            account.Id, checkedNotes.Count, check.ReadStates.Count, check.Answered.Count);
+        return check;
+    }
+
+    /// <summary>
+    /// Finds the chats of the listed notes on the chat list: the pinned chats, then at most
+    /// <see cref="TelegramDefaults.MaxRecheckDialogPages"/> pages, until every chat was seen or the list ends.
+    /// </summary>
+    private static async Task FindChatsAsync(
+        TelegramPass pass, ITelegramConnection connection, IReadOnlyList<ChatReadStateCandidate> candidates, CancellationToken cancellationToken)
+    {
+        var wanted = Parsed(candidates).Select(note => note.PeerKey).ToHashSet(StringComparer.Ordinal);
+        pass.AddDialogs(await connection.GetPinnedDialogsAsync(cancellationToken));
+        TelegramDialogOffset? offset = null;
+        for (var page = 0; page < TelegramDefaults.MaxRecheckDialogPages && wanted.Any(key => pass.ChatOf(key) is null); page++)
+        {
+            var dialogs = await connection.GetDialogsAsync(offset, cancellationToken);
+            pass.AddDialogs(dialogs);
+            if (dialogs.ReachedEnd || dialogs.Next is not { } next)
+            {
+                return;
+            }
+
+            offset = next;
         }
     }
 
@@ -332,7 +485,7 @@ public sealed class TelegramChatReader(
 
     private async Task<ChatFetchResult> ReadUnderLockAsync(
         SourceAccount account, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors, IReadOnlySet<string> knownExternalIds,
-        IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> aiExcludedExternalIds, IReadOnlyList<ChatReadStateCandidate>? readState, CancellationToken cancellationToken)
     {
         SourceAccount? stored;
         MailboxCredentialResolution resolution;
@@ -385,6 +538,10 @@ public sealed class TelegramChatReader(
             await connection.ConnectAsync(cancellationToken);
             await ScanAsync(pass, connection, cancellationToken);
             await ReadChangedAsync(pass, connection, cancellationToken);
+            if (readState is not null)
+            {
+                await CheckGroupAnswersAsync(pass, connection, readState, cancellationToken);
+            }
         }
         catch (TelegramCallException exception)
         {
@@ -424,14 +581,16 @@ public sealed class TelegramChatReader(
             "Telegram source account {AccountId}: {Captured} captured, {Skipped} skipped by rule, {SkippedBacklog} backlog beyond the budget, {Calls} chat calls",
             account.Id, selected.Count, pass.SkippedByRule, skippedBacklog, pass.PeerCalls);
         return new ChatFetchResult(
-            selected.Select(candidate => ToMessage(candidate, pass.IsBacklog(candidate.DateUtc))).ToList(),
+            selected.Select(candidate => WithCaptureState(pass, candidate, ToMessage(candidate, pass.IsBacklog(candidate.DateUtc)), readState))
+                .ToList(),
             pass.Cursors(),
             pass.LastError,
             false,
             skippedBacklog,
             pass.BacklogWalked(),
             usedSecret,
-            distill ? SourceProcessingMode.Distill : SourceProcessingMode.NotifyOnly);
+            distill ? SourceProcessingMode.Distill : SourceProcessingMode.NotifyOnly,
+            readState is null ? null : ReadStatesOf(pass, readState));
     }
 
     private static ChatFetchResult LostSession(IReadOnlyList<ChatCursor> cursors, string? usedSecret = null) =>
@@ -689,6 +848,7 @@ public sealed class TelegramChatReader(
     private static TelegramCandidate? Handle(
         TelegramPass pass, ChatCursor cursor, TelegramChatEntry entry, TelegramMessageInfo message, ChatContext context)
     {
+        pass.NoteOutgoing(entry.Key, message);
         if (pass.BeforeWindow(message.DateUtc) || message.Outgoing || message.IsService
             || message.SenderUserId is not { } sender || sender <= 0 || sender == pass.SelfUserId)
         {
@@ -711,6 +871,106 @@ public sealed class TelegramChatReader(
             context, message.Text, message.ContentLabel, isBot);
         pass.AddCandidate(cursor, candidate);
         return candidate;
+    }
+
+    /// <summary>
+    /// After the new messages, looks for the owner's replies in groups (feature F37): for at most
+    /// <see cref="TelegramDefaults.MaxAnsweredChecksPerPass"/> groups that hold an unanswered note and a newer top message than it, one
+    /// history call from the lowest such note on, each one of the pass's chat calls. A chat that is gone is passed over; any other
+    /// failure stops the account as in the read.
+    /// </summary>
+    private static async Task CheckGroupAnswersAsync(
+        TelegramPass pass, ITelegramConnection connection, IReadOnlyList<ChatReadStateCandidate> candidates, CancellationToken cancellationToken)
+    {
+        var groups = Unanswered(pass, candidates)
+            .Where(note => !note.Private)
+            .GroupBy(note => note.PeerKey, StringComparer.Ordinal)
+            .Select(group => (Entry: pass.ChatOf(group.Key), LowestId: group.Min(note => note.MessageId)))
+            .Where(group => group.Entry is { } chat && chat.Dialog.TopMessageId > group.LowestId)
+            .Take(TelegramDefaults.MaxAnsweredChecksPerPass)
+            .ToList();
+        foreach (var (entry, lowestId) in groups)
+        {
+            if (pass.Stopped || !pass.TryCall(TelegramDefaults.MaxPeerCallsPerPass))
+            {
+                return;
+            }
+
+            await LookForOwnRepliesAsync(pass, connection, entry!, lowestId, cancellationToken);
+        }
+    }
+
+    private static async Task LookForOwnRepliesAsync(
+        TelegramPass pass, ITelegramConnection connection, TelegramChatEntry entry, int afterId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var page = await connection.GetHistoryAfterAsync(entry.Dialog.Peer, afterId, cancellationToken);
+            foreach (var message in page.Messages)
+            {
+                pass.NoteOutgoing(entry.Key, message);
+            }
+        }
+        catch (TelegramCallException exception)
+            when (exception.Kind is not (TelegramErrorKind.SignInRequired or TelegramErrorKind.FloodWait))
+        {
+        }
+    }
+
+    private static IEnumerable<(ChatReadStateCandidate Candidate, string PeerKey, bool Private, int MessageId)> Parsed(
+        IReadOnlyList<ChatReadStateCandidate> candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (TelegramMessageId.TryParse(candidate.ExternalId, out var kind, out var peerId, out var messageId))
+            {
+                yield return (candidate, TelegramMessageId.PeerKey(kind, peerId), kind == TelegramPeerKind.User, messageId);
+            }
+        }
+    }
+
+    private static IEnumerable<(ChatReadStateCandidate Candidate, string PeerKey, bool Private, int MessageId)> Unanswered(
+        TelegramPass pass, IReadOnlyList<ChatReadStateCandidate> candidates) =>
+        Parsed(candidates).Where(note => !note.Candidate.SourceAnswered && !pass.IsAnswered(note.PeerKey, note.Private, note.MessageId));
+
+    /// <summary>
+    /// What this session saw about the listed notes (feature F37): read or unread for a note whose chat was on the scanned chat list,
+    /// answered for a note the owner's own messages answer. A note whose chat was not seen gets no read state.
+    /// </summary>
+    private static ChatReadStateCheck ReadStatesOf(TelegramPass pass, IReadOnlyList<ChatReadStateCandidate> candidates)
+    {
+        var states = new Dictionary<string, SourceReadState>(StringComparer.Ordinal);
+        var answered = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (candidate, peerKey, privateChat, messageId) in Parsed(candidates))
+        {
+            if (pass.ReadStateOf(peerKey, messageId) is { } state)
+            {
+                states[candidate.ExternalId] = state;
+            }
+
+            if (!candidate.SourceAnswered && pass.IsAnswered(peerKey, privateChat, messageId))
+            {
+                answered.Add(candidate.ExternalId);
+            }
+        }
+
+        return new ChatReadStateCheck(states, answered);
+    }
+
+    private static SourceMessage WithCaptureState(
+        TelegramPass pass, TelegramCandidate candidate, SourceMessage message, IReadOnlyList<ChatReadStateCandidate>? readState)
+    {
+        if (readState is null)
+        {
+            return message;
+        }
+
+        var privateChat = candidate.Context == ChatContext.DirectMessage;
+        return message with
+        {
+            ReadStateAtCapture = pass.ReadStateOf(candidate.PeerKey, candidate.MessageId) ?? SourceReadState.Unknown,
+            AnsweredAtCapture = pass.IsAnswered(candidate.PeerKey, privateChat, candidate.MessageId),
+        };
     }
 
     private static SourceMessage ToMessage(TelegramCandidate candidate, bool isBacklog) =>

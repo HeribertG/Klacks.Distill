@@ -19,6 +19,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// note-state rule: only gone notes come last (their message left the folder), everything else newest received first. A note deleted
 /// in its source is no candidate and is not set back to unknown on a new UID validity: its deletion was found by Message-ID. The answered
 /// flag is written the same way (only on rows whose flag changes) and is kept on a new UID validity: it is a fact about the mail.
+/// The same two writes store what a Telegram or Slack account says (feature F37); its check candidates are listed by account and
+/// receive time only (a chat external id has no UID validity).
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class MailReadStateRepository(DistillDbContext context) : IMailReadStateRepository
@@ -116,6 +118,49 @@ public sealed class MailReadStateRepository(DistillDbContext context) : IMailRea
                 (note, reference) => new MailRecheckTarget(
                     reference.SourceAccountId,
                     new MailReadStateCandidate(reference.ExternalId, note.SourceReadState, reference.InternetMessageId),
+                    note.DoneUtc != null))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ChatReadStateCandidate>> ListChatCheckCandidatesAsync(
+        Guid accountId, DateTime receivedSinceUtc, DateTime nowUtc, int take, CancellationToken cancellationToken) =>
+        await context.MessageNotes
+            .AsNoTracking()
+            .Where(NoteExpiry.NotExpiredAt(nowUtc))
+            .Where(note => note.DoneUtc == null)
+            .Join(
+                context.MessageRefs.AsNoTracking(),
+                note => note.MessageRefId,
+                reference => reference.Id,
+                (note, reference) => new
+                {
+                    note.SourceAnswered, reference.SourceAccountId, reference.ExternalId, reference.ReceivedUtc, reference.ChatContext,
+                    reference.ChatThreadTs,
+                })
+            .Where(row => row.SourceAccountId == accountId && row.ReceivedUtc >= receivedSinceUtc)
+            .OrderByDescending(row => row.ReceivedUtc)
+            .ThenBy(row => row.ExternalId)
+            .Take(take)
+            .Select(row => new ChatReadStateCandidate(row.ExternalId, row.ChatContext, row.ChatThreadTs, row.SourceAnswered))
+            .ToListAsync(cancellationToken);
+
+    public async Task<ChatRecheckTarget?> FindChatRecheckTargetAsync(
+        Guid messageRefId, DateTime? hideExpiredAtUtc, CancellationToken cancellationToken)
+    {
+        var notes = context.MessageNotes.AsNoTracking().Where(note => note.MessageRefId == messageRefId);
+        if (hideExpiredAtUtc is { } atUtc)
+        {
+            notes = notes.Where(NoteExpiry.NotExpiredAt(atUtc));
+        }
+
+        return await notes
+            .Join(
+                context.MessageRefs.AsNoTracking(),
+                note => note.MessageRefId,
+                reference => reference.Id,
+                (note, reference) => new ChatRecheckTarget(
+                    reference.SourceAccountId,
+                    new ChatReadStateCandidate(reference.ExternalId, reference.ChatContext, reference.ChatThreadTs, note.SourceAnswered),
                     note.DoneUtc != null))
             .SingleOrDefaultAsync(cancellationToken);
     }

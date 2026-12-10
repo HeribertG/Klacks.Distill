@@ -5,6 +5,11 @@ using Klacks.Distill.Api.Domain.Models;
 
 namespace Klacks.Distill.Api.Application.Interfaces;
 
+/// <summary>
+/// Reads and writes what a source says about the read state and the answered flag of its notes: a mailbox (by UID validity and UID)
+/// and, since feature F37, a Telegram or Slack account (by external id). The two writes are keyed by account and external id only, so
+/// they serve both.
+/// </summary>
 public interface IMailReadStateRepository
 {
     /// <summary>
@@ -38,6 +43,20 @@ public interface IMailReadStateRepository
     /// done, or null when the reference has no note, or (with <paramref name="hideExpiredAtUtc"/>) its note is expired at that time.
     /// </summary>
     Task<MailRecheckTarget?> FindRecheckTargetAsync(Guid messageRefId, DateTime? hideExpiredAtUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The notes of one Telegram or Slack account whose read state and answered flag a pass checks (feature F37): not done, not expired
+    /// at <paramref name="nowUtc"/>, received at or after <paramref name="receivedSinceUtc"/>; newest received first, at most
+    /// <paramref name="take"/>.
+    /// </summary>
+    Task<IReadOnlyList<ChatReadStateCandidate>> ListChatCheckCandidatesAsync(
+        Guid accountId, DateTime receivedSinceUtc, DateTime nowUtc, int take, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The one note of a message reference as a chat check candidate, with the account it belongs to and whether the owner marked it
+    /// done, or null when the reference has no note, or (with <paramref name="hideExpiredAtUtc"/>) its note is expired at that time.
+    /// </summary>
+    Task<ChatRecheckTarget?> FindChatRecheckTargetAsync(Guid messageRefId, DateTime? hideExpiredAtUtc, CancellationToken cancellationToken);
 
     /// <summary>
     /// Sets the notes of the account stored under another UID validity than <paramref name="uidValidity"/> back to unknown (their

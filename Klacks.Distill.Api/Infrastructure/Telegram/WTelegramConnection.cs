@@ -35,7 +35,8 @@ namespace Klacks.Distill.Api.Infrastructure.Telegram;
 /// the chat list of folder 0 without pinned chats (a page is the end of the list only when Telegram answers with the whole list or a
 /// short slice; the next page starts after the last chat of the page Distill can address whose top message came with a date, since a
 /// date offset of 0 asks Telegram for the top of the list again; a page without such a chat has no next page and is not the end), the
-/// pinned chats of folder 0, the own user
+/// pinned chats of folder 0 (each chat with Telegram's <c>read_inbox_max_id</c> and whether its top message is the owner's own, for the
+/// read state of chat notes, feature F37), the own user
 /// by an explicit <c>inputUserSelf</c>. The
 /// sign-in is explicit (decision D4): send code (a finished authorization in its answer counts as signed in, a payment demand is a
 /// refusal), resend, sign in (a <c>SESSION_PASSWORD_NEEDED</c> answer is the password step; a sign-up answer is never followed), the
@@ -361,11 +362,16 @@ public sealed class WTelegramConnection : ITelegramConnection
     {
         var rawDialogs = dialogs ?? [];
         var tops = new Dictionary<(TelegramPeerKind, long, int), DateTime>();
+        var outgoingTops = new HashSet<(TelegramPeerKind, long, int)>();
         foreach (var message in messages ?? [])
         {
             if (LookupOf(PeerOf(message)) is { } peerKey)
             {
                 tops.TryAdd((peerKey.Kind, peerKey.Id, IdOf(message)), DateOf(message));
+                if (IsOutgoing(message))
+                {
+                    outgoingTops.Add((peerKey.Kind, peerKey.Id, IdOf(message)));
+                }
             }
         }
 
@@ -387,7 +393,9 @@ public sealed class WTelegramConnection : ITelegramConnection
                 topUtc,
                 dialog.folder_id,
                 dialog.unread_mentions_count,
-                pinned || dialog.flags.HasFlag(Dialog.Flags.pinned)));
+                pinned || dialog.flags.HasFlag(Dialog.Flags.pinned),
+                dialog.read_inbox_max_id,
+                LookupOf(dialog.peer) is { } top && outgoingTops.Contains((top.Kind, top.Id, dialog.top_message))));
             if (topUtc != DateTime.MinValue)
             {
                 next = new TelegramDialogOffset(topUtc, dialog.top_message, peer);
@@ -429,6 +437,8 @@ public sealed class WTelegramConnection : ITelegramConnection
         Messages_ChannelMessages channel => (channel.messages ?? [], channel.users),
         _ => ([], null),
     };
+
+    private static bool IsOutgoing(MessageBase? message) => message is Message text && text.flags.HasFlag(Message.Flags.out_);
 
     private static int IdOf(MessageBase? message) => message switch
     {

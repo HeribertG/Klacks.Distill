@@ -12,7 +12,7 @@ using Klacks.Distill.Api.Domain.Services;
 namespace Klacks.Distill.Api.Infrastructure.Slack;
 
 /// <summary>
-/// The only way Distill talks to Slack: six read methods (<see cref="SlackApiMethods.ReadMethods"/>), each a POST to the fixed API host
+/// The only way Distill talks to Slack: seven read methods (<see cref="SlackApiMethods.ReadMethods"/>), each a POST to the fixed API host
 /// with the user token in the <c>Authorization</c> header and the arguments as a form, never in the address. Any other method is
 /// refused before anything is sent; a token that is not a well-formed user token (<see cref="SlackTokenRules.IsUserToken"/>) is never
 /// sent and ends like a refused token. Every call waits for its turn (<see cref="ISlackRequestPacer"/>). Slack's answer becomes a
@@ -145,6 +145,27 @@ public sealed class SlackApiClient(IHttpClientFactory httpClientFactory, ISlackR
         AddIfPresent(arguments, SlackApiConstants.OldestField, oldestTs);
         AddIfPresent(arguments, SlackApiConstants.CursorField, cursor);
         return await ReadMessagesAsync(accountId, token, SlackApiMethods.ConversationsReplies, arguments, cancellationToken);
+    }
+
+    /// <summary>
+    /// The <c>last_read</c> timestamp of one of the owner's direct or group conversations (<c>conversations.info</c>, feature F37):
+    /// the newest message he has read there. An answer without it, or with a value outside Slack's timestamp alphabet, is a failure.
+    /// Nothing else of the answer is read.
+    /// </summary>
+    public async Task<SlackCallResult<string>> ConversationLastReadAsync(
+        Guid accountId, string token, string channelId, CancellationToken cancellationToken)
+    {
+        var arguments = new Dictionary<string, string> { [SlackApiConstants.ChannelField] = channelId };
+        using var reply = await CallAsync(accountId, token, SlackApiMethods.ConversationsInfo, arguments, cancellationToken);
+        if (reply.Body is null)
+        {
+            return SlackCallResult<string>.Fail(reply.Kind, reply.RetryAfterSeconds);
+        }
+
+        var lastRead = ReadString(Child(reply.Body.RootElement, SlackApiConstants.ChannelProperty), SlackApiConstants.LastReadProperty);
+        return lastRead is not null && ChatMessageId.IsTimestamp(lastRead)
+            ? SlackCallResult<string>.Ok(lastRead)
+            : SlackCallResult<string>.Fail(SlackCallKind.Failed);
     }
 
     public async Task<SlackCallResult<SlackSearchPage>> SearchMessagesAsync(

@@ -27,6 +27,7 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// back with <see cref="Defer"/> (a mention beyond the per-pass call cap or after a stop, or, with the bot switch off, a message that
 /// carries a bot id from a user whose <c>is_bot</c> no lookup could give) is not handled in this pass, so its cursor
 /// stays in front of it and a later pass finds it again; a deferred backlog item counts as handled once the budget is used up.
+/// The owner's own messages the steps see (<see cref="NoteOwnMessage"/>) are kept, without text, for the answered flag (feature F37).
 /// </summary>
 internal sealed class SlackPass
 {
@@ -119,6 +120,8 @@ internal sealed class SlackPass
 
     internal int DecidedByBotId { get; set; }
 
+    internal List<SlackOwnMessage> OwnMessages { get; } = [];
+
     internal bool Stopped { get; private set; }
 
     internal bool SignInRequired { get; private set; }
@@ -163,6 +166,12 @@ internal sealed class SlackPass
             cursor.LastTs = NotBeforeWindow(ts);
         }
     }
+
+    /// <summary>
+    /// Keeps a message the owner wrote (only its conversation, timestamp and thread), for the answered flag.
+    /// </summary>
+    internal void NoteOwnMessage(string conversationId, string ts, string? threadTs) =>
+        OwnMessages.Add(new SlackOwnMessage(conversationId, ts, threadTs ?? ts));
 
     internal bool IsBacklog(string ts) => !SlackTimestamp.IsNewer(ts, BoundaryTs);
 

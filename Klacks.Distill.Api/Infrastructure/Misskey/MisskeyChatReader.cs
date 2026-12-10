@@ -35,7 +35,8 @@ public sealed class MisskeyChatReader(MisskeyApiClient client, IDistillClock clo
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken,
+        IReadOnlyList<ChatReadStateCandidate>? readState = null)
     {
         var now = clock.UtcNow;
         var context = NotificationReadContext.Create(account, mode, cursors, now, MisskeyId.IsId);

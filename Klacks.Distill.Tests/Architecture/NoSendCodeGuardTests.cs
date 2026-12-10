@@ -130,6 +130,7 @@ public partial class NoSendCodeGuardTests
         "users.conversations",
         "conversations.history",
         "conversations.replies",
+        "conversations.info",
         "search.messages",
         "users.info",
     ];

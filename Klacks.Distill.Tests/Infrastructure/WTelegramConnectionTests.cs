@@ -243,6 +243,32 @@ public class WTelegramConnectionTests
     }
 
     [Test]
+    public async Task A_chat_of_the_list_carries_its_read_inbox_max_id_and_whether_its_top_message_is_the_owners_own()
+    {
+        Dialog[] dialogs =
+        [
+            new Dialog { peer = new PeerUser { user_id = 2 }, top_message = 7, read_inbox_max_id = 5 },
+            new Dialog { peer = new PeerUser { user_id = 3 }, top_message = 9, read_inbox_max_id = 9 },
+        ];
+        var script = Script().Answer<TL.Methods.Messages_GetDialogs>(_ => new Messages_Dialogs
+        {
+            dialogs = dialogs,
+            messages =
+            [
+                new Message { id = 7, date = Sent, peer_id = dialogs[0].peer, flags = Message.Flags.out_ },
+                new Message { id = 9, date = Sent, peer_id = dialogs[1].peer },
+            ],
+            users = new Dictionary<long, User> { [2] = new User { id = 2, access_hash = 1 }, [3] = new User { id = 3, access_hash = 1 } },
+            chats = [],
+        });
+        await using var connection = Connection(script, TelegramConnectionPurpose.Pass);
+
+        var page = await connection.GetDialogsAsync(null, CancellationToken.None);
+
+        page.Dialogs.Select(dialog => (dialog.ReadInboxMaxId, dialog.TopMessageOutgoing)).ShouldBe([(5, true), (9, false)]);
+    }
+
+    [Test]
     public async Task A_full_slice_whose_last_chats_cannot_be_addressed_continues_after_the_last_chat_that_can()
     {
         var dialogs = Enumerable.Range(1, 100).Select(id => new Dialog { peer = new PeerUser { user_id = id }, top_message = id }).ToArray();

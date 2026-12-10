@@ -38,7 +38,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// refused token marks the account as needing a new sign-in (conditional on the secret the pass started with, or on the secret the
 /// reader reports it ended with when it read the secret itself, like a revoked Microsoft sign-in) and stores nothing else; <c>SignInRequired</c> is written as the last error only when that flag was really set, so a renewal
 /// that landed meanwhile leaves no stale error. The pass makes no call to the source of its own: everything goes through the reader. Log lines
-/// carry the account id and kinds only.
+/// carry the account id and kinds only. The read state and the answered flag of the stored notes of a Telegram or Slack account
+/// (feature F37) are asked in the same read (<see cref="ChatReadStatePass"/>: listed before the read while one of the account's
+/// step-back switches is on, stored after the cursors; never failing the pass, and nothing stored when the source refused the token).
 /// </summary>
 /// <param name="accounts">Sync state and the "needs a new token" flag</param>
 /// <param name="messages">References and stored external ids</param>
@@ -54,6 +56,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// only the time spent inside reader calls counts (each call gets what is left of the limit); when it runs out, the reader stops like
 /// at a rate limit and keeps what it read; model calls run on the pass's own token and do not count</param>
 /// <param name="logger">The pipeline's logger</param>
+/// <param name="readStatePass">Lists the notes whose read state the read asks for and stores the answers; null asks nothing</param>
 internal sealed class ChatAccountPass(
     ISourceAccountRepository accounts,
     IMessageRepository messages,
@@ -63,7 +66,8 @@ internal sealed class ChatAccountPass(
     MessageProcessor processor,
     IDistillClock clock,
     TimeProvider timeProvider,
-    ILogger logger)
+    ILogger logger,
+    ChatReadStatePass? readStatePass = null)
 {
     internal Task ProcessAsync(SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken) =>
         ProcessAsync(account, llm, counters, new ReadBudget(timeProvider), cancellationToken);
@@ -84,6 +88,7 @@ internal sealed class ChatAccountPass(
         var storedCursors = await cursors.ListAsync(account.Id, cancellationToken);
         var known = await messages.ListExternalIdsSinceAsync(account.Id, KnownSince(account), cancellationToken);
         var aiExcluded = await messages.ListAiExcludedExternalIdsAsync(account.Id, null, cancellationToken);
+        var readState = readStatePass is null ? null : await readStatePass.PrepareAsync(account, cancellationToken);
         if (!await processor.RefreshAsync(account, cancellationToken))
         {
             LogStopped(account);
@@ -92,7 +97,7 @@ internal sealed class ChatAccountPass(
 
         var mode = SourceProcessingRules.EffectiveMode(account.Kind, account.ProcessingMode);
         var (fetch, _) = await budget.ReadAsync(
-            token => reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, token), cancellationToken);
+            token => reader.FetchNewAsync(account, credential, mode, storedCursors, known, aiExcluded, token, readState), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var usedSecret = fetch.UsedProtectedSecret ?? account.ProtectedSecret;
         if (fetch.SignInRequired)
@@ -126,6 +131,11 @@ internal sealed class ChatAccountPass(
         }
 
         await cursors.ReplaceAsync(account.Id, fetch.Cursors, cancellationToken);
+        if (readStatePass is not null)
+        {
+            await readStatePass.RecordAsync(account.Id, fetch.ReadStates, cancellationToken);
+        }
+
         if (fetch.BacklogWalked && ChatBacklog.IsOpen(account, clock.UtcNow))
         {
             await accounts.CloseChatBacklogAsync(account.Id, clock.UtcNow, cancellationToken);

@@ -34,7 +34,8 @@ public sealed class HackerNewsChatReader(HackerNewsApiClient client, IDistillClo
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken,
+        IReadOnlyList<ChatReadStateCandidate>? readState = null)
     {
         var pass = new HackerNewsPass(account, mode, cursors, knownExternalIds, clock.UtcNow);
         if (!HackerNewsUserName.IsUserName(account.ExternalUserId))

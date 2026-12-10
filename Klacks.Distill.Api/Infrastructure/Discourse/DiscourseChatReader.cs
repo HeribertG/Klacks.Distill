@@ -34,7 +34,8 @@ public sealed class DiscourseChatReader(DiscourseApiClient client, IDistillClock
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken,
+        IReadOnlyList<ChatReadStateCandidate>? readState = null)
     {
         var pass = new DiscoursePass(account, mode, cursors, knownExternalIds, clock.UtcNow);
         if (NetworkHostRule.Normalize(account.Host) is not { } host || !string.Equals(host, account.Host, StringComparison.Ordinal))

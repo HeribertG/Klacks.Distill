@@ -67,6 +67,13 @@ internal static class SlackJson
             },
         });
 
+    internal static string ConversationInfo(string id, string? lastRead) =>
+        Serialize(new Dictionary<string, object?>
+        {
+            ["ok"] = true,
+            ["channel"] = new Dictionary<string, object?> { ["id"] = id, ["is_im"] = true, ["last_read"] = lastRead, ["unread_count"] = 3 },
+        });
+
     internal static string User(string? displayName, string? realName, string name, bool isBot = false) =>
         Serialize(new Dictionary<string, object?>
         {

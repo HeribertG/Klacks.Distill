@@ -332,20 +332,22 @@ describe('AccountsCardComponent', () => {
       expect(password.querySelector('app-open-links-ask-switch')).toBeNull();
     });
 
-    it('shows the two step-back switches (read and answered) in every mail row and in no chat row', async () => {
+    it('shows the two step-back switches (read and answered) in every mail, Telegram and Slack row and in no other chat row', async () => {
       await open([
         account(),
         account({ ...MICROSOFT, id: 'm-1' }),
         account({ id: 's-1', displayName: 'Team Muster', host: 'team.slack.com', userName: 'anna', folder: '', authKind: 'SlackUserToken', kind: 'Slack' }),
+        account({ id: 't-1', displayName: 'Telegram', host: '', userName: 'Anna 42', folder: '', authKind: 'TelegramSession', kind: 'Telegram' }),
+        account({ id: 'd-1', displayName: 'Mastodon', host: 'mastodon.social', userName: 'anna@mastodon.social', folder: '', authKind: 'MastodonToken', kind: 'Mastodon' }),
       ]);
 
-      expect(host.querySelectorAll('app-step-back-switch').length).toBe(4);
-      expect(host.querySelector('#step-back-a-1')).not.toBeNull();
-      expect(host.querySelector('#step-back-m-1')).not.toBeNull();
-      expect(host.querySelector('#step-back-answered-a-1')).not.toBeNull();
-      expect(host.querySelector('#step-back-answered-m-1')).not.toBeNull();
-      expect(host.querySelector('#step-back-s-1')).toBeNull();
-      expect(host.querySelector('#step-back-answered-s-1')).toBeNull();
+      expect(host.querySelectorAll('app-step-back-switch .step-back-switch').length).toBe(8);
+      for (const id of ['a-1', 'm-1', 's-1', 't-1']) {
+        expect(host.querySelector(`#step-back-${id}`)).not.toBeNull();
+        expect(host.querySelector(`#step-back-answered-${id}`)).not.toBeNull();
+      }
+      expect(host.querySelector('#step-back-d-1')).toBeNull();
+      expect(host.querySelector('#step-back-answered-d-1')).toBeNull();
     });
 
     it('does not let the open-link setup start while the mailbox needs a new sign-in', async () => {

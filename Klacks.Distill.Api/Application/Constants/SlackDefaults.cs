@@ -14,6 +14,10 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// source) that may ever be captured for it; it is at most <see cref="MaxNewMessagesPerPass"/>. With the bot switch off, a message
 /// that carries a bot id and a user id whose <c>is_bot</c> is not known is held back until a lookup decides; after
 /// <see cref="MaxBotCheckFailures"/> passes in which that user's own lookup failed, the carried bot id decides.
+/// The read-state check (feature F37) asks <c>conversations.info</c> for at most <see cref="MaxReadStateInfoCallsPerPass"/> direct or
+/// group conversations per pass (those of the newest notes first); a recheck on the owner's return asks about at most
+/// <see cref="MaxRecheckCandidates"/> notes, each with one call for the read state and one page of at most
+/// <see cref="RecheckAnswerPageLimit"/> messages for the answered flag.
 /// </summary>
 public static class SlackDefaults
 {
@@ -52,6 +56,9 @@ public static class SlackDefaults
     public const int AccountReadTimeLimitSeconds = 120;
     public const int MaxNameLookupsPerPass = 30;
     public const int MaxBotCheckFailures = 3;
+    public const int MaxReadStateInfoCallsPerPass = 10;
+    public const int MaxRecheckCandidates = 5;
+    public const int RecheckAnswerPageLimit = 50;
 
     public static readonly TimeSpan AccountReadTimeLimit = TimeSpan.FromSeconds(AccountReadTimeLimitSeconds);
 }

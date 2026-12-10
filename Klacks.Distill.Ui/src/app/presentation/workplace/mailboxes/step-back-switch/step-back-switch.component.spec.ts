@@ -71,6 +71,12 @@ describe('StepBackSwitchComponent', () => {
     expect(toggle().getAttribute('aria-describedby')).toBe('step-back-a-1-hint');
   });
 
+  it('renders nothing for a chat kind that is not asked for the read state', async () => {
+    await show({ kind: 'Mastodon', authKind: 'MastodonToken' });
+
+    expect(host.querySelector('.step-back-switch')).toBeNull();
+  });
+
   it('shows a switched-off account as off', async () => {
     await show({ stepBackWhenRead: false });
 
@@ -142,6 +148,34 @@ describe('StepBackSwitchComponent', () => {
     http.expectOne({ method: 'GET', url: LIST }).flush([account()]);
     await settle(fixture);
     expect(toggle().disabled).toBe(false);
+  });
+
+  describe('the hint by account kind', () => {
+    const hintOf = (prefix: string): string => textOf(host.querySelector(`#${prefix}a-1-hint`));
+
+    it('explains the Telegram read state for a Telegram account', async () => {
+      await show({ kind: 'Telegram', authKind: 'TelegramSession' });
+
+      expect(hintOf('step-back-')).toContain('near the top of your chat list');
+      expect(hintOf('step-back-')).not.toContain('mailbox');
+    });
+
+    it('explains that Slack tells the read state of direct messages only', async () => {
+      await show({ kind: 'Slack', authKind: 'SlackUserToken' });
+
+      expect(hintOf('step-back-')).toContain('For mentions in channels and replies in threads Slack does not tell Distill');
+    });
+
+    it('explains what counts as answered in Telegram and in Slack', async () => {
+      await show({ kind: 'Telegram', authKind: 'TelegramSession' });
+      fixture.componentRef.setInput('kind', 'answered');
+      await settle(fixture);
+      expect(hintOf('step-back-answered-')).toContain('in a group only your reply to exactly that message');
+
+      fixture.componentRef.setInput('account', account({ kind: 'Slack', authKind: 'SlackUserToken' }));
+      await settle(fixture);
+      expect(hintOf('step-back-answered-')).toContain('your later reply in that thread');
+    });
   });
 
   describe('the answered switch', () => {

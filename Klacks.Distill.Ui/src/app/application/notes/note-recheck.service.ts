@@ -1,12 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The check on return (feature F36): remembers the mail notes the owner opened in this tab and, when the owner comes back to the tab
- * (the window gets the focus again, or the document turns visible), asks the API once per note to check its mail at once
+ * The check on return (features F36 and F37): remembers the mail, Telegram and Slack notes the owner opened in this tab and, when the
+ * owner comes back to the tab (the window gets the focus again, or the document turns visible), asks the API once per note to check
+ * its message in its source at once
  * (POST /api/notes/{id}/recheck) instead of waiting for the next fetch. Several return events in a row count once (debounced). Only
  * notes opened in the last ten minutes are asked, the newest first, at most five and one after the other (so one mailbox never gets
- * several logins at once), each at most once in fifteen seconds (the API refuses more). A chat note is never remembered; a note the
- * API refuses as unknown or as no mail note, and a note that is no longer open, is forgotten. Every failure is silent: the next
+ * several logins at once), each at most once in fifteen seconds (the API refuses more). A note of any other chat (Mastodon, Signal,
+ * WhatsApp, Hacker News, Misskey, Discourse) is never remembered, nor a mail-platform row with a chat context; a note the API refuses
+ * as unknown or as one it cannot recheck (422), and a note that is no longer open, is forgotten. Every failure is silent: the next
  * fetch corrects the note anyway. The answered notes come out of rechecked, so a list can change its card in place.
  */
 import { DOCUMENT } from '@angular/common';
@@ -15,6 +17,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, concatMap, debounceTime, EMPTY, filter, from, fromEvent, merge, Observable, Subject } from 'rxjs';
 import { DOCUMENT_VISIBLE, VISIBILITY_CHANGE_EVENT } from '../../domain/constants/document-visibility.constants';
 import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { SLACK_PLATFORM, TELEGRAM_PLATFORM } from '../../domain/constants/chat-platforms.constants';
 import { isChatMessage } from '../../domain/helpers/chat-message.helper';
 import { NoteListItem } from '../../domain/models/notes/note-list-item.interface';
 import { DataNotesService } from '../../infrastructure/api/data-notes.service';
@@ -25,6 +28,7 @@ import { RECHECK_MAX_NOTES, RECHECK_MIN_INTERVAL_MS, RECHECK_OPENED_WINDOW_MS, R
 const FOCUS_EVENT = 'focus';
 const FORGET_STATUSES: readonly number[] = [HttpStatus.NOT_FOUND, HttpStatus.UNPROCESSABLE_ENTITY];
 const OPEN_STATE: NoteListItem['state'] = 'Open';
+const RECHECKED_CHAT_PLATFORMS: readonly NoteListItem['platform'][] = [TELEGRAM_PLATFORM, SLACK_PLATFORM];
 
 @Injectable({ providedIn: 'root' })
 export class NoteRecheckService {
@@ -51,9 +55,13 @@ export class NoteRecheckService {
   }
 
   noteOpened(note: Pick<NoteListItem, 'messageRefId' | 'platform' | 'chatContext'>): void {
-    if (isChatMessage(note.platform, note.chatContext)) return;
+    if (!this.isRecheckable(note)) return;
     this.openedAt.delete(note.messageRefId);
     this.openedAt.set(note.messageRefId, this.clock());
+  }
+
+  private isRecheckable(note: Pick<NoteListItem, 'platform' | 'chatContext'>): boolean {
+    return RECHECKED_CHAT_PLATFORMS.includes(note.platform) || !isChatMessage(note.platform, note.chatContext);
   }
 
   private recheckOpened(): void {

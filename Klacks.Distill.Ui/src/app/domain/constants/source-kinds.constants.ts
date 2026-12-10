@@ -10,6 +10,7 @@ export const TELEGRAM_KIND: SourceKind = 'Telegram';
 export const WHATSAPP_KIND: SourceKind = 'WhatsApp';
 export const SIGNAL_KIND: SourceKind = 'Signal';
 export const LINKED_DEVICE_KINDS: readonly SourceKind[] = [WHATSAPP_KIND, SIGNAL_KIND];
+export const READ_STATE_KINDS: readonly SourceKind[] = [MAIL_KIND, SLACK_KIND, TELEGRAM_KIND];
 export const MASTODON_KIND: SourceKind = 'Mastodon';
 export const HACKER_NEWS_KIND: SourceKind = 'HackerNews';
 export const DISCOURSE_KIND: SourceKind = 'Discourse';

@@ -69,13 +69,28 @@ namespace Klacks.Distill.Api.Infrastructure.Slack;
 /// channel id is handed on in a text. The context of a thread message is its parent, found by the thread timestamp, and up to two
 /// earlier replies by timestamp; nothing relies on the order of a <c>conversations.replies</c> answer (Slack documents <c>ts</c> as
 /// "a thread's parent message or a message in the thread"; that the parent comes first is shown only in its example). Log lines carry the account id and counts only.
+/// Read state and answered flag (feature F37, owner decision of 2026-12-10): the owner's own messages the steps see (in his direct and
+/// group conversations, in the threads he follows, and his own recent messages found by search, there with the thread they sit in)
+/// are kept without text. A message counts as answered by <see cref="SlackAnswerRule"/>: in a direct or group conversation any later
+/// own message there, elsewhere only a later own message in its thread (a message an app or bot posted with his token does not count);
+/// with a read-state request (one of the account's switches on) a new message is handed out with that fact
+/// (<see cref="SourceMessage.AnsweredAtCapture"/>) and the stored notes listed there get it too. The read
+/// state comes only from <c>conversations.info</c> (<c>last_read</c>, needs only <c>im:read</c>/<c>mpim:read</c>), only for notes of a
+/// direct or group conversation the conversation list named in this pass that are not thread replies (<c>last_read</c> is per
+/// conversation, so a thread reply below it may never have been opened), at most <see cref="SlackDefaults.MaxReadStateInfoCallsPerPass"/>
+/// conversations per pass (those of the newest notes first), and only while the pass did not stop: a message at or before
+/// <c>last_read</c> is read, a later one unread. A failed info call gives no state; a rate limit ends the info calls without stopping the
+/// pass or changing its error; a refused token ends the pass like any refused call. Channel and thread notes never get a read state
+/// (Distill does not request <c>channels:read</c>), and <c>conversations.history</c> is never called on a channel. The recheck on the
+/// owner's return (<see cref="CheckReadStatesAsync"/>) asks the same per note: <c>conversations.info</c> and one history page after
+/// the message for a direct or group conversation, one replies page of its thread after the message otherwise.
 /// </summary>
 /// <param name="client">The read-only Slack client</param>
 /// <param name="names">Cached display names</param>
 /// <param name="clock">UTC now</param>
 /// <param name="logger">Logs counts without content</param>
 public sealed class SlackChatReader(
-    SlackApiClient client, SlackUserNameCache names, IDistillClock clock, ILogger<SlackChatReader> logger) : IChatSourceKindReader
+    SlackApiClient client, SlackUserNameCache names, IDistillClock clock, ILogger<SlackChatReader> logger) : IChatSourceKindReader, IChatReadStateReader
 {
     private const long ChatUid = 0;
     private const int FirstSearchPage = 1;
@@ -92,7 +107,8 @@ public sealed class SlackChatReader(
 
     public async Task<ChatFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, SourceProcessingMode mode, IReadOnlyList<ChatCursor> cursors,
-        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        IReadOnlySet<string> knownExternalIds, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken,
+        IReadOnlyList<ChatReadStateCandidate>? readState = null)
     {
         if (!ChatMessageId.IsSlackId(account.ExternalUserId))
         {
@@ -103,6 +119,7 @@ public sealed class SlackChatReader(
         var pass = new SlackPass(
             account, credential.Secret, StricterMode(mode, account), cursors, knownExternalIds, aiExcludedExternalIds, clock.UtcNow);
         _nameLookups[account.Id] = 0;
+        var readStates = new Dictionary<string, SourceReadState>(StringComparer.Ordinal);
         try
         {
             await LookUpWaitingUsersAsync(pass, cancellationToken);
@@ -120,6 +137,11 @@ public sealed class SlackChatReader(
             if (!pass.Stopped)
             {
                 await ReadThreadsAsync(pass, cancellationToken);
+            }
+
+            if (readState is not null && !pass.Stopped)
+            {
+                await AskLastReadAsync(pass, readState, readStates, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -143,7 +165,12 @@ public sealed class SlackChatReader(
         foreach (var candidate in selected)
         {
             var message = await ToSourceMessageAsync(pass, candidate, cancellationToken);
-            messages.Add(message with { IsChatBacklog = pass.IsBacklog(candidate.Ts) });
+            messages.Add(message with
+            {
+                IsChatBacklog = pass.IsBacklog(candidate.Ts),
+                AnsweredAtCapture = readState is not null && SlackAnswerRule.IsAnswered(
+                    pass.OwnMessages, candidate.ConversationId, candidate.Ts, candidate.ThreadTs, SlackAnswerRule.IsDirect(candidate.Context)),
+            });
         }
 
         if (pass.MalformedSkipped > 0)
@@ -160,8 +187,160 @@ public sealed class SlackChatReader(
                 account.Id, pass.HeldBack, pass.DecidedByBotId);
         }
 
-        return new ChatFetchResult(messages, pass.Cursors(), pass.LastError, false, skipped, pass.BacklogWalked());
+        var checkedStates = readState is null ? null : new ChatReadStateCheck(readStates, AnsweredOf(pass.OwnMessages, readState));
+        return new ChatFetchResult(messages, pass.Cursors(), pass.LastError, false, skipped, pass.BacklogWalked(), ReadStates: checkedStates);
     }
+
+    public async Task<ChatReadStateCheck> CheckReadStatesAsync(
+        SourceAccount account, MailboxCredential credential, IReadOnlyList<ChatReadStateCandidate> candidates,
+        CancellationToken cancellationToken)
+    {
+        if (!ChatMessageId.IsSlackId(account.ExternalUserId))
+        {
+            return ChatReadStateCheck.Empty;
+        }
+
+        var states = new Dictionary<string, SourceReadState>(StringComparer.Ordinal);
+        var answered = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in candidates.Take(SlackDefaults.MaxRecheckCandidates))
+        {
+            if (!ChatMessageId.TryParse(candidate.ExternalId, out var conversationId, out var ts))
+            {
+                continue;
+            }
+
+            var direct = SlackAnswerRule.IsDirect(candidate.ChatContext);
+            if (direct && IsTopLevel(candidate, ts))
+            {
+                var lastRead = await client.ConversationLastReadAsync(account.Id, credential.Secret, conversationId, cancellationToken);
+                switch (lastRead.Kind)
+                {
+                    case SlackCallKind.SignInRequired:
+                        return ChatReadStateCheck.RefusedSignIn;
+                    case SlackCallKind.RateLimited:
+                        return new ChatReadStateCheck(states, answered);
+                }
+
+                if (lastRead.IsOk)
+                {
+                    states[candidate.ExternalId] = StateOf(ts, lastRead.Value);
+                }
+            }
+
+            if (candidate.SourceAnswered)
+            {
+                continue;
+            }
+
+            var page = direct
+                ? await client.HistoryAsync(
+                    account.Id, credential.Secret, conversationId, ts, null, SlackDefaults.RecheckAnswerPageLimit, cancellationToken)
+                : await client.RepliesAsync(
+                    account.Id, credential.Secret, conversationId, candidate.ThreadTs ?? ts, ts, SlackDefaults.RecheckAnswerPageLimit, null,
+                    cancellationToken);
+            switch (page.Kind)
+            {
+                case SlackCallKind.SignInRequired:
+                    return ChatReadStateCheck.RefusedSignIn;
+                case SlackCallKind.RateLimited:
+                    return new ChatReadStateCheck(states, answered);
+            }
+
+            var own = page.IsOk
+                ? page.Value.Items
+                    .Where(message => IsWellFormed(message) && string.Equals(message.UserId, account.ExternalUserId, StringComparison.Ordinal))
+                    .Select(message => new SlackOwnMessage(conversationId, message.Ts, message.ThreadTs ?? message.Ts))
+                    .ToList()
+                : [];
+            if (SlackAnswerRule.IsAnswered(own, conversationId, ts, candidate.ThreadTs, direct))
+            {
+                answered.Add(candidate.ExternalId);
+            }
+        }
+
+        return new ChatReadStateCheck(states, answered);
+    }
+
+    private async Task AskLastReadAsync(
+        SlackPass pass, IReadOnlyList<ChatReadStateCandidate> candidates, Dictionary<string, SourceReadState> states,
+        CancellationToken cancellationToken)
+    {
+        var byConversation = new Dictionary<string, List<(string ExternalId, string Ts)>>(StringComparer.Ordinal);
+        var order = new List<string>();
+        foreach (var candidate in candidates)
+        {
+            if (!SlackAnswerRule.IsDirect(candidate.ChatContext)
+                || !ChatMessageId.TryParse(candidate.ExternalId, out var conversationId, out var ts)
+                || !IsTopLevel(candidate, ts)
+                || !pass.DirectConversationIds.Contains(conversationId))
+            {
+                continue;
+            }
+
+            if (!byConversation.TryGetValue(conversationId, out var notes))
+            {
+                notes = [];
+                byConversation[conversationId] = notes;
+                order.Add(conversationId);
+            }
+
+            notes.Add((candidate.ExternalId, ts));
+        }
+
+        foreach (var conversationId in order.Take(SlackDefaults.MaxReadStateInfoCallsPerPass))
+        {
+            if (pass.Stopped)
+            {
+                return;
+            }
+
+            var lastRead = await client.ConversationLastReadAsync(pass.Account.Id, pass.Token, conversationId, cancellationToken);
+            if (lastRead.Kind == SlackCallKind.SignInRequired)
+            {
+                pass.Accept(lastRead, search: false);
+                return;
+            }
+
+            if (lastRead.Kind == SlackCallKind.RateLimited)
+            {
+                logger.LogInformation(
+                    "The read state of Slack source account {AccountId} was rate limited; {Asked} of {Conversations} conversations asked",
+                    pass.Account.Id, order.IndexOf(conversationId), order.Count);
+                return;
+            }
+
+            if (!lastRead.IsOk)
+            {
+                continue;
+            }
+
+            foreach (var (externalId, ts) in byConversation[conversationId])
+            {
+                states[externalId] = StateOf(ts, lastRead.Value);
+            }
+        }
+    }
+
+    private static IReadOnlySet<string> AnsweredOf(IReadOnlyList<SlackOwnMessage> own, IReadOnlyList<ChatReadStateCandidate> candidates)
+    {
+        var answered = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in candidates)
+        {
+            if (!candidate.SourceAnswered
+                && ChatMessageId.TryParse(candidate.ExternalId, out var conversationId, out var ts)
+                && SlackAnswerRule.IsAnswered(own, conversationId, ts, candidate.ThreadTs, SlackAnswerRule.IsDirect(candidate.ChatContext)))
+            {
+                answered.Add(candidate.ExternalId);
+            }
+        }
+
+        return answered;
+    }
+
+    private static bool IsTopLevel(ChatReadStateCandidate candidate, string ts) => candidate.ThreadTs is null || candidate.ThreadTs == ts;
+
+    private static SourceReadState StateOf(string ts, string lastRead) =>
+        SlackTimestamp.Compare(ts, lastRead) <= 0 ? SourceReadState.Read : SourceReadState.Unread;
 
     public async Task<ChatStoredFetch> FetchStoredAsync(
         SourceAccount account, MailboxCredential credential, MessageRef messageRef, IReadOnlySet<string> aiExcludedExternalIds,
@@ -349,6 +528,11 @@ public sealed class SlackChatReader(
         }
 
         cursor.LastPolledUtc = pass.NowUtc;
+        foreach (var own in newestFirst.Where(message => IsWellFormed(message) && IsOwn(message.UserId, pass) && !IsBot(message)))
+        {
+            pass.NoteOwnMessage(cursor.ConversationId, own.Ts, own.ThreadTs);
+        }
+
         var messages = new List<SlackMessage>();
         foreach (var message in Enumerable.Reverse(newestFirst)
             .Where(message => SlackTimestamp.IsNewer(message.Ts, cursor.LastTs))
@@ -551,6 +735,11 @@ public sealed class SlackChatReader(
 
             if (replies.IsOk && replies.Value.Items.FirstOrDefault() is { } parent)
             {
+                if (IsOwn(match.UserId, pass))
+                {
+                    pass.NoteOwnMessage(match.ChannelId, match.Ts, parent.Ts);
+                }
+
                 FollowOwnMessage(pass, match, parent);
             }
 
@@ -638,6 +827,11 @@ public sealed class SlackChatReader(
 
                 if (string.Equals(message.UserId, pass.SelfUserId, StringComparison.Ordinal))
                 {
+                    if (!IsBot(message))
+                    {
+                        pass.NoteOwnMessage(cursor.ConversationId, message.Ts, message.ThreadTs ?? cursor.ThreadTs);
+                    }
+
                     cursor.FollowUntilUtc = Later(cursor.FollowUntilUtc, SlackTimestamp.ToUtc(message.Ts).AddDays(SlackDefaults.ThreadFollowDays));
                     pass.Skip(cursor, message.Ts);
                     continue;

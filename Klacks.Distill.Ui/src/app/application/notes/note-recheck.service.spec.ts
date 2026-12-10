@@ -106,13 +106,24 @@ describe('NoteRecheckService', () => {
     http.expectNone(recheckUrl('m-1'));
   });
 
-  it('never remembers a chat note', () => {
-    service.noteOpened(opened('c-1', 'Slack'));
-    service.noteOpened({ messageRefId: 'c-2', platform: 'Mail', chatContext: 'DirectMessage' });
+  it('never remembers a note of a chat other than Telegram or Slack, nor a mail row with a chat context', () => {
+    for (const platform of ['Mastodon', 'Signal', 'WhatsApp', 'HackerNews', 'Misskey', 'Discourse'] as const) {
+      service.noteOpened({ messageRefId: `c-${platform}`, platform, chatContext: 'DirectMessage' });
+    }
+    service.noteOpened({ messageRefId: 'c-mail', platform: 'Mail', chatContext: 'DirectMessage' });
 
     comeBack('focus');
 
     http.expectNone(() => true);
+  });
+
+  it('remembers Telegram and Slack notes and rechecks them on return like mail', () => {
+    service.noteOpened({ messageRefId: 't-1', platform: 'Telegram', chatContext: 'DirectMessage' });
+    service.noteOpened({ messageRefId: 's-1', platform: 'Slack', chatContext: 'Mention' });
+
+    comeBack();
+
+    expect(pendingIds()).toEqual(['s-1', 't-1']);
   });
 
   it('forgets a note once the answer says it is no longer open', () => {

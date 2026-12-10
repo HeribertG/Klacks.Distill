@@ -85,7 +85,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="usageBreaker">The process-wide tally of token usage that could not be stored and the model gate it closes (a
 /// singleton in the application; when not given, one that lives as long as this pipeline instance)</param>
 /// <param name="verdictProviders">The provider rows whose verdict is trusted; the shipped table (<see cref="TrustedVerdictProviders.All"/>) when not given. Tests pass their own rows.</param>
-/// <param name="readStates">Lists the mail notes to check and stores the read state the mailbox reports; when not given (tests of other things) no read state is asked or stored</param>
+/// <param name="readStates">Lists the mail notes (and, feature F37, the Telegram and Slack notes) to check and stores the read state the source reports; when not given (tests of other things) no read state is asked or stored</param>
 /// <param name="blockRules">The owner's sender block rules, read once per pass; a held-back mail gets no note and no model call, also
 /// a stored bulk mail before its re-check (<see cref="MessageProcessor.TryHoldBackStoredAsync"/>). Rules that cannot be read end the pass
 /// before any account is read. When not given, nothing is held back.</param>
@@ -125,7 +125,8 @@ public sealed class DistillPipeline(
 
     private ChatAccountPass ChatPass =>
         _chatPass ??= new ChatAccountPass(
-            accounts, messages, cursors, chatReader, credentials, Processor, clock, timeProvider ?? TimeProvider.System, logger);
+            accounts, messages, cursors, chatReader, credentials, Processor, clock, timeProvider ?? TimeProvider.System, logger,
+            readStates is null ? null : new ChatReadStatePass(readStates, clock, logger));
 
     private MailboxCredentialRead? _mailboxRead;
 
