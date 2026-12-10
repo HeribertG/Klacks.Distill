@@ -140,7 +140,7 @@ describe('NotesFilterMenuComponent', () => {
     fixture.componentInstance.changed.subscribe((change) => changes.push(change));
     const toggle = host.querySelector('#notes-filter-read-or-moved') as HTMLInputElement;
 
-    expect(summary()).toBe('Gelesen, verschoben oder gelöscht');
+    expect(summary()).toBe('Gelesen, verschoben, gelöscht oder beantwortet');
     expect(toggle.disabled).toBe(false);
     expect(toggle.checked).toBe(true);
     toggle.checked = false;

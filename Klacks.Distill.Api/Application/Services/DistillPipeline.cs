@@ -121,6 +121,10 @@ public sealed class DistillPipeline(
         _chatPass ??= new ChatAccountPass(
             accounts, messages, cursors, chatReader, credentials, Processor, clock, timeProvider ?? TimeProvider.System, logger);
 
+    private MailboxCredentialRead? _mailboxRead;
+
+    private MailboxCredentialRead MailboxRead => _mailboxRead ??= new MailboxCredentialRead(accounts, credentials, clock, logger);
+
     private MailReadStatePass? _readStatePass;
 
     private MailReadStatePass? ReadStatePass =>
@@ -196,7 +200,7 @@ public sealed class DistillPipeline(
         SourceAccount account, ConfiguredLlm? llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
         var readState = ReadStatePass is { } preparing ? await preparing.PrepareAsync(account, cancellationToken) : null;
-        var fetch = await ReadMailboxAsync(
+        var fetch = await MailboxRead.ReadAsync(
             account, (credential, token) => reader.FetchNewAsync(account, credential, token, readState), recordCredentialFailure: true,
             cancellationToken);
         if (fetch is null)
@@ -387,65 +391,6 @@ public sealed class DistillPipeline(
         await messages.AddRefAsync(bare, cancellationToken);
     }
 
-    private async Task<T?> ReadMailboxAsync<T>(
-        SourceAccount account,
-        Func<MailboxCredential, CancellationToken, Task<T>> read,
-        bool recordCredentialFailure,
-        CancellationToken cancellationToken)
-        where T : class
-    {
-        var credential = await ResolveCredentialAsync(account, recordCredentialFailure, cancellationToken);
-        if (credential is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            return await read(credential, cancellationToken);
-        }
-        catch (MailboxLoginRejectedException) when (credential.IsAccessToken)
-        {
-            credentials.DiscardRejectedAccessToken(account.Id);
-            logger.LogWarning("The mail server rejected the access token of source account {AccountId}; trying once with a new one", account.Id);
-        }
-
-        var renewed = await ResolveCredentialAsync(account, recordCredentialFailure, cancellationToken);
-        if (renewed is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            return await read(renewed, cancellationToken);
-        }
-        catch (MailboxLoginRejectedException)
-        {
-            credentials.DiscardRejectedAccessToken(account.Id);
-            throw;
-        }
-    }
-
-    private async Task<MailboxCredential?> ResolveCredentialAsync(
-        SourceAccount account, bool recordFailure, CancellationToken cancellationToken)
-    {
-        var resolution = await credentials.ResolveAsync(account, cancellationToken);
-        if (resolution.Credential is { } credential)
-        {
-            return credential;
-        }
-
-        logger.LogWarning("Source account {AccountId} was not read: {CredentialStatus}", account.Id, resolution.Status);
-        if (recordFailure)
-        {
-            await accounts.SaveSyncStateAsync(
-                account.Id, account.UidValidity, account.LastSeenUid, CredentialErrors.For(resolution.Status), clock.UtcNow, cancellationToken);
-        }
-
-        return null;
-    }
-
     private async Task RecheckStoredBulkAsync(
         SourceAccount account, long uidValidity, ConfiguredLlm llm, PipelineCounters counters, CancellationToken cancellationToken)
     {
@@ -538,7 +483,7 @@ public sealed class DistillPipeline(
         PipelineCounters counters,
         CancellationToken cancellationToken)
     {
-        var fetch = await ReadMailboxAsync(
+        var fetch = await MailboxRead.ReadAsync(
             account,
             (credential, token) => reader.FetchStoredAsync(account, credential, uidValidity, uid, token),
             recordCredentialFailure: false,

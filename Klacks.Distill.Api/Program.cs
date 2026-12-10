@@ -124,6 +124,7 @@ builder.Services.AddMicrosoftLoginHttpClient();
 builder.Services.AddSlackHttpClient();
 builder.Services.AddMicrosoftGraphHttpClient();
 builder.Services.AddSingleton<IGraphLookupGate, GraphLookupGate>();
+builder.Services.AddSingleton<INoteRecheckGate, NoteRecheckGate>();
 builder.Services.AddSingleton<ISlackRequestPacer, SlackRequestPacer>();
 builder.Services.AddSingleton<SlackApiClient>();
 builder.Services.AddSingleton<ISlackTokenVerifier, SlackTokenVerifier>();

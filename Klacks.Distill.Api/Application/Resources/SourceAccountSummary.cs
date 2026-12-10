@@ -22,6 +22,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="Port">The stored connection port (meaningful for a mail account; the dialog to change the connection starts from it)</param>
 /// <param name="UseSsl">Whether the mail server connection is encrypted from the start</param>
 /// <param name="StepBackWhenRead">Whether the notes of this account step back once the message was read in its source (read today for mail accounts only)</param>
+/// <param name="StepBackWhenAnswered">Whether the notes of this account step back once the owner answered the mail in its source (mail accounts only)</param>
 public sealed record SourceAccountSummary(
     Guid Id,
     string DisplayName,
@@ -43,4 +44,5 @@ public sealed record SourceAccountSummary(
     bool StepBackWhenRead = true,
     bool MailOpenLinksDeclined = false,
     int Port = 0,
-    bool UseSsl = false);
+    bool UseSsl = false,
+    bool StepBackWhenAnswered = true);

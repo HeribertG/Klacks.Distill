@@ -194,6 +194,14 @@ describe('DataSourceAccountsService', () => {
     request.flush(null);
   });
 
+  it('switches whether answered notes step back with PUT /api/source-accounts/{id}/step-back-when-answered', () => {
+    service.setStepBackWhenAnswered('a/b', { enabled: true }).subscribe();
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/step-back-when-answered' });
+    expect(request.request.body).toEqual({ enabled: true });
+    request.flush(null);
+  });
+
   it('encodes an id with a slash in every route, so it stays one path segment', () => {
     service.test('a/b').subscribe();
     service.remove('a/b').subscribe();

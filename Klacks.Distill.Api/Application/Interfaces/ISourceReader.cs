@@ -15,6 +15,16 @@ public interface ISourceReader
         SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken, MailReadStateRequest? readState = null);
 
     /// <summary>
+    /// Asks the account's folder, read-only and without reading any message, for the read state and the answered flag of the stored
+    /// notes listed in <paramref name="readState"/>, exactly as <see cref="FetchNewAsync"/> asks for them (a checked UID that left the
+    /// folder is looked up in the trash by its Message-ID). The answer has the folder's UID validity, no messages and no position; a
+    /// failure to read the states gives empty answers. A mailbox that cannot be reached or a refused login throws, as in
+    /// <see cref="FetchNewAsync"/>.
+    /// </summary>
+    Task<SourceFetchResult> CheckReadStatesAsync(
+        SourceAccount account, MailboxCredential credential, MailReadStateRequest readState, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Reads one stored message again, read-only, by the UID validity and UID it was stored with. Never matches by UID alone when the
     /// folder's UID validity changed. A mailbox that cannot be reached or a refused login throws, as in <see cref="FetchNewAsync"/>.
     /// </summary>

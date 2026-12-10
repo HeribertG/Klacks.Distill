@@ -11,16 +11,20 @@ namespace Klacks.Distill.Tests.Domain;
 /// <summary>
 /// The truth table of the note state (plan 1j-A, "The state table"). Rows T4–T9 are written out with their expected result; T1–T3
 /// have one fixed expected result each over all their combinations. T9 (owner decision of 2026-12-08): a mail deleted in its source
-/// steps back as deleted, also with an expected action or a deadline. Nothing here computes an expected value with a second copy
+/// steps back as deleted, also with an expected action or a deadline. T10 and T11 (owner decision of 2026-12-10): a mail answered in its
+/// source steps back as answered while the account's answered switch is on, also with an action or a deadline (only a deletion seen
+/// with the read switch on comes first); with that switch off an answered note that would stay open says "answered, task open".
+/// Nothing here computes an expected value with a second copy
 /// of the rule.
 /// </summary>
 [TestFixture]
 public class NoteStateRuleTests
 {
-    private const int Combinations = 400;
-    private const int DoneCombinations = 200;
-    private const int KeptOpenCombinations = 100;
-    private const int SwitchOffCombinations = 50;
+    private const int Combinations = 1600;
+    private const int DoneCombinations = 800;
+    private const int KeptOpenCombinations = 400;
+    private const int SwitchOffCombinations = 100;
+    private const int AnsweredSteppedBackCombinations = 90;
     private const int ReadStates = 5;
 
     [Test]
@@ -58,9 +62,11 @@ public class NoteStateRuleTests
     }
 
     [Test]
-    public void T3_with_the_switch_off_a_note_is_open_without_reason_whatever_the_source_says()
+    public void T3_with_the_switch_off_a_note_not_answered_is_open_without_reason_whatever_the_source_says()
     {
-        var off = All().Where(facts => facts.DoneUtc is null && facts.KeptOpenUtc is null && !facts.StepBackWhenRead).ToList();
+        var off = All()
+            .Where(facts => facts.DoneUtc is null && facts.KeptOpenUtc is null && !facts.StepBackWhenRead && !facts.SourceAnswered)
+            .ToList();
 
         off.Count.ShouldBe(SwitchOffCombinations);
         foreach (var facts in off)
@@ -125,6 +131,52 @@ public class NoteStateRuleTests
         var facts = new NoteStateFacts(null, null, read, true, action, hasDeadline ? Due : null);
 
         NoteStateRule.Evaluate(facts).ShouldBe(new NoteStateVerdict(state, reason));
+    }
+
+    [Test]
+    public void T10_an_answered_note_steps_back_as_answered_while_its_switch_is_on_also_with_an_action_or_a_deadline_unless_deleted()
+    {
+        var answered = All()
+            .Where(facts => facts.DoneUtc is null && facts.KeptOpenUtc is null && facts.SourceAnswered && facts.StepBackWhenAnswered
+                && !(facts.StepBackWhenRead && facts.SourceReadState == SourceReadState.Deleted))
+            .ToList();
+
+        answered.Count.ShouldBe(AnsweredSteppedBackCombinations);
+        foreach (var facts in answered)
+        {
+            NoteStateRule.Evaluate(facts).ShouldBe(new NoteStateVerdict(NoteState.SteppedBack, NoteStateReason.AnsweredInSource), facts.ToString());
+        }
+    }
+
+    [TestCase(SourceReadState.Unknown, null, false, true, NoteState.Open, NoteStateReason.AnsweredTaskOpen)]
+    [TestCase(SourceReadState.Unread, ActionText, false, true, NoteState.Open, NoteStateReason.AnsweredTaskOpen)]
+    [TestCase(SourceReadState.Read, ActionText, false, true, NoteState.Open, NoteStateReason.AnsweredTaskOpen)]
+    [TestCase(SourceReadState.Read, null, true, true, NoteState.Open, NoteStateReason.AnsweredTaskOpen)]
+    [TestCase(SourceReadState.Gone, ActionText, true, true, NoteState.Open, NoteStateReason.AnsweredTaskOpen)]
+    [TestCase(SourceReadState.Read, null, false, true, NoteState.SteppedBack, NoteStateReason.ReadInSource)]
+    [TestCase(SourceReadState.Gone, null, false, true, NoteState.SteppedBack, NoteStateReason.GoneFromInbox)]
+    [TestCase(SourceReadState.Deleted, ActionText, true, true, NoteState.SteppedBack, NoteStateReason.DeletedInSource)]
+    [TestCase(SourceReadState.Read, ActionText, false, false, NoteState.Open, NoteStateReason.AnsweredTaskOpen)]
+    [TestCase(SourceReadState.Deleted, ActionText, false, false, NoteState.Open, NoteStateReason.AnsweredTaskOpen)]
+    public void T11_with_the_answered_switch_off_an_answered_note_the_read_rule_keeps_open_says_answered_and_task_open(
+        SourceReadState read, string? action, bool hasDeadline, bool stepBackWhenRead, NoteState state, NoteStateReason? reason)
+    {
+        var facts = new NoteStateFacts(null, null, read, stepBackWhenRead, action, hasDeadline ? Due : null, true, false);
+
+        NoteStateRule.Evaluate(facts).ShouldBe(new NoteStateVerdict(state, reason));
+    }
+
+    [Test]
+    public void Kept_open_and_done_still_beat_an_answered_mail_and_a_deleted_one_beats_it_while_the_read_switch_is_on()
+    {
+        NoteStateRule.Evaluate(new NoteStateFacts(null, Marked, SourceReadState.Read, true, ActionText, Due, true, true))
+            .ShouldBe(new NoteStateVerdict(NoteState.Open, NoteStateReason.KeptOpenByYou));
+        NoteStateRule.Evaluate(new NoteStateFacts(Marked, null, SourceReadState.Read, true, null, null, true, true))
+            .ShouldBe(new NoteStateVerdict(NoteState.Done, NoteStateReason.DoneByYou));
+        NoteStateRule.Evaluate(new NoteStateFacts(null, null, SourceReadState.Deleted, true, null, null, true, true))
+            .ShouldBe(new NoteStateVerdict(NoteState.SteppedBack, NoteStateReason.DeletedInSource));
+        NoteStateRule.Evaluate(new NoteStateFacts(null, null, SourceReadState.Unread, false, ActionText, Due, true, true))
+            .ShouldBe(new NoteStateVerdict(NoteState.SteppedBack, NoteStateReason.AnsweredInSource));
     }
 
     [TestCase(SourceReadState.Deleted, ActionText, true)]

@@ -23,6 +23,10 @@
  * - Every answer, also a failure, reloads the list (the current page) and the counts: the 204 carries no state.
  * - Hidden cards are forgotten on a new selection or a page change.
  *
+ * Check on return: a note the NoteRecheckService answered replaces its card in place (same position, so the focus stays), but only
+ *   for the page it was answered on; any newer page from the API wins. When its state changed the counts are read again, the list
+ *   is not; an unchanged answer changes nothing.
+ *
  * "Mark all shown done":
  * - bulkTarget holds the tab, its count, the list time and the tab's digest of the same latest counts answer, never an adjusted
  *   count and never the digest of the other tab; it is null while the counts or the list load, while a single action or a bulk
@@ -80,6 +84,8 @@ import { LoadAnswer } from '../shared/load-answer.type';
 import { PagedListLoader } from '../shared/paged-list-loader';
 import { MarkShownDoneResult } from './mark-shown-done-result.type';
 import { NoteActionResult } from './note-action-result.type';
+import { NoteRecheckService } from './note-recheck.service';
+import { RecheckedNotes } from './rechecked-notes.interface';
 
 export const DEFAULT_NOTE_FILTER: NoteListFilter = {
   minImportance: null,
@@ -107,6 +113,9 @@ const targetOf = (counts: NoteStateCounts, state: NoteStateTab): BulkDoneTarget 
     ? { state: BULK_DONE_STATE, count: counts.open, listedAtUtc: counts.listedAtUtc, digest: counts.openDigest }
     : null;
 
+const sameState = (left: NoteListItem, right: NoteListItem): boolean =>
+  left.state === right.state && left.stateReason === right.stateReason && left.sourceReadState === right.sourceReadState;
+
 const sameSelection = (left: NoteListFilter, right: NoteListFilter): boolean =>
   sameNoteFilter(left, right) && left.receivedBefore === right.receivedBefore;
 
@@ -115,6 +124,7 @@ export class NotesPageService {
   private readonly notesApi = inject(DataNotesService);
   private readonly accountsApi = inject(DataSourceAccountsService);
   private readonly clock = inject(CLOCK);
+  private readonly recheck = inject(NoteRecheckService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly notes = new PagedListLoader<NoteListFilter, NoteListItem>((filter) => this.fetchNotes(filter), this.destroyRef);
   private readonly countRequests = new Subject<NoteListFilter>();
@@ -126,6 +136,7 @@ export class NotesPageService {
   private readonly hiddenIds = signal<ReadonlySet<string>>(new Set<string>());
   private readonly busyIds = signal<ReadonlySet<string>>(new Set<string>());
   private readonly bulkBusy = signal(false);
+  private readonly rechecked = signal<RecheckedNotes>({ page: null, notes: new Map<string, NoteListItem>() });
   private selected = false;
 
   readonly filter = this.currentFilter.asReadonly();
@@ -137,7 +148,14 @@ export class NotesPageService {
   readonly countsLoading = this.countsBusy.asReadonly();
   readonly busy = this.busyIds.asReadonly();
   readonly bulkPending = this.bulkBusy.asReadonly();
-  readonly items = computed(() => (this.result()?.items ?? []).filter((note) => !this.hiddenIds().has(note.messageRefId)));
+  readonly items = computed(() => {
+    const page = this.result();
+    const rechecked = this.rechecked();
+    const fresh = rechecked.page === page ? rechecked.notes : null;
+    return (page?.items ?? [])
+      .filter((note) => !this.hiddenIds().has(note.messageRefId))
+      .map((note) => fresh?.get(note.messageRefId) ?? note);
+  });
   readonly bulkTarget = computed((): BulkDoneTarget | null => {
     const counts = this.countValues();
     if (counts === null || this.countsBusy() || this.loading() || this.busyIds().size > 0 || this.bulkBusy()) return null;
@@ -160,6 +178,7 @@ export class NotesPageService {
         this.countValues.set(answer.ok ? answer.value : null);
         this.countAnswers.next(answer);
       });
+    this.recheck.rechecked.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((note) => this.replaceInPlace(note));
   }
 
   loadAccounts(): void {
@@ -268,6 +287,20 @@ export class NotesPageService {
     if (result.kind === 'failed') this.hiddenIds.update((ids) => withId(ids, id, false));
     if (result.kind === 'gone') this.hiddenIds.update((ids) => withId(ids, id, true));
     this.refresh();
+  }
+
+  private replaceInPlace(note: NoteListItem): void {
+    const page = this.result();
+    const current = this.rechecked();
+    const shown = page?.items.find((item) => item.messageRefId === note.messageRefId);
+    if (page === null || shown === undefined) return;
+    const before = (current.page === page ? current.notes.get(note.messageRefId) : undefined) ?? shown;
+    if (sameState(before, note)) return;
+    const notes = new Map(current.page === page ? current.notes : []);
+    notes.set(note.messageRefId, note);
+    this.rechecked.set({ page, notes });
+    this.countsBusy.set(true);
+    this.countRequests.next(this.currentFilter());
   }
 
   private refresh(): void {

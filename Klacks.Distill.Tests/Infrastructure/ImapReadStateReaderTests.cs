@@ -39,6 +39,21 @@ public class ImapReadStateReaderTests
     }
 
     [Test]
+    public async Task The_same_fetch_tells_which_checked_and_new_mails_were_answered_and_a_gone_one_has_no_answered_entry()
+    {
+        var result = await ImapReadStateReader.ReadAsync(
+            new MailReadStateRequest(Validity, [3, 4, 5]), Validity, [20],
+            Answering(
+                [], new ImapFlagAnswer(3, MessageFlags.Seen | MessageFlags.Answered), new ImapFlagAnswer(4, MessageFlags.Seen),
+                new ImapFlagAnswer(20, MessageFlags.Answered)),
+            CancellationToken.None);
+
+        result.CheckedAnswered.ShouldBe(new Dictionary<long, bool> { [3] = true, [4] = false }, ignoreOrder: true);
+        result.CapturedAnswered.ShouldBe(new Dictionary<long, bool> { [20] = true });
+        result.Checked[5].ShouldBe(SourceReadState.Gone);
+    }
+
+    [Test]
     public async Task After_a_uid_validity_change_the_stored_uids_are_not_asked_for()
     {
         var asked = new List<IReadOnlyList<long>>();

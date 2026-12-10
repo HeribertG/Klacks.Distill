@@ -26,6 +26,20 @@ public interface IMailReadStateRepository
         Guid accountId, IReadOnlyList<string> externalIds, SourceReadState state, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Stores whether the owner answered the mail (IMAP <c>\Answered</c>) on the notes of the account with these external ids whose
+    /// stored flag differs, with the check time. Nothing else of the note is written.
+    /// </summary>
+    /// <returns>The number of notes written</returns>
+    Task<int> SaveAnsweredAsync(
+        Guid accountId, IReadOnlyList<string> externalIds, bool answered, DateTime nowUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The one note of a message reference as a check candidate, with the account it belongs to and whether the owner marked it
+    /// done, or null when the reference has no note, or (with <paramref name="hideExpiredAtUtc"/>) its note is expired at that time.
+    /// </summary>
+    Task<MailRecheckTarget?> FindRecheckTargetAsync(Guid messageRefId, DateTime? hideExpiredAtUtc, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Sets the notes of the account stored under another UID validity than <paramref name="uidValidity"/> back to unknown (their
     /// UIDs mean nothing any more), unless they are unknown already or deleted (a deletion was found by Message-ID in the trash, not
     /// by UID, so it stays true).

@@ -180,4 +180,15 @@ describe('DataNotesService', () => {
     request.flush({ linkKind: 'Exact', url: 'https://outlook.live.com/owa/?ItemID=x' });
     expect(answer).toEqual({ linkKind: 'Exact', url: 'https://outlook.live.com/owa/?ItemID=x' });
   });
+
+  it('asks the recheck route with POST, no body and an encoded id, and hands on the note', () => {
+    let answer: unknown = null;
+    service.recheck('ref/1').subscribe((note) => (answer = note));
+
+    const request = http.expectOne('/api/notes/ref%2F1/recheck');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toBeNull();
+    request.flush({ messageRefId: 'ref/1', stateReason: 'AnsweredInSource' });
+    expect(answer).toEqual({ messageRefId: 'ref/1', stateReason: 'AnsweredInSource' });
+  });
 });

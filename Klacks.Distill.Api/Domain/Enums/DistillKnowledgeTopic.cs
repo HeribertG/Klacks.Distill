@@ -47,4 +47,5 @@ public enum DistillKnowledgeTopic
     MailboxSetup,
     NoteLanguage,
     CompanyServer,
+    MailAnsweredAndRecheck,
 }

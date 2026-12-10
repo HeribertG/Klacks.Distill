@@ -251,6 +251,12 @@ public interface ISourceAccountRepository
     Task<bool> SaveStepBackWhenReadAsync(Guid accountId, bool enabled, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Replaces only the answered switch of an account; every other column stays as it is.
+    /// </summary>
+    /// <returns>False when no account has this id; nothing is written then</returns>
+    Task<bool> SaveStepBackWhenAnsweredAsync(Guid accountId, bool enabled, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Replaces only the owner's "do not ask again" for the open links of a Microsoft mailbox; every other column stays as it is.
     /// </summary>
     /// <returns>False when no Microsoft mailbox has this id; nothing is written then</returns>

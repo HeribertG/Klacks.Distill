@@ -51,6 +51,14 @@ internal sealed class FakeSourceReader : ISourceReader
 
     internal List<MailReadStateRequest?> ReceivedReadStateRequests { get; } = [];
 
+    internal HashSet<long> AnsweredUids { get; } = [];
+
+    internal List<MailReadStateRequest> ReceivedRecheckRequests { get; } = [];
+
+    internal int RecheckAccessTokenRejections { get; set; }
+
+    internal bool RecheckPasswordRejected { get; set; }
+
     public Task<SourceFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken, MailReadStateRequest? readState = null)
     {
@@ -105,12 +113,47 @@ internal sealed class FakeSourceReader : ISourceReader
 
         var captured = readable
             .Select(message => ReadStates.TryGetValue(message.Uid, out var state) ? message with { ReadStateAtCapture = state } : message)
+            .Select(message => ReadStates.ContainsKey(message.Uid) ? message with { AnsweredAtCapture = AnsweredUids.Contains(message.Uid) } : message)
             .ToList();
-        var checkedStates = readState.UidValidity == CurrentUidValidity
-            ? readState.CheckUids.Distinct().ToDictionary(uid => uid, uid => CheckedState(readState, uid))
-            : new Dictionary<long, SourceReadState>();
-        return Task.FromResult(new SourceFetchResult(CurrentUidValidity, captured, unreadableUid, FolderTopUid, checkedStates));
+        return Task.FromResult(new SourceFetchResult(
+            CurrentUidValidity, captured, unreadableUid, FolderTopUid, CheckedStates(readState), CheckedAnswered(readState)));
     }
+
+    public Task<SourceFetchResult> CheckReadStatesAsync(
+        SourceAccount account, MailboxCredential credential, MailReadStateRequest readState, CancellationToken cancellationToken)
+    {
+        ReceivedRecheckRequests.Add(readState);
+        ReceivedCredentials.Add(credential);
+        if (FailingAccounts.Contains(account.Id))
+        {
+            throw new IOException(FailureMessage);
+        }
+
+        if (!credential.IsAccessToken && RecheckPasswordRejected)
+        {
+            throw new MailboxLoginRejectedException();
+        }
+
+        if (credential.IsAccessToken && RecheckAccessTokenRejections > 0)
+        {
+            RecheckAccessTokenRejections--;
+            throw new MailboxLoginRejectedException();
+        }
+
+        return Task.FromResult(ReadStateFails
+            ? new SourceFetchResult(CurrentUidValidity, [], null, null, new Dictionary<long, SourceReadState>(), new Dictionary<long, bool>())
+            : new SourceFetchResult(CurrentUidValidity, [], null, null, CheckedStates(readState), CheckedAnswered(readState)));
+    }
+
+    private Dictionary<long, SourceReadState> CheckedStates(MailReadStateRequest readState) =>
+        readState.UidValidity == CurrentUidValidity
+            ? readState.CheckUids.Distinct().ToDictionary(uid => uid, uid => CheckedState(readState, uid))
+            : [];
+
+    private Dictionary<long, bool> CheckedAnswered(MailReadStateRequest readState) =>
+        readState.UidValidity == CurrentUidValidity
+            ? readState.CheckUids.Distinct().Where(ReadStates.ContainsKey).ToDictionary(uid => uid, AnsweredUids.Contains)
+            : [];
 
     private SourceReadState CheckedState(MailReadStateRequest readState, long uid)
     {

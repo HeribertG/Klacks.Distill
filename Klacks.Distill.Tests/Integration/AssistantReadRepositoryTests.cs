@@ -497,8 +497,10 @@ public class AssistantReadRepositoryTests
         foreach (var readState in Enum.GetValues<SourceReadState>())
         foreach (var action in new[] { false, true })
         foreach (var deadline in new[] { false, true })
+        foreach (var answered in new[] { false, true })
+        foreach (var stepBackAnswered in new[] { true, false })
         {
-            var accountId = stepBack ? _mailId : await SeedMailAccountWithoutStepBackAsync();
+            var accountId = stepBack && stepBackAnswered ? _mailId : await SeedMailAccountWithSwitchesAsync(stepBack, stepBackAnswered);
             var id = await SeedNoteAsync(
                 accountId, "Combination", receivedUtc: Start.AddMinutes(minute++), configureNote: note =>
                 {
@@ -508,10 +510,11 @@ public class AssistantReadRepositoryTests
                     note.SourceReadUtc = readState is SourceReadState.Read or SourceReadState.Gone or SourceReadState.Deleted ? Start : null;
                     note.ExpectedAction = action ? "Reply" : null;
                     note.Deadline = deadline ? new DateOnly(2026, 12, 1) : null;
+                    note.SourceAnswered = answered;
                 });
             expected[id] = NoteStateRule.Evaluate(new NoteStateFacts(
                 done ? Start : null, keptOpen ? Start : null, readState, stepBack, action ? "Reply" : null,
-                deadline ? new DateOnly(2026, 12, 1) : null)).State;
+                deadline ? new DateOnly(2026, 12, 1) : null, answered, stepBackAnswered)).State;
         }
 
         var repository = NewRepository(out var context);
@@ -861,10 +864,11 @@ public class AssistantReadRepositoryTests
         await context.SaveChangesAsync();
     }
 
-    private static async Task<Guid> SeedMailAccountWithoutStepBackAsync()
+    private static async Task<Guid> SeedMailAccountWithSwitchesAsync(bool stepBackWhenRead, bool stepBackWhenAnswered)
     {
-        var account = MailAccount(Guid.NewGuid(), "No step back");
-        account.StepBackWhenRead = false;
+        var account = MailAccount(Guid.NewGuid(), "Switches");
+        account.StepBackWhenRead = stepBackWhenRead;
+        account.StepBackWhenAnswered = stepBackWhenAnswered;
         await using var context = TestDatabase.CreateContext();
         context.SourceAccounts.Add(account);
         await context.SaveChangesAsync();

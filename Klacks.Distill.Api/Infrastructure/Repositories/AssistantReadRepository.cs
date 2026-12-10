@@ -244,7 +244,7 @@ public sealed class AssistantReadRepository(DistillDbContext context, IOptions<D
                 ServiceKey = row.Message.ServiceAuthenticity == ServiceAuthenticity.Verified ? row.Message.ServiceKey : null,
                 Facts = new NoteStateFacts(
                     row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Account.StepBackWhenRead,
-                    row.Note.ExpectedAction, row.Note.Deadline),
+                    row.Note.ExpectedAction, row.Note.Deadline, row.Note.SourceAnswered, row.Account.StepBackWhenAnswered),
             })
             .ToListAsync(cancellationToken);
 

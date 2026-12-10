@@ -21,7 +21,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// marks done every note of the Open or Stepped-back tab under the filters that was created up to the list time sent back, when
 /// exactly the shown set still matches (its count and the digest of the tab from the same counts answer): 200 with the number, 409 when
 /// the list changed, 400 for another tab, a count out of range, a missing or invalid list time or a missing or malformed digest. And,
-/// for one note, the address that opens its message in the original application, resolved at click time (POST …/open-link).
+/// for one note, the address that opens its message in the original application, resolved at click time (POST …/open-link), and the
+/// recheck of a mail note's state in its mailbox when the owner comes back after opening it (POST …/recheck).
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -101,6 +102,36 @@ public sealed class NotesController(IMediator mediator) : ControllerBase
             ResolveMailOpenLinkResult.Refused => Refused(outcome.Refusal!.Value, outcome.RetryAfterSeconds),
             _ => throw new ArgumentOutOfRangeException(nameof(messageRefId), outcome.Result, null),
         };
+    }
+
+    /// <summary>
+    /// Asks the mailbox of one mail note again, right away and read-only, whether its mail was read, answered, moved or deleted there,
+    /// stores the answer as a pass would, and answers the note as the list shows it (the UI calls this when the owner comes back to
+    /// Distill after opening the mail). No body. A note the mailbox would not be asked about (done, account switched off or needing a
+    /// new sign-in, both step-back switches off) and a mailbox that cannot be reached answer the stored note unchanged.
+    /// </summary>
+    /// <response code="200">The note, the same shape as one item of <c>GET /api/notes</c>.</response>
+    /// <response code="404">No such note (also an expired one while the purge is on, or one whose account was deleted).</response>
+    /// <response code="422">Kind <c>NotMailNote</c>: the note does not come from a mailbox.</response>
+    /// <response code="429">This note was rechecked in the last seconds, or too many notes in the last minute, or its account is held after a refused login; header <c>Retry-After</c>.</response>
+    [HttpPost("{messageRefId:guid}/recheck")]
+    public async Task<IActionResult> Recheck(Guid messageRefId, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(new RecheckNoteCommand(messageRefId), cancellationToken);
+        switch (outcome.Result)
+        {
+            case RecheckNoteResult.Rechecked:
+                return Ok(outcome.Note);
+            case RecheckNoteResult.NoteNotFound:
+                return NotFound();
+            case RecheckNoteResult.NotMailNote:
+                return StatusCode(StatusCodes.Status422UnprocessableEntity, new MailOpenLinkRefused(MailOpenLinkRefusal.NotMailNote));
+            case RecheckNoteResult.RateLimited:
+                Response.Headers.RetryAfter = outcome.RetryAfterSeconds!.Value.ToString(CultureInfo.InvariantCulture);
+                return StatusCode(StatusCodes.Status429TooManyRequests);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(messageRefId), outcome.Result, null);
+        }
     }
 
     private ObjectResult Refused(MailOpenLinkRefusal refusal, int? retryAfterSeconds)

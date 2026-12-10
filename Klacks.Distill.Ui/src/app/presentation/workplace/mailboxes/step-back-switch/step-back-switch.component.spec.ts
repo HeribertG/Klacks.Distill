@@ -143,4 +143,55 @@ describe('StepBackSwitchComponent', () => {
     await settle(fixture);
     expect(toggle().disabled).toBe(false);
   });
+
+  describe('the answered switch', () => {
+    const STEP_BACK_ANSWERED = '/api/source-accounts/a-1/step-back-when-answered';
+    const answeredToggle = (): HTMLInputElement => host.querySelector('#step-back-answered-a-1') as HTMLInputElement;
+    const showAnswered = async (overrides: Partial<SourceAccountSummary> = {}): Promise<void> => {
+      await show(overrides);
+      fixture.componentRef.setInput('kind', 'answered');
+      await settle(fixture);
+    };
+
+    it('has its own label, explanation and id, and is on when the list does not say otherwise', async () => {
+      await showAnswered({ stepBackWhenRead: false });
+
+      expect(answeredToggle().checked).toBe(true);
+      expect(textOf(host.querySelector('label[for="step-back-answered-a-1"]'))).toBe('Mark answered notes done automatically');
+      expect(textOf(host.querySelector('#step-back-answered-a-1-hint'))).toContain('Forwarding does not count');
+      expect(answeredToggle().getAttribute('aria-describedby')).toBe('step-back-answered-a-1-hint');
+    });
+
+    it('follows stepBackWhenAnswered, not the read switch', async () => {
+      await showAnswered({ stepBackWhenAnswered: false });
+
+      expect(answeredToggle().checked).toBe(false);
+    });
+
+    it('stores a change on its own route and reads the list again', async () => {
+      await showAnswered();
+
+      answeredToggle().click();
+      await settle(fixture);
+
+      const request = http.expectOne({ method: 'PUT', url: STEP_BACK_ANSWERED });
+      expect(request.request.body).toEqual({ enabled: false });
+      http.expectNone({ method: 'PUT', url: STEP_BACK });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      http.expectOne({ method: 'GET', url: LIST }).flush([account({ stepBackWhenAnswered: false })]);
+    });
+
+    it('puts the switch back and says why when the account is gone', async () => {
+      await showAnswered();
+
+      answeredToggle().click();
+      await settle(fixture);
+      http.expectOne({ method: 'PUT', url: STEP_BACK_ANSWERED }).flush(null, { status: 404, statusText: 'Not Found' });
+      http.expectOne({ method: 'GET', url: LIST }).flush([]);
+      await settle(fixture);
+
+      expect(answeredToggle().checked).toBe(true);
+      expect(textOf(host.querySelector('#step-back-answered-a-1-error'))).toBe(GONE);
+    });
+  });
 });

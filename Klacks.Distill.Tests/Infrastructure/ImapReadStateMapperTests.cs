@@ -12,6 +12,7 @@ namespace Klacks.Distill.Tests.Infrastructure;
 public class ImapReadStateMapperTests
 {
     private const long Validity = 7;
+    private const string ForwardedKeyword = "$Forwarded";
 
     private static readonly DateTime Received = new(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc);
 
@@ -94,10 +95,42 @@ public class ImapReadStateMapperTests
     {
         IReadOnlyList<SourceMessage> messages = [Message(20), Message(21)];
 
-        var marked = ImapReadStateMapper.ApplyCaptured(messages, new Dictionary<long, SourceReadState> { [20] = SourceReadState.Read });
+        var marked = ImapReadStateMapper.ApplyCaptured(
+            messages, new Dictionary<long, SourceReadState> { [20] = SourceReadState.Read }, new Dictionary<long, bool> { [20] = true });
 
         marked.Select(message => message.ReadStateAtCapture).ShouldBe([SourceReadState.Read, SourceReadState.Unknown]);
+        marked.Select(message => message.AnsweredAtCapture).ShouldBe([true, false]);
         marked.Select(message => message.Uid).ShouldBe([20L, 21L]);
+    }
+
+    [Test]
+    public void Only_the_answered_system_flag_counts_as_answered_and_a_uid_without_flags_or_missing_has_no_entry()
+    {
+        var answered = ImapReadStateMapper.Answered(
+            [10, 11, 12, 13, 14],
+            [
+                new ImapFlagAnswer(10, MessageFlags.Seen | MessageFlags.Answered),
+                new ImapFlagAnswer(11, MessageFlags.Seen | MessageFlags.Flagged),
+                new ImapFlagAnswer(12, MessageFlags.Answered),
+                new ImapFlagAnswer(13, null),
+            ]);
+
+        answered.ShouldBe(new Dictionary<long, bool> { [10] = true, [11] = false, [12] = true }, ignoreOrder: true);
+    }
+
+    [Test]
+    public void A_forwarded_keyword_is_not_answered_because_the_answer_line_takes_the_system_flags_only()
+    {
+        var forwarded = new MessageSummary(0)
+        {
+            UniqueId = new UniqueId(30), Flags = MessageFlags.Seen, Keywords = new HashSet<string> { ForwardedKeyword },
+        };
+        var replied = new MessageSummary(1) { UniqueId = new UniqueId(31), Flags = MessageFlags.Seen | MessageFlags.Answered };
+
+        var answered = ImapReadStateMapper.Answered([30, 31], [ImapFlagAnswer.Of(forwarded), ImapFlagAnswer.Of(replied)]);
+
+        ImapFlagAnswer.Of(forwarded).ShouldBe(new ImapFlagAnswer(30, MessageFlags.Seen));
+        answered.ShouldBe(new Dictionary<long, bool> { [30] = false, [31] = true }, ignoreOrder: true);
     }
 
     private static SourceMessage Message(long uid) => new(

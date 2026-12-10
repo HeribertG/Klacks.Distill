@@ -17,7 +17,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// owner's columns (<c>done_utc</c>, <c>kept_open_utc</c>) are never written here. References are read for their account, external
 /// id, receive time and Message-ID only; nothing here selects rows for a model. The check candidates are ordered without the
 /// note-state rule: only gone notes come last (their message left the folder), everything else newest received first. A note deleted
-/// in its source is no candidate and is not set back to unknown on a new UID validity: its deletion was found by Message-ID.
+/// in its source is no candidate and is not set back to unknown on a new UID validity: its deletion was found by Message-ID. The answered
+/// flag is written the same way (only on rows whose flag changes) and is kept on a new UID validity: it is a fact about the mail.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class MailReadStateRepository(DistillDbContext context) : IMailReadStateRepository
@@ -75,6 +76,48 @@ public sealed class MailReadStateRepository(DistillDbContext context) : IMailRea
                     .SetProperty(note => note.SourceReadUtc, readUtc)
                     .SetProperty(note => note.SourceCheckedUtc, nowUtc),
                 cancellationToken);
+    }
+
+    public async Task<int> SaveAnsweredAsync(
+        Guid accountId, IReadOnlyList<string> externalIds, bool answered, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        if (externalIds.Count == 0)
+        {
+            return 0;
+        }
+
+        var ids = externalIds.ToArray();
+        var references = context.MessageRefs
+            .Where(reference => reference.SourceAccountId == accountId && ids.Contains(reference.ExternalId))
+            .Select(reference => reference.Id);
+        return await context.MessageNotes
+            .Where(note => references.Contains(note.MessageRefId) && note.SourceAnswered != answered)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(note => note.SourceAnswered, answered)
+                    .SetProperty(note => note.SourceCheckedUtc, nowUtc),
+                cancellationToken);
+    }
+
+    public async Task<MailRecheckTarget?> FindRecheckTargetAsync(
+        Guid messageRefId, DateTime? hideExpiredAtUtc, CancellationToken cancellationToken)
+    {
+        var notes = context.MessageNotes.AsNoTracking().Where(note => note.MessageRefId == messageRefId);
+        if (hideExpiredAtUtc is { } atUtc)
+        {
+            notes = notes.Where(NoteExpiry.NotExpiredAt(atUtc));
+        }
+
+        return await notes
+            .Join(
+                context.MessageRefs.AsNoTracking(),
+                note => note.MessageRefId,
+                reference => reference.Id,
+                (note, reference) => new MailRecheckTarget(
+                    reference.SourceAccountId,
+                    new MailReadStateCandidate(reference.ExternalId, note.SourceReadState, reference.InternetMessageId),
+                    note.DoneUtc != null))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task<int> ForgetOtherUidValidityAsync(Guid accountId, long uidValidity, DateTime nowUtc, CancellationToken cancellationToken)

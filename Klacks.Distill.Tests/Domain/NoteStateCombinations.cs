@@ -7,7 +7,7 @@ namespace Klacks.Distill.Tests.Domain;
 
 /// <summary>
 /// Every combination of the note-state facts: done, kept open, read state, expected action (null, a text and three kinds of white
-/// space), deadline and the account switch. 2 × 2 × 5 × 5 × 2 × 2 = 400.
+/// space), deadline, the account's read switch, the answered flag and the account's answered switch. 2 × 2 × 5 × 5 × 2 × 2 × 2 × 2 = 1600.
 /// </summary>
 internal static class NoteStateCombinations
 {
@@ -23,6 +23,7 @@ internal static class NoteStateCombinations
     private static readonly DateTime?[] Times = [null, Marked];
     private static readonly DateOnly?[] Deadlines = [null, Due];
     private static readonly bool[] Switches = [true, false];
+    private static readonly bool[] Flags = [false, true];
 
     internal static IEnumerable<NoteStateFacts> All()
     {
@@ -32,8 +33,10 @@ internal static class NoteStateCombinations
         foreach (var action in Actions)
         foreach (var deadline in Deadlines)
         foreach (var stepBack in Switches)
+        foreach (var answered in Flags)
+        foreach (var stepBackAnswered in Switches)
         {
-            yield return new NoteStateFacts(done, kept, read, stepBack, action, deadline);
+            yield return new NoteStateFacts(done, kept, read, stepBack, action, deadline, answered, stepBackAnswered);
         }
     }
 }

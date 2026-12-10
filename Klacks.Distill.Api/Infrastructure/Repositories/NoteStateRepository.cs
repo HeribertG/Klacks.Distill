@@ -65,6 +65,7 @@ public sealed class NoteStateRepository(DistillDbContext context) : INoteStateRe
                         note => note.SourceReadState == SourceReadState.Read
                                 || note.SourceReadState == SourceReadState.Gone
                                 || note.SourceReadState == SourceReadState.Deleted
+                                || note.SourceAnswered
                             ? note.KeptOpenUtc ?? keptOpenAt
                             : note.KeptOpenUtc),
                 cancellationToken);

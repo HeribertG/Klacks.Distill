@@ -15,9 +15,12 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// position under this UID validity stores it as the position, so later passes read by UID instead of by date</param>
 /// <param name="CheckedReadStates">Per UID of a checked stored note its read state in the folder (read, unread, gone or deleted), or null
 /// when no read state was asked; empty when the flags could not be read. A UID without an entry is left as it is</param>
+/// <param name="CheckedAnswered">Per UID of a checked stored note still in the folder whether the owner answered it there (IMAP
+/// <c>\Answered</c>), or null when no read state was asked. A UID without an entry (gone, or no flags) keeps what is stored</param>
 public sealed record SourceFetchResult(
     long UidValidity,
     IReadOnlyList<SourceMessage> Messages,
     long? UnreadableUid,
     long? FolderTopUid = null,
-    IReadOnlyDictionary<long, SourceReadState>? CheckedReadStates = null);
+    IReadOnlyDictionary<long, SourceReadState>? CheckedReadStates = null,
+    IReadOnlyDictionary<long, bool>? CheckedAnswered = null);

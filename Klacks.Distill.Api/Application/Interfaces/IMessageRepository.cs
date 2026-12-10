@@ -43,6 +43,15 @@ public interface IMessageRepository
         NoteListFilter filter, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null);
 
     /// <summary>
+    /// The one note of a message reference as the note list shows it, with its computed state and reason (no open link yet), or null
+    /// when the reference has no note or, with <paramref name="hideExpiredAtUtc"/> set, its note is expired at that time.
+    /// </summary>
+    /// <param name="messageRefId">The message reference of the note</param>
+    /// <param name="cancellationToken">Cancels the query</param>
+    /// <param name="hideExpiredAtUtc">The time at which a note counts as expired; null finds every note</param>
+    Task<NoteListItem?> FindNoteAsync(Guid messageRefId, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null);
+
+    /// <summary>
     /// Lists one page of the references marked failed, newest received first, narrowed by the search text. <c>TotalCount</c> counts all matches.
     /// </summary>
     /// <param name="filter">Search text, page and page size</param>

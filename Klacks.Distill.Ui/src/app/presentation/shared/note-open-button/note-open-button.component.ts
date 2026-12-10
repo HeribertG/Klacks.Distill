@@ -24,6 +24,8 @@
  * focusControl() moves the keyboard focus to the primary control (the key Enter on a note card uses it) and says whether it could;
  * it never clicks. The next Enter is then the browser's own activation of the focused link or button, a trusted click, so the
  * browser extension of the vault can hold back a vault link and sign in. A disabled control (a request is running) takes no focus.
+ * Opening the mail (its direct link, also the fallback link, or the Outlook button) tells the NoteRecheckService that the note was
+ * opened, so its mail is checked when the owner comes back; the gear of the setup and the service link do not.
  * @param note - The note the command belongs to
  * @param instanceHost - The instance host of the note's account, needed to check the link of a Mastodon note; null when it is not known
  * @param compact - True for a small icon in a dense row, false for the round primary button of a card
@@ -53,6 +55,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteOpenLinkResult } from '../../../application/notes/note-open-link-result.type';
 import { NoteOpenLinkService } from '../../../application/notes/note-open-link.service';
+import { NoteRecheckService } from '../../../application/notes/note-recheck.service';
 import { VAULT_CHAT_SERVICE_KEYS } from '../../../domain/constants/vault.constants';
 import { directOpenLink, noteOpenAction } from '../../../domain/helpers/note-open-link.helper';
 import { serviceEntryLink } from '../../../domain/helpers/service-entry-link.helper';
@@ -92,6 +95,7 @@ const ENVELOPE_SELECTOR = '.open-mail-link';
 })
 export class NoteOpenButtonComponent {
   private readonly links = inject(NoteOpenLinkService);
+  private readonly recheck = inject(NoteRecheckService);
   private readonly openTab = inject(OPEN_TAB);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -148,8 +152,13 @@ export class NoteOpenButtonComponent {
     return control.ownerDocument.activeElement === control;
   }
 
+  protected mailOpened(): void {
+    this.recheck.noteOpened(this.note());
+  }
+
   protected openOnRequest(): void {
     if (this.pending()) return;
+    this.mailOpened();
     this.waitingTab = this.openTab();
     if (this.waitingTab !== null) this.waitingTab.opener = null;
     this.pending.set(true);

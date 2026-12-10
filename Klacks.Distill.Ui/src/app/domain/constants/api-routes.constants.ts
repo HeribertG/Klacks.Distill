@@ -117,6 +117,7 @@ export const sourceAccountUrl = (id: string): string => `${ApiRoutes.SOURCE_ACCO
 export const noteDoneUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/done`;
 export const noteKeptOpenUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/kept-open`;
 export const noteOpenLinkUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/open-link`;
+export const noteRecheckUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/recheck`;
 export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
 export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;
 export const sourceAccountConnectionUrl = (id: string): string => `${sourceAccountUrl(id)}/connection`;
@@ -125,6 +126,7 @@ export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceA
 export const sourceAccountDisplayNameUrl = (id: string): string => `${sourceAccountUrl(id)}/display-name`;
 export const sourceAccountIconUrl = (id: string): string => `${sourceAccountUrl(id)}/icon`;
 export const sourceAccountStepBackUrl = (id: string): string => `${sourceAccountUrl(id)}/step-back-when-read`;
+export const sourceAccountStepBackAnsweredUrl = (id: string): string => `${sourceAccountUrl(id)}/step-back-when-answered`;
 export const sourceAccountOpenLinksDeclinedUrl = (id: string): string => `${sourceAccountUrl(id)}/open-links-declined`;
 export const mastodonAccountTokenUrl = (id: string): string => `${ApiRoutes.MASTODON_ACCOUNTS}/${segment(id)}/token`;
 export const discourseRenewUrl = (accountId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/${segment(accountId)}/authorisations`;

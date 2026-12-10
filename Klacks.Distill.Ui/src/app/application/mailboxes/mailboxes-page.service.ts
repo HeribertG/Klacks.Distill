@@ -15,7 +15,7 @@
  * a new Slack key (renewMastodonToken: a new Mastodon key; both only passed through into the request body) and changeProcessingMode the mode and the switches of a
  * chat account, changeAppearance the name and the icon of any account (the name first, then the icon, each only when
  * it is given; it reads the list again after any refusal but a 401, because the name may already be stored), and
- * changeStepBackWhenRead whether the notes of an account step back once read, changeOpenLinksDeclined the "do not ask again"
+ * changeStepBackWhenRead whether the notes of an account step back once read (changeStepBackWhenAnswered: once answered), changeOpenLinksDeclined the "do not ask again"
  * for the open links in Outlook of a Microsoft mailbox; each counts
  * as the one action of the account, read the list again after success, after a 404 (which also
  * puts the gone message on the page) and after a 409, and give no text for a 401. testAfterKeyRenewal is the test the page
@@ -270,15 +270,11 @@ export class MailboxesPageService {
   }
 
   changeStepBackWhenRead(id: string, enabled: boolean): Observable<StepBackChange> {
-    return defer(() => {
-      if (!this.begin(id, 'saving-step-back')) return EMPTY;
-      return this.api.setStepBackWhenRead(id, { enabled }).pipe(
-        tap(() => this.list.load()),
-        map((): StepBackChange => ({ stored: true, errorKey: null })),
-        catchError((error: unknown) => of(this.stepBackRefused(error))),
-        finalize(() => this.end(id)),
-      );
-    });
+    return this.changeStepBack(id, () => this.api.setStepBackWhenRead(id, { enabled }));
+  }
+
+  changeStepBackWhenAnswered(id: string, enabled: boolean): Observable<StepBackChange> {
+    return this.changeStepBack(id, () => this.api.setStepBackWhenAnswered(id, { enabled }));
   }
 
   changeOpenLinksDeclined(id: string, declined: boolean): Observable<OpenLinksDeclinedChange> {
@@ -401,6 +397,18 @@ export class MailboxesPageService {
     this.list.load();
     if (status === HttpStatus.NOT_FOUND) this.actionErrorKeyState.set(MAILBOX_GONE_KEY);
     return { stored: false, errorKey: errorKeyFor(status, ACCOUNT_APPEARANCE_ERROR_KEYS) };
+  }
+
+  private changeStepBack(id: string, send: () => Observable<void>): Observable<StepBackChange> {
+    return defer(() => {
+      if (!this.begin(id, 'saving-step-back')) return EMPTY;
+      return send().pipe(
+        tap(() => this.list.load()),
+        map((): StepBackChange => ({ stored: true, errorKey: null })),
+        catchError((error: unknown) => of(this.stepBackRefused(error))),
+        finalize(() => this.end(id)),
+      );
+    });
   }
 
   private stepBackRefused(error: unknown): StepBackChange {

@@ -3,7 +3,7 @@
 /**
  * HTTP client of the source accounts (mailboxes and chat accounts): list, create a password mailbox, connection test, the release
  * of one more try after the sign-in halt,
- * delete, password change, the change of the connection settings of a password mailbox (tested before they are stored), the processing mode of a chat account, the name, the icon and the step-back switch of any account, the "do not ask again" for the open links of a Microsoft mailbox and the server
+ * delete, password change, the change of the connection settings of a password mailbox (tested before they are stored), the processing mode of a chat account, the name, the icon and the two step-back switches (read, answered) of any account, the "do not ask again" for the open links of a Microsoft mailbox and the server
  * proposal for a mail address. Secrets are
  * only sent, never received. remove reads the header X-Distill-Remote-Logout of a removed Telegram account (none, done or failed).
  */
@@ -18,6 +18,7 @@ import {
   sourceAccountIconUrl,
   sourceAccountPasswordUrl,
   sourceAccountProcessingModeUrl,
+  sourceAccountStepBackAnsweredUrl,
   sourceAccountStepBackUrl,
   sourceAccountOpenLinksDeclinedUrl,
   sourceAccountTestUrl,
@@ -92,6 +93,10 @@ export class DataSourceAccountsService {
 
   setStepBackWhenRead(id: string, body: UpdateStepBackRequest): Observable<void> {
     return this.http.put<void>(sourceAccountStepBackUrl(id), body);
+  }
+
+  setStepBackWhenAnswered(id: string, body: UpdateStepBackRequest): Observable<void> {
+    return this.http.put<void>(sourceAccountStepBackAnsweredUrl(id), body);
   }
 
   setOpenLinksDeclined(id: string, body: UpdateOpenLinksDeclinedRequest): Observable<void> {

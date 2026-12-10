@@ -41,14 +41,14 @@ internal sealed class MailReadStatePipelineRig
 
     internal MovableClock Clock { get; } = new(Start);
 
-    internal async Task AddAccountAsync(bool stepBackWhenRead = true)
+    internal async Task AddAccountAsync(bool stepBackWhenRead = true, bool stepBackWhenAnswered = true)
     {
         await using var context = TestDatabase.CreateContext();
         context.SourceAccounts.Add(new SourceAccount
         {
             Id = AccountId, DisplayName = "Mail", Host = "imap.read-state.example", Port = 993, UseSsl = true, UserName = "user",
             ProtectedSecret = _protector.Protect(MailboxPassword), Folder = "INBOX", IsEnabled = true, CreatedUtc = Start,
-            StepBackWhenRead = stepBackWhenRead,
+            StepBackWhenRead = stepBackWhenRead, StepBackWhenAnswered = stepBackWhenAnswered,
         });
         await context.SaveChangesAsync();
     }

@@ -26,5 +26,6 @@ export interface SourceAccountSummary {
   readonly iconKey?: string | null;
   readonly mailOpenLinkState?: MailOpenLinkState;
   readonly stepBackWhenRead?: boolean;
+  readonly stepBackWhenAnswered?: boolean;
   readonly mailOpenLinksDeclined?: boolean;
 }

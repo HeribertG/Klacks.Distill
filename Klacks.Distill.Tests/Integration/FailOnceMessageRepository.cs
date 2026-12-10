@@ -84,6 +84,9 @@ internal sealed class FailOnceMessageRepository(
         NoteListFilter filter, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null) =>
         inner.ListNotesAsync(filter, cancellationToken, hideExpiredAtUtc);
 
+    public Task<NoteListItem?> FindNoteAsync(Guid messageRefId, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null) =>
+        inner.FindNoteAsync(messageRefId, cancellationToken, hideExpiredAtUtc);
+
     public Task<List<MessageRef>> ListPendingChatAsync(
         Guid accountId, IReadOnlyCollection<string> excludedExternalIds, DateTime floorUtc, int take, CancellationToken cancellationToken) =>
         inner.ListPendingChatAsync(accountId, excludedExternalIds, floorUtc, take, cancellationToken);

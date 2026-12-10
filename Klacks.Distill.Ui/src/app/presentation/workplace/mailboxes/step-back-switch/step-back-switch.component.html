@@ -11,12 +11,12 @@
       [attr.aria-describedby]="describedBy()"
       (change)="change(toggle)"
     />
-    <label class="form-check-label" [for]="switchId()">{{ 'mailboxes.step-back.label' | translate }}</label>
+    <label class="form-check-label" [for]="switchId()">{{ texts().labelKey | translate }}</label>
   </div>
   <app-explanation
     [explanationId]="hintId()"
-    [title]="'mailboxes.step-back.hint-title' | translate"
-    [text]="'mailboxes.step-back.hint' | translate"
+    [title]="texts().hintTitleKey | translate"
+    [text]="texts().hintKey | translate"
   />
   @if (errorKey(); as key) {
     <small class="error" role="alert" [id]="errorId()">{{ key | translate }}</small>

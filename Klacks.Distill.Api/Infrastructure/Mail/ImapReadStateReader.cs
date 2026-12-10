@@ -50,6 +50,11 @@ internal static class ImapReadStateReader
         }
 
         return new ImapReadStateResult(
-            ImapReadStateMapper.Checked(checkUids, answers), ImapReadStateMapper.Captured(newUids, answers), false, null);
+            ImapReadStateMapper.Checked(checkUids, answers),
+            ImapReadStateMapper.Captured(newUids, answers),
+            ImapReadStateMapper.Answered(checkUids, answers),
+            ImapReadStateMapper.Answered(newUids, answers),
+            false,
+            null);
     }
 }

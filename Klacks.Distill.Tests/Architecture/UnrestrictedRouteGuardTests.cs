@@ -55,6 +55,7 @@ public sealed class UnrestrictedRouteGuardTests
         ["PUT api/notes/{messageRefId:guid}/kept-open"] = NormalWork,
         ["DELETE api/notes/{messageRefId:guid}/kept-open"] = NormalWork,
         ["POST api/notes/{messageRefId:guid}/open-link"] = NormalWork,
+        ["POST api/notes/{messageRefId:guid}/recheck"] = NormalWork,
         ["PUT api/source-accounts/{id:guid}/display-name"] = NormalWork,
         ["PUT api/source-accounts/{id:guid}/icon"] = NormalWork,
         ["POST api/source-accounts/{id:guid}/test"] = NormalWork,

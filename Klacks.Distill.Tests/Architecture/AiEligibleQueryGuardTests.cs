@@ -13,7 +13,7 @@ namespace Klacks.Distill.Tests.Architecture;
 /// a navigation property of another entity, so a second test forbids such a property in the domain models (none exists today). Not
 /// caught either: raw SQL against <c>message_ref</c>, which the code does not use outside tests and migrations. Because the allow-list
 /// names the reusable note join <c>NoteRowQuery.All</c>, a second scan pins who may call <c>NoteRowQuery</c> at all (outside the
-/// class itself): the note list, its counts and the bulk done, each with its reason; comments and XML documentation are ignored. A
+/// class itself): the note list, its counts, the bulk done and the one note answered by the check on return, each with its reason; comments and XML documentation are ignored. A
 /// <c>using static</c> or alias import of <c>NoteRowQuery</c> is refused outside the class itself, because the calls through it carry
 /// no class name the scan could see.
 /// </summary>
@@ -59,6 +59,9 @@ public partial class AiEligibleQueryGuardTests
         ["MailReadStateRepository.ListCheckCandidatesAsync"] =
             "external ids, stored read states and Message-IDs of one account's mail notes for the read-state and trash check in the mailbox; never a selection for a model",
         ["MailReadStateRepository.SaveReadStateAsync"] = "writes the read state of notes by external id; not a selection",
+        ["MailReadStateRepository.SaveAnsweredAsync"] = "writes the answered flag of notes by external id; not a selection",
+        ["MailReadStateRepository.FindRecheckTargetAsync"] =
+            "account, external id, read state and Message-ID of one mail note for the check on the owner's return; never a selection for a model",
         ["MailReadStateRepository.ForgetOtherUidValidityAsync"] =
             "sets the read state of notes under an old UID validity to unknown; not a selection",
     };
@@ -67,6 +70,8 @@ public partial class AiEligibleQueryGuardTests
     {
         ["MessageRepository.ListNotesAsync"] = "one page of a state tab of the note list for the UI: display only",
         ["NoteStateRepository.CountByStateAsync"] = "the tab counts of the note list for the UI: numbers only",
+        ["MessageRepository.FindNoteAsync"] =
+            "one note as the UI list shows it, answered by the check on the owner's return: display only",
         ["NoteStateRepository.MarkShownDoneAsync"] =
             "the owner's bulk done on the notes he was shown: counts them and writes done_utc only, nothing is read for a model",
     };

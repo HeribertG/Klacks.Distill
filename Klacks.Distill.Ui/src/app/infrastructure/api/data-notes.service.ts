@@ -7,6 +7,7 @@
  * - the owner's two facts per note (PUT/DELETE …/done and …/kept-open), which answer 204 without a state; "reopen" with undo
  *   (the undo of a "done" just set) sends ?undo=true, which only clears "done", instead of the explicit reopen;
  * - the open-link route (POST /api/notes/{id}/open-link, no body), which answers the address of a mail on request;
+ * - the check on return (POST /api/notes/{id}/recheck, no body), which asks the mailbox about one mail and answers the note;
  * - "mark all shown done" (POST /api/notes/done) with the tab, the count, the list time and the tab's digest of one counts
  *   answer, each sent unchanged.
  *
@@ -21,7 +22,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiRoutes, noteDoneUrl, noteKeptOpenUrl, noteOpenLinkUrl } from '../../domain/constants/api-routes.constants';
+import { ApiRoutes, noteDoneUrl, noteKeptOpenUrl, noteOpenLinkUrl, noteRecheckUrl } from '../../domain/constants/api-routes.constants';
 import { noteStateQuery } from '../../domain/helpers/note-filter-query.helper';
 import { normalizeSearchText } from '../../domain/helpers/search-text.helper';
 import { BulkDoneTarget } from '../../domain/models/notes/bulk-done-target.interface';
@@ -65,6 +66,10 @@ export class DataNotesService {
 
   resolveOpenLink(messageRefId: string): Observable<MailOpenLinkResolved> {
     return this.http.post<MailOpenLinkResolved>(noteOpenLinkUrl(messageRefId), null);
+  }
+
+  recheck(messageRefId: string): Observable<NoteListItem> {
+    return this.http.post<NoteListItem>(noteRecheckUrl(messageRefId), null);
   }
 
   markShownDone(filter: NoteListFilter, target: BulkDoneTarget): Observable<MarkShownDoneAnswer> {

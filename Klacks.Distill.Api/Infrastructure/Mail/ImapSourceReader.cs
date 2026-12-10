@@ -1,9 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Domain.Models;
 using MailKit;
 using MailKit.Search;
+using MailKit.Security;
 using MimeKit;
 
 namespace Klacks.Distill.Api.Infrastructure.Mail;
@@ -17,7 +19,10 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// check (<see cref="ImapReadStateReader"/>); that fetch changes nothing either, and its failure is logged by account id and
 /// exception type and never fails the read. A checked stored note that just left the folder is then looked up in the trash folder by
 /// its Message-ID (<see cref="ImapTrashLookup"/>, at most <see cref="ImapDefaults.MaxTrashLookupsPerPass"/> per pass), to tell a
-/// deleted mail from a moved one; that lookup changes nothing either and never fails the read.
+/// deleted mail from a moved one; that lookup changes nothing either and never fails the read. <see cref="CheckReadStatesAsync"/> runs
+/// the same flags fetch and trash lookup for stored notes only, without searching or reading any message (a recheck on the owner's
+/// return); there a refused password login is reported as <see cref="MailboxLoginRejectedException"/> as well, so the recheck can
+/// hold the account instead of trying again.
 /// </summary>
 /// <param name="timeProvider">Clock for the first-run window</param>
 /// <param name="logger">Logs an unreadable message by account id, UID and exception type, never by content</param>
@@ -61,14 +66,43 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
         }
 
         var states = await ReadStatesAsync(account, session, readState, uidValidity, collected.Messages, cancellationToken);
-        var messages = states is null ? collected.Messages : ImapReadStateMapper.ApplyCaptured(collected.Messages, states.Captured);
+        var messages = states is null
+            ? collected.Messages
+            : ImapReadStateMapper.ApplyCaptured(collected.Messages, states.Captured, states.CapturedAnswered);
 
         if (states?.ConnectionLost != true)
         {
             await session.DisconnectAsync(cancellationToken);
         }
 
-        return new SourceFetchResult(uidValidity, messages, collected.UnreadableUid, folderTopUid, states?.Checked);
+        return new SourceFetchResult(uidValidity, messages, collected.UnreadableUid, folderTopUid, states?.Checked, states?.CheckedAnswered);
+    }
+
+    public async Task<SourceFetchResult> CheckReadStatesAsync(
+        SourceAccount account, MailboxCredential credential, MailReadStateRequest readState, CancellationToken cancellationToken)
+    {
+        using var session = await OpenForRecheckAsync(account, credential, cancellationToken);
+        var uidValidity = (long)session.Folder.UidValidity;
+        var states = await ReadStatesAsync(account, session, readState, uidValidity, [], cancellationToken);
+        if (states?.ConnectionLost != true)
+        {
+            await session.DisconnectAsync(cancellationToken);
+        }
+
+        return new SourceFetchResult(uidValidity, [], null, null, states?.Checked, states?.CheckedAnswered);
+    }
+
+    private static async Task<ImapFolderSession> OpenForRecheckAsync(
+        SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ImapFolderConnector.OpenReadOnlyAsync(account, credential, cancellationToken);
+        }
+        catch (AuthenticationException) when (!credential.IsAccessToken)
+        {
+            throw new MailboxLoginRejectedException();
+        }
     }
 
     private async Task<ImapReadStateResult?> ReadStatesAsync(
@@ -91,7 +125,7 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
             messages.Select(message => message.Uid).ToList(),
             async (ids, token) => (await folder.FetchAsync(
                     ids.Select(id => new UniqueId((uint)id)).ToList(), ImapReadStateReader.FlagsOnly, token))
-                .Select(summary => new ImapFlagAnswer(summary.UniqueId.Id, summary.Flags))
+                .Select(ImapFlagAnswer.Of)
                 .ToList(),
             cancellationToken);
         if (states.ErrorType is { } flagsError)

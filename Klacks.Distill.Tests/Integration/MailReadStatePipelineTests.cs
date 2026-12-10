@@ -149,12 +149,90 @@ public class MailReadStatePipelineTests
     }
 
     [Test]
-    public async Task With_the_switch_off_no_read_state_is_asked_and_the_note_stays_unknown()
+    public async Task With_both_switches_off_no_read_state_is_asked_and_the_note_stays_unknown()
     {
-        await FirstPassAsync(SourceReadState.Read, 10, stepBackWhenRead: false);
+        _rig.Reader.AnsweredUids.Add(10);
+        await FirstPassAsync(SourceReadState.Read, 10, stepBackWhenRead: false, stepBackWhenAnswered: false);
 
         _rig.Reader.ReceivedReadStateRequests.ShouldBe([null]);
-        (await NoteAsync(10)).SourceReadState.ShouldBe(SourceReadState.Unknown);
+        var note = await NoteAsync(10);
+        note.SourceReadState.ShouldBe(SourceReadState.Unknown);
+        note.SourceAnswered.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task With_only_the_answered_switch_on_the_mailbox_is_still_asked_and_an_answered_mail_steps_back()
+    {
+        await FirstPassAsync(SourceReadState.Unread, 10, stepBackWhenRead: false, stepBackWhenAnswered: true);
+
+        _rig.Reader.ReadStates[10] = SourceReadState.Read;
+        _rig.Reader.AnsweredUids.Add(10);
+        await SecondPassAsync();
+
+        _rig.Reader.ReceivedReadStateRequests[1]!.CheckUids.ShouldBe([10L]);
+        (await NoteAsync(10)).SourceAnswered.ShouldBeTrue();
+        (await VerdictAsync(10)).ShouldBe(new NoteStateVerdict(NoteState.SteppedBack, NoteStateReason.AnsweredInSource));
+    }
+
+    [Test]
+    public async Task An_answered_mail_steps_back_as_answered_even_with_an_expected_action_and_a_later_move_keeps_it_answered()
+    {
+        _rig.Distiller.NoteFactory = _ => new DistilledNote("Topic", "Gist", "Reply to Anna", Deadline, 3, "Reason", "en", NoteKind.Request);
+        await FirstPassAsync(SourceReadState.Unread, 10);
+
+        _rig.Reader.ReadStates[10] = SourceReadState.Read;
+        _rig.Reader.AnsweredUids.Add(10);
+        await SecondPassAsync();
+        var answered = await NoteAsync(10);
+
+        _rig.Reader.ReadStates.Remove(10);
+        _rig.Clock.UtcNow = Later.AddHours(1);
+        await _rig.RunAsync();
+        var moved = await NoteAsync(10);
+
+        answered.SourceAnswered.ShouldBeTrue();
+        answered.SourceCheckedUtc.ShouldBe(Later);
+        moved.SourceReadState.ShouldBe(SourceReadState.Gone);
+        moved.SourceAnswered.ShouldBeTrue();
+        (await VerdictAsync(10)).ShouldBe(new NoteStateVerdict(NoteState.SteppedBack, NoteStateReason.AnsweredInSource));
+    }
+
+    [Test]
+    public async Task A_mail_already_answered_when_it_is_first_read_starts_answered()
+    {
+        _rig.Reader.AnsweredUids.Add(10);
+
+        await FirstPassAsync(SourceReadState.Read, 10);
+
+        (await NoteAsync(10)).SourceAnswered.ShouldBeTrue();
+        (await VerdictAsync(10)).ShouldBe(new NoteStateVerdict(NoteState.SteppedBack, NoteStateReason.AnsweredInSource));
+    }
+
+    [Test]
+    public async Task With_the_answered_switch_off_an_answered_mail_with_a_task_stays_open_and_says_so()
+    {
+        _rig.Distiller.NoteFactory = _ => new DistilledNote("Topic", "Gist", "Reply to Anna", null, 3, "Reason", "en", NoteKind.Request);
+        await FirstPassAsync(SourceReadState.Unread, 10, stepBackWhenRead: true, stepBackWhenAnswered: false);
+
+        _rig.Reader.ReadStates[10] = SourceReadState.Read;
+        _rig.Reader.AnsweredUids.Add(10);
+        await SecondPassAsync();
+
+        (await NoteAsync(10)).SourceAnswered.ShouldBeTrue();
+        (await VerdictAsync(10)).ShouldBe(new NoteStateVerdict(NoteState.Open, NoteStateReason.AnsweredTaskOpen));
+    }
+
+    [Test]
+    public async Task A_mail_no_longer_answered_brings_its_note_back()
+    {
+        _rig.Reader.AnsweredUids.Add(10);
+        await FirstPassAsync(SourceReadState.Unread, 10, stepBackWhenRead: false, stepBackWhenAnswered: true);
+
+        _rig.Reader.AnsweredUids.Clear();
+        await SecondPassAsync();
+
+        (await NoteAsync(10)).SourceAnswered.ShouldBeFalse();
+        (await VerdictAsync(10)).ShouldBe(new NoteStateVerdict(NoteState.Open, null));
     }
 
     [Test]
@@ -218,9 +296,10 @@ public class MailReadStatePipelineTests
         _rig.Reader.ReceivedReadStateRequests[1]!.CheckUids.ShouldBe([11L]);
     }
 
-    private async Task FirstPassAsync(SourceReadState atCapture, long uid, long? secondUid = null, bool stepBackWhenRead = true)
+    private async Task FirstPassAsync(
+        SourceReadState atCapture, long uid, long? secondUid = null, bool stepBackWhenRead = true, bool stepBackWhenAnswered = true)
     {
-        await _rig.AddAccountAsync(stepBackWhenRead);
+        await _rig.AddAccountAsync(stepBackWhenRead, stepBackWhenAnswered);
         var uids = secondUid is { } second ? new[] { uid, second } : [uid];
         foreach (var each in uids)
         {
@@ -231,8 +310,8 @@ public class MailReadStatePipelineTests
         (await _rig.RunAsync()).Distilled.ShouldBe(uids.Length);
     }
 
-    private Task FirstPassAsync(SourceReadState atCapture, long uid, bool stepBackWhenRead) =>
-        FirstPassAsync(atCapture, uid, null, stepBackWhenRead);
+    private Task FirstPassAsync(SourceReadState atCapture, long uid, bool stepBackWhenRead, bool stepBackWhenAnswered = true) =>
+        FirstPassAsync(atCapture, uid, null, stepBackWhenRead, stepBackWhenAnswered);
 
     private async Task<PipelineRunResult> SecondPassAsync()
     {
@@ -265,8 +344,10 @@ public class MailReadStatePipelineTests
     {
         var note = await NoteAsync(uid);
         await using var context = TestDatabase.CreateContext();
-        var stepBack = await context.SourceAccounts.Where(account => account.Id == Account).Select(account => account.StepBackWhenRead).SingleAsync();
+        var switches = await context.SourceAccounts.Where(account => account.Id == Account)
+            .Select(account => new { account.StepBackWhenRead, account.StepBackWhenAnswered }).SingleAsync();
         return NoteStateRule.Evaluate(new NoteStateFacts(
-            note.DoneUtc, note.KeptOpenUtc, note.SourceReadState, stepBack, note.ExpectedAction, note.Deadline));
+            note.DoneUtc, note.KeptOpenUtc, note.SourceReadState, switches.StepBackWhenRead, note.ExpectedAction, note.Deadline,
+            note.SourceAnswered, switches.StepBackWhenAnswered));
     }
 }

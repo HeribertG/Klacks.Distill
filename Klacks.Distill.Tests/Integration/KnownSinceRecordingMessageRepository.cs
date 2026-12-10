@@ -42,6 +42,9 @@ internal sealed class KnownSinceRecordingMessageRepository(IMessageRepository in
         NoteListFilter filter, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null) =>
         inner.ListNotesAsync(filter, cancellationToken, hideExpiredAtUtc);
 
+    public Task<NoteListItem?> FindNoteAsync(Guid messageRefId, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null) =>
+        inner.FindNoteAsync(messageRefId, cancellationToken, hideExpiredAtUtc);
+
     public Task<PagedList<FailedMessageItem>> ListFailedAsync(FailedListFilter filter, CancellationToken cancellationToken) =>
         inner.ListFailedAsync(filter, cancellationToken);
 

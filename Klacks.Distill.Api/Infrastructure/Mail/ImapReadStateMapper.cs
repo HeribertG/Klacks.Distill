@@ -10,8 +10,10 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// Turns the answer of one completed flags-only fetch into read states. <c>\Seen</c> is read, its absence unread; a message flagged
 /// <c>\Deleted</c> is gone (it waits for its removal); a UID answered without flags gives no state. A UID of a stored note that the
 /// completed answer does not contain is gone: the message left the folder. A new UID the answer misses gives no state, never gone.
-/// Read and gone are always two different states. <see cref="ApplyCaptured"/> puts the captured states on the messages read in the
-/// pass; a message without one keeps unknown.
+/// Read and gone are always two different states. <see cref="Answered"/> says per UID answered with flags whether the system flag
+/// <c>\Answered</c> is set (RFC 9051 §2.3.2); a keyword such as <c>$Forwarded</c> is no system flag and never counts as answered. A UID
+/// missing from the answer or answered without flags has no entry. <see cref="ApplyCaptured"/> puts the captured states and the
+/// answered flag on the messages read in the pass; a message without a state keeps unknown.
 /// </summary>
 internal static class ImapReadStateMapper
 {
@@ -53,12 +55,33 @@ internal static class ImapReadStateMapper
         return states;
     }
 
+    /// <param name="uids">The UIDs asked for</param>
+    /// <param name="answers">Every line of the completed answer</param>
+    internal static IReadOnlyDictionary<long, bool> Answered(IReadOnlyList<long> uids, IReadOnlyList<ImapFlagAnswer> answers)
+    {
+        var flagsByUid = FlagsByUid(answers);
+        var answered = new Dictionary<long, bool>();
+        foreach (var uid in uids.Distinct())
+        {
+            if (flagsByUid.TryGetValue(uid, out var flags) && flags is { } known)
+            {
+                answered[uid] = known.HasFlag(MessageFlags.Answered);
+            }
+        }
+
+        return answered;
+    }
+
     /// <param name="messages">The messages read in this pass</param>
     /// <param name="captured">Read state per UID of those messages</param>
+    /// <param name="capturedAnswered">Whether each of those messages carries <c>\Answered</c></param>
     internal static IReadOnlyList<SourceMessage> ApplyCaptured(
-        IReadOnlyList<SourceMessage> messages, IReadOnlyDictionary<long, SourceReadState> captured) =>
+        IReadOnlyList<SourceMessage> messages,
+        IReadOnlyDictionary<long, SourceReadState> captured,
+        IReadOnlyDictionary<long, bool> capturedAnswered) =>
         messages
             .Select(message => captured.TryGetValue(message.Uid, out var state) ? message with { ReadStateAtCapture = state } : message)
+            .Select(message => capturedAnswered.TryGetValue(message.Uid, out var answered) ? message with { AnsweredAtCapture = answered } : message)
             .ToList();
 
     private static Dictionary<long, MessageFlags?> FlagsByUid(IReadOnlyList<ImapFlagAnswer> answers) =>

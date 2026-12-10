@@ -61,7 +61,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <see cref="PipelineDefaults.FailedUsageWritesBeforeModelGateCloses"/> refusals in a row the model gate closes
 /// (<see cref="PipelineCounters.ProviderDown"/> with <see cref="ModelGateCauses.UsageNotRecordable"/>) until a usage write succeeds.
 /// A new note takes the read state the reader found when it read the message
-/// (<see cref="SourceMessage.ReadStateAtCapture"/>), with the note's creation time as read time (read or gone) and check time; a note
+/// (<see cref="SourceMessage.ReadStateAtCapture"/>), with the note's creation time as read time (read or gone) and check time, and
+/// whether it was answered then (<see cref="SourceMessage.AnsweredAtCapture"/>); a note
 /// without a message at hand, of a chat or of a linked device starts unknown.
 /// </summary>
 /// <param name="accounts">Reads a chat account's mode, preview switch and enabled flag again before each message</param>
@@ -788,6 +789,7 @@ internal sealed class MessageProcessor(
             created.SourceCheckedUtc = created.CreatedUtc;
         }
 
+        created.SourceAnswered = message?.AnsweredAtCapture ?? false;
         return created;
     }
 }

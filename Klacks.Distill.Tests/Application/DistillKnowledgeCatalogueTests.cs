@@ -1017,6 +1017,29 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_answered_nugget_says_answered_counts_as_done_names_both_switches_and_the_check_on_return_as_the_german_ui_has_them()
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var text = _knowledge.Read(DistillKnowledgeTopic.MailAnsweredAndRecheck);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.MailAnsweredAndRecheck).ShouldBe("mail_answered_and_recheck");
+        german.RootElement.GetProperty("mailboxes.step-back-answered.label").GetString().ShouldBe("Beantwortete Notizen automatisch erledigen");
+        german.RootElement.GetProperty("notes.state.reason.answered").GetString().ShouldBe("Beantwortet");
+        german.RootElement.GetProperty("notes.state.reason.answered-task-open").GetString().ShouldBe("Beantwortet, Aufgabe offen");
+        text.ShouldContain("Answered counts as done");
+        text.ShouldContain("A forwarded mail is not answered");
+        text.ShouldContain("Mark answered notes done automatically");
+        text.ShouldContain("also when it has an expected action or a deadline");
+        text.ShouldContain("\"Answered, task open\"");
+        text.ShouldContain("only while both switches are off");
+        text.ShouldContain("comes back to the Distill tab");
+        text.ShouldContain("Only notes opened in this tab are checked");
+        text.ShouldContain("nothing changes and nothing is shown");
+        text.ShouldContain("could not be checked yet");
+        _knowledge.Read(DistillKnowledgeTopic.NotesAndStates).ShouldContain("mail_answered_and_recheck");
+    }
+
+    [Test]
     public void The_notes_nugget_says_the_filters_stay_across_pages_but_not_across_a_reload()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.NotesAndStates);

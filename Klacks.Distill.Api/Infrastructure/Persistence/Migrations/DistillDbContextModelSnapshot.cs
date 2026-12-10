@@ -838,6 +838,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("reason");
 
+                    b.Property<bool>("SourceAnswered")
+                        .HasColumnType("boolean")
+                        .HasColumnName("source_answered");
+
                     b.Property<DateTime?>("SourceCheckedUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("source_checked_utc");
@@ -1707,6 +1711,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("slack_workspace_url");
+
+                    b.Property<bool>("StepBackWhenAnswered")
+                        .HasColumnType("boolean")
+                        .HasColumnName("step_back_when_answered");
 
                     b.Property<bool>("StepBackWhenRead")
                         .HasColumnType("boolean")

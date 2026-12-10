@@ -33,9 +33,10 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// over the name limit, malformed). The icon is set or cleared with PUT …/icon: 204, 404, 400 (an unknown key, or a body without the
 /// <c>iconKey</c> property; an explicit null clears the icon). Whether read notes step back is switched with PUT …/step-back-when-read:
 /// 204, 404, 400 (a body without <c>enabled</c>, with null or another type); a session restricted to the recovery way gets 403.
+/// Whether answered notes step back is switched the same way with PUT …/step-back-when-answered (same answers).
 /// The owner's "do not ask again" for the open links in Outlook of a Microsoft mailbox is set with PUT …/open-links-declined: 204,
 /// 404, 409 (not a Microsoft mailbox), 400 (a body without <c>declined</c>, with null or another type); a recovery session gets 403.
-/// A body of these five settings routes over <see cref="SourceAccountRequestLimits.SettingsBodyBytes"/> is refused with 413 before
+/// A body of these six settings routes over <see cref="SourceAccountRequestLimits.SettingsBodyBytes"/> is refused with 413 before
 /// it is read.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
@@ -154,6 +155,21 @@ public sealed class SourceAccountsController(IMediator mediator, ISetupPlaybookR
         {
             SetStepBackWhenReadResult.Changed => NoContent(),
             SetStepBackWhenReadResult.UnknownAccount => NotFound(),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
+        };
+    }
+
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
+    [HttpPut("{id:guid}/step-back-when-answered")]
+    [RequestSizeLimit(SourceAccountRequestLimits.SettingsBodyBytes)]
+    public async Task<IActionResult> SetStepBackWhenAnswered(
+        Guid id, [FromBody] StepBackWhenAnsweredInput input, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new SetStepBackWhenAnsweredCommand(id, input.Enabled!.Value), cancellationToken);
+        return result switch
+        {
+            SetStepBackWhenAnsweredResult.Changed => NoContent(),
+            SetStepBackWhenAnsweredResult.UnknownAccount => NotFound(),
             _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
         };
     }

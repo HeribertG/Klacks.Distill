@@ -24,6 +24,7 @@
     [attr.data-distill-vault-service]="directVaultKey()"
     [attr.title]="keys().title | translate"
     [attr.aria-label]="keys().label | translate: { topic: note().topic }"
+    (click)="mailOpened()"
   >
     @if (envelope()) {
       <fa-icon [icon]="envelopeIcon" aria-hidden="true" />

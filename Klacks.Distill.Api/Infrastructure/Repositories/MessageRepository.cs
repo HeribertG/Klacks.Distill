@@ -103,9 +103,25 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             ? rows.OrderByDescending(row => row.Message.ReceivedUtc).ThenBy(row => row.Message.Id)
             : rows.OrderByDescending(row => row.Note.Importance).ThenByDescending(row => row.Message.ReceivedUtc).ThenBy(row => row.Message.Id);
 
-        var page = await ordered
-            .Skip((filter.Page - ListPaging.FirstPage) * filter.PageSize)
-            .Take(filter.PageSize)
+        var page = await ProjectAsync(
+            ordered.Skip((filter.Page - ListPaging.FirstPage) * filter.PageSize).Take(filter.PageSize), cancellationToken);
+        return new PagedList<NoteListItem>(page, total, filter.Page, filter.PageSize);
+    }
+
+    public async Task<NoteListItem?> FindNoteAsync(Guid messageRefId, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null)
+    {
+        var rows = NoteRowQuery.All(context).Where(row => row.Message.Id == messageRefId);
+        if (hideExpiredAtUtc is { } atUtc)
+        {
+            rows = NoteRowQuery.NotExpiredAt(rows, atUtc);
+        }
+
+        return (await ProjectAsync(rows, cancellationToken)).SingleOrDefault();
+    }
+
+    private static async Task<List<NoteListItem>> ProjectAsync(IQueryable<NoteRow> rows, CancellationToken cancellationToken)
+    {
+        var page = await rows
             .Select(row => new
             {
                 Item = new NoteListItem(
@@ -118,12 +134,11 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
                     row.Message.ServiceKey == null ? null : (ServiceAuthenticity?)row.Message.ServiceAuthenticity, row.Note.Notice),
                 Facts = new NoteStateFacts(
                     row.Note.DoneUtc, row.Note.KeptOpenUtc, row.Note.SourceReadState, row.Account.StepBackWhenRead,
-                    row.Note.ExpectedAction, row.Note.Deadline),
+                    row.Note.ExpectedAction, row.Note.Deadline, row.Note.SourceAnswered, row.Account.StepBackWhenAnswered),
             })
             .ToListAsync(cancellationToken);
 
-        var items = page.Select(row => WithState(row.Item, NoteStateRule.Evaluate(row.Facts))).ToList();
-        return new PagedList<NoteListItem>(items, total, filter.Page, filter.PageSize);
+        return page.Select(row => WithState(row.Item, NoteStateRule.Evaluate(row.Facts))).ToList();
     }
 
     private static NoteListItem WithState(NoteListItem item, NoteStateVerdict verdict) =>

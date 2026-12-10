@@ -481,6 +481,14 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         return updated > 0;
     }
 
+    public async Task<bool> SaveStepBackWhenAnsweredAsync(Guid accountId, bool enabled, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.StepBackWhenAnswered, enabled), cancellationToken);
+        return updated > 0;
+    }
+
     public async Task<bool> SaveOpenLinksDeclinedAsync(Guid accountId, bool declined, CancellationToken cancellationToken)
     {
         var updated = await context.SourceAccounts

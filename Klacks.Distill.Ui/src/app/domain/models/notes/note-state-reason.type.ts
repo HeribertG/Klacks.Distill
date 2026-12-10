@@ -7,4 +7,6 @@ export type NoteStateReason =
   | 'HeldByAction'
   | 'HeldByDeadline'
   | 'KeptOpenByYou'
-  | 'DeletedInSource';
+  | 'DeletedInSource'
+  | 'AnsweredInSource'
+  | 'AnsweredTaskOpen';

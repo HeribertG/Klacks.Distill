@@ -6,7 +6,6 @@ using Klacks.Distill.Api.Application.Queries;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Constants;
-using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Infrastructure.Mediator;
 using Microsoft.Extensions.Options;
 
@@ -34,16 +33,9 @@ public sealed class ListNotesQueryHandler(
         DateTime? hideExpiredAtUtc = options.Value.NotePurgeEnabled ? timeProvider.GetUtcNow().UtcDateTime : null;
         var page = await repository.ListNotesAsync(request.Filter, cancellationToken, hideExpiredAtUtc);
         var sources = await repository.ListLinkSourcesAsync(page.Items.Select(item => item.MessageRefId).ToList(), cancellationToken);
-        var items = page.Items.Select(item =>
-        {
-            var link = links.LinkFor(sources.GetValueOrDefault(item.MessageRefId));
-            var service = item.ServiceAuthenticity == ServiceAuthenticity.Verified ? KnownServices.ByKey(item.ServiceKey) : null;
-            return item with
-            {
-                OpenUrl = link?.Url, OpenLinkKind = link?.Kind, OpenVia = link?.Via,
-                ServiceName = service?.DisplayName, ServiceEntryUrl = service?.EntryUrl,
-            };
-        }).ToList();
+        var items = page.Items
+            .Select(item => NoteListItemLinks.Apply(item, sources.GetValueOrDefault(item.MessageRefId), links))
+            .ToList();
         return page with { Items = items };
     }
 }

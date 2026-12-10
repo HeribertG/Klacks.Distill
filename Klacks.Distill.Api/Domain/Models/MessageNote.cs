@@ -59,4 +59,6 @@ public class MessageNote
     public DateTime? SourceReadUtc { get; set; }
 
     public DateTime? SourceCheckedUtc { get; set; }
+
+    public bool SourceAnswered { get; set; }
 }

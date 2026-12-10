@@ -3,6 +3,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NoteRecheckService } from '../../../application/notes/note-recheck.service';
 import { NoteListItem } from '../../../domain/models/notes/note-list-item.interface';
 import { OpenedTab } from '../../../domain/models/notes/opened-tab.interface';
 import { noteOf } from '../../../testing/note.testing';
@@ -711,6 +712,44 @@ describe('NoteOpenButtonComponent', () => {
       await create(noteOf({}));
 
       expect(host.classList.contains('note-open-compact')).toBe(false);
+    });
+  });
+
+  describe('the check on return', () => {
+    const spyOnOpened = () => vi.spyOn(TestBed.inject(NoteRecheckService), 'noteOpened');
+
+    it('tells the recheck service that the note was opened when its direct mail link is clicked', async () => {
+      const note = noteOf({ openUrl: GMX, openLinkKind: 'Mailbox', openVia: 'Direct' });
+      await create(note);
+      const noteOpened = spyOnOpened();
+      const link = control() as HTMLAnchorElement;
+      link.addEventListener('click', (event) => event.preventDefault());
+
+      link.click();
+
+      expect(noteOpened).toHaveBeenCalledWith(note);
+    });
+
+    it('tells it when the Outlook button asks for the address', async () => {
+      const note = noteOf({ openLinkKind: 'Exact', openVia: 'OnRequest' });
+      await create(note);
+      const noteOpened = spyOnOpened();
+
+      await click();
+
+      expect(noteOpened).toHaveBeenCalledWith(note);
+      http.expectOne(ROUTE).flush({ linkKind: 'Exact', url: OUTLOOK });
+      await settle(fixture);
+    });
+
+    it('does not count a click that opens no mail, for a note that shows the setup gear', async () => {
+      await create(noteOf({ openLinkKind: 'Exact', openVia: 'SetUp' }));
+      const noteOpened = spyOnOpened();
+
+      host.click();
+
+      expect(host.querySelector('.open-set-up')).not.toBeNull();
+      expect(noteOpened).not.toHaveBeenCalled();
     });
   });
 });

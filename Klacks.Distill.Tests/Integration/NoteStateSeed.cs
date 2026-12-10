@@ -19,13 +19,14 @@ internal static class NoteStateSeed
     private const int Importance = 3;
     private const int ImapPort = 993;
 
-    internal static async Task<Guid> AccountAsync(bool stepBackWhenRead = true)
+    internal static async Task<Guid> AccountAsync(bool stepBackWhenRead = true, bool stepBackWhenAnswered = true)
     {
         var account = new SourceAccount
         {
             Id = Guid.NewGuid(), Kind = SourceKind.Imap, AuthKind = SourceAuthKind.Password, DisplayName = "Mailbox",
             Host = "imap.example.org", Port = ImapPort, UseSsl = true, UserName = "me", ProtectedSecret = "x", Folder = "INBOX",
             IsEnabled = true, CreatedUtc = Received, StepBackWhenRead = stepBackWhenRead,
+            StepBackWhenAnswered = stepBackWhenAnswered,
         };
         await using var context = TestDatabase.CreateContext();
         context.SourceAccounts.Add(account);
