@@ -415,7 +415,7 @@ describe('NotesComponent: note state', () => {
     const top = cards()[0].querySelector('.note-head .note-head-main') as HTMLElement;
     expect(top.lastElementChild?.tagName.toLowerCase()).toBe('app-note-state-actions');
     expect(action(cards()[0], 'done').getAttribute('aria-label')).toBe('Mark "a" as done');
-    expect(action(cards()[0], 'done').getAttribute('title')).toBe('Done (E key)');
+    expect(action(cards()[0], 'done').getAttribute('title')).toBe('Done (E or Del key)');
   });
 
   it('writes the chosen tab into the address, asks for that tab and shows reopen and the reason on a done note', async () => {

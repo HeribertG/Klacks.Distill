@@ -17,6 +17,7 @@ export const NOTE_NAVIGATION_KEYS: Readonly<Record<string, NoteNavigation>> = {
 export const NOTE_COMMAND_KEYS: Readonly<Record<string, NoteKeyCommand>> = {
   enter: 'open',
   e: 'done',
+  delete: 'done',
   r: 'reopen',
   p: 'pin',
 };
@@ -25,10 +26,11 @@ export const NOTE_OPEN_COMMAND = 'open' satisfies NoteKeyCommand;
 export const NOTE_SHORTCUTS_HELP_KEY = '?';
 export const NOTE_BACK_TO_CARD_KEY = 'Escape';
 export const NOTE_ACTIVATION_KEY = 'Enter';
-export const NOTE_CARD_KEY_SHORTCUTS = 'Enter E R P';
+export const NOTE_SHIFT_FREE_COMMAND_KEY = 'delete';
+export const NOTE_CARD_KEY_SHORTCUTS = 'Enter E Delete R P';
 
 export const NOTE_ACTION_SHORTCUT_KEYS: Readonly<Record<NoteAction, string>> = {
-  done: 'E',
+  done: 'E Delete',
   reopen: 'R',
   'keep-open': 'P',
   release: 'P',

@@ -10,8 +10,9 @@ Keys on the chosen card:
 - Enter twice: the first Enter moves the focus to the open icon of the note (the link of the message, the mail in Outlook, or the setup of Outlook), which then shows its focus frame; the second Enter opens the note like a click on that icon. This way a link of the channel vault also signs in: the browser extension of the vault only reacts to a real click, and the second Enter is one. Holding Enter down never opens a note. A card without an open icon ignores Enter.
 - Esc on the open icon or another button of a card: back to the card. From the icon, the arrow keys go on to the other cards as usual.
 - E: marks the note done ("Erledigt"), with the usual "Rückgängig" for 8 seconds.
+- Delete ("Entf" on a German keyboard): marks the note done exactly like E, with the same "Rückgängig". Backspace does nothing, and Shift with Delete does nothing.
 - R: back to "Open": reopens a done note, and keeps a read, moved or deleted note open. On an open note R does nothing.
 - P: keeps the note open, or stops keeping it open (the pin icon).
 - ?: shows a small overview of these keys; Esc closes it.
 
-The tooltips of the commands name their key, for example "Erledigt (Taste E)". The keys do nothing while the owner types in a field (the search, the assistant's input, any text field), while a dialog is open, or together with Ctrl, Alt or Cmd; a held letter key acts once. A key only does what the card offers: E on a done note or P on a done note does nothing.
+The tooltips of the commands name their key, for example "Erledigt (Taste E oder Entf)". The keys do nothing while the owner types in a field (the search, the assistant's input, any text field), while a dialog is open, or together with Ctrl, Alt or Cmd; a held letter key or Delete acts once. A key only does what the card offers: E on a done note or P on a done note does nothing.

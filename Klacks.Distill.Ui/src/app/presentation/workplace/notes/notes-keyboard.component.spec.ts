@@ -180,7 +180,7 @@ describe('NotesComponent: keyboard', () => {
         ['3', '3'],
       ]);
       expect(cards()[0].getAttribute('aria-labelledby')).toBe(cards()[0].querySelector('h2')?.id);
-      expect(cards()[0].getAttribute('aria-keyshortcuts')).toBe('Enter E R P');
+      expect(cards()[0].getAttribute('aria-keyshortcuts')).toBe('Enter E Delete R P');
     });
 
     it('makes a card the active one when it takes the focus by a click or Tab, also through one of its commands', async () => {
@@ -341,6 +341,22 @@ describe('NotesComponent: keyboard', () => {
       expect(focusedTopic()).toBe('b');
     });
 
+    it('marks the focused note done with Delete (Entf) like E, and ignores Backspace', async () => {
+      await open(pageOf([note('a'), note('b')]));
+      cards()[0].focus();
+
+      await press('Backspace');
+      expect(writes()).toEqual([]);
+      await press('Delete');
+
+      const sent = writes();
+      expect(sent.map((write) => [write.request.method, write.request.url])).toEqual([['PUT', '/api/notes/ref-a/done']]);
+      sent[0].flush(null, NO_CONTENT);
+      await settle();
+      await answer(pageOf([note('b')]));
+      expect(focusedTopic()).toBe('b');
+    });
+
     it('reopens a done note with R and keeps a read note open with R', async () => {
       await open(
         pageOf([note('a', { state: 'Done', stateReason: 'DoneByYou', doneUtc: MARKED }), note('b', { state: 'SteppedBack', stateReason: 'ReadInSource', sourceReadState: 'Read', sourceReadUtc: MARKED })]),
@@ -491,9 +507,10 @@ describe('NotesComponent: keyboard', () => {
       cards()[0].focus();
 
       for (const modifier of ['ctrlKey', 'altKey', 'metaKey'] as const) {
-        for (const key of ['e', 'r', 'p', 'Enter', 'ArrowRight', 'End']) await press(key, { [modifier]: true });
+        for (const key of ['e', 'Delete', 'r', 'p', 'Enter', 'ArrowRight', 'End']) await press(key, { [modifier]: true });
       }
       await press('e', { repeat: true });
+      await press('Delete', { repeat: true });
       await press('p', { isComposing: true });
 
       expect([writes(), focusedTopic()]).toEqual([[], 'a']);
@@ -511,7 +528,7 @@ describe('NotesComponent: keyboard', () => {
 
       try {
         for (const target of [inCard, outside, editable]) {
-          for (const key of ['e', 'r', 'p', 'Enter', 'ArrowRight', 'End']) await press(key, {}, target);
+          for (const key of ['e', 'Delete', 'r', 'p', 'Enter', 'ArrowRight', 'End']) await press(key, {}, target);
           await press('?', { shiftKey: true }, target);
         }
         expect([writes(), modalIsOpen()]).toEqual([[], false]);
@@ -534,7 +551,7 @@ describe('NotesComponent: keyboard', () => {
       expect(modalIsOpen()).toBe(true);
       expect(modalAccessibleName()).toBe('Keyboard shortcuts');
       const rows = Array.from(inModal('.shortcut-list').querySelectorAll('dt')).map((term) => term.textContent?.trim());
-      expect(rows).toEqual(['← →', '↑ ↓', 'Home / End', 'Enter', 'Esc', 'E', 'R', 'P', '?']);
+      expect(rows).toEqual(['← →', '↑ ↓', 'Home / End', 'Enter', 'Esc', 'E / Del', 'R', 'P', '?']);
       expect(inModal('.shortcut-list').textContent).toContain('Back to "Open": reopen a done note, keep a read, moved or deleted note open');
 
       await pressEscapeInModal(fixture);

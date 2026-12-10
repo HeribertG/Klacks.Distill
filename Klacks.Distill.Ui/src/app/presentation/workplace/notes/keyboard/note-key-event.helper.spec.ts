@@ -32,6 +32,16 @@ describe('note key events', () => {
     expect(noteCommandOf(key({ key: 'constructor' }))).toBeNull();
   });
 
+  it('reads Delete as done like E, but not Backspace, a held Delete, Delete with Shift or with a modifier', () => {
+    expect(noteCommandOf(key({ key: 'Delete' }))).toBe('done');
+    expect(noteCommandOf(key({ key: 'Backspace' }))).toBeNull();
+    expect(noteCommandOf(key({ key: 'Delete', repeat: true }))).toBeNull();
+    expect(noteCommandOf(key({ key: 'Delete', shiftKey: true }))).toBeNull();
+    expect(noteCommandOf(key({ key: 'Delete', ctrlKey: true }))).toBeNull();
+    expect(noteCommandOf(key({ key: 'Delete', altKey: true }))).toBeNull();
+    expect(noteCommandOf(key({ key: 'Delete', metaKey: true }))).toBeNull();
+  });
+
   it('reads E, R and P by their place on a keyboard without Latin letters, and keeps the letter of a Latin layout', () => {
     expect([noteCommandOf(key({ key: 'у', code: 'KeyE' })), noteCommandOf(key({ key: 'к', code: 'KeyR' })), noteCommandOf(key({ key: 'з', code: 'KeyP' }))]).toEqual(['done', 'reopen', 'pin']);
     expect(noteCommandOf(key({ key: 'x', code: 'KeyE' }))).toBeNull();

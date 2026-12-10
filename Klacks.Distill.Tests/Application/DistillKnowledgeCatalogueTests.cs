@@ -1009,6 +1009,9 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("Holding Enter down never opens a note");
         text.ShouldContain("Esc on the open icon or another button of a card: back to the card");
         text.ShouldContain("E: marks the note done");
+        text.ShouldContain("Delete (\"Entf\" on a German keyboard): marks the note done exactly like E");
+        text.ShouldContain("Backspace does nothing");
+        german.RootElement.GetProperty("notes.shortcuts.keys.done").GetString().ShouldBe("E / Entf");
         text.ShouldContain("R: back to \"Open\"");
         text.ShouldContain("P: keeps the note open");
         text.ShouldContain("?: shows a small overview");
