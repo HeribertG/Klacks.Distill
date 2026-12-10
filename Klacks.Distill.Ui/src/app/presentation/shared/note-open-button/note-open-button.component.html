@@ -52,6 +52,28 @@
       <app-icon-open-external [size]="iconSize()" />
     }
   </button>
+} @else if (action() === 'set-up') {
+  <button
+    type="button"
+    [class.open-original-link]="!envelope()"
+    [class.open-mail-link]="envelope()"
+    [class.btn]="primaryLook()"
+    [class.btn-primary]="primaryLook()"
+    [class.compact]="compact() && !envelope()"
+    class="open-set-up"
+    [attr.title]="setUpTitleKey | translate: { name: accountName() }"
+    [attr.aria-label]="setUpLabelKey | translate: { name: accountName(), topic: note().topic }"
+    (click)="setUp()"
+  >
+    <span class="set-up-icon" aria-hidden="true">
+      @if (envelope()) {
+        <fa-icon [icon]="envelopeIcon" />
+      } @else {
+        <app-icon-open-external [size]="iconSize()" />
+      }
+      <fa-icon class="set-up-gear" [icon]="gearIcon" />
+    </span>
+  </button>
 }
 @if (serviceLink(); as serviceUrl) {
   <a

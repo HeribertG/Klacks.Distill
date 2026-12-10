@@ -16,17 +16,37 @@
  * Outlook button, with its pending state, its fallback link and the focus) moves into a small envelope icon beside it. The direct
  * https link of a chat note with a vault service key, and the service link of a mail, carry that key in data-distill-vault-service for the browser
  * extension; the Telegram program link, the Outlook button, its fallback link and the envelope never do.
+ * A Microsoft mail whose open links in Outlook are not set up, or need a new setup, shows the same icon with a small gear; its
+ * tooltip names the account. A click opens the setup prompt of that mailbox (set up now, later, do not ask again). When the setup
+ * succeeds, the closing click of the dialog opens this note's mail like the Outlook button (completing what the owner wanted) and
+ * the control stays the Outlook button; "do not ask again" says so in a toast. Both tell the list through openLinksChanged, so it
+ * can read the notes again (the other notes of the mailbox lose the gear, or open the inbox).
  * @param note - The note the command belongs to
  * @param instanceHost - The instance host of the note's account, needed to check the link of a Mastodon note; null when it is not known
  * @param compact - True for a small icon in a dense row, false for the round primary button of a card
  * @param pending - True while the address is being asked for
  * @param readyUrl - The checked address when the browser blocked the blank tab; null otherwise
+ * @param setUpDone - True once the open links of the note's mailbox were set up from this control
+ * @param openLinksChanged - Emits after the open links of the note's mailbox were set up or declined from this control
  */
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faEnvelope } from '@fortawesome/free-solid-svg-icons';
+import { faEnvelope, faGear } from '@fortawesome/free-solid-svg-icons';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { NoteOpenLinkResult } from '../../../application/notes/note-open-link-result.type';
 import { NoteOpenLinkService } from '../../../application/notes/note-open-link.service';
@@ -38,7 +58,21 @@ import { NoteListItem } from '../../../domain/models/notes/note-list-item.interf
 import { OpenedTab } from '../../../domain/models/notes/opened-tab.interface';
 import { IconOpenExternalComponent } from '../../icons/icon-open-external.component';
 import { ToastService } from '../../toast/toast.service';
-import { NOTE_OPEN_CARD_ICON_SIZE, NOTE_OPEN_COMPACT_ICON_SIZE, NOTE_OPEN_POPUP_BLOCKED_KEY } from './note-open-button.constants';
+import { shownAccountName } from '../account-name/shown-account-name.helper';
+import { DeviceCodeDialogRequest } from '../device-code-dialog/device-code-dialog-request.type';
+import { DeviceCodeDialogResult } from '../device-code-dialog/device-code-dialog-result.interface';
+import { DeviceCodeDialogComponent } from '../device-code-dialog/device-code-dialog.component';
+import { LARGE_DIALOG } from '../dialog/dialog-sizes.constants';
+import { openGuardedDialog } from '../dialog/open-guarded-dialog.helper';
+import {
+  NOTE_OPEN_CARD_ICON_SIZE,
+  NOTE_OPEN_COMPACT_ICON_SIZE,
+  NOTE_OPEN_LINKS_DECLINED_KEY,
+  NOTE_OPEN_POPUP_BLOCKED_KEY,
+  NOTE_OPEN_SET_UP_LABEL_KEY,
+  NOTE_OPEN_SET_UP_TITLE_KEY,
+  NOTE_OPEN_SET_UP_DIALOG_TITLE_ID,
+} from './note-open-button.constants';
 import { noteOpenKeys } from './note-open-keys.helper';
 import { OPEN_TAB } from './open-tab.token';
 
@@ -62,15 +96,26 @@ export class NoteOpenButtonComponent {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly modal = inject(NgbModal);
   private waitingTab: OpenedTab | null = null;
+  private destroyed = false;
 
   readonly note = input.required<NoteListItem>();
   readonly compact = input(false);
   readonly instanceHost = input<string | null>(null);
+  readonly openLinksChanged = output<void>();
 
   protected readonly pending = signal(false);
   protected readonly readyUrl = signal<string | null>(null);
-  protected readonly action = computed(() => noteOpenAction(this.note(), this.instanceHost()));
+  protected readonly setUpDone = signal(false);
+  protected readonly action = computed(() => {
+    const action = noteOpenAction(this.note(), this.instanceHost());
+    return action === 'set-up' && this.setUpDone() ? 'on-request' : action;
+  });
+  protected readonly accountName = computed(() => shownAccountName(this.note().sourceAccountName, this.translate));
+  protected readonly setUpTitleKey = NOTE_OPEN_SET_UP_TITLE_KEY;
+  protected readonly setUpLabelKey = NOTE_OPEN_SET_UP_LABEL_KEY;
+  protected readonly gearIcon = faGear;
   protected readonly linkUrl = computed(() => this.readyUrl() ?? directOpenLink(this.note(), this.instanceHost()));
   protected readonly isAppLink = computed(() => this.readyUrl() === null && this.note().openLinkKind === 'App' && this.linkUrl() !== null);
   protected readonly appHref = computed<SafeUrl | null>(() => {
@@ -87,7 +132,10 @@ export class NoteOpenButtonComponent {
   protected readonly iconSize = computed(() => (this.compact() ? NOTE_OPEN_COMPACT_ICON_SIZE : NOTE_OPEN_CARD_ICON_SIZE));
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.waitingTab?.close());
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.waitingTab?.close();
+    });
   }
 
   protected openOnRequest(): void {
@@ -99,6 +147,44 @@ export class NoteOpenButtonComponent {
       .resolve(this.note().messageRefId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => this.finish(result));
+  }
+
+  protected setUp(): void {
+    const note = this.note();
+    const request: DeviceCodeDialogRequest = {
+      mode: 'open-links',
+      accountId: note.sourceAccountId,
+      displayName: this.accountName(),
+      ask: true,
+      openMailAfter: true,
+    };
+    const dialog = openGuardedDialog(this.modal, DeviceCodeDialogComponent, {
+      injector: this.injector,
+      titleId: NOTE_OPEN_SET_UP_DIALOG_TITLE_ID,
+      size: LARGE_DIALOG,
+      staticBackdrop: true,
+      dismissWhenOwnerEnds: false,
+      canLeave: (signIn) => signIn.allowDismiss(),
+      configure: (signIn) => signIn.configure(request),
+    });
+    dialog.result.then(
+      (result: DeviceCodeDialogResult) => this.afterSetUp(result),
+      () => undefined,
+    );
+  }
+
+  private afterSetUp(result: DeviceCodeDialogResult): void {
+    if (this.destroyed) return;
+    if (result.completion?.openLinksEnabled === true) {
+      this.setUpDone.set(true);
+      this.openOnRequest();
+      this.openLinksChanged.emit();
+      return;
+    }
+    if (result.followUp === 'declined-open-links') {
+      this.toast.showSuccess(this.translate.instant(NOTE_OPEN_LINKS_DECLINED_KEY, { name: this.accountName() }));
+      this.openLinksChanged.emit();
+    }
   }
 
   private finish(result: NoteOpenLinkResult): void {

@@ -1,0 +1,26 @@
+@if (shown()) {
+  <div class="open-links-ask-switch">
+    <div class="form-check form-switch">
+      <input
+        #toggle
+        class="form-check-input"
+        type="checkbox"
+        role="switch"
+        [id]="switchId()"
+        [checked]="asking()"
+        [disabled]="busy()"
+        [attr.aria-describedby]="describedBy()"
+        (change)="change(toggle)"
+      />
+      <label class="form-check-label" [for]="switchId()">{{ 'mailboxes.open-links-ask.label' | translate }}</label>
+    </div>
+    <app-explanation
+      [explanationId]="hintId()"
+      [title]="'mailboxes.open-links-ask.hint-title' | translate"
+      [text]="'mailboxes.open-links-ask.hint' | translate"
+    />
+    @if (errorKey(); as key) {
+      <small class="error" role="alert" [id]="errorId()">{{ key | translate }}</small>
+    }
+  </div>
+}

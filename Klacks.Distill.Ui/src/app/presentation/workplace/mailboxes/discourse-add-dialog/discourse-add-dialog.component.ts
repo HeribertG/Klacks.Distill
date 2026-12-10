@@ -42,7 +42,7 @@ import { formatDuration } from '../../../../domain/helpers/duration-format.helpe
 import { SourceProcessingMode } from '../../../../domain/models/mailboxes/source-processing-mode.type';
 import { IconOpenExternalComponent } from '../../../icons/icon-open-external.component';
 import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
-import { CopyState } from '../device-code-dialog/copy-state.type';
+import { CopyState } from '../../../shared/device-code-dialog/copy-state.type';
 import { copyTextToClipboard } from '../../../shared/clipboard/copy-text-to-clipboard.helper';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { DISCOURSE_DISTILL_HINT_KEY } from '../processing-mode-text-keys.constants';

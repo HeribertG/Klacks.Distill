@@ -85,6 +85,17 @@ Nur wenn du «Öffnen in Outlook einrichten» wählst, kommt eine dritte Berecht
   einer Anfrage ist die Anmeldung eines persönlichen Kontos am 2026-11-27 gescheitert (**[am echten Konto gesehen, 2026-11-27]**, ein Versuch, nicht wiederholt).
   Mit nur `Mail.ReadBasic` ging sie durch (**[am echten Konto gesehen, 2026-11-27]**, ein Konto; die IMAP-Zustimmung war am selben Tag schon erteilt).
   **Nicht getestet:** ob der schon gespeicherte, nur für IMAP ausgestellte Token ohne neue Anmeldung für Graph taugt; darum verlangt Distill die eigene Anmeldung.
+  Dazu passt Microsofts Modell: Ein Zugriffs-Token gilt nur für eine Ressource (hier Outlook-IMAP `https://outlook.office.com` oder Microsoft Graph
+  `https://graph.microsoft.com`); mehrere Ressourcen auf einmal erlaubt Microsoft nur über den Sammel-Scope `.default` mit vorab in der Registrierung
+  eingetragenen Berechtigungen, und `.default` lässt sich nicht mit einzeln angefragten Scopes mischen (**[geprüft]**
+  [Scopes and permissions](https://learn.microsoft.com/en-us/entra/identity-platform/scopes-oidc), gelesen 2026-12-10). Distill trägt in der Registrierung
+  nichts ein (siehe unten), darum bleibt es bei zwei Anmeldungen. **Nicht erneut getestet** (Stand 2026-12-10): eine Anmeldung mit beiden Scopes.
+- **Wie Distill die zweite Anmeldung anbietet** (seit 2026-12-10). Am Ende der Anmeldung eines neuen Microsoft-Postfachs (nur wenn der Mailserver sie
+  angenommen hat) fragt der Dialog «Jetzt einrichten», «Später» oder «Nicht mehr fragen». Solange die Erlaubnis fehlt oder neu eingerichtet werden muss,
+  trägt das Öffnen-Symbol einer Notiz ein kleines Zahnrad; ein Klick zeigt dieselbe Frage und öffnet nach geglückter Einrichtung gleich diese Mail.
+  «Nicht mehr fragen» gilt pro Postfach: Das Symbol öffnet dann Outlook im Web beim Posteingang (`outlook.live.com` für Adressen bei outlook, hotmail, live,
+  msn, sonst `outlook.office.com`; ein privates Konto mit eigener Domain bekommt damit die Firmenadresse), ohne weitere Erlaubnis. Rückgängig mit dem
+  Schalter «Bei Notizen anbieten, «Öffnen in Outlook» einzurichten» unter Einstellungen › Konten.
 - **Sicherung.** Distill speichert die neue Anmeldung erst, wenn sie beim Mailserver von Microsoft für genau dieses Postfach funktioniert hat. Hast du dich mit
   einem anderen Konto angemeldet, ändert sich nichts. Braucht das Postfach selbst eine neue Anmeldung («Neu anmelden»), startet die Einrichtung gar nicht.
   Grenze dieser Sicherung: Ein Exchange-Benutzer mit Vollzugriff (FullAccess) auf ein fremdes Postfach könnte die IMAP-Prüfung für dieses Postfach bestehen;

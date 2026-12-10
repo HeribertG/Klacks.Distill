@@ -136,6 +136,7 @@
                 }
                 @if (isMail(row.account) && isMicrosoft(row.account)) {
                   <small class="open-links-state" [class.attention]="openLinksNeedRenewal(row.account)">{{ openLinksStateKey(row.account) | translate }}</small>
+                  <app-open-links-ask-switch [account]="row.account" />
                 }
                 @if (isMail(row.account)) {
                   <app-step-back-switch [account]="row.account" />

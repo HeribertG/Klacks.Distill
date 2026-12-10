@@ -17,7 +17,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { MCP_ENDPOINT_URL } from '../../../domain/constants/mcp.constants';
 import { copyTextToClipboard } from '../../shared/clipboard/copy-text-to-clipboard.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
-import { CopyState } from '../mailboxes/device-code-dialog/copy-state.type';
+import { CopyState } from '../../shared/device-code-dialog/copy-state.type';
 import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 import { MCP_ICONS } from './mcp-icons.constants';
 

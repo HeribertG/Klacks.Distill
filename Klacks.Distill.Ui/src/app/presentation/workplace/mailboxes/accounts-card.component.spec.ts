@@ -316,6 +316,22 @@ describe('AccountsCardComponent', () => {
       expect(button(older, 'open-links-button').disabled).toBe(false);
     });
 
+    it('says when the notes of a Microsoft mailbox open the inbox, and offers the ask switch only while the links are not set up', async () => {
+      await open([
+        account({ ...MICROSOFT, id: 'm-1', mailOpenLinkState: 'NotSetUp', mailOpenLinksDeclined: true }),
+        account({ ...MICROSOFT, id: 'm-2', mailOpenLinkState: 'Enabled' }),
+        account({ ...MICROSOFT, id: 'm-3', mailOpenLinkState: 'NeedsRenewal' }),
+        account({ id: 'a-2' }),
+      ]);
+
+      const [declined, enabled, needsRenewal, password] = rows();
+      expect(textOf(declined.querySelector('.open-links-state'))).toBe('Open in Outlook: not set up, notes open the inbox');
+      expect(declined.querySelector<HTMLInputElement>('#open-links-ask-m-1')?.checked).toBe(false);
+      expect(enabled.querySelector('#open-links-ask-m-2')).toBeNull();
+      expect(needsRenewal.querySelector<HTMLInputElement>('#open-links-ask-m-3')?.checked).toBe(true);
+      expect(password.querySelector('app-open-links-ask-switch')).toBeNull();
+    });
+
     it('shows the step-back switch in every mail row and in no chat row', async () => {
       await open([
         account(),

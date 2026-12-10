@@ -90,6 +90,8 @@ public class NoteOpenLinkApiTests
         var microsoftNeedsRenewal =
             MailAccount("outlook.office365.com", "me@live.com", SourceAuthKind.MicrosoftOAuth, MailOpenLinkState.NeedsRenewal);
         var microsoftByPassword = MailAccount("outlook.office365.com", "me@msn.com", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
+        var microsoftDeclined = MailAccount("outlook.office365.com", "me@contoso.example", SourceAuthKind.MicrosoftOAuth, MailOpenLinkState.NotSetUp);
+        microsoftDeclined.MailOpenLinksDeclined = true;
         var unknown = MailAccount("imap.unknown.example", "me@unknown.example", SourceAuthKind.Password, MailOpenLinkState.NotSetUp);
         var supergroup = TelegramAccount("111111");
         var privateChat = TelegramAccount("222222");
@@ -103,6 +105,7 @@ public class NoteOpenLinkApiTests
             (microsoftNotSetUp, MailRef(microsoftNotSetUp.Id, "<abc.123@mail.example.org>")),
             (microsoftNeedsRenewal, MailRef(microsoftNeedsRenewal.Id, "<abc.123@mail.example.org>")),
             (microsoftByPassword, MailRef(microsoftByPassword.Id, "<abc.123@mail.example.org>")),
+            (microsoftDeclined, MailRef(microsoftDeclined.Id, "<abc.123@mail.example.org>")),
             (unknown, MailRef(unknown.Id, "<abc.123@mail.example.org>")),
             (supergroup, TelegramRef(supergroup.Id, "s1234567890:88", ChatContext.Mention)),
             (privateChat, TelegramRef(privateChat.Id, "u123456789:4521", ChatContext.DirectMessage)),
@@ -117,8 +120,9 @@ public class NoteOpenLinkApiTests
         AssertLink(items, gmailSearch.Id, "Search", "Direct");
         AssertLink(items, gmailMailbox.Id, "Mailbox", "Direct");
         AssertLink(items, microsoftEnabled.Id, "Exact", "OnRequest");
-        AssertNoLink(items, microsoftNotSetUp.Id);
-        AssertNoLink(items, microsoftNeedsRenewal.Id);
+        AssertLink(items, microsoftNotSetUp.Id, "Exact", "SetUp");
+        AssertLink(items, microsoftNeedsRenewal.Id, "Exact", "SetUp");
+        AssertLink(items, microsoftDeclined.Id, "Mailbox", "Direct");
         AssertNoLink(items, microsoftByPassword.Id);
         AssertNoLink(items, unknown.Id);
         AssertNoLink(items, basicGroup.Id);
@@ -127,6 +131,9 @@ public class NoteOpenLinkApiTests
         OpenUrlOf(items, gmailSearch.Id).GetString().ShouldBe(
             "https://mail.google.com/mail/u/?authuser=me%40gmail.com#search/in%3Aanywhere%20rfc822msgid%3Aabc.123%40mail.example.org");
         OpenUrlOf(items, microsoftEnabled.Id).ValueKind.ShouldBe(JsonValueKind.Null);
+        OpenUrlOf(items, microsoftNotSetUp.Id).ValueKind.ShouldBe(JsonValueKind.Null);
+        OpenUrlOf(items, microsoftNeedsRenewal.Id).ValueKind.ShouldBe(JsonValueKind.Null);
+        OpenUrlOf(items, microsoftDeclined.Id).GetString().ShouldBe("https://outlook.office.com/mail/");
     }
 
     [Test]

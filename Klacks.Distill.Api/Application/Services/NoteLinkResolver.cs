@@ -12,8 +12,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// may offer an open action and of which kind: the note list and the open-link route both ask <see cref="LinkFor"/>, and a later
 /// rule that suppresses every open action (a mail that fails its authenticity check) belongs here and nowhere else. A kind without a
 /// builder or a missing source gives null, and the UI shows no open button. <see cref="For"/> gives the direct address only.
-/// <see cref="RefusalFor"/> names, for a source whose <see cref="LinkFor"/> is null, the refusal the open-link route answers; it never
-/// builds a link. Both ask <see cref="IsBlocked"/> first, so a rule that suppresses links (a mail that fails its authenticity check)
+/// <see cref="RefusalFor"/> names, for a source whose <see cref="LinkFor"/> is null or only offers the setup of the open links
+/// (<see cref="NoteOpenVia.SetUp"/>), the refusal the open-link route answers; it never builds a link. Both ask <see cref="IsBlocked"/> first, so a rule that suppresses links (a mail that fails its authenticity check)
 /// lives in one <see cref="INoteLinkBlocker"/> and makes both give no link and <c>NoOpenLink</c> (never a set-up offer). Registered
 /// as a singleton.
 /// </summary>

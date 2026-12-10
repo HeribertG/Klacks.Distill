@@ -3,7 +3,10 @@
 </div>
 
 <div class="modal-body">
-  @if (openLinks()) {
+  @if (showsPrompt()) {
+    <p class="open-links-offer" id="device-code-open-links-offer">{{ 'device-code.open-links.offer' | translate: { name: request()?.displayName } }}</p>
+  }
+  @if (openLinks() || offersOpenLinks()) {
     <app-explanation
       explanationId="device-code-open-links-intro"
       [title]="'device-code.open-links.intro-title' | translate"
@@ -78,14 +81,29 @@
       {{ 'device-code.retry' | translate }}
     </button>
   }
+  @if (declineErrorKey(); as key) {
+    <p class="decline-error" id="device-code-decline-error" role="alert">{{ key | translate }}</p>
+  }
 </div>
 
 <div class="modal-footer">
-  @if (signIn.phase() === 'done') {
+  @if (showsPrompt()) {
+    <button type="button" class="btn cancel-btn" id="device-code-later" [disabled]="declining()" (click)="later()">
+      {{ 'device-code.open-links.later' | translate }}
+    </button>
+    <button type="button" class="btn normal-btn" id="device-code-dont-ask" [disabled]="declining()" (click)="dontAskAgain()">
+      {{ 'device-code.open-links.dont-ask' | translate }}
+    </button>
+    <button type="button" class="btn save-btn" id="device-code-set-up-now" ngbAutofocus [disabled]="declining()" (click)="setUpNow()">
+      {{ 'device-code.open-links.set-up-now' | translate }}
+    </button>
+  } @else if (signIn.phase() === 'done') {
     @if (unverified()) {
       <button type="button" class="btn normal-btn" id="device-code-test-now" (click)="testNow()">{{ 'device-code.test-now' | translate }}</button>
     }
-    <button type="button" class="btn save-btn" id="device-code-close" (click)="close()">{{ 'common.close' | translate }}</button>
+    <button type="button" class="btn save-btn" id="device-code-close" (click)="close()">
+      {{ (opensMail() ? 'device-code.open-links.open-mail' : 'common.close') | translate }}
+    </button>
   } @else if (signIn.phase() === 'failed') {
     @if (canRestart()) {
       <button type="button" class="btn normal-btn" id="device-code-restart" (click)="restart()">{{ 'device-code.restart' | translate }}</button>

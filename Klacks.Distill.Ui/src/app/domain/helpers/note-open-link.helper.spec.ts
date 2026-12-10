@@ -178,6 +178,21 @@ describe('note open links', () => {
       expect(noteOpenAction(note({ openLinkKind: 'Search', openVia: 'OnRequest' }))).toBe('none');
     });
 
+    it('offers the setup only for an exact link of a mail note the API marks so', () => {
+      expect(noteOpenAction(note({ openLinkKind: 'Exact', openVia: 'SetUp' }))).toBe('set-up');
+      expect(noteOpenAction(note({ platform: 'Slack', openLinkKind: 'Exact', openVia: 'SetUp' }))).toBe('none');
+      expect(noteOpenAction(note({ chatContext: 'Reply', openLinkKind: 'Exact', openVia: 'SetUp' }))).toBe('none');
+      expect(noteOpenAction(note({ openLinkKind: 'Mailbox', openVia: 'SetUp' }))).toBe('none');
+      expect(directOpenLink(note({ openLinkKind: 'Exact', openVia: 'SetUp', openUrl: OUTLOOK }))).toBeNull();
+    });
+
+    it('opens Outlook on the web at the inbox as a mailbox link, only on the two Outlook start hosts', () => {
+      expect(directOpenLink(direct('Mailbox', 'https://outlook.live.com/mail/0/'))).toBe('https://outlook.live.com/mail/0/');
+      expect(directOpenLink(direct('Mailbox', 'https://outlook.office.com/mail/'))).toBe('https://outlook.office.com/mail/');
+      expect(directOpenLink(direct('Mailbox', 'https://outlook.live.com.evil.example/mail/'))).toBeNull();
+      expect(directOpenLink(direct('Exact', 'https://outlook.live.com/mail/0/'))).toBeNull();
+    });
+
     it('is none for a note without link kind', () => {
       expect(noteOpenAction(note({}))).toBe('none');
       expect(noteOpenAction(note({ openVia: 'OnRequest' }))).toBe('none');

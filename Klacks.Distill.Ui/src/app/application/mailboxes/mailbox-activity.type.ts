@@ -7,4 +7,5 @@ export type MailboxActivity =
   | 'renewing-token'
   | 'saving-mode'
   | 'saving-appearance'
-  | 'saving-step-back';
+  | 'saving-step-back'
+  | 'saving-open-links-ask';

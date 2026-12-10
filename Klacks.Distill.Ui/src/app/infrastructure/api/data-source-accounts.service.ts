@@ -3,7 +3,7 @@
 /**
  * HTTP client of the source accounts (mailboxes and chat accounts): list, create a password mailbox, connection test, the release
  * of one more try after the sign-in halt,
- * delete, password change, the processing mode of a chat account, the name, the icon and the step-back switch of any account and the server
+ * delete, password change, the processing mode of a chat account, the name, the icon and the step-back switch of any account, the "do not ask again" for the open links of a Microsoft mailbox and the server
  * proposal for a mail address. Secrets are
  * only sent, never received. remove reads the header X-Distill-Remote-Logout of a removed Telegram account (none, done or failed).
  */
@@ -18,6 +18,7 @@ import {
   sourceAccountPasswordUrl,
   sourceAccountProcessingModeUrl,
   sourceAccountStepBackUrl,
+  sourceAccountOpenLinksDeclinedUrl,
   sourceAccountTestUrl,
   sourceAccountUrl,
 } from '../../domain/constants/api-routes.constants';
@@ -33,6 +34,7 @@ import { UpdateAccountIconRequest } from '../../domain/models/mailboxes/update-a
 import { UpdateDisplayNameRequest } from '../../domain/models/mailboxes/update-display-name-request.interface';
 import { UpdateProcessingModeRequest } from '../../domain/models/mailboxes/update-processing-mode-request.interface';
 import { UpdateStepBackRequest } from '../../domain/models/mailboxes/update-step-back-request.interface';
+import { UpdateOpenLinksDeclinedRequest } from '../../domain/models/mailboxes/update-open-links-declined-request.interface';
 import { RemoteLogout } from '../../domain/models/telegram/remote-logout.type';
 
 @Injectable({ providedIn: 'root' })
@@ -83,5 +85,9 @@ export class DataSourceAccountsService {
 
   setStepBackWhenRead(id: string, body: UpdateStepBackRequest): Observable<void> {
     return this.http.put<void>(sourceAccountStepBackUrl(id), body);
+  }
+
+  setOpenLinksDeclined(id: string, body: UpdateOpenLinksDeclinedRequest): Observable<void> {
+    return this.http.put<void>(sourceAccountOpenLinksDeclinedUrl(id), body);
   }
 }

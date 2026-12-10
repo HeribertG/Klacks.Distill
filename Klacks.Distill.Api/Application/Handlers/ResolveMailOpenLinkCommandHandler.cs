@@ -17,7 +17,8 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Resolves the open link of one note at click time, from stored, validated parts only. A reference without a note, or one whose
 /// account is gone, is not found. <see cref="NoteLinkResolver.LinkFor"/> decides whether the note may offer an open action at all
-/// (decision D24): no link gives the refusal <see cref="NoteLinkResolver.RefusalFor"/> names, without any call; a direct link
+/// (decision D24): no link, or only the offer to set the open links up first, gives the refusal <see cref="NoteLinkResolver.RefusalFor"/>
+/// names, without any call; a direct link
 /// (Slack, Telegram, Gmail, webmail) is answered as it is. Only an on-request link (a Microsoft mail with open links enabled and a
 /// stored Message-ID) goes on: the mailbox must not need a new sign-in, the Microsoft sign-in must be configured, the account's
 /// lookup gate must be open and must count the attempt against the minute's budget (D20) before the Graph token is resolved, so a
@@ -65,7 +66,7 @@ public sealed class ResolveMailOpenLinkCommandHandler(
         }
 
         var link = links.LinkFor(source);
-        if (link is null)
+        if (link is null || link.Via == NoteOpenVia.SetUp)
         {
             return Refuse(request, links.RefusalFor(source));
         }

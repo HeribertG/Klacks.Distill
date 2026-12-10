@@ -647,6 +647,17 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_microsoft_nugget_explains_the_gear_of_the_open_icon_and_do_not_ask_again()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.MicrosoftMailbox);
+
+        text.ShouldContain("second, separate sign-in");
+        text.ShouldContain("small gear");
+        text.ShouldContain("Nicht mehr fragen");
+        text.ShouldContain("at the inbox, not the mail");
+    }
+
+    [Test]
     public void The_microsoft_nugget_says_a_rejected_application_id_also_shows_when_a_mail_is_opened()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.MicrosoftMailbox);

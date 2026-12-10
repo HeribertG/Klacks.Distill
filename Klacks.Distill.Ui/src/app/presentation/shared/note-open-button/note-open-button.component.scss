@@ -67,3 +67,20 @@ $pair-gap-card: 8px;
   cursor: progress;
   opacity: 0.6;
 }
+
+.set-up-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.set-up-gear {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  font-size: 0.6em;
+  line-height: 1;
+  padding: 1px;
+  border-radius: 50%;
+  background-color: var(--backgroundColorCard);
+  color: var(--colorInactive);
+}

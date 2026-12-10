@@ -4,15 +4,15 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
-import { CLOCK } from '../../../../application/polling/clock.token';
-import { WAIT } from '../../../../application/polling/wait.token';
-import { formatTime } from '../../../../domain/helpers/date-format.helper';
-import { MicrosoftSignInCompletion } from '../../../../domain/models/microsoft/microsoft-sign-in-completion.interface';
-import { MicrosoftSignInStart } from '../../../../domain/models/microsoft/microsoft-sign-in-start.interface';
-import { settle, textOf } from '../../../../testing/dom.testing';
-import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
-import { EndablePage } from '../../../../testing/endable-page.testing';
-import { ManualWait } from '../../../../testing/manual-wait.testing';
+import { CLOCK } from '../../../application/polling/clock.token';
+import { WAIT } from '../../../application/polling/wait.token';
+import { formatTime } from '../../../domain/helpers/date-format.helper';
+import { MicrosoftSignInCompletion } from '../../../domain/models/microsoft/microsoft-sign-in-completion.interface';
+import { MicrosoftSignInStart } from '../../../domain/models/microsoft/microsoft-sign-in-start.interface';
+import { settle, textOf } from '../../../testing/dom.testing';
+import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
+import { EndablePage } from '../../../testing/endable-page.testing';
+import { ManualWait } from '../../../testing/manual-wait.testing';
 import { DeviceCodeDialogComponent } from './device-code-dialog.component';
 
 const START_URL = '/api/microsoft-sign-ins';
@@ -291,7 +291,7 @@ describe('DeviceCodeDialogComponent', () => {
       await answer(202);
     });
 
-    it('says that it is done and closes with the result', async () => {
+    it('says that it is done, offers the open links in Outlook and closes with the result on "Later"', async () => {
       await startNew();
 
       await answer(201, CREATED);
@@ -299,8 +299,34 @@ describe('DeviceCodeDialogComponent', () => {
       expect(statusText()).toBe('Done. The mailbox is signed in and the connection is checked.');
       expect(el('#device-code-value')).toBeNull();
       expect(el('#device-code-test-now')).toBeNull();
-      await click('#device-code-close');
-      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false });
+      expect(textOf(el('#device-code-open-links-offer'))).toContain('So that you can open mails in Outlook straight from Distill');
+      expect(textOf(el('#device-code-open-links-offer'))).toContain('"Privat"');
+      expect(textOf(el('#device-code-open-links-intro'))).toContain('Read user basic mail');
+      expect(el('#device-code-close')).toBeNull();
+      await click('#device-code-later');
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false, followUp: 'none' });
+    });
+
+    it('hands the setup of the open links to the opener with "Set up now"', async () => {
+      await startNew();
+      await answer(201, CREATED);
+
+      await click('#device-code-set-up-now');
+
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false, followUp: 'set-up-open-links' });
+    });
+
+    it('stores "Do not ask again" for the new mailbox and closes with that follow-up', async () => {
+      await startNew();
+      await answer(201, CREATED);
+
+      await click('#device-code-dont-ask');
+      const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/account-1/open-links-declined' });
+      expect(request.request.body).toEqual({ declined: true });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false, followUp: 'declined-open-links' });
     });
 
     it('says honestly that the mailbox could not be checked and offers the check', async () => {
@@ -311,7 +337,7 @@ describe('DeviceCodeDialogComponent', () => {
 
       expect(statusText()).toContain('Distill could not check the mailbox right now');
       await click('#device-code-test-now');
-      expect(activeModal.close).toHaveBeenCalledWith({ completion: unverified, testConnection: true });
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: unverified, testConnection: true, followUp: 'none' });
     });
 
     it('names a declined sign-in, offers a restart and closes without a result', async () => {
@@ -363,7 +389,7 @@ describe('DeviceCodeDialogComponent', () => {
       open.flush(CREATED, { status: 201, statusText: 'Created' });
       await settle(fixture);
 
-      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false });
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false, followUp: 'none' });
       expect(openWhenLeaving).toBe(false);
     });
 
@@ -434,7 +460,7 @@ describe('DeviceCodeDialogComponent', () => {
       page.end();
       await settle(fixture);
 
-      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false });
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: CREATED, testConnection: false, followUp: 'none' });
       expect(activeModal.dismiss).not.toHaveBeenCalled();
     });
   });
@@ -468,7 +494,88 @@ describe('DeviceCodeDialogComponent', () => {
 
       expect(statusText()).toBe('Done. Mails of this mailbox now open in Outlook on the web.');
       await click('#device-code-close');
-      expect(activeModal.close).toHaveBeenCalledWith({ completion: done, testConnection: false });
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: done, testConnection: false, followUp: 'none' });
+    });
+
+    it('ends with a button that opens the mail when it was opened from a note', async () => {
+      fixture.componentInstance.configure({ mode: 'open-links', accountId: 'a-1', displayName: 'Outlook', openMailAfter: true });
+      await settle(fixture);
+      http.expectOne({ method: 'POST', url: OPEN_LINKS_URL }).flush(STARTED);
+      await settle(fixture);
+      const done: MicrosoftSignInCompletion = { accountId: 'a-1', renewed: true, mailboxVerified: true, openLinksEnabled: true };
+
+      (await ask()).flush(done, { status: 200, statusText: 'ok' });
+      await settle(fixture);
+
+      expect(textOf(el('#device-code-close'))).toBe('Open the mail in Outlook');
+      await click('#device-code-close');
+      expect(activeModal.close).toHaveBeenCalledWith({ completion: done, testConnection: false, followUp: 'none' });
+    });
+
+    describe('asked from a note (setup prompt first)', () => {
+      const prompt = async (): Promise<void> => {
+        fixture.componentInstance.configure({ mode: 'open-links', accountId: 'a-1', displayName: 'Main Email', ask: true, openMailAfter: true });
+        await settle(fixture);
+      };
+      const DECLINE_URL = '/api/source-accounts/a-1/open-links-declined';
+
+      it('explains the second permission and starts nothing before "Set up now"', async () => {
+        await prompt();
+
+        http.expectNone(OPEN_LINKS_URL);
+        expect(textOf(el('#device-code-open-links-offer'))).toContain('"Main Email"');
+        expect(textOf(el('#device-code-open-links-intro'))).toContain('Read user basic mail');
+        expect(textOf(el('#device-code-later'))).toBe('Later');
+        expect(textOf(el('#device-code-dont-ask'))).toBe('Do not ask again');
+        expect(textOf(el('#device-code-set-up-now'))).toBe('Set up now');
+        expect(el('#device-code-value')).toBeNull();
+      });
+
+      it('starts the open-links sign-in with "Set up now" and shows the code', async () => {
+        await prompt();
+
+        await click('#device-code-set-up-now');
+        http.expectOne({ method: 'POST', url: OPEN_LINKS_URL }).flush(STARTED);
+        await settle(fixture);
+
+        expect(el('#device-code-value').textContent).toBe('ABCD-EFGH');
+        expect(el('#device-code-set-up-now')).toBeNull();
+      });
+
+      it('closes without a result on "Later"', async () => {
+        await prompt();
+
+        await click('#device-code-later');
+
+        expect(activeModal.dismiss).toHaveBeenCalledTimes(1);
+        expect(activeModal.close).not.toHaveBeenCalled();
+      });
+
+      it('stores "Do not ask again" and closes with that follow-up and no sign-in', async () => {
+        await prompt();
+
+        await click('#device-code-dont-ask');
+        expect(el<HTMLButtonElement>('#device-code-set-up-now').disabled).toBe(true);
+        expect(fixture.componentInstance.allowDismiss()).toBe(false);
+        const request = http.expectOne({ method: 'PUT', url: DECLINE_URL });
+        expect(request.request.body).toEqual({ declined: true });
+        request.flush(null, { status: 204, statusText: 'No Content' });
+        await settle(fixture);
+
+        expect(activeModal.close).toHaveBeenCalledWith({ completion: null, testConnection: false, followUp: 'declined-open-links' });
+      });
+
+      it('says why when "Do not ask again" was refused and stays open', async () => {
+        await prompt();
+
+        await click('#device-code-dont-ask');
+        http.expectOne({ method: 'PUT', url: DECLINE_URL }).flush(null, { status: 404, statusText: 'Not Found' });
+        await settle(fixture);
+
+        expect(textOf(el('#device-code-decline-error'))).toBe('This account no longer exists in Distill. The list has been reloaded.');
+        expect(activeModal.close).not.toHaveBeenCalled();
+        expect(el<HTMLButtonElement>('#device-code-set-up-now').disabled).toBe(false);
+      });
     });
 
     it('says that the new sign-in could not be proven on 422 and offers to start again', async () => {
@@ -480,6 +587,15 @@ describe('DeviceCodeDialogComponent', () => {
       expect(statusText()).toContain('could not check the mailbox with the new sign-in');
       expect(statusText()).not.toContain('already has a mailbox');
       expect(el('#device-code-restart')).not.toBeNull();
+    });
+
+    it('offers nothing about the open links after a new mailbox that could not be checked', async () => {
+      await startNew();
+
+      await answer(201, { ...CREATED, mailboxVerified: false });
+
+      expect(el('#device-code-open-links-offer')).toBeNull();
+      expect(el('#device-code-set-up-now')).toBeNull();
     });
 
     it('shows none of it for a renewal and for a new mailbox', async () => {

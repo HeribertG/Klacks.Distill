@@ -57,9 +57,10 @@ import { watchSignalAccounts } from './accounts-card-signal-helper.helper';
 import { AccountAppearanceDialogComponent } from './account-appearance-dialog/account-appearance-dialog.component';
 import { AccountKindChoice } from './account-kind-dialog/account-kind-choice.type';
 import { AccountKindDialogComponent } from './account-kind-dialog/account-kind-dialog.component';
-import { DeviceCodeDialogRequest } from './device-code-dialog/device-code-dialog-request.type';
-import { DeviceCodeDialogResult } from './device-code-dialog/device-code-dialog-result.interface';
-import { DeviceCodeDialogComponent } from './device-code-dialog/device-code-dialog.component';
+import { DeviceCodeDialogRequest } from '../../shared/device-code-dialog/device-code-dialog-request.type';
+import { DeviceCodeDialogResult } from '../../shared/device-code-dialog/device-code-dialog-result.interface';
+import { DeviceCodeDialogComponent } from '../../shared/device-code-dialog/device-code-dialog.component';
+import { NOTE_OPEN_LINKS_DECLINED_KEY } from '../../shared/note-open-button/note-open-button.constants';
 import { HackerNewsAddDialogComponent } from './hacker-news-add-dialog/hacker-news-add-dialog.component';
 import { HackerNewsAddResult } from './hacker-news-add-dialog/hacker-news-add-result.interface';
 import { MailboxAddDialogComponent } from './mailbox-add-dialog/mailbox-add-dialog.component';
@@ -90,6 +91,7 @@ import { LinkedDeviceSessionComponent } from './linked-device-session/linked-dev
 import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 import { SignInHaltReleaseComponent } from '../../shared/sign-in-halt-release/sign-in-halt-release.component';
 import { StepBackSwitchComponent } from './step-back-switch/step-back-switch.component';
+import { OpenLinksAskSwitchComponent } from './open-links-ask-switch/open-links-ask-switch.component';
 
 const DELETE_TITLE_KEY = 'mailboxes.delete.title';
 const DELETE_MESSAGE_KEY = 'mailboxes.delete.message';
@@ -171,6 +173,7 @@ const LINKED_DEVICE_CHOICES: Readonly<Partial<Record<AccountKindChoice, LinkedDe
     LinkedDeviceSessionComponent,
     ExplanationComponent,
     StepBackSwitchComponent,
+    OpenLinksAskSwitchComponent,
     SignalHelperInstallComponent,
     SignInHaltReleaseComponent,
   ],
@@ -578,7 +581,7 @@ export class AccountsCardComponent implements OnInit {
   }
 
   protected openLinksStateKey(account: SourceAccountSummary): string {
-    return openLinksStateKey(account.mailOpenLinkState);
+    return openLinksStateKey(account.mailOpenLinkState, account.mailOpenLinksDeclined === true);
   }
 
   protected openLinksLabelKey(account: SourceAccountSummary): string {
@@ -747,11 +750,20 @@ export class AccountsCardComponent implements OnInit {
   }
 
   private afterSignIn(request: DeviceCodeDialogRequest, result: DeviceCodeDialogResult): void {
-    const key = request.mode === 'open-links' ? OPEN_LINKS_DONE_KEY : result.completion.renewed ? SIGN_IN_RENEWED_KEY : SIGN_IN_ADDED_KEY;
-    this.toast.showSuccess(this.translate.instant(key, { name: request.displayName }));
+    const completion = result.completion;
+    if (completion !== null) {
+      const key = request.mode === 'open-links' ? OPEN_LINKS_DONE_KEY : completion.renewed ? SIGN_IN_RENEWED_KEY : SIGN_IN_ADDED_KEY;
+      this.toast.showSuccess(this.translate.instant(key, { name: request.displayName }));
+    }
+    if (result.followUp === 'declined-open-links') {
+      this.toast.showSuccess(this.translate.instant(NOTE_OPEN_LINKS_DECLINED_KEY, { name: request.displayName }));
+    }
     if (this.page.gone()) return;
-    if (result.testConnection) {
-      this.page.test(result.completion.accountId);
+    if (result.followUp === 'set-up-open-links' && completion !== null) {
+      this.page.load();
+      this.openSignIn({ mode: 'open-links', accountId: completion.accountId, displayName: request.displayName });
+    } else if (result.testConnection && completion !== null) {
+      this.page.test(completion.accountId);
     } else {
       this.page.load();
     }

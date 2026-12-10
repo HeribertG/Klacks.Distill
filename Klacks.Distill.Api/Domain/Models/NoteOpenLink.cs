@@ -11,7 +11,7 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// </summary>
 /// <param name="Kind">Exact message, search or mailbox start page</param>
 /// <param name="Via">Directly in the list, or on request at click time</param>
-/// <param name="Url">The checked address for <see cref="NoteOpenVia.Direct"/>; null for <see cref="NoteOpenVia.OnRequest"/></param>
+/// <param name="Url">The checked address for <see cref="NoteOpenVia.Direct"/>; null for <see cref="NoteOpenVia.OnRequest"/> and <see cref="NoteOpenVia.SetUp"/></param>
 public sealed record NoteOpenLink(NoteOpenLinkKind Kind, NoteOpenVia Via, string? Url)
 {
     private const string MemberSeparator = ", ";
@@ -20,6 +20,8 @@ public sealed record NoteOpenLink(NoteOpenLinkKind Kind, NoteOpenVia Via, string
     public static NoteOpenLink Direct(NoteOpenLinkKind kind, string url) => new(kind, NoteOpenVia.Direct, url);
 
     public static NoteOpenLink OnRequest() => new(NoteOpenLinkKind.Exact, NoteOpenVia.OnRequest, null);
+
+    public static NoteOpenLink SetUpFirst() => new(NoteOpenLinkKind.Exact, NoteOpenVia.SetUp, null);
 
     private bool PrintMembers(StringBuilder builder)
     {

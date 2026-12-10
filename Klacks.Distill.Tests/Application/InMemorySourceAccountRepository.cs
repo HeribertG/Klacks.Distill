@@ -150,6 +150,7 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         {
             account!.ProtectedSecret = protectedSecret;
             account.MailOpenLinkState = MailOpenLinkState.Enabled;
+            account.MailOpenLinksDeclined = false;
         }
 
         Calls.Add($"SaveOpenLinkSignIn:{matches}");
@@ -447,6 +448,20 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         return Task.FromResult(found);
     }
 
+    public Task<bool> SaveOpenLinksDeclinedAsync(Guid accountId, bool declined, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(accountId, out var account)
+            && account!.Kind == SourceKind.Imap
+            && account.AuthKind == SourceAuthKind.MicrosoftOAuth;
+        if (found)
+        {
+            account!.MailOpenLinksDeclined = declined;
+        }
+
+        Calls.Add($"SaveOpenLinksDeclined:{found}");
+        return Task.FromResult(found);
+    }
+
     public Task SaveChatBacklogBoundaryAsync(Guid accountId, DateTime boundaryUtc, CancellationToken cancellationToken)
     {
         if (_accounts.TryGetValue(accountId, out var account))
@@ -539,6 +554,6 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         ChatBacklogBoundaryUtc = account.ChatBacklogBoundaryUtc, ChatBacklogTaken = account.ChatBacklogTaken,
         ChatBacklogClosedUtc = account.ChatBacklogClosedUtc, IncludeBotMessages = account.IncludeBotMessages,
         TelegramApiId = account.TelegramApiId, FailingMailExternalId = account.FailingMailExternalId,
-        FailingMailPasses = account.FailingMailPasses, MailOpenLinkState = account.MailOpenLinkState,
+        FailingMailPasses = account.FailingMailPasses, MailOpenLinkState = account.MailOpenLinkState, MailOpenLinksDeclined = account.MailOpenLinksDeclined,
     };
 }

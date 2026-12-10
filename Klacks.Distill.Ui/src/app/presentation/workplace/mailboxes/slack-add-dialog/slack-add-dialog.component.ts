@@ -58,7 +58,7 @@ import { PasswordInputComponent } from '../../../shared/password-input/password-
 import { ShownAccountNamePipe } from '../../../shared/pipes/shown-account-name.pipe';
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { BotMessagesSwitchComponent } from '../bot-messages-switch/bot-messages-switch.component';
-import { CopyState } from '../device-code-dialog/copy-state.type';
+import { CopyState } from '../../../shared/device-code-dialog/copy-state.type';
 import { copyTextToClipboard } from '../../../shared/clipboard/copy-text-to-clipboard.helper';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';
 import { SlackRefusalComponent } from '../slack-refusal/slack-refusal.component';

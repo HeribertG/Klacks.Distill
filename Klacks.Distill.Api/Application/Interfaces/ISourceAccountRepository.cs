@@ -93,7 +93,8 @@ public interface ISourceAccountRepository
 
     /// <summary>
     /// Stores the refresh token of a proven open-link sign-in of a Microsoft mailbox and enables its open links, and only while the
-    /// stored secret is still the one read before. Flag, last error and mailbox position stay as they are.
+    /// stored secret is still the one read before. The owner's "do not ask again" for the open links is cleared in the same write.
+    /// Flag, last error and mailbox position stay as they are.
     /// </summary>
     /// <param name="usedProtectedSecret">The stored secret read inside the account's refresh lock</param>
     /// <returns>False when the account is gone, is not a Microsoft mailbox, or its secret changed; nothing is written then</returns>
@@ -238,6 +239,12 @@ public interface ISourceAccountRepository
     /// </summary>
     /// <returns>False when no account has this id; nothing is written then</returns>
     Task<bool> SaveStepBackWhenReadAsync(Guid accountId, bool enabled, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces only the owner's "do not ask again" for the open links of a Microsoft mailbox; every other column stays as it is.
+    /// </summary>
+    /// <returns>False when no Microsoft mailbox has this id; nothing is written then</returns>
+    Task<bool> SaveOpenLinksDeclinedAsync(Guid accountId, bool declined, CancellationToken cancellationToken);
 
     /// <summary>
     /// Stores the backlog boundary of a chat account, and only while it has none: a boundary once written is never moved.

@@ -1,4 +1,4 @@
-@use "../../../../../assets/standard-styles/standard-modal.scss";
+@use "../../../../assets/standard-styles/standard-modal.scss";
 
 .copy-and-open {
   margin-block-end: 12px;
@@ -57,5 +57,14 @@
 }
 
 .status-failed {
+  color: var(--bs-danger);
+}
+
+.open-links-offer {
+  margin-bottom: 8px;
+}
+
+.decline-error {
+  margin: 8px 0 0;
   color: var(--bs-danger);
 }

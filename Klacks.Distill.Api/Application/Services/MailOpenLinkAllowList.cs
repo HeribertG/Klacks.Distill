@@ -21,6 +21,8 @@ public static class MailOpenLinkAllowList
     private static readonly HashSet<string> Hosts = new(StringComparer.OrdinalIgnoreCase)
     {
         MailOpenLinkDefaults.GmailWebHost,
+        MailOpenLinkDefaults.OutlookPersonalWebHost,
+        MailOpenLinkDefaults.OutlookWorkWebHost,
         GmxNetHost,
         GmxChHost,
         WebDeHost,

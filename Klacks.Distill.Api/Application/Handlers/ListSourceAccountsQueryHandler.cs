@@ -32,7 +32,8 @@ public sealed class ListSourceAccountsQueryHandler(ISourceAccountRepository repo
                 account.IncludeBotMessages,
                 AccountIconKeys.OrNull(account.IconKey),
                 SourceAccountKinds.IsMicrosoftMailbox(account) ? account.MailOpenLinkState : MailOpenLinkState.NotSetUp,
-                account.StepBackWhenRead))
+                account.StepBackWhenRead,
+                SourceAccountKinds.IsMicrosoftMailbox(account) && account.MailOpenLinksDeclined))
             .ToList();
     }
 }

@@ -1674,6 +1674,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("mail_open_link_state");
 
+                    b.Property<bool>("MailOpenLinksDeclined")
+                        .HasColumnType("boolean")
+                        .HasColumnName("mail_open_links_declined");
+
                     b.Property<bool>("NeedsSignIn")
                         .HasColumnType("boolean")
                         .HasColumnName("needs_sign_in");

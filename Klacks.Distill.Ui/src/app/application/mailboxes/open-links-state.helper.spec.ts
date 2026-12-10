@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { openLinksActionLabelKey, openLinksNeedsRenewal, openLinksStateKey } from './open-links-state.helper';
+import { openLinksActionLabelKey, openLinksEnabled, openLinksNeedsRenewal, openLinksStateKey } from './open-links-state.helper';
 
 describe('open links state', () => {
   it.each([
@@ -21,6 +21,24 @@ describe('open links state', () => {
     ['NeedsRenewal', true],
   ])('says for %s that a new setup is needed: %s', (state, needed) => {
     expect(openLinksNeedsRenewal(state)).toBe(needed);
+  });
+
+  it.each([
+    [undefined, 'mailboxes.open-links.declined'],
+    ['NotSetUp', 'mailboxes.open-links.declined'],
+    ['NeedsRenewal', 'mailboxes.open-links.declined'],
+    ['Enabled', 'mailboxes.open-links.enabled'],
+  ])('says for %s with "do not ask again" that the notes open the inbox, unless the links are set up', (state, key) => {
+    expect(openLinksStateKey(state, true)).toBe(key);
+  });
+
+  it.each([
+    [undefined, false],
+    ['NotSetUp', false],
+    ['NeedsRenewal', false],
+    ['Enabled', true],
+  ])('says for %s whether the open links are set up: %s', (state, enabled) => {
+    expect(openLinksEnabled(state)).toBe(enabled);
   });
 
   it.each([undefined, 'NotSetUp', 'Enabled', 'NeedsRenewal'])('names the missing sign-in instead of the setup for %s', (state) => {

@@ -42,9 +42,51 @@ public class MailNoteLinkBuilderTests
 
     [TestCase(MailOpenLinkState.NotSetUp)]
     [TestCase(MailOpenLinkState.NeedsRenewal)]
-    public void A_microsoft_mail_without_enabled_open_links_has_no_link(MailOpenLinkState state)
+    public void A_microsoft_mail_without_enabled_open_links_offers_the_setup_first(MailOpenLinkState state)
     {
-        _builder.Link(Microsoft(MessageId, state)).ShouldBeNull();
+        var link = _builder.Link(Microsoft(MessageId, state));
+
+        link.ShouldBe(new NoteOpenLink(NoteOpenLinkKind.Exact, NoteOpenVia.SetUp, null));
+        _builder.Build(Microsoft(MessageId, state)).ShouldBeNull();
+    }
+
+    [TestCase(MailOpenLinkState.NotSetUp)]
+    [TestCase(MailOpenLinkState.NeedsRenewal)]
+    public void A_microsoft_mail_without_enabled_open_links_and_without_message_id_has_no_link(MailOpenLinkState state)
+    {
+        _builder.Link(Microsoft(null, state)).ShouldBeNull();
+    }
+
+    [TestCase("me@hotmail.com", "https://outlook.live.com/mail/0/")]
+    [TestCase("me@Outlook.de", "https://outlook.live.com/mail/0/")]
+    [TestCase("me@live.co.uk", "https://outlook.live.com/mail/0/")]
+    [TestCase("me@contoso.example", "https://outlook.office.com/mail/")]
+    [TestCase("not-an-address", "https://outlook.office.com/mail/")]
+    public void A_declined_microsoft_mailbox_opens_outlook_at_the_inbox(string address, string expected)
+    {
+        foreach (var state in new[] { MailOpenLinkState.NotSetUp, MailOpenLinkState.NeedsRenewal })
+        {
+            foreach (var messageId in new[] { MessageId, null })
+            {
+                _builder.Link(Microsoft(messageId, state, address, declined: true))
+                    .ShouldBe(new NoteOpenLink(NoteOpenLinkKind.Mailbox, NoteOpenVia.Direct, expected));
+            }
+        }
+    }
+
+    [Test]
+    public void Enabled_open_links_win_over_a_declined_choice()
+    {
+        _builder.Link(Microsoft(MessageId, MailOpenLinkState.Enabled, declined: true)).ShouldBe(NoteOpenLink.OnRequest());
+        _builder.Link(Microsoft(null, MailOpenLinkState.Enabled, declined: true)).ShouldBeNull();
+    }
+
+    [Test]
+    public void The_declined_choice_of_a_password_mailbox_changes_nothing()
+    {
+        var source = Password("me@example.org", "imap.example.org", MessageId) with { OpenLinksDeclined = true };
+
+        _builder.Link(source).ShouldBeNull();
     }
 
     [Test]
@@ -176,9 +218,10 @@ public class MailNoteLinkBuilderTests
         listed.ToString().ShouldContain(nameof(NoteListItem.OpenLinkKind));
     }
 
-    private static NoteLinkSource Microsoft(string? messageId, MailOpenLinkState state) => new(
-        SourceKind.Imap, null, "7:42", null, Guid.NewGuid(), SourceAuthKind.MicrosoftOAuth, "me@hotmail.com", "outlook.office365.com",
-        messageId, state);
+    private static NoteLinkSource Microsoft(
+        string? messageId, MailOpenLinkState state, string address = "me@hotmail.com", bool declined = false) => new(
+        SourceKind.Imap, null, "7:42", null, Guid.NewGuid(), SourceAuthKind.MicrosoftOAuth, address, "outlook.office365.com",
+        messageId, state, OpenLinksDeclined: declined);
 
     private static NoteLinkSource Password(string address, string host, string? messageId) => new(
         SourceKind.Imap, null, "7:42", null, Guid.NewGuid(), SourceAuthKind.Password, address, host, messageId);

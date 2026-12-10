@@ -29,7 +29,9 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// over the name limit, malformed). The icon is set or cleared with PUT …/icon: 204, 404, 400 (an unknown key, or a body without the
 /// <c>iconKey</c> property; an explicit null clears the icon). Whether read notes step back is switched with PUT …/step-back-when-read:
 /// 204, 404, 400 (a body without <c>enabled</c>, with null or another type); a session restricted to the recovery way gets 403.
-/// A body of these four settings routes over <see cref="SourceAccountRequestLimits.SettingsBodyBytes"/> is refused with 413 before
+/// The owner's "do not ask again" for the open links in Outlook of a Microsoft mailbox is set with PUT …/open-links-declined: 204,
+/// 404, 409 (not a Microsoft mailbox), 400 (a body without <c>declined</c>, with null or another type); a recovery session gets 403.
+/// A body of these five settings routes over <see cref="SourceAccountRequestLimits.SettingsBodyBytes"/> is refused with 413 before
 /// it is read.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
@@ -129,6 +131,21 @@ public sealed class SourceAccountsController(IMediator mediator, ISetupPlaybookR
         {
             SetStepBackWhenReadResult.Changed => NoContent(),
             SetStepBackWhenReadResult.UnknownAccount => NotFound(),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
+        };
+    }
+
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
+    [HttpPut("{id:guid}/open-links-declined")]
+    [RequestSizeLimit(SourceAccountRequestLimits.SettingsBodyBytes)]
+    public async Task<IActionResult> SetOpenLinksDeclined(Guid id, [FromBody] OpenLinksDeclinedInput input, CancellationToken cancellationToken)
+    {
+        var result = await mediator.Send(new SetOpenLinksDeclinedCommand(id, input.Declined!.Value), cancellationToken);
+        return result switch
+        {
+            SetOpenLinksDeclinedResult.Changed => NoContent(),
+            SetOpenLinksDeclinedResult.UnknownAccount => NotFound(),
+            SetOpenLinksDeclinedResult.NotMicrosoftMailbox => Conflict(),
             _ => throw new ArgumentOutOfRangeException(nameof(input), result, null),
         };
     }

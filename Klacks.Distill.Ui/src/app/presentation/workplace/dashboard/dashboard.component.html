@@ -283,7 +283,7 @@
                   <span class="top-topic">{{ note.topic }}</span>
                   <span class="visually-hidden top-importance">, {{ 'notes.importance' | translate: { value: note.importance } }}</span>
                   <span class="top-time">{{ noteTime(note) }}</span>
-                  <app-note-open-button [note]="note" [compact]="true" [instanceHost]="instanceHostOf(note)" />
+                  <app-note-open-button [note]="note" [compact]="true" [instanceHost]="instanceHostOf(note)" (openLinksChanged)="page.load()" />
                   <a
                     class="icon-btn top-open"
                     [routerLink]="links.notes"

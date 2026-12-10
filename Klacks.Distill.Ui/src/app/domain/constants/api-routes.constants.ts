@@ -123,6 +123,7 @@ export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceA
 export const sourceAccountDisplayNameUrl = (id: string): string => `${sourceAccountUrl(id)}/display-name`;
 export const sourceAccountIconUrl = (id: string): string => `${sourceAccountUrl(id)}/icon`;
 export const sourceAccountStepBackUrl = (id: string): string => `${sourceAccountUrl(id)}/step-back-when-read`;
+export const sourceAccountOpenLinksDeclinedUrl = (id: string): string => `${sourceAccountUrl(id)}/open-links-declined`;
 export const mastodonAccountTokenUrl = (id: string): string => `${ApiRoutes.MASTODON_ACCOUNTS}/${segment(id)}/token`;
 export const discourseRenewUrl = (accountId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/${segment(accountId)}/authorisations`;
 export const discourseAuthorisationUrl = (attemptId: string): string => `${ApiRoutes.DISCOURSE_ACCOUNTS}/authorisations/${segment(attemptId)}`;

@@ -308,7 +308,8 @@ describe('AccountsCardComponent: adding and signing in', () => {
 
       (await ask()).flush({ accountId: 'm-1', renewed: false, mailboxVerified: true }, { status: 201, statusText: 'Created' });
       await render();
-      await clickInModal('#device-code-close');
+      expect(textOf(inModal('#device-code-open-links-offer'))).toContain('So that you can open mails in Outlook straight from Distill');
+      await clickInModal('#device-code-later');
       answerList([MICROSOFT_ACCOUNT]);
       await render();
 
@@ -316,6 +317,49 @@ describe('AccountsCardComponent: adding and signing in', () => {
       expect(toastTexts()).toEqual(['"me@outlook.com" is signed in with Microsoft and added.']);
       expect(rows().map((row) => textOf(row.querySelector('.name')))).toEqual(['Outlook']);
       http.expectNone({ method: 'POST', url: '/api/source-accounts/m-1/test' });
+    });
+
+    it('starts the setup of "Open in Outlook" for the new mailbox at once with "Set up now"', async () => {
+      await open([]);
+      await proposeAddress(MICROSOFT_PROPOSAL);
+      answerList([]);
+      http.expectOne(START).flush(STARTED);
+      await render();
+      (await ask()).flush({ accountId: 'm-1', renewed: false, mailboxVerified: true }, { status: 201, statusText: 'Created' });
+      await render();
+
+      await clickInModal('#device-code-set-up-now');
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+
+      http.expectOne({ method: 'POST', url: '/api/microsoft-sign-ins/accounts/m-1/open-links' }).flush(STARTED);
+      await render();
+      expect(modalOpen()).toBe(true);
+      expect(textOf(inModal('.modal-title'))).toBe('Set up opening in Outlook: me@outlook.com');
+      expect(textOf(inModal('#device-code-value'))).toBe('ABCD-EFGH');
+      expect(toastTexts()).toEqual(['"me@outlook.com" is signed in with Microsoft and added.']);
+    });
+
+    it('stores "Do not ask again" for the new mailbox and says so', async () => {
+      await open([]);
+      await proposeAddress(MICROSOFT_PROPOSAL);
+      answerList([]);
+      http.expectOne(START).flush(STARTED);
+      await render();
+      (await ask()).flush({ accountId: 'm-1', renewed: false, mailboxVerified: true }, { status: 201, statusText: 'Created' });
+      await render();
+
+      await clickInModal('#device-code-dont-ask');
+      http.expectOne({ method: 'PUT', url: '/api/source-accounts/m-1/open-links-declined' }).flush(null, { status: 204, statusText: 'No Content' });
+      await render();
+      answerList([MICROSOFT_ACCOUNT]);
+      await render();
+
+      expect(modalOpen()).toBe(false);
+      expect(toastTexts()).toEqual([
+        '"me@outlook.com" is signed in with Microsoft and added.',
+        'Distill will not ask again for "me@outlook.com". The open icon of a note now opens Outlook on the web at the inbox, not the mail.',
+      ]);
     });
 
     it('tests the connection when the owner asks for it after an unchecked sign-in', async () => {

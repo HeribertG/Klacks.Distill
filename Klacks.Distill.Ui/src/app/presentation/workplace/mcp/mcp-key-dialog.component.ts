@@ -29,7 +29,7 @@ import { MCP_KEY_LABEL_MAX_LENGTH, MCP_KEY_LIFETIME_DAYS, MCP_MAX_ACTIVE_KEYS, M
 import { McpMasking } from '../../../domain/models/mcp/mcp-masking.type';
 import { copyTextToClipboard } from '../../shared/clipboard/copy-text-to-clipboard.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
-import { CopyState } from '../mailboxes/device-code-dialog/copy-state.type';
+import { CopyState } from '../../shared/device-code-dialog/copy-state.type';
 import { MCP_ICONS } from './mcp-icons.constants';
 import { ExplanationComponent } from '../../shared/explanation/explanation.component';
 

@@ -57,7 +57,7 @@ import { MastodonAccountCreated } from '../../../../domain/models/mastodon/masto
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { BotMessagesSwitchComponent } from '../bot-messages-switch/bot-messages-switch.component';
-import { CopyState } from '../device-code-dialog/copy-state.type';
+import { CopyState } from '../../../shared/device-code-dialog/copy-state.type';
 import { copyTextToClipboard } from '../../../shared/clipboard/copy-text-to-clipboard.helper';
 import { MastodonRefusalComponent } from '../mastodon-refusal/mastodon-refusal.component';
 import { ProcessingModeChoiceComponent } from '../processing-mode-choice/processing-mode-choice.component';

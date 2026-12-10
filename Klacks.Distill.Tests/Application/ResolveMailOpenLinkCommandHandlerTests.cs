@@ -86,6 +86,22 @@ public class ResolveMailOpenLinkCommandHandlerTests
         await NothingAskedOfMicrosoftAsync();
     }
 
+    [TestCase(MailOpenLinkState.NotSetUp)]
+    [TestCase(MailOpenLinkState.NeedsRenewal)]
+    public async Task A_declined_microsoft_mailbox_answers_the_outlook_inbox_and_microsoft_is_never_asked(MailOpenLinkState state)
+    {
+        SourceIs(new NoteLinkSource(
+            SourceKind.Imap, null, "7:1", null, _account.Id, SourceAuthKind.MicrosoftOAuth, "me@hotmail.com", "outlook.office365.com",
+            MessageId, state, OpenLinksDeclined: true));
+
+        var outcome = await Handle();
+
+        outcome.Result.ShouldBe(ResolveMailOpenLinkResult.Resolved);
+        outcome.LinkKind.ShouldBe(NoteOpenLinkKind.Mailbox);
+        outcome.Url.ShouldBe("https://outlook.live.com/mail/0/");
+        await NothingAskedOfMicrosoftAsync();
+    }
+
     [Test]
     public async Task A_slack_note_answers_its_permalink_through_the_same_seam_and_microsoft_is_never_asked()
     {

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Enums;
@@ -11,7 +12,10 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// The open link of a mail note, pure and without network. A Microsoft mailbox with open links enabled and a stored Message-ID gets
-/// an exact link resolved on request (the route asks Microsoft at click time). A mailbox on Google's IMAP server gets a Gmail search
+/// an exact link resolved on request (the route asks Microsoft at click time). A Microsoft mailbox whose open links are not enabled
+/// gets, when the owner said "do not ask again", the Outlook on the web start page (inbox) as a direct mailbox link (the personal
+/// one for an address of Microsoft's consumer domains, the work one otherwise; no Message-ID needed, nothing asked of Microsoft);
+/// otherwise, with a stored Message-ID, the offer to set the open links up first (<see cref="NoteOpenVia.SetUp"/>). A mailbox on Google's IMAP server gets a Gmail search
 /// <c>in:anywhere rfc822msgid:&lt;id&gt;</c> in the account given by <c>authuser</c> when the id fits the Gmail alphabet, otherwise the
 /// Gmail start page of that account. A mailbox whose address domain and server both match <see cref="KnownWebmails"/> exactly gets
 /// that webmail start page. Everything else, and an address with white space, control characters or not exactly one "@", gets null.
@@ -19,7 +23,7 @@ namespace Klacks.Distill.Api.Application.Services;
 /// address must pass <see cref="MailOpenLinkAllowList"/> before it is returned. Whether a note may offer this link at all is decided
 /// by <see cref="NoteLinkResolver"/>, not here.
 /// </summary>
-public sealed class MailNoteLinkBuilder : INoteLinkBuilder
+public sealed partial class MailNoteLinkBuilder : INoteLinkBuilder
 {
     private const string GmailSearchFormat =
         "https://mail.google.com/mail/u/?authuser={0}#search/in%3Aanywhere%20rfc822msgid%3A{1}";
@@ -35,7 +39,7 @@ public sealed class MailNoteLinkBuilder : INoteLinkBuilder
         var messageId = InternetMessageIdRule.Normalize(source.InternetMessageId);
         if (source.AuthKind == SourceAuthKind.MicrosoftOAuth)
         {
-            return source.OpenLinkState == MailOpenLinkState.Enabled && messageId is not null ? NoteOpenLink.OnRequest() : null;
+            return MicrosoftLink(source, messageId);
         }
 
         if (source.AuthKind != SourceAuthKind.Password
@@ -52,6 +56,34 @@ public sealed class MailNoteLinkBuilder : INoteLinkBuilder
             : WebmailLink(address, host);
         return link is not null && MailOpenLinkAllowList.IsAllowed(link.Url) ? link : null;
     }
+
+    private static NoteOpenLink? MicrosoftLink(NoteLinkSource source, string? messageId)
+    {
+        if (source.OpenLinkState == MailOpenLinkState.Enabled)
+        {
+            return messageId is not null ? NoteOpenLink.OnRequest() : null;
+        }
+
+        if (source.OpenLinksDeclined)
+        {
+            var inbox = OutlookInboxUrl(source.MailboxAddress);
+            return MailOpenLinkAllowList.IsAllowed(inbox) ? NoteOpenLink.Direct(NoteOpenLinkKind.Mailbox, inbox) : null;
+        }
+
+        return messageId is not null ? NoteOpenLink.SetUpFirst() : null;
+    }
+
+    private static string OutlookInboxUrl(string? address)
+    {
+        var separator = address?.LastIndexOf(DomainSeparator) ?? -1;
+        var domain = separator < 0 ? string.Empty : address![(separator + 1)..].Trim().ToLowerInvariant();
+        return MicrosoftConsumerDomain().IsMatch(domain)
+            ? MailOpenLinkDefaults.OutlookPersonalInboxUrl
+            : MailOpenLinkDefaults.OutlookWorkInboxUrl;
+    }
+
+    [GeneratedRegex(MailboxProposalDefaults.MicrosoftConsumerDomainPattern, RegexOptions.CultureInvariant)]
+    private static partial Regex MicrosoftConsumerDomain();
 
     private static NoteOpenLink? WebmailLink(string address, string host)
     {

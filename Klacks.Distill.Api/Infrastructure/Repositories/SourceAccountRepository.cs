@@ -167,7 +167,8 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(account => account.ProtectedSecret, protectedSecret)
-                    .SetProperty(account => account.MailOpenLinkState, MailOpenLinkState.Enabled),
+                    .SetProperty(account => account.MailOpenLinkState, MailOpenLinkState.Enabled)
+                    .SetProperty(account => account.MailOpenLinksDeclined, false),
                 cancellationToken);
         return updated > 0;
     }
@@ -441,6 +442,16 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         var updated = await context.SourceAccounts
             .Where(account => account.Id == accountId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.StepBackWhenRead, enabled), cancellationToken);
+        return updated > 0;
+    }
+
+    public async Task<bool> SaveOpenLinksDeclinedAsync(Guid accountId, bool declined, CancellationToken cancellationToken)
+    {
+        var updated = await context.SourceAccounts
+            .Where(account => account.Id == accountId
+                && account.Kind == SourceKind.Imap
+                && account.AuthKind == SourceAuthKind.MicrosoftOAuth)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.MailOpenLinksDeclined, declined), cancellationToken);
         return updated > 0;
     }
 

@@ -18,6 +18,8 @@ public class MailOpenLinkAllowListTests
     [TestCase("https://www.gmx.ch/mail/")]
     [TestCase("https://web.de/email/")]
     [TestCase("https://www.icloud.com/mail")]
+    [TestCase("https://outlook.live.com/mail/0/")]
+    [TestCase("https://outlook.office.com/mail/")]
     public void An_https_address_on_an_exact_allowed_host_is_allowed(string url)
     {
         MailOpenLinkAllowList.IsAllowed(url).ShouldBeTrue();
@@ -44,7 +46,8 @@ public class MailOpenLinkAllowListTests
     [TestCase("https://gmx.net/")]
     [TestCase("https://www.gmx.de/")]
     [TestCase("https://icloud.com/mail")]
-    [TestCase("https://outlook.live.com/mail/")]
+    [TestCase("https://outlook.live.com.evil.example/mail/")]
+    [TestCase("https://outlook.office365.com/mail/")]
     [TestCase("")]
     [TestCase(" ")]
     [TestCase(null)]
