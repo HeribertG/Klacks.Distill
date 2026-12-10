@@ -108,7 +108,11 @@ export interface FakeContentScript {
 export class FakeChrome {
   readonly calls: string[] = [];
 
-  readonly storage = { local: new FakeStorageArea(), session: new FakeStorageArea() };
+  readonly storage = {
+    local: new FakeStorageArea(),
+    session: new FakeStorageArea(),
+    onChanged: new FakeEvent<(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, areaName: string) => void>(),
+  };
 
   readonly alarms = {
     active: new Map<string, { delayInMinutes?: number }>(),

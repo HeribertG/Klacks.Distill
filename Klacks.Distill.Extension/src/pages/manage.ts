@@ -9,9 +9,10 @@
  * of its own: every command goes to the service worker and the state is read again afterwards. A host permission is asked for inside
  * the click, before anything is sent, for exactly the Distill host or exactly the login host. Editing a login asks the service worker
  * for its stored password and puts it, masked, into the password field (only while that form is still open for that login and the
- * field is still empty); the eye icon shows or masks it, and every closing of the form masks it again. Once the login address or the
- * sites are changed, the filled-in stored password is taken out again, so it never travels to another address unless the owner types
- * it there. An empty password field keeps the stored one only while login address and sites stay the same (the service worker decides). Every password field is cleared as
+ * field is still empty); the eye icon shows or masks it, and every closing of the form masks it again. Once the service, the login
+ * address or the sites are changed, the filled-in stored password is taken out again (also when the change comes before the stored
+ * password arrives, which then stays out), so it never travels to another address unless the owner types it there. When the vault
+ * locks by itself (auto-lock, idle), the page reads the state again and so clears the form. An empty password field keeps the stored one only while login address and sites stay the same (the service worker decides). Every password field is cleared as
  * soon as its value is sent, and the login form with its password is cleared when it is cancelled or the vault is no longer unlocked.
  * Texts from the server or the vault are set as text.
  */
@@ -20,6 +21,7 @@ import type { EntrySummary } from '../shared/entry-summary.interface.js';
 import { MIN_VAULT_PASSWORD_LENGTH } from '../shared/limits.js';
 import { LOGIN_PRESETS } from '../shared/login-presets.js';
 import { MESSAGE_TYPES } from '../shared/messages.js';
+import { SESSION_KEYS } from '../shared/storage-keys.js';
 import type { PageCommandAnswer } from '../shared/page-command-answer.interface.js';
 import type { PageCommandMessage } from '../shared/page-command-message.interface.js';
 import { VAULT_SERVICE_KEYS } from '../shared/vault-service-keys.js';
@@ -42,6 +44,7 @@ const LINE_BREAK = '\n';
 const TEXT_INPUT = 'text';
 const PASSWORD_INPUT = 'password';
 const PRESSED = 'aria-pressed';
+const SESSION_AREA = 'session';
 const EDIT_SELECTOR = '[data-action="edit"]';
 const DELETE_SELECTOR = '[data-action="delete"]';
 const DELETE_YES_SELECTOR = '[data-action="delete-yes"]';
@@ -97,6 +100,7 @@ const revealButton = required<HTMLButtonElement>(document, 'entry-password-revea
 let currentEntries: readonly EntrySummary[] = [];
 let entryFormOpening = 0;
 let filledPassword: string | null = null;
+let targetChanged = false;
 
 function text(key: string, substitutions?: string[]): string {
   return chrome.i18n.getMessage(key, substitutions);
@@ -154,6 +158,7 @@ function reveal(shown: boolean): void {
 function closeEntryForm(): void {
   entryFormOpening += 1;
   filledPassword = null;
+  targetChanged = false;
   reveal(false);
   entryPassword.value = EMPTY;
   usernameField.value = EMPTY;
@@ -188,14 +193,20 @@ function edit(entry: EntrySummary): void {
 async function fillStoredPassword(entryId: string, opening: number): Promise<void> {
   const answer = await sendCommand(chrome, { type: MESSAGE_TYPES.entryPassword, entryId });
   const stillThisForm = opening === entryFormOpening && !entryForm.hidden;
-  if (!stillThisForm || !answer.ok || typeof answer.password !== 'string' || entryPassword.value !== EMPTY) return;
+  if (!stillThisForm || targetChanged || !answer.ok || typeof answer.password !== 'string' || entryPassword.value !== EMPTY) return;
   entryPassword.value = answer.password;
   filledPassword = answer.password;
 }
 
 function dropFilledPasswordOnNewTarget(): void {
-  if (filledPassword !== null && entryPassword.value === filledPassword) entryPassword.value = EMPTY;
+  targetChanged = true;
+  if (filledPassword !== null) entryPassword.value = EMPTY;
   filledPassword = null;
+}
+
+function refreshWhenLocked(changes: Record<string, chrome.storage.StorageChange>, areaName: string): void {
+  const unlocked = changes[SESSION_KEYS.unlocked];
+  if (areaName === SESSION_AREA && unlocked !== undefined && unlocked.newValue === undefined) void refresh();
 }
 
 async function remove(entry: EntrySummary): Promise<void> {
@@ -393,7 +404,11 @@ addEntryButton.addEventListener('click', addEntry);
 entryForm.addEventListener('submit', (event) => void saveEntry(event));
 cancelEntryButton.addEventListener('click', closeEntryForm);
 revealButton.addEventListener('click', () => reveal(entryPassword.type === PASSWORD_INPUT));
+chrome.storage.onChanged.addListener(refreshWhenLocked);
 loginUrlField.addEventListener('input', dropFilledPasswordOnNewTarget);
 sitesField.addEventListener('input', dropFilledPasswordOnNewTarget);
-serviceField.addEventListener('change', suggestLoginUrl);
+serviceField.addEventListener('change', () => {
+  dropFilledPasswordOnNewTarget();
+  suggestLoginUrl();
+});
 void refresh();

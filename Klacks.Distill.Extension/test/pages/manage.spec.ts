@@ -436,7 +436,7 @@ describe('manage page: logins', () => {
     expect(element<HTMLInputElement>('entry-password').value).toBe('');
   });
 
-  it('takes the filled-in stored password out again once the login address or the sites change', async () => {
+  it('takes the filled-in stored password out again once the service, the login address or the sites change', async () => {
     entries = [{ ...instagram, username: 'owner@example.ch' }];
     answers['entry-password'] = { ok: true, password: 'S3cret!-pass' };
     await loadPage('manage');
@@ -449,9 +449,45 @@ describe('manage page: logins', () => {
     expect(element<HTMLInputElement>('entry-password').value).toBe('');
     await press('cancel-entry');
     await editInstagram();
+    await type('entry-service', 'github');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+    await press('cancel-entry');
+    await editInstagram();
     await type('entry-password', 'N3w!-pass-word');
     await type('entry-login-url', 'https://www.instagram.com/login/');
     expect(element<HTMLInputElement>('entry-password').value).toBe('N3w!-pass-word');
+    await press('cancel-entry');
+    await editInstagram();
+    await type('entry-password', 'S3cret!-pass-plus');
+    await type('entry-login-url', 'https://evil.example/login');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+  });
+
+  it('keeps a stored password that arrives after the login address changed out of the form', async () => {
+    entries = [{ ...instagram, username: 'owner@example.ch' }];
+    let release: (answer: unknown) => void = () => undefined;
+    answers['entry-password'] = new Promise((resolve) => {
+      release = resolve;
+    });
+    await loadPage('manage');
+    await editInstagram();
+    await type('entry-login-url', 'https://evil.example/login');
+    release({ ok: true, password: 'S3cret!-pass' });
+    await type('entry-username', 'owner@example.ch');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+  });
+
+  it('clears the edit form with its password when the vault locks by itself', async () => {
+    entries = [{ ...instagram, username: 'owner@example.ch' }];
+    answers['entry-password'] = { ok: true, password: 'S3cret!-pass' };
+    await loadPage('manage');
+    await editInstagram();
+    expect(element<HTMLInputElement>('entry-password').value).toBe('S3cret!-pass');
+    status = { ...status, state: 'locked' };
+    fake.storage.onChanged.emit({ unlocked: { oldValue: { vaultId: 'x' } } }, 'session');
+    await type('entry-username', 'owner@example.ch');
+    expect(element<HTMLInputElement>('entry-password').value).toBe('');
+    expect(element('entry-form').hidden).toBe(true);
   });
 
   it('leaves the password field empty when the stored password cannot be read, so an empty field keeps it', async () => {
