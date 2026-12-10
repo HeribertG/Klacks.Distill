@@ -301,8 +301,10 @@ $bulk-reserve-gap: 8px;
   padding-top: 14px;
 }
 
-.note-card:focus-visible {
-  outline: 2px solid var(--colorFocus);
+.note-card:focus,
+.note-card:focus-visible,
+.note-list:focus-within .note-card-active {
+  outline: 3px solid var(--colorFocus);
   outline-offset: 2px;
 }
 

@@ -64,14 +64,27 @@
           </div>
         }
       } @else {
-        <div class="note-list">
-          @for (note of notes.items(); track note.messageRefId) {
+        @let shown = notes.items();
+        <div
+          class="note-list"
+          role="feed"
+          [attr.aria-busy]="notes.loading()"
+          [attr.aria-labelledby]="activeTabId()"
+          [appNoteCardFocus]="shown"
+          #cardFocus="noteCardFocus"
+          (cardCommand)="onCardCommand($event)"
+        >
+          @for (note of shown; track note.messageRefId; let position = $index) {
             <article
               class="note-card"
-              tabindex="0"
+              [class.note-card-active]="cardFocus.activeId() === note.messageRefId"
+              [attr.tabindex]="cardFocus.tabIndexOf(note)"
               [id]="cardId(note)"
+              [attr.data-note-id]="note.messageRefId"
               [attr.aria-labelledby]="topicId(note)"
-              (keydown)="onCardKeydown($event, note)"
+              [attr.aria-posinset]="positionOf(position)"
+              [attr.aria-setsize]="result.totalCount"
+              [attr.aria-keyshortcuts]="cardKeyShortcuts"
             >
               <header class="note-head">
                 @let accountName = noteAccountName(note) | shownAccountName;

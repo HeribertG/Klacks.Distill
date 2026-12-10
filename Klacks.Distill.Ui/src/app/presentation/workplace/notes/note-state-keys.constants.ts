@@ -81,4 +81,3 @@ export const BULK_DONE_ONE_TOAST_KEY = 'notes.state.toast.bulk-done-one';
 export const BULK_CHANGED_TOAST_KEY = 'notes.state.toast.bulk-changed';
 
 export const UNDO_TOAST_DELAY_MS = 8000;
-export const DONE_SHORTCUT_KEY = 'e';

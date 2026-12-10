@@ -1,0 +1,15 @@
+<div class="modal-header">
+  <h2 class="modal-title h5" [id]="titleId">{{ 'notes.shortcuts.title' | translate }}</h2>
+</div>
+<div class="modal-body">
+  <p class="shortcuts-intro">{{ 'notes.shortcuts.intro' | translate }}</p>
+  <dl class="shortcut-list">
+    @for (row of rows; track row.textKey) {
+      <dt><kbd>{{ row.keysKey | translate }}</kbd></dt>
+      <dd>{{ row.textKey | translate }}</dd>
+    }
+  </dl>
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn normal-btn" (click)="activeModal.close()">{{ 'common.close' | translate }}</button>
+</div>

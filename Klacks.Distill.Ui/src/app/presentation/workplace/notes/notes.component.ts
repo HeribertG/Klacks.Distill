@@ -34,9 +34,13 @@
  * the header and the state commands as icons in the top right of the header (NoteStateActionsComponent). "Erledigt" hides
  * the card at once, moves the focus to the next card (else the previous one, else the page title) and offers "Rückgängig"
  * for 8 seconds (the undo only clears "done" and restores the exact earlier state without a confirmation toast, an explicit "reopen" also keeps a note read
- * or moved in its source open); only the newest undo stays. An action that leaves the card in its tab gives the focus to that card. E (also
- * with Shift or Caps Lock) on a card that has focus is "Erledigt", never while typing in a field, while composing, on a
- * repeated key or with Ctrl, Alt or Meta. A failed action puts the card back and says so; a note that is gone says so;
+ * or moved in its source open); only the newest undo stays. An action that leaves the card in its tab gives the focus to that card.
+ * The card list is one Tab stop with an active card and is operated by keyboard (NoteCardFocusDirective): the arrow keys, Home and
+ * End move between the cards; Enter opens the note like its open command (NoteOpenButtonComponent.activate); E is "Erledigt", R
+ * brings a done or read/moved note back to Open and P keeps a note open or stops it (noteActionForKey: only what the card's own
+ * commands offer, never while typing in a field, while composing, on a repeated key or with Ctrl, Alt or Meta). "?" anywhere on
+ * the page, outside a field and while no dialog is open, shows the shortcuts (NoteShortcutsDialogComponent).
+ * A failed action puts the card back and says so; a note that is gone says so;
  * every answer reads the list and the counts again; an answer that comes after the page ended says nothing. The empty text
  * says whether there are no notes at all (only then is the AI readiness checked), everything is done, a tab is empty, or
  * nothing matches the filter; it shows only when the list has no note at all or the first page is empty, otherwise the
@@ -70,6 +74,7 @@ import {
   TemplateRef,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -103,7 +108,8 @@ import {
   QueryValues,
   sameNoteFilter,
 } from '../../../domain/helpers/note-filter-query.helper';
-import { leavesStateTab, noteActionsFor } from '../../../domain/helpers/note-state-action.helper';
+import { noteActionForKey } from '../../../domain/helpers/note-key-action.helper';
+import { leavesStateTab } from '../../../domain/helpers/note-state-action.helper';
 import { notifyPreviewLabelKey } from '../../../domain/helpers/notify-preview.helper';
 import { hasOpenControl } from '../../../domain/helpers/note-open-link.helper';
 import { BulkDoneTarget } from '../../../domain/models/notes/bulk-done-target.interface';
@@ -148,7 +154,6 @@ import {
   BULK_QUESTION_KEY,
   BULK_QUESTION_ONE_KEY,
   BULK_TITLE_KEY,
-  DONE_SHORTCUT_KEY,
   DONE_TOAST_KEY,
   EMPTY_FILTERED_KEY,
   EMPTY_KEY,
@@ -165,6 +170,11 @@ import {
 } from './note-state-keys.constants';
 import { noteStateReasonKey } from './note-state-reason-key.helper';
 import { NoteStateTabsComponent } from './note-state-tabs/note-state-tabs.component';
+import { NoteCardFocusDirective } from './keyboard/note-card-focus.directive';
+import { NoteCardCommand } from './keyboard/note-card-command.interface';
+import { isShortcutsHelpKey } from './keyboard/note-key-event.helper';
+import { NOTE_CARD_KEY_SHORTCUTS, NOTE_OPEN_COMMAND, NOTE_SHORTCUTS_DIALOG_TITLE_ID } from './keyboard/note-shortcut-keys.constants';
+import { NoteShortcutsDialogComponent } from './keyboard/note-shortcuts-dialog/note-shortcuts-dialog.component';
 import { isTypingTarget } from './typing-target.helper';
 
 const NOTE_ACCOUNT_ICON_SIZE = 32;
@@ -190,11 +200,13 @@ const cardIdOf = (messageRefId: string): string => `${CARD_ID_PREFIX}${messageRe
     NoteStateTabsComponent,
     NoteStateActionsComponent,
     IconDoubleCheckComponent,
+    NoteCardFocusDirective,
   ],
   providers: [NotesPageService, NoteWritingReadinessService],
   templateUrl: './notes.component.html',
   styleUrl: './notes.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown)': 'onPageKeydown($event)' },
 })
 export class NotesComponent implements OnInit {
   protected readonly notes = inject(NotesPageService);
@@ -224,6 +236,8 @@ export class NotesComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly notesTitle = viewChild.required<ElementRef<HTMLElement>>('notesTitle');
   private readonly stickyHead = viewChild.required<ElementRef<HTMLElement>>('stickyHead');
+  private readonly openButtons = viewChildren(NoteOpenButtonComponent);
+  protected readonly cardKeyShortcuts = NOTE_CARD_KEY_SHORTCUTS;
   private actionToast: Toast | null = null;
   private destroyed = false;
   private readonly modal = inject(NgbModal);
@@ -351,6 +365,11 @@ export class NotesComponent implements OnInit {
     return cardIdOf(note.messageRefId);
   }
 
+  protected positionOf(index: number): number {
+    const filter = this.notes.filter();
+    return (filter.page - FIRST_PAGE) * filter.pageSize + index + 1;
+  }
+
   protected topicId(note: NoteListItem): string {
     return `${TOPIC_ID_PREFIX}${note.messageRefId}`;
   }
@@ -359,11 +378,21 @@ export class NotesComponent implements OnInit {
     return noteStateReasonKey(note);
   }
 
-  protected onCardKeydown(event: KeyboardEvent, note: NoteListItem): void {
-    if (event.key.toLowerCase() !== DONE_SHORTCUT_KEY || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.repeat) return;
-    if (isTypingTarget(event.target) || !noteActionsFor(note).includes(NOTE_ACTION_DONE)) return;
+  protected onCardCommand({ note, command }: NoteCardCommand): void {
+    if (command === NOTE_OPEN_COMMAND) {
+      this.openButtons()
+        .find((button) => button.note().messageRefId === note.messageRefId)
+        ?.activate();
+      return;
+    }
+    const action = noteActionForKey(note, command);
+    if (action !== null) this.act(note, action);
+  }
+
+  protected onPageKeydown(event: KeyboardEvent): void {
+    if (!isShortcutsHelpKey(event) || isTypingTarget(event.target) || this.modal.hasOpenModals()) return;
     event.preventDefault();
-    this.act(note, NOTE_ACTION_DONE);
+    openGuardedDialog(this.modal, NoteShortcutsDialogComponent, { injector: this.injector, titleId: NOTE_SHORTCUTS_DIALOG_TITLE_ID });
   }
 
   protected act(note: NoteListItem, action: NoteAction, undo = false): void {

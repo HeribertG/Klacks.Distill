@@ -1,0 +1,33 @@
+@use "../../../../../../assets/standard-styles/standard-modal.scss";
+
+.shortcuts-intro {
+  margin-bottom: 12px;
+}
+
+.shortcut-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  align-items: baseline;
+  margin: 0;
+
+  dt {
+    font-weight: normal;
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  kbd {
+    display: inline-block;
+    padding: 2px 6px;
+    border: 1px solid var(--colorLine);
+    border-radius: 4px;
+    background: var(--backgroundColorHover);
+    color: inherit;
+    font-family: inherit;
+    font-size: 0.9em;
+  }
+}

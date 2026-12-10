@@ -11,7 +11,7 @@
       [attr.aria-disabled]="busy() ? true : null"
       [attr.title]="titleKeys[action] | translate: retentionParams"
       [attr.aria-label]="labelKeys[action] | translate: { topic: note().topic }"
-      [attr.aria-keyshortcuts]="action === doneAction ? shortcutKey : null"
+      [attr.aria-keyshortcuts]="shortcutKeys[action]"
       (click)="choose(action)"
     >
       @if (isPin(action)) {

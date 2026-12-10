@@ -56,15 +56,15 @@ describe('NoteStateActionsComponent', () => {
   const attribute = (name: string): (string | null)[] => buttons().map((button) => button.getAttribute(name));
 
   it.each<[Partial<NoteListItem>, NoteAction[], string[], string[]]>([
-    [{}, ['keep-open', 'done'], ['Keep "Offerte" open', 'Mark "Offerte" as done'], ['Keep open (the note is still deleted 90 days after it was written)', 'Done (E key)']],
+    [{}, ['keep-open', 'done'], ['Keep "Offerte" open', 'Mark "Offerte" as done'], ['Keep open (P key). The note is still deleted 90 days after it was written.', 'Done (E key)']],
     [
       { keptOpenUtc: '2026-11-28T09:00:00Z', stateReason: 'KeptOpenByYou' },
       ['release', 'done'],
       ['Stop keeping "Offerte" open', 'Mark "Offerte" as done'],
-      ['Stop keeping open', 'Done (E key)'],
+      ['Stop keeping open (P key)', 'Done (E key)'],
     ],
-    [{ state: 'SteppedBack' }, ['keep-open', 'done'], ['Keep "Offerte" open', 'Mark "Offerte" as done'], ['Keep open (the note is still deleted 90 days after it was written)', 'Done (E key)']],
-    [{ state: 'Done', stateReason: 'DoneByYou' }, ['reopen'], ['Reopen "Offerte"'], ['Reopen']],
+    [{ state: 'SteppedBack' }, ['keep-open', 'done'], ['Keep "Offerte" open', 'Mark "Offerte" as done'], ['Keep open (P key). The note is still deleted 90 days after it was written.', 'Done (E key)']],
+    [{ state: 'Done', stateReason: 'DoneByYou' }, ['reopen'], ['Reopen "Offerte"'], ['Reopen (R key)']],
   ])('offers for %o the icon commands %o, each named with the topic and with a tooltip', async (overrides, actions, labels, titles) => {
     await create(note(overrides));
 
@@ -88,10 +88,17 @@ describe('NoteStateActionsComponent', () => {
     expect(attribute('class').map((value) => value?.includes('filled') ?? false)).toEqual([true]);
   });
 
-  it('names the shortcut on the done command only', async () => {
+  it('names the key of every command: P for the pin, E for done, R for reopen', async () => {
     await create(note({ keptOpenUtc: '2026-11-28T09:00:00Z' }));
+    expect(attribute('aria-keyshortcuts')).toEqual(['P', 'E']);
 
-    expect(attribute('aria-keyshortcuts')).toEqual([null, 'e']);
+    TestBed.resetTestingModule();
+    await create(note());
+    expect(attribute('aria-keyshortcuts')).toEqual(['P', 'E']);
+
+    TestBed.resetTestingModule();
+    await create(note({ state: 'Done', stateReason: 'DoneByYou' }));
+    expect(attribute('aria-keyshortcuts')).toEqual(['R']);
   });
 
   it('emits the chosen action; while busy it is aria-disabled, ignores a click and keeps the focus', async () => {

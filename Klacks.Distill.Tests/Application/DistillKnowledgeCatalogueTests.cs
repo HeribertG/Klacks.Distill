@@ -23,6 +23,7 @@ public class DistillKnowledgeCatalogueTests
     private const string German = "de";
     private const string HaltReleaseKey = "connection-test.halt-release";
     private const string SetupHelpQuestionKey = "setup-playbook.fallback.ask";
+    private const string DoneTooltipKey = "notes.state.action-title.done";
 
     private static readonly string[] OwnerLabels =
     [
@@ -952,6 +953,30 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("does not guess");
         text.ShouldContain("Ihre Anforderung kann nicht abgeschlossen werden");
         _knowledge.NameOf(DistillKnowledgeTopic.ChannelSetupTips).ShouldBe("channel_setup_tips");
+    }
+
+    [Test]
+    public void The_notes_keyboard_nugget_names_the_focus_every_key_and_the_done_tooltip_as_the_german_ui_has_it()
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var doneTooltip = german.RootElement.GetProperty(DoneTooltipKey).GetString()!;
+        var text = _knowledge.Read(DistillKnowledgeTopic.NotesKeyboard);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.NotesKeyboard).ShouldBe("notes_keyboard");
+        text.ShouldContain("single stop of the Tab key");
+        text.ShouldContain("the same card still has the focus");
+        text.ShouldContain("the next card gets the focus, or the previous one at the end");
+        text.ShouldContain("Arrow up and down");
+        text.ShouldContain("Home and End");
+        text.ShouldContain("Enter: opens the note like its open icon");
+        text.ShouldContain("E: marks the note done");
+        text.ShouldContain("R: back to \"Open\"");
+        text.ShouldContain("P: keeps the note open");
+        text.ShouldContain("?: shows a small overview");
+        text.ShouldContain("while the owner types in a field");
+        text.ShouldContain("only reacts to a real click");
+        text.ShouldContain(doneTooltip, Case.Sensitive);
+        _knowledge.Read(DistillKnowledgeTopic.NotesAndStates).ShouldContain("notes_keyboard");
     }
 
     [Test]

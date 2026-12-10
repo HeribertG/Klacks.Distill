@@ -21,6 +21,8 @@
  * succeeds, the closing click of the dialog opens this note's mail like the Outlook button (completing what the owner wanted) and
  * the control stays the Outlook button; "do not ask again" says so in a toast. Both tell the list through openLinksChanged, so it
  * can read the notes again (the other notes of the mailbox lose the gear, or open the inbox).
+ * activate() does what a click on the primary control does (the key Enter on a note card uses it). That click is not a trusted
+ * one, so the browser extension of the vault does not hold it back: a vault link opens as an ordinary link.
  * @param note - The note the command belongs to
  * @param instanceHost - The instance host of the note's account, needed to check the link of a Mastodon note; null when it is not known
  * @param compact - True for a small icon in a dense row, false for the round primary button of a card
@@ -136,6 +138,10 @@ export class NoteOpenButtonComponent {
       this.destroyed = true;
       this.waitingTab?.close();
     });
+  }
+
+  activate(): void {
+    this.element.nativeElement.querySelector<HTMLElement>(CONTROL_SELECTOR)?.click();
   }
 
   protected openOnRequest(): void {

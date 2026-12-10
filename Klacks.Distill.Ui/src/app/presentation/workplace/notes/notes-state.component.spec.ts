@@ -431,7 +431,7 @@ describe('NotesComponent: note state', () => {
     only('/api/notes/counts').flush(COUNTS);
     await settle();
     expect(text(cards()[0].querySelector('.state-reason'))).toBe('Done by you');
-    expect(action(cards()[0], 'reopen').getAttribute('title')).toBe('Reopen');
+    expect(action(cards()[0], 'reopen').getAttribute('title')).toBe('Reopen (R key)');
     expect(action(cards()[0], 'done')).toBeNull();
   });
 
@@ -695,13 +695,13 @@ describe('NotesComponent: note state', () => {
 
     expect(toastTexts()).toEqual(['Kept open.']);
     expect(action(cards()[0], 'keep-open')).toBeNull();
-    expect(action(cards()[0], 'release').getAttribute('title')).toBe('Stop keeping open');
+    expect(action(cards()[0], 'release').getAttribute('title')).toBe('Stop keeping open (P key)');
   });
 
   it('says in the tooltip of the pin that keeping a note open does not stop its deletion after 90 days', async () => {
     await open(pageOf([note('a')]));
 
-    expect(action(cards()[0], 'keep-open').getAttribute('title')).toBe('Keep open (the note is still deleted 90 days after it was written)');
+    expect(action(cards()[0], 'keep-open').getAttribute('title')).toBe('Keep open (P key). The note is still deleted 90 days after it was written.');
   });
 
   it('names the 90 days of the retention above the list, in every tab', async () => {
@@ -721,7 +721,7 @@ describe('NotesComponent: note state', () => {
     );
 
     expect(cards().map((card) => text(card.querySelector('.state-reason')))).toEqual(['Read, deadline open', 'Kept open by you', '']);
-    expect(action(cards()[1], 'release').getAttribute('title')).toBe('Stop keeping open');
+    expect(action(cards()[1], 'release').getAttribute('title')).toBe('Stop keeping open (P key)');
   });
 
   it('says on a held note whose mail is no longer in the inbox that it is gone, not that it was read', async () => {
