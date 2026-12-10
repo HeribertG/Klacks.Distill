@@ -24,7 +24,7 @@ describe('MailboxPasswordDialogComponent', () => {
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
   let busyWhenLeaving: boolean | null;
 
-  const open = async (displayName = 'Privat', userName = 'ich@example.org'): Promise<void> => {
+  const open = async (displayName = 'Privat', userName = 'ich@example.org', mailHost = 'imap.example.org'): Promise<void> => {
     busyWhenLeaving = null;
     const leave = (): void => {
       busyWhenLeaving = fixture.componentInstance.busy();
@@ -44,7 +44,7 @@ describe('MailboxPasswordDialogComponent', () => {
     http = TestBed.inject(HttpTestingController);
     page = TestBed.inject(MailboxesPageService);
     fixture = TestBed.createComponent(MailboxPasswordDialogComponent);
-    fixture.componentInstance.configure({ accountId: 'a-1', displayName, userName });
+    fixture.componentInstance.configure({ accountId: 'a-1', displayName, userName, host: mailHost });
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
   };
@@ -71,6 +71,27 @@ describe('MailboxPasswordDialogComponent', () => {
   };
 
   afterEach(() => http.verify({ ignoreCancelled: true }));
+
+  describe('the hint of the provider', () => {
+    it('says next to the field what the provider of the mail server wants, with its help pages, and names it for the field', async () => {
+      await open('Privat', 'ich@gmx.net', 'imap.gmx.net');
+
+      expect(textOf(host.querySelector('#mailbox-password-provider-hint'))).toContain('IMAP');
+      const links = Array.from(host.querySelectorAll<HTMLAnchorElement>('#mailbox-password-provider-hint a'));
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        'https://hilfe.gmx.net/pop-imap/einschalten.html',
+        'https://hilfe.gmx.net/sicherheit/2fa/anwendungsspezifisches-passwort.html',
+      ]);
+      expect(passwordField().getAttribute('aria-describedby')).toContain('mailbox-password-provider-hint');
+    });
+
+    it('shows no provider hint for a mail server without one', async () => {
+      await open();
+
+      expect(host.querySelector('#mailbox-password-provider-hint')).toBeNull();
+      expect(passwordField().getAttribute('aria-describedby')).not.toContain('mailbox-password-provider-hint');
+    });
+  });
 
   describe('opening', () => {
     it('names the mailbox in the title and explains what happens', async () => {

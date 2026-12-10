@@ -2,8 +2,11 @@
 
 /**
  * Dialog for adding a mailbox in steps: the mail address (Distill proposes the server), then the server shown as a known
- * provider or as a guess, with the domain the API read from the address, to confirm or correct, then the password next to
- * a read-only summary of exactly the server it goes to. No password field exists before the server is confirmed. The
+ * provider, as recognised from the mail exchanger (MX) records of the domain, or as a guess, with the domain the API read from
+ * the address, to confirm or correct, then the password next to a read-only summary of exactly the server it goes to. A
+ * mailbox Distill cannot read (for example Proton Mail) stays on the address step with a note that says why. For a known mail
+ * server the password step shows what that provider wants as the password, with its help pages, instead of the general
+ * app-password explanation; the same hint follows a rejected password in the result. No password field exists before the server is confirmed. The
  * password lives in the field only while it is typed: it is emptied before the request leaves, on every way back, on
  * cancel and when the dialog is destroyed. The connection is tested right after the mailbox is created, with the result
  * in plain words. A Microsoft mailbox (recognised from the address or chosen by hand for Microsoft 365) is handed back to
@@ -20,6 +23,8 @@
  * @param password - The text of the password field; never kept after a send
  * @param passwordIdentity - The hidden user name next to the password field: the mailbox user name that is sent, never the owner
  * @param busy - True while a request of the dialog runs (proposal, create, connection test)
+ * @param unsupportedProvider - Name of the provider of a mailbox Distill cannot read; null when there is none
+ * @param providerHint - What the provider of the confirmed server wants as the password; null for a server without a hint
  */
 import {
   afterNextRender,
@@ -49,6 +54,7 @@ import {
   toMailboxServer,
 } from '../../../../domain/helpers/mailbox-form.helper';
 import { isMicrosoftMailHost } from '../../../../domain/helpers/mail-host.helper';
+import { mailProviderHint } from '../../../../domain/helpers/mail-provider-hint.helper';
 import { mailboxIdentity } from '../../../../domain/helpers/secret-identity.helper';
 import { MailboxProposal } from '../../../../domain/models/mailboxes/mailbox-proposal.interface';
 import { MailboxServerDraft } from '../../../../domain/models/mailboxes/mailbox-server-draft.interface';
@@ -57,6 +63,7 @@ import { SignInHaltReleaseComponent } from '../../../shared/sign-in-halt-release
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { MailboxAddResult } from './mailbox-add-result.type';
 import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
+import { MailProviderHintComponent } from '../mail-provider-hint/mail-provider-hint.component';
 
 const MICROSOFT_NOT_CONFIGURED_KEY = 'device-code.error.not-configured';
 const PASSWORD_MISSING_KEY = 'mailbox-password.error.empty';
@@ -70,7 +77,7 @@ const STEP_FOCUS_IDS: Partial<Record<MailboxAddStep, string>> = {
 
 @Component({
   selector: 'app-mailbox-add-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent, SignInHaltReleaseComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent, SignInHaltReleaseComponent, MailProviderHintComponent],
   providers: [MailboxAddFlowService],
   templateUrl: './mailbox-add-dialog.component.html',
   styleUrl: './mailbox-add-dialog.component.scss',
@@ -95,6 +102,7 @@ export class MailboxAddDialogComponent {
   private readonly portTyped = signal(false);
   readonly password = signal('');
   readonly localErrorKey = signal<string | null>(null);
+  readonly unsupportedProvider = signal<string | null>(null);
 
   readonly pageGone = this.page.gone;
   readonly passwordIdentity = computed(() => mailboxIdentity(this.flow.server()?.userName ?? ''));
@@ -112,10 +120,9 @@ export class MailboxAddDialogComponent {
   );
   readonly outcomeParams = computed(() => ({ count: this.flow.outcome()?.messageCount ?? 0 }));
   readonly passwordRejected = computed(() => this.flow.outcome()?.key === CONNECTION_TEST_KEYS.AuthenticationFailed);
+  readonly providerHint = computed(() => mailProviderHint(this.flow.server()?.host));
   readonly passwordDescribedBy = computed(() =>
-    ['mailbox-add-summary', this.flow.proposal()?.appPasswordLikely ? 'mailbox-add-app-password' : null, 'mailbox-add-error']
-      .filter((id) => id !== null)
-      .join(' '),
+    ['mailbox-add-summary', this.passwordHintId(), 'mailbox-add-error'].filter((id) => id !== null).join(' '),
   );
 
   constructor() {
@@ -144,6 +151,7 @@ export class MailboxAddDialogComponent {
 
   setAddress(value: string): void {
     this.address.set(value);
+    this.unsupportedProvider.set(null);
   }
 
   setDisplayName(value: string): void {
@@ -173,11 +181,16 @@ export class MailboxAddDialogComponent {
     if (this.busy()) return;
     const key = addressErrorKey(this.address());
     this.localErrorKey.set(key);
+    this.unsupportedProvider.set(null);
     if (key !== null) return;
     this.flow.propose(this.address()).subscribe((proposal) => {
       if (proposal === null) return;
       if (proposal.kind === 'Microsoft') {
         this.continueWithMicrosoft(proposal);
+        return;
+      }
+      if (proposal.kind === 'Unsupported') {
+        this.unsupportedProvider.set(proposal.providerName ?? proposal.domain);
         return;
       }
       this.portTyped.set(false);
@@ -237,8 +250,14 @@ export class MailboxAddDialogComponent {
   changePassword(): void {
     const accountId = this.flow.accountId();
     if (accountId) {
-      const userName = this.flow.server()?.userName ?? '';
-      this.activeModal.close({ outcome: 'change-password', accountId, displayName: this.name(), userName } satisfies MailboxAddResult);
+      const server = this.flow.server();
+      this.activeModal.close({
+        outcome: 'change-password',
+        accountId,
+        displayName: this.name(),
+        userName: server?.userName ?? '',
+        host: server?.host ?? '',
+      } satisfies MailboxAddResult);
     }
   }
 
@@ -266,6 +285,11 @@ export class MailboxAddDialogComponent {
       return;
     }
     this.activeModal.close({ outcome: 'microsoft', displayName: this.name(), mailboxAddress: proposal.address } satisfies MailboxAddResult);
+  }
+
+  private passwordHintId(): string | null {
+    if (this.providerHint() !== null) return 'mailbox-add-provider-hint';
+    return this.flow.proposal()?.appPasswordLikely ? 'mailbox-add-app-password' : null;
   }
 
   private name(): string {

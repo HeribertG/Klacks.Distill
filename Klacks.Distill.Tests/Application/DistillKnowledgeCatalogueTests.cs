@@ -691,6 +691,37 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_mailbox_setup_nugget_names_the_mail_record_recognition_the_passwords_per_provider_and_the_connection_change()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.MailboxSetup);
+
+        text.ShouldContain("mail exchanger records (MX)");
+        text.ShouldContain("the address itself never leaves Distill");
+        text.ShouldContain("imap.mail.hostpoint.ch");
+        text.ShouldContain("Proton Mail Bridge");
+        text.ShouldContain("marks it as a guess");
+        text.ShouldContain("2-Step Verification");
+        text.ShouldContain("POP3/IMAP access");
+        text.ShouldContain("only with two-factor authentication on");
+        text.ShouldContain("no password at all");
+        text.ShouldContain("stores them only when the test connects");
+        text.ShouldContain("the stored one is kept");
+        text.ShouldContain("never sends the stored password to another server");
+    }
+
+    [Test]
+    public void The_note_language_nugget_says_the_notes_follow_the_interface_until_the_owner_chose_and_old_notes_stay()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.NoteLanguage);
+
+        text.ShouldContain("owner's language");
+        text.ShouldContain("follows the language of the web interface");
+        text.ShouldContain("right after the setup");
+        text.ShouldContain("no longer changes it");
+        text.ShouldContain("never rewrites them");
+    }
+
+    [Test]
     public void The_assistant_nugget_names_the_playbook_skill()
     {
         _knowledge.Read(DistillKnowledgeTopic.WhatTheAssistantCanDo).ShouldContain(AssistantSkillNames.GetSetupPlaybook);

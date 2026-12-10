@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
 /// Stores the single settings row. An insert that loses a race against another insert is repeated once as an update. Each save writes
-/// only its own columns, so the language and budget save never overwrites the polling columns and the other way round.
+/// only its own columns, so the language and budget save never overwrites the polling columns and the other way round. Following the UI
+/// language writes only while the note language is not the owner's own choice.
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class DistillSettingsRepository(DistillDbContext context) : IDistillSettingsRepository
@@ -57,9 +58,39 @@ public sealed class DistillSettingsRepository(DistillDbContext context) : IDisti
         UpsertAsync(
             setters => setters
                 .SetProperty(setting => setting.NoteLanguage, noteLanguage)
+                .SetProperty(setting => setting.NoteLanguageChosen, true)
                 .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
-            new DistillSetting { Id = SingleRowIds.DistillSetting, NoteLanguage = noteLanguage, UpdatedUtc = updatedUtc },
+            new DistillSetting
+            {
+                Id = SingleRowIds.DistillSetting, NoteLanguage = noteLanguage, NoteLanguageChosen = true, UpdatedUtc = updatedUtc,
+            },
             cancellationToken);
+
+    public async Task<bool> FollowUiLanguageAsync(string uiLanguage, DateTime updatedUtc, CancellationToken cancellationToken)
+    {
+        if (await FollowAsync(uiLanguage, updatedUtc, cancellationToken))
+        {
+            return true;
+        }
+
+        if (await context.DistillSettings.AnyAsync(setting => setting.Id == SingleRowIds.DistillSetting, cancellationToken))
+        {
+            return false;
+        }
+
+        var entry = context.DistillSettings.Add(
+            new DistillSetting { Id = SingleRowIds.DistillSetting, NoteLanguage = uiLanguage, UpdatedUtc = updatedUtc });
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            entry.State = EntityState.Detached;
+            return await FollowAsync(uiLanguage, updatedUtc, cancellationToken);
+        }
+    }
 
     public Task SaveAutoPollingAsync(bool autoPollingEnabled, DateTime updatedUtc, CancellationToken cancellationToken) =>
         UpsertAsync(
@@ -106,6 +137,15 @@ public sealed class DistillSettingsRepository(DistillDbContext context) : IDisti
             await UpdateAsync(setters, cancellationToken);
         }
     }
+
+    private async Task<bool> FollowAsync(string uiLanguage, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        await context.DistillSettings
+            .Where(setting => setting.Id == SingleRowIds.DistillSetting && !setting.NoteLanguageChosen)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(setting => setting.NoteLanguage, uiLanguage)
+                    .SetProperty(setting => setting.UpdatedUtc, updatedUtc),
+                cancellationToken) == 1;
 
     private async Task<bool> UpdateAsync(
         Action<UpdateSettersBuilder<DistillSetting>> setters,

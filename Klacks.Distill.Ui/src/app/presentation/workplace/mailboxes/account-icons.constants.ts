@@ -11,6 +11,7 @@ import {
   faPlus,
   faRightToBracket,
   faRobot,
+  faServer,
   faSliders,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons';
@@ -25,6 +26,7 @@ export const ACCOUNT_COMMAND_ICONS = {
   relink: faLink,
   restartHelper: faArrowsRotate,
   password: faLock,
+  connection: faServer,
   mode: faSliders,
   appearance: faPalette,
   remove: faTrash,

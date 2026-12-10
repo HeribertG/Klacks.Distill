@@ -44,4 +44,6 @@ public enum DistillKnowledgeTopic
     ChannelVaultExtension,
     SpeechModels,
     NotesKeyboard,
+    MailboxSetup,
+    NoteLanguage,
 }

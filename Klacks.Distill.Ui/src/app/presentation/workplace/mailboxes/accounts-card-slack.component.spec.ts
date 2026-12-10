@@ -207,7 +207,7 @@ describe('AccountsCardComponent: Slack accounts', () => {
 
       const [password, microsoft, onMicrosoftServer] = rows();
       expect(textOf(cells(password)[2])).toBe('Mail with password Server: imap.example.org');
-      expect(actions(password)).toEqual(['test-button', 'password-button', 'appearance-button', 'delete-button']);
+      expect(actions(password)).toEqual(['test-button', 'password-button', 'connection-button', 'appearance-button', 'delete-button']);
       expect(textOf(cells(microsoft)[2])).toBe('Mail with Microsoft');
       expect(actions(microsoft)).toEqual(['test-button', 'sign-in-button', 'open-links-button', 'appearance-button', 'delete-button']);
       expect(actions(onMicrosoftServer)).toEqual(['test-button', 'switch-microsoft-button', 'appearance-button', 'delete-button']);

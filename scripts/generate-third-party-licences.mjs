@@ -66,6 +66,7 @@ const GO_UPSTREAM = {
 const SOURCE_URL = 'https://github.com/HeribertG/Klacks.Distill';
 
 const NUGET_UPSTREAM = [
+  ['DnsClient', 'MichaCo_DnsClient.NET.txt'],
   ['EFCore.NamingConventions', 'efcore_EFCore.NamingConventions.txt'],
   ['Fido2', 'passwordless-lib_fido2-net-lib.txt'],
   ['MailKit', 'jstedfast_MailKit.txt'],

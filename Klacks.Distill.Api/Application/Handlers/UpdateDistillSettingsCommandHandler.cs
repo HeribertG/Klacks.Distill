@@ -14,7 +14,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// <summary>
 /// Stores the settings row; the next pass reads it. The start greeting mode is written only when the request carries it. A restricted
 /// session that asks for a higher budget than the effective one (stored row merged with the configuration) is refused and nothing is
-/// stored, not even the language.
+/// stored, not even the language. A note language that differs from the effective one is the owner's own choice and is marked as such,
+/// so the UI language no longer moves it; language and mark are one write. Sending the effective language back (as the budget card does)
+/// writes and marks no language.
 /// </summary>
 /// <param name="repository">Stores the single settings row</param>
 /// <param name="options">The configured fallback values, for the effective budget</param>
@@ -27,16 +29,19 @@ public sealed class UpdateDistillSettingsCommandHandler(
     {
         var input = request.Input;
         var budget = input.DailyTokenBudget!.Value;
-        if (request.RecoveryRestricted)
+        var effective = EffectiveDistillSettingsRule.Resolve(await repository.FindAsync(cancellationToken), options.Value);
+        if (!DailyTokenBudgetRules.MayChange(request.RecoveryRestricted, effective.DailyTokenBudget, budget))
         {
-            var current = EffectiveDistillSettingsRule.Resolve(await repository.FindAsync(cancellationToken), options.Value).DailyTokenBudget;
-            if (!DailyTokenBudgetRules.MayChange(request.RecoveryRestricted, current, budget))
-            {
-                return UpdateDistillSettingsResult.BudgetRaiseRefused;
-            }
+            return UpdateDistillSettingsResult.BudgetRaiseRefused;
         }
 
-        await repository.SaveAsync(input.NoteLanguage, budget, clock.UtcNow, cancellationToken);
+        if (!string.Equals(input.NoteLanguage, effective.NoteLanguage, StringComparison.OrdinalIgnoreCase))
+        {
+            await repository.SaveNoteLanguageAsync(input.NoteLanguage, clock.UtcNow, cancellationToken);
+        }
+
+        await repository.SaveDailyTokenBudgetAsync(budget, clock.UtcNow, cancellationToken);
+
         if (input.StartGreeting is { } startGreeting)
         {
             await repository.SaveStartGreetingAsync(startGreeting, clock.UtcNow, cancellationToken);

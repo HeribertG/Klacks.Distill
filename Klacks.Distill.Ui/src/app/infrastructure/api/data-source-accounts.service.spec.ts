@@ -101,6 +101,18 @@ describe('DataSourceAccountsService', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
 
+  it('changes the connection with PUT /api/source-accounts/{id}/connection and answers whether it was stored with the test', () => {
+    let answer: unknown;
+    service
+      .changeConnection('a-1', { host: 'imap.example.org', port: 143, useSsl: false, userName: 'me', password: null })
+      .subscribe((value) => (answer = value));
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/source-accounts/a-1/connection' });
+    expect(request.request.body).toEqual({ host: 'imap.example.org', port: 143, useSsl: false, userName: 'me', password: null });
+    request.flush({ saved: false, test: { ok: false, kind: 'AuthenticationFailed', messageCount: null } });
+    expect(answer).toEqual({ saved: false, test: { ok: false, kind: 'AuthenticationFailed', messageCount: null } });
+  });
+
   it('creates a mailbox with POST /api/source-accounts and answers the new id from a JSON string body', () => {
     const body = { displayName: 'Privat', host: 'imap.example.org', port: 993, useSsl: true, userName: 'me@example.org', password: 'p w' };
     let id: string | undefined;
@@ -186,6 +198,7 @@ describe('DataSourceAccountsService', () => {
     service.test('a/b').subscribe();
     service.remove('a/b').subscribe();
     service.changePassword('a/b', { password: 'x' }).subscribe();
+    service.changeConnection('a/b', { host: 'h', port: 993, useSsl: true, userName: 'u', password: null }).subscribe();
     service.setProcessingMode('a/b', { mode: 'Distill', notifyPreviewEnabled: true }).subscribe();
     service.rename('a/b', { displayName: 'x' }).subscribe();
     service.setIcon('a/b', { iconKey: null }).subscribe();
@@ -194,6 +207,7 @@ describe('DataSourceAccountsService', () => {
     http.expectOne({ method: 'POST', url: '/api/source-accounts/a%2Fb/test' }).flush(null);
     http.expectOne({ method: 'DELETE', url: '/api/source-accounts/a%2Fb' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/password' }).flush(null);
+    http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/connection' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/processing-mode' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/display-name' }).flush(null);
     http.expectOne({ method: 'PUT', url: '/api/source-accounts/a%2Fb/icon' }).flush(null);

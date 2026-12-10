@@ -22,6 +22,8 @@ public sealed class UnrestrictedRouteGuardTests
         + "renew an existing account only when the guarded renewal start began them";
     private const string BudgetRaiseRefused =
         "the note language may change; a higher daily token budget is refused to a restricted session in the action (403, same mark)";
+    private const string UiLanguage =
+        "reports the UI language; the note language follows it only while the owner has not chosen one, a change PUT api/settings allows anyway";
     private const string DeviceToken = "device token only (vault extension); no session of any kind reaches it";
     private const string OpenPoint = "not on the owner's list of 2026-12-06; open point for the owner";
 
@@ -104,6 +106,7 @@ public sealed class UnrestrictedRouteGuardTests
         ["POST api/telegram-sign-ins/{signInId:guid}/password"] = Additive,
         ["POST api/telegram-sign-ins/{signInId:guid}/cancel"] = Additive,
         ["PUT api/settings"] = BudgetRaiseRefused,
+        ["PUT api/settings/note-language/ui-language"] = UiLanguage,
         ["PUT api/settings/polling"] = OpenPoint,
         ["PUT api/speech/settings"] = OpenPoint,
         ["PUT api/profile/picture"] = OpenPoint,

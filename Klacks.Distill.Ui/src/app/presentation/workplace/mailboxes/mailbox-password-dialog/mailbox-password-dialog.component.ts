@@ -8,13 +8,16 @@
  * When the password is stored and the connection works, a toast says so and the dialog closes; when the check fails, the
  * dialog stays open with the reason, and says that the password is stored. When the mailbox is gone or the session ended
  * (the page or the sign-in page says so), it closes by itself; it also closes when the page ends. Open it with
- * openGuardedDialog and the injector of the page, so it shares the page service.
+ * openGuardedDialog and the injector of the page, so it shares the page service. When the mail server of the mailbox is one
+ * whose provider wants a particular password (for example a Google app password), that is said next to the field, with the
+ * help pages of the provider.
  * @param mailbox - The mailbox whose password is changed, set by configure()
  * @param identity - The hidden user name next to the password field: the user name of the mailbox, never the owner
  * @param password - The text of the field; never kept after a send
  * @param busy - True while the password is saved and the connection is checked
  * @param errorKey - i18n key of the reason the password was not stored or the field was empty; null when there is none
  * @param failedCheck - The failed connection check after a stored password; null when there is none
+ * @param providerHint - What the provider of the mail server wants as the password; null for a server without a hint
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -26,19 +29,21 @@ import { MailboxTestOutcome } from '../../../../application/mailboxes/mailbox-te
 import { MAILBOX_GONE_KEY } from '../../../../application/mailboxes/mailbox-text-keys.constants';
 import { MailboxesPageService } from '../../../../application/mailboxes/mailboxes-page.service';
 import { MailboxLimits } from '../../../../domain/constants/mailbox-limits.constants';
+import { mailProviderHint } from '../../../../domain/helpers/mail-provider-hint.helper';
 import { mailboxIdentity } from '../../../../domain/helpers/secret-identity.helper';
 import { PasswordInputComponent } from '../../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../../shared/username-hint/username-hint.component';
 import { ToastService } from '../../../toast/toast.service';
 import { MailboxPasswordTarget } from './mailbox-password-target.interface';
 import { ExplanationComponent } from '../../../shared/explanation/explanation.component';
+import { MailProviderHintComponent } from '../mail-provider-hint/mail-provider-hint.component';
 
 const EMPTY_PASSWORD_KEY = 'mailbox-password.error.empty';
 const DONE_KEY = 'mailbox-password.done';
 
 @Component({
   selector: 'app-mailbox-password-dialog',
-  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent],
+  imports: [TranslateModule, PasswordInputComponent, UsernameHintComponent, ExplanationComponent, MailProviderHintComponent],
   templateUrl: './mailbox-password-dialog.component.html',
   styleUrl: './mailbox-password-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,6 +63,12 @@ export class MailboxPasswordDialogComponent {
   readonly busy = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly failedCheck = signal<MailboxTestOutcome | null>(null);
+  readonly providerHint = computed(() => mailProviderHint(this.mailbox()?.host));
+  readonly describedBy = computed(() =>
+    ['mailbox-password-hint', this.providerHint() === null ? null : 'mailbox-password-provider-hint', 'mailbox-password-status', 'mailbox-password-error']
+      .filter((id) => id !== null)
+      .join(' '),
+  );
 
   constructor() {
     this.destroyRef.onDestroy(() => this.password.set(''));

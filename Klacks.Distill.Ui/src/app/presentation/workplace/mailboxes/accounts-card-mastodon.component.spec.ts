@@ -169,7 +169,7 @@ describe('AccountsCardComponent: Mastodon accounts', () => {
       await open([mastodon(), mail()]);
 
       expect(textOf(cells(rows()[1])[2])).toBe('Mail with password Server: imap.example.org');
-      expect(actions(rows()[1])).toEqual(['test-button', 'password-button', 'appearance-button', 'delete-button']);
+      expect(actions(rows()[1])).toEqual(['test-button', 'password-button', 'connection-button', 'appearance-button', 'delete-button']);
     });
   });
 

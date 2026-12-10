@@ -1,0 +1,138 @@
+<form (submit)="submit($event)" novalidate>
+  <div class="modal-header">
+    <h2 class="modal-title h5" id="mailbox-connection-title">{{ 'mailbox-connection.title' | translate: { name: mailbox()?.displayName } }}</h2>
+  </div>
+  <div class="modal-body">
+    <p class="intro">{{ 'mailbox-connection.intro' | translate }}</p>
+
+    <div class="field">
+      <label class="form-label" for="mailbox-connection-host">{{ 'mailbox-add.server.host' | translate }}</label>
+      <input
+        #hostInput
+        id="mailbox-connection-host"
+        class="form-control"
+        type="text"
+        name="mailbox-host"
+        autocomplete="off"
+        spellcheck="false"
+        ngbAutofocus
+        [value]="draft().host"
+        [attr.maxlength]="hostMaxLength"
+        [disabled]="busy()"
+        aria-describedby="mailbox-connection-host-hint mailbox-connection-error"
+        (input)="setHost(hostInput.value)"
+      />
+      <small id="mailbox-connection-host-hint" class="hint">{{ 'mailbox-add.server.host-hint' | translate }}</small>
+    </div>
+    <div class="field">
+      <label class="form-label" for="mailbox-connection-port">{{ 'mailbox-add.server.port' | translate }}</label>
+      <input
+        #portInput
+        id="mailbox-connection-port"
+        class="form-control port-input"
+        type="number"
+        name="mailbox-port"
+        autocomplete="off"
+        [min]="minPort"
+        [max]="maxPort"
+        [value]="draft().port ?? ''"
+        [disabled]="busy()"
+        aria-describedby="mailbox-connection-error"
+        (input)="setPort(portInput.value)"
+      />
+    </div>
+    <fieldset class="field encryption" [disabled]="busy()">
+      <legend class="form-label">{{ 'mailbox-add.server.encryption' | translate }}</legend>
+      <div class="form-check">
+        <input
+          id="mailbox-connection-encryption-implicit"
+          class="form-check-input"
+          type="radio"
+          name="mailbox-connection-encryption"
+          aria-describedby="mailbox-connection-encryption-hint"
+          [checked]="draft().useSsl"
+          (change)="setUseSsl(true)"
+        />
+        <label class="form-check-label" for="mailbox-connection-encryption-implicit">{{ 'mailbox-add.server.encryption-implicit' | translate }}</label>
+      </div>
+      <div class="form-check">
+        <input
+          id="mailbox-connection-encryption-starttls"
+          class="form-check-input"
+          type="radio"
+          name="mailbox-connection-encryption"
+          aria-describedby="mailbox-connection-encryption-hint"
+          [checked]="!draft().useSsl"
+          (change)="setUseSsl(false)"
+        />
+        <label class="form-check-label" for="mailbox-connection-encryption-starttls">{{ 'mailbox-add.server.encryption-starttls' | translate }}</label>
+      </div>
+      <app-explanation
+        explanationId="mailbox-connection-encryption-hint"
+        [title]="'mailbox-add.server.encryption-hint-title' | translate"
+        [text]="'mailbox-add.server.encryption-hint' | translate"
+      />
+    </fieldset>
+    <div class="field">
+      <label class="form-label" for="mailbox-connection-user">{{ 'mailbox-add.server.user' | translate }}</label>
+      <input
+        #userInput
+        id="mailbox-connection-user"
+        class="form-control"
+        type="text"
+        name="mailbox-user"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="draft().userName"
+        [attr.maxlength]="nameMaxLength"
+        [disabled]="busy()"
+        aria-describedby="mailbox-connection-error"
+        (input)="setUserName(userInput.value)"
+      />
+    </div>
+    <div class="field">
+      <app-username-hint [username]="identity()" />
+      <label class="form-label" for="mailbox-connection-password">{{ 'mailbox-password.label' | translate }}</label>
+      <app-password-input
+        inputId="mailbox-connection-password"
+        name="mailbox-password"
+        autocomplete="new-password"
+        [passwordManagerOptOut]="true"
+        [maxLength]="passwordMaxLength"
+        [invalid]="errorKey() !== null"
+        [describedBy]="passwordDescribedBy()"
+        [(value)]="password"
+      />
+      <small id="mailbox-connection-password-hint" class="hint">{{ 'mailbox-connection.password-hint' | translate }}</small>
+      @if (fieldHint(); as hint) {
+        <app-mail-provider-hint hintId="mailbox-connection-provider-hint" [hint]="hint" />
+      }
+    </div>
+
+    <div class="field-status" id="mailbox-connection-status" role="status" aria-live="polite">
+      @if (busy()) {
+        <p class="status-text">{{ 'mailbox-connection.testing' | translate }}</p>
+      }
+    </div>
+
+    <div class="field-error" id="mailbox-connection-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+      @if (failedCheck(); as check) {
+        <p class="error-text">{{ 'mailbox-connection.not-saved' | translate }} {{ check.key | translate: { count: check.messageCount } }}</p>
+      }
+    </div>
+    @if (rejectedHint(); as hint) {
+      <app-mail-provider-hint hintId="mailbox-connection-rejected-hint" [hint]="hint" />
+    }
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn cancel-btn" id="mailbox-connection-cancel" [disabled]="busy()" (click)="cancel()">
+      {{ (failedCheck() === null ? 'common.cancel' : 'common.close') | translate }}
+    </button>
+    <button type="submit" class="btn btn-primary save-btn" id="mailbox-connection-submit" [disabled]="busy()">
+      {{ 'mailbox-connection.submit' | translate }}
+    </button>
+  </div>
+</form>

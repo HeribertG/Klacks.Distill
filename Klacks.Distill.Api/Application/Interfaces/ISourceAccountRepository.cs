@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 
@@ -73,6 +74,15 @@ public interface ISourceAccountRepository
     /// </summary>
     /// <returns>False when no password account has this id; nothing is written then</returns>
     Task<bool> SavePasswordSecretAsync(Guid accountId, string protectedSecret, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces server, port, encryption and user name of a password account and, when a new one is given, its encrypted password;
+    /// clears the last error and the "needs new sign-in" flag, and the mailbox position when <see cref="MailboxConnectionUpdate.ResetPosition"/>
+    /// is set. With <see cref="MailboxConnectionUpdate.TestedProtectedSecret"/> the write happens only while that is still the stored
+    /// password. A Microsoft account and any other kind are never touched.
+    /// </summary>
+    /// <returns>False when nothing was written: no password account has this id, or its password changed since the test</returns>
+    Task<bool> SaveMailboxConnectionAsync(MailboxConnectionUpdate update, CancellationToken cancellationToken);
 
     /// <summary>
     /// Replaces only the stored secret, for a refresh token that Microsoft rotated, and only while the stored secret is still the one

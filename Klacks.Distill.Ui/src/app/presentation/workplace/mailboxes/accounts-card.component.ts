@@ -3,7 +3,7 @@
 /**
  * The card "Konten" of the settings page: every source account (mailboxes, Slack, Telegram, WhatsApp, Signal, Mastodon, Hacker
  * News, Discourse, Misskey) with its kind, mode and state in plain words, the add button that first asks for the kind, and per account the
- * actions its kind allows (connection test, new sign-in, key or link, mode, appearance, delete), each an icon with a tooltip; the
+ * actions its kind allows (connection test, new sign-in, key or link, password and connection settings, mode, appearance, delete), each an icon with a tooltip; the
  * state and the actions live in the page services the card provides, which the dialogs share through the card's injector.
  * The supervisor's sessions of the WhatsApp and Signal accounts are read when the set of those accounts changes, after each of
  * their connection tests and after a re-link, never by a timer. A Signal account offers «Hilfsprogramm einspielen» while Distill can
@@ -65,8 +65,7 @@ import { HackerNewsAddDialogComponent } from './hacker-news-add-dialog/hacker-ne
 import { HackerNewsAddResult } from './hacker-news-add-dialog/hacker-news-add-result.interface';
 import { MailboxAddDialogComponent } from './mailbox-add-dialog/mailbox-add-dialog.component';
 import { MailboxAddResult } from './mailbox-add-dialog/mailbox-add-result.type';
-import { MailboxPasswordDialogComponent } from './mailbox-password-dialog/mailbox-password-dialog.component';
-import { MailboxPasswordTarget } from './mailbox-password-dialog/mailbox-password-target.interface';
+import { openMailboxConnectionDialog, openMailboxPasswordDialog } from './accounts-card-mailbox-dialogs.helper';
 import { ProcessingModeDialogComponent } from './processing-mode-dialog/processing-mode-dialog.component';
 import { PROCESSING_MODE_ROW_KEYS, TELEGRAM_PROCESSING_MODE_ROW_KEYS } from './processing-mode-row-keys.constants';
 import { DiscourseAddDialogComponent } from './discourse-add-dialog/discourse-add-dialog.component';
@@ -131,7 +130,6 @@ const SIGN_IN_ADDED_KEY = 'device-code.added';
 const SIGN_IN_RENEWED_KEY = 'device-code.renewed';
 const OPEN_LINKS_DONE_KEY = 'device-code.open-links-done';
 const SESSION_ENDED: SessionState = 'SignedOut';
-const PASSWORD_DIALOG_TITLE_ID = 'mailbox-password-title';
 const ADD_DIALOG_TITLE_ID = 'mailbox-add-title';
 const SIGN_IN_DIALOG_TITLE_ID = 'device-code-title';
 const KIND_DIALOG_TITLE_ID = 'account-kind-title';
@@ -338,7 +336,7 @@ export class AccountsCardComponent implements OnInit {
 
   protected isChecking(account: SourceAccountSummary): boolean {
     const activity = this.page.activity()[account.id];
-    return activity === 'testing' || activity === 'saving-password';
+    return activity === 'testing' || activity === 'saving-password' || activity === 'saving-connection';
   }
 
   protected test(account: SourceAccountSummary): void {
@@ -593,7 +591,16 @@ export class AccountsCardComponent implements OnInit {
   }
 
   protected changePassword(account: SourceAccountSummary): void {
-    this.openPassword({ accountId: account.id, displayName: account.displayName, userName: account.userName });
+    openMailboxPasswordDialog(this.modal, this.injector, {
+      accountId: account.id,
+      displayName: account.displayName,
+      userName: account.userName,
+      host: account.host,
+    });
+  }
+
+  protected editConnection(account: SourceAccountSummary): void {
+    openMailboxConnectionDialog(this.modal, this.injector, account);
   }
 
   protected renewToken(account: SourceAccountSummary): void {
@@ -729,7 +736,8 @@ export class AccountsCardComponent implements OnInit {
     if (result.outcome === 'microsoft') {
       this.openSignIn({ mode: 'new', displayName: result.displayName, mailboxAddress: result.mailboxAddress });
     } else if (result.outcome === 'change-password') {
-      this.openPassword({ accountId: result.accountId, displayName: result.displayName, userName: result.userName });
+      const { accountId, displayName, userName, host } = result;
+      openMailboxPasswordDialog(this.modal, this.injector, { accountId, displayName, userName, host });
     }
   }
 
@@ -767,14 +775,6 @@ export class AccountsCardComponent implements OnInit {
     } else {
       this.page.load();
     }
-  }
-
-  private openPassword(target: MailboxPasswordTarget): void {
-    openGuardedDialog(this.modal, MailboxPasswordDialogComponent, {
-      injector: this.injector,
-      titleId: PASSWORD_DIALOG_TITLE_ID,
-      configure: (dialog) => dialog.configure(target),
-    });
   }
 
   private reloadUnlessSignedOut(): void {

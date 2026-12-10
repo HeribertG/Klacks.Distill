@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Frame of every signed-in page: header on top, icon rail on the left (pages, and the profile at its foot), the page in the main area and the footer below. The assistant bar floats above the footer, over the foot of the main area; its code is loaded right after the first render (@defer), so it stays out of the initial bundle. The shell starts the reading of the open notifications for the bell in the header and stops it when the frame ends (sign-out). When the frame opens for the first time in this browser, it also makes the note language follow the UI language if the stored one differs (an error toast says when that fails); later loads leave a note language set elsewhere alone.
+ * Frame of every signed-in page: header on top, icon rail on the left (pages, and the profile at its foot), the page in the main area and the footer below. The assistant bar floats above the footer, over the foot of the main area; its code is loaded right after the first render (@defer), so it stays out of the initial bundle. The shell starts the reading of the open notifications for the bell in the header and stops it when the frame ends (sign-out). Every time the frame opens, it reports the UI language to the server, which makes the note language follow it unless the owner chose a note language (for example through the assistant); an error toast says when the report fails.
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnDestroy, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -39,7 +39,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.notifications.start();
     this.noteLanguage
-      .alignOnce(this.language.language())
+      .follow(this.language.language())
       .pipe(
         switchMap((errorKey) => (errorKey === null ? EMPTY : this.translate.get(errorKey))),
         takeUntilDestroyed(this.destroyRef),

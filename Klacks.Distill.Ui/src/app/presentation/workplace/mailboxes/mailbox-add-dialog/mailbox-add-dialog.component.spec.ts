@@ -138,7 +138,8 @@ describe('MailboxAddDialogComponent', () => {
       expect(textOf(el('.modal-title'))).toBe('Add mailbox');
       expect(el('#mailbox-add-address')).not.toBeNull();
       expect(el('#mailbox-add-name')).not.toBeNull();
-      expect(textOf(host)).toContain('the address is not sent to any other service');
+      expect(textOf(host)).toContain('The address stays in Distill.');
+      expect(textOf(host)).toContain('the address itself never leaves Distill');
       expect(el('#mailbox-add-error').getAttribute('role')).toBe('alert');
       expect(el('#mailbox-add-status').getAttribute('aria-live')).toBe('polite');
       expect(passwordField()).toBeNull();
@@ -174,6 +175,45 @@ describe('MailboxAddDialogComponent', () => {
 
       expect(alertText()).toContain('That does not look like a mail address');
       expect(el('#mailbox-add-address')).not.toBeNull();
+    });
+  });
+
+  describe('a mailbox Distill cannot read', () => {
+    const PROTON = proposalOf({
+      address: 'me@proton.me',
+      domain: 'proton.me',
+      kind: 'Unsupported',
+      providerName: 'Proton Mail',
+      host: null,
+      port: null,
+      useSsl: null,
+      userName: 'me@proton.me',
+    });
+
+    it('stays on the address step and says why in a note, not as an error', async () => {
+      await type('#mailbox-add-address', 'me@proton.me');
+      await click('#mailbox-add-next');
+      proposalRequest().flush(PROTON);
+      await settle(fixture);
+
+      expect(el('#mailbox-add-address')).not.toBeNull();
+      expect(el('#mailbox-add-host')).toBeNull();
+      expect(textOf(el('#mailbox-add-unsupported'))).toContain('Proton Mail lets mail programs in only through Proton Mail Bridge');
+      expect(el('#mailbox-add-unsupported').closest('[role="status"]')).not.toBeNull();
+      expect(alertText()).toBe('');
+      expect(activeModal.close).not.toHaveBeenCalled();
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+    });
+
+    it('takes the note away as soon as the address is edited', async () => {
+      await type('#mailbox-add-address', 'me@proton.me');
+      await click('#mailbox-add-next');
+      proposalRequest().flush(PROTON);
+      await settle(fixture);
+
+      await type('#mailbox-add-address', 'me@example.org');
+
+      expect(el('#mailbox-add-unsupported')).toBeNull();
     });
   });
 
@@ -226,11 +266,21 @@ describe('MailboxAddDialogComponent', () => {
       expect(host.querySelector('input[type="password"]')).toBeNull();
     });
 
-    it('shows a derived server as a guess that can be corrected', async () => {
+    it('names a provider recognised from the mail exchanger (MX) records of the domain, and asks to check the details', async () => {
+      await toServerStep(proposalOf({ address: 'me@kleinfirma.ch', domain: 'kleinfirma.ch', source: 'MailExchanger', providerName: 'Hostpoint' }));
+
+      expect(textOf(el('.proposal-source'))).toBe(
+        'Distill recognised Hostpoint from the mail records (MX) of your domain. Please check the details anyway.',
+      );
+      expect(el<HTMLInputElement>('#mailbox-add-host').value).toBe('imap.mail.hostpoint.ch');
+    });
+
+    it('shows a derived server as a guess that can be corrected, and names a wrong server as the most frequent cause', async () => {
       await toServerStep(proposalOf({ address: 'me@kleinfirma.ch', domain: 'kleinfirma.ch', source: 'Derived', providerName: null, host: 'imap.kleinfirma.ch' }));
 
       expect(textOf(el('.proposal-source'))).toContain('Guess:');
-      expect(textOf(el('.proposal-source'))).toContain('it is only a guess');
+      expect(textOf(el('.proposal-source'))).toContain('only a guess');
+      expect(textOf(el('.proposal-source'))).toContain('server not reachable');
       expect(el<HTMLInputElement>('#mailbox-add-host').readOnly).toBe(false);
       expect(el<HTMLInputElement>('#mailbox-add-host').disabled).toBe(false);
     });
@@ -575,11 +625,41 @@ describe('MailboxAddDialogComponent', () => {
       expect(host.querySelector('input[autocomplete="username"]')).toBeNull();
     });
 
-    it('explains the app password and links the hint to the field', async () => {
-      await toPasswordStep(proposalOf({ providerName: 'GMX', appPasswordLikely: true }));
+    it('explains the app password and links the hint to the field for a server without a provider hint', async () => {
+      await toPasswordStep(proposalOf({ providerName: 'Kleinfirma', host: 'imap.example.org', appPasswordLikely: true }));
 
-      expect(textOf(el('#mailbox-add-app-password'))).toContain('GMX usually wants an app password');
+      expect(textOf(el('#mailbox-add-app-password'))).toContain('Kleinfirma usually wants an app password');
       expect(passwordField()?.getAttribute('aria-describedby')).toContain('mailbox-add-app-password');
+      expect(el('#mailbox-add-provider-hint')).toBeNull();
+    });
+
+    it('shows what the provider of the confirmed server wants instead of the general explanation, with its help pages', async () => {
+      await toPasswordStep(proposalOf({ providerName: 'Gmail', host: 'imap.gmail.com', appPasswordLikely: true }));
+
+      expect(textOf(el('#mailbox-add-provider-hint'))).toContain('Google app password');
+      expect(el('#mailbox-add-app-password')).toBeNull();
+      const links = Array.from(host.querySelectorAll<HTMLAnchorElement>('#mailbox-add-provider-hint a'));
+      expect(links.map((link) => link.getAttribute('href'))).toContain('https://myaccount.google.com/apppasswords');
+      expect(links.every((link) => link.target === '_blank' && link.rel === 'noopener noreferrer')).toBe(true);
+      const describedBy = passwordField()?.getAttribute('aria-describedby') ?? '';
+      expect(describedBy).toContain('mailbox-add-provider-hint');
+      expect(describedBy).not.toContain('mailbox-add-app-password');
+    });
+
+    it('takes the hint from the server as corrected on the server step, not from the proposal', async () => {
+      await toServerStep(proposalOf({ providerName: 'GMX', host: 'imap.example.org', appPasswordLikely: true }));
+      await type('#mailbox-add-host', 'IMAP.GMX.NET');
+      await click('#mailbox-add-server-next');
+
+      expect(textOf(el('#mailbox-add-provider-hint'))).toContain('IMAP');
+      expect(el('#mailbox-add-app-password')).toBeNull();
+    });
+
+    it('shows neither hint for a server without a provider hint when no app password is likely', async () => {
+      await toPasswordStep(proposalOf({ host: 'imap.example.org' }));
+
+      expect(el('#mailbox-add-provider-hint')).toBeNull();
+      expect(el('#mailbox-add-app-password')).toBeNull();
     });
 
     it('sends nothing for an empty or blank password', async () => {
@@ -697,12 +777,14 @@ describe('MailboxAddDialogComponent', () => {
 
       expect(textOf(el('.result'))).toContain('The mail server rejected the password');
       expect(textOf(host)).toContain('The mailbox is saved.');
+      expect(textOf(el('#mailbox-add-result-provider-hint'))).toContain('Hostpoint Control Panel');
       await click('#mailbox-add-change-password');
       expect(activeModal.close).toHaveBeenCalledWith({
         outcome: 'change-password',
         accountId: NEW_ID,
         displayName: 'name@hostpoint.ch',
         userName: 'name@hostpoint.ch',
+        host: 'imap.mail.hostpoint.ch',
       });
     });
 
@@ -730,6 +812,7 @@ describe('MailboxAddDialogComponent', () => {
       await settle(fixture);
 
       expect(el('#mailbox-add-change-password')).toBeNull();
+      expect(el('#mailbox-add-result-provider-hint')).toBeNull();
       expect(textOf(host)).toContain('The mailbox is saved.');
     });
 

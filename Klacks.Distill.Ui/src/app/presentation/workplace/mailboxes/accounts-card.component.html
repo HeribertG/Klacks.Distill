@@ -309,6 +309,16 @@
                   >
                     <fa-icon [icon]="icons.password" aria-hidden="true" />
                   </button>
+                  <button
+                    appIconCommand
+                    type="button"
+                    class="connection-button"
+                    [label]="'mailboxes.action.connection-label' | translate: { name: row.account.displayName }"
+                    [disabled]="isBusy(row.account)"
+                    (click)="editConnection(row.account)"
+                  >
+                    <fa-icon [icon]="icons.connection" aria-hidden="true" />
+                  </button>
                 }
                 <button
                   appIconCommand

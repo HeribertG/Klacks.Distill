@@ -17,7 +17,7 @@ const APP_ROOT = dirname(fileURLToPath(import.meta.url));
 const UI_ROOT = resolve(APP_ROOT, '..', '..');
 const KNOWN_FILE = 'src/app/app.config.ts';
 const PREFERENCE_STORE = 'src/app/infrastructure/storage/preference-storage.service.ts';
-const ALLOWED_STORAGE_KEYS: readonly string[] = ['distill.language', 'distill.theme', 'distill.notesSeenUntilUtc', 'distill.audio-input-device', 'distill.speech-pause-ms', 'distill.barge-in', 'distill.assistant-bar-offset', 'distill.assistant-bar-collapsed', 'distill.noteLanguageAligned', 'distill.greetingVariant', 'distill.expandedExplanations'];
+const ALLOWED_STORAGE_KEYS: readonly string[] = ['distill.language', 'distill.theme', 'distill.notesSeenUntilUtc', 'distill.audio-input-device', 'distill.speech-pause-ms', 'distill.barge-in', 'distill.assistant-bar-offset', 'distill.assistant-bar-collapsed', 'distill.greetingVariant', 'distill.expandedExplanations'];
 
 const FORBIDDEN: readonly { name: string; pattern: RegExp }[] = [
   { name: 'Authorization header', pattern: /['"`]Authorization['"`]\s*[:,)]|\bAuthorization\s*:/ },

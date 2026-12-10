@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Enums;
 
 namespace Klacks.Distill.Api.Application.Services;
@@ -10,7 +11,9 @@ namespace Klacks.Distill.Api.Application.Services;
 /// locks the account. The mailbox is the lower-case user name and host, so deleting and adding the account again does not reset the
 /// count. After <see cref="SignInHaltDefaults.RejectionLimit"/> rejections since the last success no further try is allowed until the
 /// owner releases one; a release allows exactly one try, and a rejection after it halts again. A success forgets the count, and so
-/// does a restart. There is no time window.
+/// does a restart. There is no time window. <see cref="Count"/> applies a test result to the count in one step: a connected test forgets
+/// the rejections, a rejected password counts and the third one in a row turns into <see cref="SourceConnectionTestKind.SignInHalted"/>,
+/// any other result counts nothing.
 /// </summary>
 public sealed class SignInHaltLedger
 {
@@ -52,6 +55,24 @@ public sealed class SignInHaltLedger
             entry.Rejections++;
             return entry.Rejections == SignInHaltDefaults.RejectionLimit ? SignInRejectionOutcome.Halted : SignInRejectionOutcome.Counted;
         }
+    }
+
+    public SourceConnectionTestResult Count(string key, SourceConnectionTestResult result)
+    {
+        if (result.Kind == SourceConnectionTestKind.Connected)
+        {
+            Succeeded(key);
+            return result;
+        }
+
+        if (result.Kind != SourceConnectionTestKind.AuthenticationFailed)
+        {
+            return result;
+        }
+
+        return Rejected(key) == SignInRejectionOutcome.Halted
+            ? SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInHalted)
+            : result;
     }
 
     public void Succeeded(string key)

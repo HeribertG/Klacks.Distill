@@ -119,25 +119,7 @@ public sealed class TestSourceAccountConnectionCommandHandler(
         }
 
         var result = await TestMailboxAsync(account, cancellationToken);
-        return haltKey is null ? result : Counted(haltKey, result);
-    }
-
-    private SourceConnectionTestResult Counted(string haltKey, SourceConnectionTestResult result)
-    {
-        if (result.Kind == SourceConnectionTestKind.Connected)
-        {
-            halts.Succeeded(haltKey);
-            return result;
-        }
-
-        if (result.Kind != SourceConnectionTestKind.AuthenticationFailed)
-        {
-            return result;
-        }
-
-        return halts.Rejected(haltKey) == SignInRejectionOutcome.Halted
-            ? SourceConnectionTestResult.Failure(SourceConnectionTestKind.SignInHalted)
-            : result;
+        return haltKey is null ? result : halts.Count(haltKey, result);
     }
 
     private async Task<SourceConnectionTestResult> TestMailboxAsync(SourceAccount account, CancellationToken cancellationToken)

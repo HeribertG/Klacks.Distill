@@ -20,7 +20,7 @@ const KNOWN_FILE = 'src/app/app.config.ts';
 const KEY_PREFIXES: readonly string[] = [
   'app', 'common', 'errors', 'footer', 'header', 'language', 'nav', 'pagination', 'password-input',
   'setup', 'setup-playbook', 'login', 'change-password', 'notes', 'note-kind', 'mailboxes', 'mailbox-add', 'device-code',
-  'mailbox-password', 'connection-test', 'last-error', 'messages', 'ai-settings', 'run', 'counters', 'search', 'theme', 'profile',
+  'mailbox-password', 'mailbox-connection', 'mail-provider', 'connection-test', 'last-error', 'messages', 'ai-settings', 'run', 'counters', 'search', 'theme', 'profile',
   'slack-token', 'slack-add', 'mastodon-token', 'mastodon-add', 'hacker-news-add', 'discourse-add', 'misskey-add', 'processing-mode', 'account-kind', 'chat-context', 'dashboard', 'telegram-sign-in', 'settings', 'speech', 'assistant', 'notifications', 'licence', 'imprint', 'privacy', 'linked-device', 'mcp', 'channel-setup', 'vault',
 ];
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;

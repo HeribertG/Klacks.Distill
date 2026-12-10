@@ -41,7 +41,8 @@ namespace Klacks.Distill.Tests.Api;
 /// <summary>
 /// Starts the real application against the test database with polling, owner notifications and the automatic installation of the
 /// speech models switched off, a temporary key ring (the helpers' data folder
-/// is <see cref="HelperDataPath"/> inside it) and the in-process fake helper launcher.
+/// is <see cref="HelperDataPath"/> inside it), the in-process fake helper launcher and the fake mail exchanger lookup
+/// <see cref="MailExchangers"/> (no test asks a real DNS server).
 /// </summary>
 /// <param name="overrides">Optional service replacements applied after the application's own registrations</param>
 /// <param name="keyRingPath">Optional key ring folder shared with another factory; the caller then deletes it</param>
@@ -101,6 +102,8 @@ internal sealed class DistillApiFactory(
     /// the installer itself never runs in these tests.
     /// </summary>
     internal SpeechModelInstallStatus SpeechModels { get; } = ReadyModels.Create();
+
+    internal FakeMailExchangerLookup MailExchangers { get; } = new();
 
     internal string HelperDataPath => Path.Combine(_keyRingPath, HelpersFolderName);
 
@@ -270,6 +273,8 @@ internal sealed class DistillApiFactory(
             services.AddSingleton<IHelperProcessLauncher>(HelperLauncher);
             services.RemoveAll<SpeechModelInstallStatus>();
             services.AddSingleton(SpeechModels);
+            services.RemoveAll<IMailExchangerLookup>();
+            services.AddSingleton<IMailExchangerLookup>(MailExchangers);
             overrides?.Invoke(services);
         });
     }

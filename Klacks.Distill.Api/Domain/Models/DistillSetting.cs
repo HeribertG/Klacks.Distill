@@ -9,7 +9,9 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <summary>
 /// Settings the owner changes in the web UI. A null value means "use the configuration" (<c>Distill:NoteLanguage</c>,
 /// <c>Distill:DailyTokenBudget</c>, <c>Distill:PollIntervalMinutes</c>); a null <see cref="StartGreeting"/> means the default
-/// (<see cref="StartGreetingMode.Model"/>). One row at most (<see cref="SingleRowIds.DistillSetting"/>).
+/// (<see cref="StartGreetingMode.Model"/>). <see cref="NoteLanguageChosen"/> is true once the owner chose the note language himself
+/// (through the assistant or a changed language in the settings); until then the note language follows the UI language the web UI
+/// reports. One row at most (<see cref="SingleRowIds.DistillSetting"/>).
 /// </summary>
 public class DistillSetting
 {
@@ -17,6 +19,8 @@ public class DistillSetting
 
     [MaxLength(FieldLimits.LanguageLength)]
     public string? NoteLanguage { get; set; }
+
+    public bool NoteLanguageChosen { get; set; }
 
     public int? DailyTokenBudget { get; set; }
 

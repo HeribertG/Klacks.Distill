@@ -6,4 +6,5 @@ public enum MailboxProposalKind
 {
     Microsoft = 0,
     Imap = 1,
+    Unsupported = 2,
 }

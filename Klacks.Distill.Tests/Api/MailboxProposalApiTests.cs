@@ -43,7 +43,35 @@ public class MailboxProposalApiTests
     }
 
     [SetUp]
-    public void SetUp() => _factory.Logs.Clear();
+    public void SetUp()
+    {
+        _factory.Logs.Clear();
+        _factory.MailExchangers.Records.Clear();
+        _factory.MailExchangers.AskedDomains.Clear();
+    }
+
+    [Test]
+    public async Task A_domain_whose_mail_exchangers_are_at_hostpoint_gets_the_hostpoint_server_and_only_the_domain_is_looked_up()
+    {
+        _factory.MailExchangers.Records["klacks-software.ch"] = ["mx1.mail.hostpoint.ch.", "mx2.mail.hostpoint.ch."];
+
+        var response = await _client.PostAsJsonAsync(ProposalPath, new { address = "info@klacks-software.ch" });
+
+        var proposal = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        proposal.GetProperty("source").GetString().ShouldBe("MailExchanger");
+        proposal.GetProperty("providerName").GetString().ShouldBe("Hostpoint");
+        proposal.GetProperty("host").GetString().ShouldBe("imap.mail.hostpoint.ch");
+        _factory.MailExchangers.AskedDomains.ShouldBe(["klacks-software.ch"]);
+        _factory.Logs.AllText.ShouldAllBe(line => !line.Contains("klacks-software.ch") && !line.Contains("info@"));
+    }
+
+    [Test]
+    public async Task A_domain_of_the_built_in_table_is_not_looked_up()
+    {
+        await _client.PostAsJsonAsync(ProposalPath, new { address = "anna@gmx.net" });
+
+        _factory.MailExchangers.AskedDomains.ShouldBeEmpty();
+    }
 
     [Test]
     public async Task A_known_provider_is_proposed_with_exactly_the_documented_properties()

@@ -23,7 +23,11 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// account answers 409 on the password route and on the processing mode Distill. The connection test answers 200 with the result kind;
 /// after three rejected passwords of a mailbox that kind is SignInHalted and the provider is not contacted again until the owner
 /// releases exactly one more try with POST …/sign-in-halt/release: 204, 404 (unknown account), 409 (the mailbox is not halted).
-/// A create or password body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
+/// The connection settings of a password mailbox (server, port, encryption, user name and optionally a new password) are changed with
+/// PUT …/connection: the new settings are tested first and stored only when the test connected; 200 with whether they were stored and
+/// the test result, 404 (unknown account), 409 (not a password mailbox), 422 (another account already reads that mailbox), 400 (a
+/// Microsoft mail server, a changed server without a new password, or a malformed body); it needs an unrestricted session.
+/// A create, password or connection body over <see cref="SecretRequestLimits.MaxBodyBytes"/> is refused with 413 before it is read.
 /// The processing mode of a chat account is set with PUT …/processing-mode: 204, 404, 409 (a mail account, or Distill for a kind
 /// without AI), 400. The display name of an account of any kind is set with PUT …/display-name: 204, 404, 400 (empty after cleaning,
 /// over the name limit, malformed). The icon is set or cleared with PUT …/icon: 204, 404, 400 (an unknown key, or a body without the
@@ -75,6 +79,25 @@ public sealed class SourceAccountsController(IMediator mediator, ISetupPlaybookR
             ChangeSourceAccountPasswordResult.UnknownAccount => NotFound(),
             ChangeSourceAccountPasswordResult.NotPasswordAccount => Conflict(),
             _ => throw new ArgumentOutOfRangeException(nameof(result), result, null),
+        };
+    }
+
+    [Authorize(Policy = UnrestrictedSessionRequirement.SessionPolicyName)]
+    [HttpPut("{id:guid}/connection")]
+    [RequestSizeLimit(SecretRequestLimits.MaxBodyBytes)]
+    public async Task<ActionResult<MailboxConnectionChange>> ChangeConnection(
+        Guid id, [FromBody] MailboxConnectionInput input, CancellationToken cancellationToken)
+    {
+        var outcome = await mediator.Send(new ChangeMailboxConnectionCommand(id, input), cancellationToken);
+        return outcome.Result switch
+        {
+            ChangeMailboxConnectionResult.Tested => Ok(outcome.Change),
+            ChangeMailboxConnectionResult.UnknownAccount => NotFound(),
+            ChangeMailboxConnectionResult.NotPasswordAccount => Conflict(),
+            ChangeMailboxConnectionResult.AlreadyExists => UnprocessableEntity(),
+            ChangeMailboxConnectionResult.MicrosoftHost => BadRequest(),
+            ChangeMailboxConnectionResult.PasswordRequired => BadRequest(),
+            _ => throw new ArgumentOutOfRangeException(nameof(input), outcome.Result, null),
         };
     }
 

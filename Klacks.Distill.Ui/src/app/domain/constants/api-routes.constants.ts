@@ -65,6 +65,7 @@ export const ApiRoutes = {
   LLM_MODELS_SYNC_LOG: '/api/llm/models/sync-log',
   SETTINGS: '/api/settings',
   SETTINGS_POLLING: '/api/settings/polling',
+  SETTINGS_NOTE_LANGUAGE_UI_LANGUAGE: '/api/settings/note-language/ui-language',
   PIPELINE_START: '/api/pipeline/start',
   PIPELINE_STATUS: '/api/pipeline/status',
   ASSISTANT_TURNS: '/api/assistant/turns',
@@ -118,6 +119,7 @@ export const noteKeptOpenUrl = (messageRefId: string): string => `${ApiRoutes.NO
 export const noteOpenLinkUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/open-link`;
 export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
 export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;
+export const sourceAccountConnectionUrl = (id: string): string => `${sourceAccountUrl(id)}/connection`;
 export const sourceAccountHaltReleaseUrl = (id: string): string => `${sourceAccountUrl(id)}/sign-in-halt/release`;
 export const sourceAccountProcessingModeUrl = (id: string): string => `${sourceAccountUrl(id)}/processing-mode`;
 export const sourceAccountDisplayNameUrl = (id: string): string => `${sourceAccountUrl(id)}/display-name`;

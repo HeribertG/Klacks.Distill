@@ -2,10 +2,12 @@
 
 /**
  * Data flow of the card "Konten" of the settings page (mailboxes and chat accounts): the list, a connection test per account (its result in plain words of the account's kind), delete and
- * the password change of a password mailbox, which is followed by a connection test. A mailbox runs one action at a time
- * (test, password change or delete); a second request for the same mailbox is ignored, so nothing is sent twice. Nothing
+ * the password change of a password mailbox, which is followed by a connection test, and the change of its connection settings
+ * (changeConnection: the API tests the new settings first and stores them only when the test connected; only a stored change
+ * becomes the result of the row and reads the list again, a test of settings that were not stored is only handed back). A mailbox
+ * runs one action at a time (test, password change, connection change or delete); a second request for the same mailbox is ignored, so nothing is sent twice. Nothing
  * here changes the mailbox on the mail server; delete removes only Distill's own rows. The new password only passes
- * through changePassword into the request body and is never stored here. A 401 shows nothing (the sign-in page takes
+ * through changePassword or changeConnection into the request body and is never stored here. A 401 shows nothing (the sign-in page takes
  * over). A 404 on any action puts one message on the page, which a reload of the list does not clear (the next action
  * does, also adding a mailbox or a new sign-in through clearActionError), and reads the list again. Provided by the page
  * component, so everything ends with the page. microsoftSignInReady asks the proposal of an address whether the Microsoft
@@ -46,6 +48,8 @@ import { errorKeyFor } from '../../domain/helpers/error-key.helper';
 import { statusOf } from '../shared/http-status.helper';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { UpdateProcessingModeRequest } from '../../domain/models/mailboxes/update-processing-mode-request.interface';
+import { ChangeMailboxConnectionRequest } from '../../domain/models/mailboxes/change-mailbox-connection-request.interface';
+import { MailboxConnectionChange } from '../../domain/models/mailboxes/mailbox-connection-change.interface';
 import { DataMastodonAccountsService } from '../../infrastructure/api/data-mastodon-accounts.service';
 import { DataSlackAccountsService } from '../../infrastructure/api/data-slack-accounts.service';
 import { DataSourceAccountsService } from '../../infrastructure/api/data-source-accounts.service';
@@ -58,6 +62,7 @@ import { RELOAD_AFTER_STATUSES } from '../shared/reload-after-statuses.constants
 import { MailboxActivity } from './mailbox-activity.type';
 import { lastAttemptFailed } from './mailbox-state.helper';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
+import { MailboxConnectionSave } from './mailbox-connection-save.interface';
 import { failureOutcome, toOutcome } from './mailbox-test-outcome.helper';
 import { MailboxTestOutcome } from './mailbox-test-outcome.interface';
 import { AccountAppearanceChange } from './account-appearance-change.interface';
@@ -71,6 +76,7 @@ import {
   ACCOUNT_APPEARANCE_ERROR_KEYS,
   DELETE_ERROR_KEYS,
   LINKED_DEVICE_REMOTE_LOGOUT_FAILED_KEY,
+  MAILBOX_CONNECTION_ERROR_KEYS,
   MAILBOX_GONE_KEY,
   MAILBOX_PASSWORD_ERROR_KEYS,
   REMOTE_LOGOUT_FAILED_KEY,
@@ -196,6 +202,17 @@ export class MailboxesPageService {
         switchMap(() => this.runTest(id)),
         map((outcome): MailboxPasswordChange => ({ stored: true, errorKey: null, outcome })),
         catchError((error: unknown) => of(this.passwordRefused(error))),
+        finalize(() => this.end(id)),
+      );
+    });
+  }
+
+  changeConnection(id: string, request: ChangeMailboxConnectionRequest): Observable<MailboxConnectionSave> {
+    return defer(() => {
+      if (!this.begin(id, 'saving-connection')) return EMPTY;
+      return this.api.changeConnection(id, request).pipe(
+        map((change) => this.connectionTested(id, change)),
+        catchError((error: unknown) => of(this.connectionRefused(error))),
         finalize(() => this.end(id)),
       );
     });
@@ -342,6 +359,19 @@ export class MailboxesPageService {
     if (RELOAD_AFTER_STATUSES.includes(status)) this.list.load();
     if (status === HttpStatus.NOT_FOUND) this.actionErrorKeyState.set(MAILBOX_GONE_KEY);
     return { stored: false, errorKey: errorKeyFor(status, MAILBOX_PASSWORD_ERROR_KEYS), outcome: null };
+  }
+
+  private connectionTested(id: string, change: MailboxConnectionChange): MailboxConnectionSave {
+    const outcome = toOutcome(change.test, MAIL_KIND);
+    if (change.saved) this.accept(id, outcome);
+    return { saved: change.saved, errorKey: null, outcome };
+  }
+
+  private connectionRefused(error: unknown): MailboxConnectionSave {
+    const status = statusOf(error);
+    if (status === HttpStatus.UNAUTHORIZED) return { saved: false, errorKey: null, outcome: null };
+    this.afterRefusedWrite(status);
+    return { saved: false, errorKey: errorKeyFor(status, MAILBOX_CONNECTION_ERROR_KEYS), outcome: null };
   }
 
   private renewalRefused(error: unknown): SlackTokenRenewal {

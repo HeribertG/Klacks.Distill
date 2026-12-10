@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
 /// Proposes the server for a mail address; POST so the address stays out of URLs and request logs. Answers 400 for an address that
-/// is not a plain address with a valid domain. Sends nothing anywhere.
+/// is not a plain address with a valid domain. For a domain outside the built-in tables only the domain (never the address) goes to the
+/// system's DNS resolvers, to read its mail exchanger records; nothing else is sent anywhere.
 /// </summary>
 /// <param name="mediator">Dispatches the query</param>
 /// <param name="recorder">Reports to the run of a setup playbook</param>

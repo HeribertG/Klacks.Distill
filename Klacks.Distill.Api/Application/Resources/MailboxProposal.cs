@@ -7,13 +7,15 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <summary>
 /// What the mailboxes page proposes for an address. The user confirms (or corrects) it before any credential is sent to the host.
 /// <paramref name="Host"/>, <paramref name="Port"/> and <paramref name="UseSsl"/> are null for <see cref="MailboxProposalKind.Microsoft"/>
-/// (the sign-in fixes the server). <see cref="MailboxProposalSource.Derived"/> is a guess.
+/// (the sign-in fixes the server) and for <see cref="MailboxProposalKind.Unsupported"/> (a provider Distill cannot read, named in
+/// <paramref name="ProviderName"/>). <see cref="MailboxProposalSource.Derived"/> is a guess; <see cref="MailboxProposalSource.MailExchanger"/>
+/// was recognised from the mail exchanger records of the domain.
 /// </summary>
 /// <param name="Address">The address as sent</param>
 /// <param name="Domain">Its domain, lower case ASCII (international names converted)</param>
-/// <param name="Kind">Microsoft sign-in or IMAP with a password</param>
-/// <param name="Source">Where the proposal comes from; Derived is a guess</param>
-/// <param name="ProviderName">Name of the provider from the table, otherwise null</param>
+/// <param name="Kind">Microsoft sign-in, IMAP with a password, or a provider Distill cannot read</param>
+/// <param name="Source">Where the proposal comes from: the built-in table, the mail exchanger records, or a guess (Derived)</param>
+/// <param name="ProviderName">Name of the recognised provider, otherwise null</param>
 /// <param name="Host">Proposed IMAP server, null for the Microsoft sign-in</param>
 /// <param name="Port">Proposed port, null for the Microsoft sign-in</param>
 /// <param name="UseSsl">Whether to use implicit TLS, null for the Microsoft sign-in</param>

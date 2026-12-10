@@ -1,0 +1,45 @@
+@use "../../../../../assets/standard-styles/standard-modal.scss";
+
+.intro {
+  margin: 0 0 16px;
+  color: var(--colorLabel);
+}
+
+.hint {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--colorLabel);
+}
+
+.field {
+  margin-bottom: 12px;
+}
+
+legend.form-label {
+  float: none;
+  font-size: var(--fontSizeLabel);
+  font-weight: 500;
+  color: var(--colorLabel);
+}
+
+.port-input {
+  width: 8rem;
+}
+
+.field-status {
+  min-height: 1.5em;
+  color: var(--colorLabel);
+
+  .status-text {
+    margin: 0 0 4px;
+  }
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}

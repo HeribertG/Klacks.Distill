@@ -1,12 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Steps of adding a password mailbox: ask the API for the server of a mail address (the API sends nothing anywhere for it),
- * freeze the server the owner confirmed or corrected, create the mailbox with exactly that server and the password, and
+ * Steps of adding a password mailbox: ask the API for the server of a mail address (the address itself never leaves Distill;
+ * for an unknown domain the API only asks the DNS for the mail servers of the domain), freeze the server the owner confirmed or corrected, create the mailbox with exactly that server and the password, and
  * test the connection at once through the page service, so the row of the list shows the same result. The password is
  * only passed through into the request body and never kept. One request at a time; a second one is ignored. A 401 sets
  * sessionEnded and no text (the sign-in page takes over). A Microsoft mailbox leaves this flow for the device-code sign-in;
- * a Microsoft mail server typed by hand never reaches the password step (Distill never asks for a Microsoft password).
+ * a Microsoft mail server typed by hand never reaches the password step (Distill never asks for a Microsoft password). A mailbox
+ * Distill cannot read (kind Unsupported) stays on the address step; the dialog says why.
  * Provided by the add dialog, which is opened with the page's injector.
  * @param step - Current step of the dialog
  * @param proposal - Server proposal for the typed address

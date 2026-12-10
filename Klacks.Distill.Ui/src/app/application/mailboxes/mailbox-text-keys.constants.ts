@@ -119,6 +119,13 @@ export const MAILBOX_PASSWORD_ERROR_KEYS: Readonly<Partial<Record<number, string
   [HttpStatus.CONFLICT]: 'mailbox-password.error.microsoft',
 };
 
+export const MAILBOX_CONNECTION_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'mailbox-connection.error.invalid',
+  [HttpStatus.NOT_FOUND]: MAILBOX_GONE_KEY,
+  [HttpStatus.CONFLICT]: 'mailbox-connection.error.not-password',
+  [HttpStatus.UNPROCESSABLE_ENTITY]: 'mailbox-connection.error.duplicate',
+};
+
 export const PROPOSAL_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.BAD_REQUEST]: 'mailbox-add.error.address',
 };

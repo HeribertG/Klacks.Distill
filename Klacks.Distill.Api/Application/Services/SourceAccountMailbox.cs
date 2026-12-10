@@ -15,6 +15,9 @@ public static class SourceAccountMailbox
         IsMailbox(account, MicrosoftMailboxDefaults.ImapHost, mailboxAddress);
 
     public static bool IsMailbox(SourceAccount account, string host, string userName) =>
-        string.Equals(account.Host.Trim(), host.Trim(), StringComparison.OrdinalIgnoreCase)
+        IsSameHost(account.Host, host)
         && string.Equals(account.UserName.Trim(), userName.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsSameHost(string host, string otherHost) =>
+        string.Equals(host.Trim().TrimEnd('.'), otherHost.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
 }

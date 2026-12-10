@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -114,6 +115,37 @@ internal sealed class InMemorySourceAccountRepository(bool conditionalWrites) : 
         }
 
         Calls.Add($"SavePasswordSecret:{found}");
+        return Task.FromResult(found);
+    }
+
+    public Task<bool> SaveMailboxConnectionAsync(MailboxConnectionUpdate update, CancellationToken cancellationToken)
+    {
+        var found = _accounts.TryGetValue(update.AccountId, out var account)
+            && account.Kind == SourceKind.Imap
+            && account.AuthKind == SourceAuthKind.Password
+            && (update.TestedProtectedSecret is null || !conditionalWrites
+                || string.Equals(account.ProtectedSecret, update.TestedProtectedSecret, StringComparison.Ordinal));
+        if (found)
+        {
+            account!.Host = update.Host;
+            account.Port = update.Port;
+            account.UseSsl = update.UseSsl;
+            account.UserName = update.UserName;
+            account.LastError = null;
+            account.NeedsSignIn = false;
+            if (update.NewProtectedSecret is { } newSecret)
+            {
+                account.ProtectedSecret = newSecret;
+            }
+
+            if (update.ResetPosition)
+            {
+                account.UidValidity = null;
+                account.LastSeenUid = null;
+            }
+        }
+
+        Calls.Add($"SaveMailboxConnection:{found}");
         return Task.FromResult(found);
     }
 

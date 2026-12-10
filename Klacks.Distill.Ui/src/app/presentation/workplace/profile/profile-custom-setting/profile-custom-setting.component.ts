@@ -3,9 +3,9 @@
 /**
  * Tile with the personal settings of the profile page, built like the sister product's custom-setting card: the colour
  * theme (eight themes) and the UI language, each language named in its own language. A choice applies at once and is
- * kept as a preference in the browser; a value outside the lists is ignored. The language is also the language in
- * which Distill writes new notes, so a change is sent to the server too, one change after the other so that the last
- * choice is the one that stays; when that fails, an error toast says so. The notification messages follow the same language:
+ * kept as a preference in the browser; a value outside the lists is ignored. New notes follow the UI language unless the
+ * owner chose a note language (for example through the assistant), so a change is reported to the server too, which decides,
+ * one change after the other so that the last choice is the one that stays; when that fails, an error toast says so. The notification messages follow the same language:
  * the change is sent for them too, one after the other and silently (best effort).
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';

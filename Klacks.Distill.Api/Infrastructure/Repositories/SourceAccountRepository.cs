@@ -3,6 +3,7 @@
 using System.Linq.Expressions;
 using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
@@ -136,6 +137,41 @@ public sealed class SourceAccountRepository(DistillDbContext context) : ISourceA
         var updated = await context.SourceAccounts
             .Where(account => account.Id == accountId && account.Kind == SourceKind.Imap && account.AuthKind == SourceAuthKind.Password)
             .ExecuteUpdateAsync(setters => setters.SetProperty(account => account.ProtectedSecret, protectedSecret), cancellationToken);
+        return updated > 0;
+    }
+
+    public async Task<bool> SaveMailboxConnectionAsync(MailboxConnectionUpdate update, CancellationToken cancellationToken)
+    {
+        var query = context.SourceAccounts.Where(account =>
+            account.Id == update.AccountId && account.Kind == SourceKind.Imap && account.AuthKind == SourceAuthKind.Password);
+        if (update.TestedProtectedSecret is { } testedSecret)
+        {
+            query = query.Where(account => account.ProtectedSecret == testedSecret);
+        }
+
+        var updated = await query.ExecuteUpdateAsync(
+            setters =>
+            {
+                setters
+                    .SetProperty(account => account.Host, update.Host)
+                    .SetProperty(account => account.Port, update.Port)
+                    .SetProperty(account => account.UseSsl, update.UseSsl)
+                    .SetProperty(account => account.UserName, update.UserName)
+                    .SetProperty(account => account.LastError, (string?)null)
+                    .SetProperty(account => account.NeedsSignIn, false);
+                if (update.NewProtectedSecret is { } newSecret)
+                {
+                    setters.SetProperty(account => account.ProtectedSecret, newSecret);
+                }
+
+                if (update.ResetPosition)
+                {
+                    setters
+                        .SetProperty(account => account.UidValidity, (long?)null)
+                        .SetProperty(account => account.LastSeenUid, (long?)null);
+                }
+            },
+            cancellationToken);
         return updated > 0;
     }
 

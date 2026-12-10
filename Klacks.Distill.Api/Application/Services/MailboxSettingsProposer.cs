@@ -10,9 +10,10 @@ using Klacks.Distill.Api.Domain.Enums;
 namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
-/// Proposes how to connect a mailbox from its address alone, without any network access: Microsoft consumer domains lead to the
+/// Proposes how to connect a mailbox from its address, without any network access of its own: Microsoft consumer domains lead to the
 /// Microsoft sign-in, the built-in provider table gives known servers, any other domain gets the guess <c>imap.&lt;domain&gt;</c>
-/// on port 993 with TLS. The address is untrusted: it must hold exactly one separator, no white space and no control or format
+/// on port 993 with TLS, which <see cref="FromExchangers"/> replaces when the domain's mail exchangers (looked up by the caller) name a
+/// known provider. The address is untrusted: it must hold exactly one separator, no white space and no control or format
 /// character, and its domain (international names converted to ASCII) must be a plain host name with a top-level label that holds a
 /// letter. A proposal never holds anything but a host name built from that validated domain.
 /// </summary>
@@ -46,6 +47,43 @@ internal static partial class MailboxSettingsProposer
 
         return new MailboxProposal(address, domain, MailboxProposalKind.Imap, MailboxProposalSource.Derived, null,
             derivedHost, MailboxProposalDefaults.ImapTlsPort, true, address, false, microsoftSignInConfigured);
+    }
+
+    /// <summary>
+    /// Replaces the guess of a derived proposal by the provider its domain's mail exchangers name, when one of them is in
+    /// <see cref="KnownMailExchangers"/>; otherwise the derived proposal stays as it is. The exchanger names come from DNS and are
+    /// untrusted: each is compared in lower case without a trailing dot, exactly or by an ending that starts at a label boundary, and
+    /// nothing of it ever reaches the proposal; only the fixed server of the table does.
+    /// </summary>
+    /// <param name="derived">The proposal of <see cref="Propose"/> with the source Derived</param>
+    /// <param name="exchangers">The mail exchanger host names of the domain, most preferred first</param>
+    internal static MailboxProposal FromExchangers(MailboxProposal derived, IReadOnlyList<string> exchangers)
+    {
+        foreach (var exchanger in exchangers)
+        {
+            var name = exchanger.Trim().TrimEnd(MailboxProposalDefaults.DomainLabelSeparator).ToLowerInvariant();
+            var known = KnownMailExchangers.All.FirstOrDefault(provider =>
+                provider.ExchangerHosts.Contains(name, StringComparer.Ordinal)
+                || provider.ExchangerSuffixes.Any(suffix => name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.Ordinal)));
+            if (known is null)
+            {
+                continue;
+            }
+
+            var imap = known.Kind == MailboxProposalKind.Imap;
+            return derived with
+            {
+                Kind = known.Kind,
+                Source = MailboxProposalSource.MailExchanger,
+                ProviderName = known.Name,
+                Host = imap ? known.ImapHost : null,
+                Port = imap ? MailboxProposalDefaults.ImapTlsPort : null,
+                UseSsl = imap ? true : null,
+                AppPasswordLikely = known.AppPasswordLikely,
+            };
+        }
+
+        return derived;
     }
 
     private static string? ToAsciiDomain(string address)

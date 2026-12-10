@@ -21,10 +21,10 @@
       "it": "Il tuo indirizzo email presso GMX."
     },
     {
-      "de": "Das Passwort deines GMX-Postfachs. Mit Zwei-Faktor-Anmeldung verlangt GMX nach bisherigem Stand ein eigenes Passwort für Mail-Programme; prüf das bei GMX.",
-      "en": "The password of your GMX mailbox. With two-factor sign-in GMX, as far as is known, requires a separate password for mail programs; check this at GMX.",
-      "fr": "Le mot de passe de votre boîte GMX. Avec l'authentification à deux facteurs, GMX exige, en l'état actuel des connaissances, un mot de passe distinct pour les logiciels de messagerie. Vérifiez-le chez GMX.",
-      "it": "La password della tua casella GMX. Con l'autenticazione a due fattori GMX richiede, per quanto noto, una password separata per i programmi di posta; verificalo presso GMX."
+      "de": "Das Passwort deines GMX-Postfachs. Ist die Zwei-Faktor-Authentifizierung eingeschaltet, verlangt GMX für Mail-Programme ein App-Passwort.",
+      "en": "The password of your GMX mailbox. With two-factor authentication switched on, GMX requires an app password for mail programs.",
+      "fr": "Le mot de passe de votre boîte GMX. Si l'authentification à deux facteurs est activée, GMX exige un mot de passe d'application pour les logiciels de messagerie.",
+      "it": "La password della tua casella GMX. Se l'autenticazione a due fattori è attiva, GMX richiede una password per le app per i programmi di posta."
     },
     {
       "de": "Der Abruf per IMAP muss in den Einstellungen von GMX eingeschaltet sein.",
@@ -133,9 +133,9 @@
     },
     {
       "claim": "With two-factor sign-in GMX demands an app password for mail programs.",
-      "source": "https://hilfe.gmx.net/sicherheit/2fa/anwendungsspezifisches-passwort.html",
-      "checked": "2026-12-08",
-      "verified": false
+      "source": "https://hilfe.gmx.net/sicherheit/2fa/einrichten.html",
+      "checked": "2026-12-10",
+      "verified": true
     }
   ]
 }

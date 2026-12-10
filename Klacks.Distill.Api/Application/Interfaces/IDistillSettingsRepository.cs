@@ -13,7 +13,8 @@ public interface IDistillSettingsRepository
     Task<DistillSetting?> FindAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Inserts or replaces the settings row.
+    /// Inserts or replaces the settings row. It does not mark the language as the owner's choice: a language the owner chose goes
+    /// through <see cref="SaveNoteLanguageAsync"/>.
     /// </summary>
     /// <param name="noteLanguage">Validated note language code</param>
     /// <param name="dailyTokenBudget">Daily token budget</param>
@@ -35,10 +36,17 @@ public interface IDistillSettingsRepository
     Task SaveDailyTokenBudgetAsync(int dailyTokenBudget, DateTime updatedUtc, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Changes the note language only. Without a stored row it inserts one that holds only the language, so the budget keeps
-    /// following the configuration.
+    /// Changes the note language only and marks it as the owner's own choice, so the UI language no longer moves it. Without a stored
+    /// row it inserts one that holds only the language and the mark, so the budget keeps following the configuration.
     /// </summary>
     Task SaveNoteLanguageAsync(string noteLanguage, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Makes the note language follow the UI language: writes it only while the owner has not chosen a note language himself, in one
+    /// conditional write. Without a stored row it inserts one that holds only the language, not marked as chosen.
+    /// </summary>
+    /// <returns>True when the language was written; false when the owner's own choice stays</returns>
+    Task<bool> FollowUiLanguageAsync(string uiLanguage, DateTime updatedUtc, CancellationToken cancellationToken);
 
     /// <summary>
     /// Changes the owner's switch for automatic reading only; without a stored row it inserts one that holds only the switch.

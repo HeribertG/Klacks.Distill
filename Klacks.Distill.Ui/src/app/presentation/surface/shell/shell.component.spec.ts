@@ -8,13 +8,13 @@ import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { UiLanguage } from '../../../domain/models/preferences/ui-language.type';
-import { settingsOf } from '../../../testing/ai-settings.testing';
 import { BundledTranslateLoader } from '../../../testing/bundled-translate-loader.testing';
 import { ToastService } from '../../toast/toast.service';
 import { ShellComponent } from './shell.component';
 
 describe('ShellComponent', () => {
   const SETTINGS_URL = '/api/settings';
+  const FOLLOW_URL = '/api/settings/note-language/ui-language';
   const WELCOME_URL = '/api/assistant/welcome';
   const NOTE_LANGUAGE_ERROR_START = 'The interface language is changed, but the language for new notes could not be saved.';
   let shown: ComponentFixture<ShellComponent> | undefined;
@@ -38,7 +38,7 @@ describe('ShellComponent', () => {
     for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
   };
 
-  const open = async (stored: string | null = 'en'): Promise<HTMLElement> => {
+  const open = async (answerNoteLanguage = true): Promise<HTMLElement> => {
     shown?.destroy();
     const fixture = TestBed.createComponent(ShellComponent);
     shown = fixture;
@@ -47,7 +47,7 @@ describe('ShellComponent', () => {
     http.expectOne('/api/assistant/history').flush([]);
     http.match({ method: 'POST', url: WELCOME_URL }).forEach((request) => request.flush(null, { status: 204, statusText: 'No Content' }));
     http.expectOne('/api/owner-notifications/open').flush({ groups: [], channelState: 'NotConfigured', telegramConfigured: false, securityAlertsReady: false, quietNow: false, nextAllowedUtc: null });
-    if (stored !== null) http.expectOne({ method: 'GET', url: SETTINGS_URL }).flush(settingsOf({ noteLanguage: stored, dailyTokenBudget: 7 }));
+    if (answerNoteLanguage) http.expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, { status: 204, statusText: 'No Content' });
     return fixture.nativeElement as HTMLElement;
   };
 
@@ -85,7 +85,7 @@ describe('ShellComponent', () => {
     TestBed.resetTestingModule();
     configure();
 
-    const again = await open(null);
+    const again = await open();
 
     expect(again.querySelector('#header-notifications')).not.toBeNull();
   });
@@ -126,59 +126,58 @@ describe('ShellComponent', () => {
     expect(host.querySelector('app-nav .nav-main a[href="/settings"]')).toBeNull();
   });
 
-  describe('note language at the first load', () => {
+  describe('note language', () => {
     const noteLanguageTexts = (): string[] => TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl as string);
 
-    it('makes the note language follow the UI language when they differ, with the stored budget', async () => {
+    it('reports the UI language to the server when the frame opens, and reads or writes no general settings', async () => {
       configure();
       TestBed.inject(LanguageService).language.set('fr' satisfies UiLanguage);
 
-      await open('de');
+      await open(false);
 
-      const put = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: SETTINGS_URL });
-      expect(put.request.body).toEqual({ noteLanguage: 'fr', dailyTokenBudget: 7 });
+      const http = TestBed.inject(HttpTestingController);
+      const put = http.expectOne({ method: 'PUT', url: FOLLOW_URL });
+      expect(put.request.body).toEqual({ language: 'fr' });
       put.flush(null, { status: 204, statusText: 'No Content' });
+      http.expectNone(SETTINGS_URL);
       expect(noteLanguageTexts()).toEqual([]);
     });
 
-    it('sends nothing when the stored language already is the UI language', async () => {
-      configure();
-
-      await open('en-GB');
-
-      TestBed.inject(HttpTestingController).expectNone({ method: 'PUT', url: SETTINGS_URL });
-    });
-
-    it('asks only once per browser: a second frame, even after a new page load, reads and writes nothing', async () => {
+    it('reports again at every frame and after a new page load, with nothing kept in the browser', async () => {
       configure();
       TestBed.inject(LanguageService).language.set('it' satisfies UiLanguage);
-      await open('de');
-      TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: SETTINGS_URL }).flush(null, { status: 204, statusText: 'No Content' });
+      await open();
 
-      await open(null);
-
-      const http = TestBed.inject(HttpTestingController);
-      http.expectNone({ method: 'GET', url: SETTINGS_URL });
-      http.expectNone({ method: 'PUT', url: SETTINGS_URL });
+      await open(false);
+      TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, { status: 204, statusText: 'No Content' });
 
       TestBed.resetTestingModule();
       configure();
       TestBed.inject(LanguageService).language.set('fr' satisfies UiLanguage);
-      await open(null);
+      await open(false);
 
-      TestBed.inject(HttpTestingController).expectNone({ method: 'GET', url: SETTINGS_URL });
+      const put = TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: FOLLOW_URL });
+      expect(put.request.body).toEqual({ language: 'fr' });
+      put.flush(null, { status: 204, statusText: 'No Content' });
     });
 
-    it('shows an error toast when the note language cannot be saved, and tries again at the next frame', async () => {
+    it('shows an error toast when the report fails, and reports again at the next frame', async () => {
       configure();
       TestBed.inject(LanguageService).language.set('fr' satisfies UiLanguage);
-      await open('de');
-      TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: SETTINGS_URL }).flush(null, { status: 500, statusText: 'Error' });
+      await open(false);
+      TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, { status: 500, statusText: 'Error' });
 
       expect(noteLanguageTexts().map((text) => text.slice(0, NOTE_LANGUAGE_ERROR_START.length))).toEqual([NOTE_LANGUAGE_ERROR_START]);
 
-      await open('de');
-      TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: SETTINGS_URL });
+      await open();
+    });
+
+    it('says nothing when the session has ended (401)', async () => {
+      configure();
+      await open(false);
+      TestBed.inject(HttpTestingController).expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(noteLanguageTexts()).toEqual([]);
     });
   });
 });

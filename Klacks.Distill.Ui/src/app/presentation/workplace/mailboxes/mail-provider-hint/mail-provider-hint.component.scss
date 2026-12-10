@@ -1,0 +1,25 @@
+:host {
+  display: block;
+}
+
+.provider-hint {
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--cardBorderColor);
+  border-radius: 5px;
+  color: var(--colorLabel);
+}
+
+.provider-hint-text {
+  margin: 0 0 4px;
+}
+
+.provider-hint-links {
+  margin: 0;
+  padding-inline-start: 20px;
+
+  a {
+    color: var(--colorInfo);
+    overflow-wrap: anywhere;
+  }
+}

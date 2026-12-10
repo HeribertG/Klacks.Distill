@@ -105,6 +105,25 @@ describe('MailboxAddFlowService', () => {
       expect(answer.result()?.kind).toBe('Microsoft');
     });
 
+    it('stays on the address step for a mailbox Distill cannot read and hands the proposal to the dialog without an error', () => {
+      const answer = propose('me@proton.me');
+      proposalRequest().flush(
+        proposalOf({ kind: 'Unsupported', source: 'KnownProvider', providerName: 'Proton Mail', host: null, port: null, useSsl: null }),
+      );
+
+      expect(flow.step()).toBe('address');
+      expect(flow.errorKey()).toBeNull();
+      expect(flow.busy()).toBe(false);
+      expect(answer.result()?.kind).toBe('Unsupported');
+    });
+
+    it('goes on to the server step for a server recognised from the mail exchanger records', () => {
+      propose('me@kleinfirma.ch');
+      proposalRequest().flush(proposalOf({ source: 'MailExchanger', providerName: 'Hostpoint', host: 'imap.mail.hostpoint.ch' }));
+
+      expect(flow.step()).toBe('server');
+    });
+
     it('names an address the API refuses (400) and answers null', () => {
       const answer = propose();
       proposalRequest().flush(null, { status: 400, statusText: 'Bad Request' });

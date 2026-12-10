@@ -36,6 +36,16 @@ describe('DataSettingsService', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
 
+  it('reports the UI language with PUT /api/settings/note-language/ui-language and exactly the language', () => {
+    let done = false;
+    service.followUiLanguage({ language: 'fr' }).subscribe(() => (done = true));
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/settings/note-language/ui-language' });
+    expect(request.request.body).toEqual({ language: 'fr' });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    expect(done).toBe(true);
+  });
+
   it('reads the schedule of the automatic reading with GET /api/settings/polling', () => {
     let polling: PollingSettings | undefined;
     service.polling().subscribe((value) => (polling = value));

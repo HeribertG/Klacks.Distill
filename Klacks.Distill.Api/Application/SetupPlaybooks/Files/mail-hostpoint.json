@@ -2,7 +2,9 @@
   "key": "mail-hostpoint",
   "kind": "Imap",
   "provider": "hostpoint",
-  "providerNames": [],
+  "providerNames": [
+    "Hostpoint"
+  ],
   "domains": [],
   "pickable": true,
   "name": {
@@ -13,16 +15,16 @@
   },
   "prepare": [
     {
-      "de": "Deine vollständige Mail-Adresse; sie ist bei Hostpoint nach bisherigem Stand zugleich der Benutzername.",
-      "en": "Your full mail address; at Hostpoint it is, as far as is known, also the user name.",
-      "fr": "Votre adresse e-mail complète. Chez Hostpoint, elle sert aussi, en l'état actuel des connaissances, de nom d'utilisateur.",
-      "it": "Il tuo indirizzo email completo; presso Hostpoint è, per quanto noto, anche il nome utente."
+      "de": "Deine vollständige Mail-Adresse; sie ist bei Hostpoint zugleich der Benutzername.",
+      "en": "Your full mail address; at Hostpoint it is also the user name.",
+      "fr": "Votre adresse e-mail complète ; chez Hostpoint, elle sert aussi de nom d'utilisateur.",
+      "it": "Il tuo indirizzo email completo; presso Hostpoint è anche il nome utente."
     },
     {
-      "de": "Das Passwort dieses Postfachs, so wie du es im Webmail von Hostpoint verwendest.",
-      "en": "The password of this mailbox, as you use it in Hostpoint's webmail.",
-      "fr": "Le mot de passe de cette boîte, tel que vous l'utilisez dans le webmail de Hostpoint.",
-      "it": "La password di questa casella, come la usi nel webmail di Hostpoint."
+      "de": "Das Passwort, das du im Control Panel von Hostpoint für diese Adresse festgelegt hast.",
+      "en": "The password you set for this address in the Hostpoint Control Panel.",
+      "fr": "Le mot de passe que vous avez défini pour cette adresse dans le Control Panel de Hostpoint.",
+      "it": "La password che hai impostato per questo indirizzo nel Control Panel di Hostpoint."
     }
   ],
   "steps": [
@@ -58,10 +60,10 @@
         "it": "Controlla il server e inserisci la password"
       },
       "text": {
-        "de": "Postfächer bei Hostpoint laufen über deine eigene Domain, darum erkennt Distill sie nicht an der Adresse. Trag als Server imap.mail.hostpoint.ch mit Port 993 ein und gib dann das Passwort ein. Das Passwort tippst nur du ein; der Assistent sieht es nie.",
-        "en": "Mailboxes at Hostpoint run under your own domain, so Distill does not recognise them from the address. Enter imap.mail.hostpoint.ch with port 993 as the server, then enter the password. Only you type the password; the assistant never sees it.",
-        "fr": "Les boîtes chez Hostpoint utilisent votre propre domaine, Distill ne les reconnaît donc pas à l'adresse. Saisissez imap.mail.hostpoint.ch avec le port 993 comme serveur, puis le mot de passe. Vous seul saisissez le mot de passe, l'assistant ne le voit jamais.",
-        "it": "Le caselle presso Hostpoint usano il tuo dominio, perciò Distill non le riconosce dall'indirizzo. Inserisci imap.mail.hostpoint.ch con la porta 993 come server, poi la password. La password la inserisci solo tu; l'assistente non la vede mai."
+        "de": "Postfächer bei Hostpoint laufen über deine eigene Domain. Distill erkennt Hostpoint an den Mail-Einträgen (MX) der Domain und schlägt imap.mail.hostpoint.ch mit Port 993 vor; sonst trägst du diesen Server von Hand ein. Gib dann das Passwort ein. Das Passwort tippst nur du ein; der Assistent sieht es nie.",
+        "en": "Mailboxes at Hostpoint run under your own domain. Distill recognises Hostpoint from the domain's mail records (MX) and proposes imap.mail.hostpoint.ch with port 993; otherwise enter this server by hand. Then enter the password. Only you type the password; the assistant never sees it.",
+        "fr": "Les boîtes chez Hostpoint utilisent votre propre domaine. Distill reconnaît Hostpoint grâce aux enregistrements de messagerie (MX) du domaine et propose imap.mail.hostpoint.ch avec le port 993 ; sinon, saisissez ce serveur à la main. Saisissez ensuite le mot de passe. Vous seul saisissez le mot de passe, l'assistant ne le voit jamais.",
+        "it": "Le caselle presso Hostpoint usano il tuo dominio. Distill riconosce Hostpoint dai record di posta (MX) del dominio e propone imap.mail.hostpoint.ch con la porta 993; altrimenti inserisci questo server a mano. Poi inserisci la password. La password la inserisci solo tu; l'assistente non la vede mai."
       },
       "why": {
         "de": "Ein falscher Server ist der häufigste Grund, warum es nicht klappt.",
@@ -140,9 +142,15 @@
     },
     {
       "claim": "The user name of a Hostpoint mailbox is the full e-mail address.",
-      "source": "https://support.hostpoint.ch/en/technical/e-mail/e-mail-configuration/step-by-step-e-mail-configuration-for-outlook-office-365",
-      "checked": "2026-12-08",
-      "verified": false
+      "source": "https://support.hostpoint.ch/en/technical/e-mail/frequently-asked-questions/e-mail-settings-at-a-glance",
+      "checked": "2026-12-10",
+      "verified": true
+    },
+    {
+      "claim": "The mail exchangers of a domain whose mail is at Hostpoint are mx1.mail.hostpoint.ch and mx2.mail.hostpoint.ch.",
+      "source": "https://support.hostpoint.ch/de/technisches/e-mail/allgemeines-zu-e-mail/wie-kann-ich-das-cloud-office-angebot-mit-einer-externen-domain-nutzen",
+      "checked": "2026-12-10",
+      "verified": true
     }
   ]
 }

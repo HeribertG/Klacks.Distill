@@ -41,6 +41,11 @@
           />
           <small id="mailbox-add-name-hint" class="hint">{{ 'mailbox-add.name.hint' | translate }}</small>
         </div>
+        <div class="unsupported-status" role="status" aria-live="polite">
+          @if (unsupportedProvider(); as provider) {
+            <p class="unsupported-note" id="mailbox-add-unsupported">{{ 'mailbox-add.unsupported' | translate: { provider: provider } }}</p>
+          }
+        </div>
         <p class="hint">{{ 'mailbox-add.address.privacy' | translate }}</p>
       </form>
     }
@@ -50,6 +55,8 @@
           <p class="proposal-source">
             @if (proposal.source === 'KnownProvider') {
               {{ 'mailbox-add.server.known' | translate: { provider: providerLabel() } }}
+            } @else if (proposal.source === 'MailExchanger') {
+              {{ 'mailbox-add.server.mail-exchanger' | translate: { provider: providerLabel() } }}
             } @else {
               <strong>{{ 'mailbox-add.server.guess-title' | translate }}</strong>
               {{ 'mailbox-add.server.guess' | translate }}
@@ -185,7 +192,9 @@
               [describedBy]="passwordDescribedBy()"
               [(value)]="password"
             />
-            @if (flow.proposal()?.appPasswordLikely) {
+            @if (providerHint(); as hint) {
+              <app-mail-provider-hint hintId="mailbox-add-provider-hint" [hint]="hint" />
+            } @else if (flow.proposal()?.appPasswordLikely) {
               <app-explanation
                 explanationId="mailbox-add-app-password"
                 [title]="'mailbox-add.app-password-hint-title' | translate"
@@ -202,6 +211,11 @@
         <div role="status" aria-live="polite">
           <app-sign-in-halt-release [outcomeKey]="outcome.key" [accountId]="flow.accountId()" />
         </div>
+        @if (passwordRejected()) {
+          @if (providerHint(); as hint) {
+            <app-mail-provider-hint hintId="mailbox-add-result-provider-hint" [hint]="hint" />
+          }
+        }
         @if (!outcome.ok) {
           <p class="hint">{{ 'mailbox-add.result.kept' | translate }}</p>
         }

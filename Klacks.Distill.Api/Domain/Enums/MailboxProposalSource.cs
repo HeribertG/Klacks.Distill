@@ -6,4 +6,5 @@ public enum MailboxProposalSource
 {
     KnownProvider = 0,
     Derived = 1,
+    MailExchanger = 2,
 }

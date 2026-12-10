@@ -6,7 +6,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LanguageService } from '../../../../application/preferences/language.service';
 import { ThemeService } from '../../../../application/preferences/theme.service';
 import { PreferenceStorageService } from '../../../../infrastructure/storage/preference-storage.service';
-import { settingsOf } from '../../../../testing/ai-settings.testing';
 import { textOf } from '../../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../../testing/translation.testing';
 import { ToastService } from '../../../toast/toast.service';
@@ -15,6 +14,8 @@ import { ProfileCustomSettingComponent } from './profile-custom-setting.componen
 const THEME_SELECT = 'profile-custom-setting-theme-select';
 const LANGUAGE_SELECT = 'profile-custom-setting-language-select';
 const NOTIFICATION_LANGUAGE_URL = '/api/owner-notifications/language';
+const FOLLOW_URL = '/api/settings/note-language/ui-language';
+const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
 describe('ProfileCustomSettingComponent', () => {
   const create = () => {
@@ -98,7 +99,7 @@ describe('ProfileCustomSettingComponent', () => {
     const { fixture, host, storage, http } = create();
 
     choose(fixture, LANGUAGE_SELECT, 'de');
-    http.expectOne('/api/settings').flush(settingsOf({ noteLanguage: 'de' }));
+    http.expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, NO_CONTENT);
 
     expect(TestBed.inject(LanguageService).language()).toBe('de');
     expect(document.documentElement.lang).toBe('de');
@@ -106,34 +107,25 @@ describe('ProfileCustomSettingComponent', () => {
     expect(textOf(host.querySelector('#profile-custom-setting-header'))).toBe('Persönliche Einstellungen');
   });
 
-  it('says under the language that Distill writes new notes in it', () => {
+  it('says under the language that new notes follow it unless a note language was chosen', () => {
     const { host } = create();
 
     expect(textOf(host.querySelector('#profile-custom-setting-language-hint'))).toBe(
-      'Distill writes new notes in this language, whatever the language of the mail or Slack message.',
+      'Distill writes new notes in this language, whatever the language of the mail or message, unless you chose a note language yourself (for example through the assistant).',
     );
     expect(host.querySelector(`#${LANGUAGE_SELECT}`)?.getAttribute('aria-describedby')).toBe('profile-custom-setting-language-hint');
   });
 
-  it('sets the note language on the server to the chosen language and leaves the budget alone', () => {
+  it('reports the chosen language to the server, which decides about the note language, and reads no general settings', () => {
     const { fixture, http } = create();
 
     choose(fixture, LANGUAGE_SELECT, 'fr');
-    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'de', dailyTokenBudget: 777 }));
-    const put = http.expectOne({ method: 'PUT', url: '/api/settings' });
+    const put = http.expectOne({ method: 'PUT', url: FOLLOW_URL });
 
-    expect(put.request.body).toEqual({ noteLanguage: 'fr', dailyTokenBudget: 777 });
-    put.flush(null, { status: 204, statusText: 'No Content' });
+    expect(put.request.body).toEqual({ language: 'fr' });
+    put.flush(null, NO_CONTENT);
+    http.expectNone('/api/settings');
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);
-  });
-
-  it('sends nothing when the stored note language already is the chosen language', () => {
-    const { fixture, http } = create();
-
-    choose(fixture, LANGUAGE_SELECT, 'en');
-    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'en-GB' }));
-
-    http.expectNone({ method: 'PUT', url: '/api/settings' });
   });
 
   it('sends nothing for a value that is not one of the languages', () => {
@@ -141,15 +133,14 @@ describe('ProfileCustomSettingComponent', () => {
 
     choose(fixture, LANGUAGE_SELECT, 'es');
 
-    http.expectNone('/api/settings');
+    http.expectNone(FOLLOW_URL);
   });
 
   it('keeps the language of the interface and shows an error toast, in the new language, when the note language cannot be saved', () => {
     const { fixture, http } = create();
 
     choose(fixture, LANGUAGE_SELECT, 'de');
-    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'en' }));
-    http.expectOne({ method: 'PUT', url: '/api/settings' }).flush(null, { status: 500, statusText: 'Server Error' });
+    http.expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, { status: 500, statusText: 'Server Error' });
 
     expect(TestBed.inject(LanguageService).language()).toBe('de');
     expect(TestBed.inject(ToastService).toasts().map((toast) => toast.textOrTpl)).toEqual([
@@ -161,27 +152,24 @@ describe('ProfileCustomSettingComponent', () => {
     const { fixture, http } = create();
 
     choose(fixture, LANGUAGE_SELECT, 'de');
-    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, { status: 401, statusText: 'Unauthorized' });
 
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);
   });
 
-  it('writes quick changes one after the other, so the last choice is the one that stays', () => {
+  it('reports quick changes one after the other, so the last choice is the one that stays', () => {
     const { fixture, http } = create();
 
     choose(fixture, LANGUAGE_SELECT, 'fr');
     choose(fixture, LANGUAGE_SELECT, 'it');
-    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'de' }));
-    const first = http.expectOne({ method: 'PUT', url: '/api/settings' });
-    expect(first.request.body.noteLanguage).toBe('fr');
-    http.expectNone({ method: 'GET', url: '/api/settings' });
+    const first = http.expectOne({ method: 'PUT', url: FOLLOW_URL });
+    expect(first.request.body).toEqual({ language: 'fr' });
 
-    first.flush(null, { status: 204, statusText: 'No Content' });
-    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'fr' }));
-    const second = http.expectOne({ method: 'PUT', url: '/api/settings' });
+    first.flush(null, NO_CONTENT);
+    const second = http.expectOne({ method: 'PUT', url: FOLLOW_URL });
 
-    expect(second.request.body.noteLanguage).toBe('it');
-    second.flush(null, { status: 204, statusText: 'No Content' });
+    expect(second.request.body).toEqual({ language: 'it' });
+    second.flush(null, NO_CONTENT);
   });
 
   it('makes the language of the notifications follow, one change after the other', () => {
@@ -196,7 +184,7 @@ describe('ProfileCustomSettingComponent', () => {
 
     expect(second.request.body).toEqual({ language: 'it' });
     second.flush(null, { status: 204, statusText: 'No Content' });
-    http.match('/api/settings');
+    http.match(FOLLOW_URL);
   });
 
   it('says nothing when the language of the notifications cannot be saved', () => {
@@ -204,7 +192,7 @@ describe('ProfileCustomSettingComponent', () => {
 
     choose(fixture, LANGUAGE_SELECT, 'fr');
     http.expectOne({ method: 'PUT', url: NOTIFICATION_LANGUAGE_URL }).flush(null, { status: 500, statusText: 'Server Error' });
-    http.expectOne({ method: 'GET', url: '/api/settings' }).flush(settingsOf({ noteLanguage: 'fr' }));
+    http.expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, NO_CONTENT);
 
     expect(TestBed.inject(ToastService).toasts()).toEqual([]);
     expect(TestBed.inject(LanguageService).language()).toBe('fr');

@@ -45,4 +45,15 @@ public class SetupPlaybookChooserTests
 
         _chooser.ForProposal(proposal.Kind, proposal.ProviderName, proposal.Domain).Key.ShouldBe(SetupPlaybookKeys.MailMicrosoft);
     }
+
+    [TestCase("mx1.mail.hostpoint.ch.", "mail-hostpoint")]
+    [TestCase("contoso-ch.mail.protection.outlook.com", "mail-microsoft")]
+    [TestCase("mail.protonmail.ch", "mail-generic")]
+    public void A_domain_recognised_from_its_mail_exchangers_chooses_the_providers_playbook(string exchanger, string expectedKey)
+    {
+        var derived = MailboxSettingsProposer.Propose("anna@a-customer.example", microsoftSignInConfigured: true)!;
+        var proposal = MailboxSettingsProposer.FromExchangers(derived, [exchanger]);
+
+        _chooser.ForProposal(proposal.Kind, proposal.ProviderName, proposal.Domain).Key.ShouldBe(expectedKey);
+    }
 }

@@ -6,6 +6,7 @@ import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
 import { MailboxPasswordChange } from './mailbox-password-change.interface';
+import { MailboxConnectionSave } from './mailbox-connection-save.interface';
 import { MailboxesPageService } from './mailboxes-page.service';
 import { AccountAppearanceChange } from './account-appearance-change.interface';
 import { AccountAppearanceSave } from './account-appearance-save.interface';
@@ -17,6 +18,7 @@ import { StepBackChange } from './step-back-change.interface';
 const LIST = '/api/source-accounts';
 const TEST = '/api/source-accounts/a-1/test';
 const PASSWORD = '/api/source-accounts/a-1/password';
+const CONNECTION = '/api/source-accounts/a-1/connection';
 const ACCOUNT = '/api/source-accounts/a-1';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const SECRET = 'hunter2-secret-password';
@@ -400,6 +402,101 @@ describe('MailboxesPageService', () => {
       expect(emitted).toBe(false);
       one('POST', TEST).flush({ ok: true, kind: 'Connected', messageCount: 1 });
       reload();
+    });
+  });
+
+  describe('change the connection', () => {
+    const SETTINGS = { host: 'imap.example.org', port: 143, useSsl: false, userName: 'ich@example.org' };
+    const change = (password: string | null = null): { result: () => MailboxConnectionSave | undefined } => {
+      let result: MailboxConnectionSave | undefined;
+      service.changeConnection('a-1', { ...SETTINGS, password }).subscribe((value) => (result = value));
+      return { result: () => result };
+    };
+
+    it('sends the settings once and, when they are stored, makes the test the result of the row and reads the list again', () => {
+      const outcome = change();
+
+      expect(service.activity()['a-1']).toBe('saving-connection');
+      const put = one('PUT', CONNECTION);
+      expect(put.request.body).toEqual({ ...SETTINGS, password: null });
+      put.flush({ saved: true, test: { ok: true, kind: 'Connected', messageCount: 4 } });
+      reload();
+
+      expect(outcome.result()).toEqual({ saved: true, errorKey: null, outcome: { key: 'connection-test.kind.connected', ok: true, messageCount: 4 } });
+      expect(service.results()['a-1'].ok).toBe(true);
+      expect(service.activity()['a-1']).toBeUndefined();
+      http.expectNone({ method: 'POST', url: TEST });
+    });
+
+    it('hands back the test of settings that were not stored, without making it the result of the row or reading the list', () => {
+      const outcome = change(SECRET);
+      one('PUT', CONNECTION).flush({ saved: false, test: { ok: false, kind: 'AuthenticationFailed', messageCount: null } });
+
+      http.expectNone({ method: 'GET', url: LIST });
+      expect(outcome.result()).toEqual({
+        saved: false,
+        errorKey: null,
+        outcome: { key: 'connection-test.kind.authentication-failed', ok: false, messageCount: null },
+      });
+      expect(service.results()['a-1']).toBeUndefined();
+      expect(service.activity()['a-1']).toBeUndefined();
+    });
+
+    it.each([
+      [400, 'mailbox-connection.error.invalid'],
+      [422, 'mailbox-connection.error.duplicate'],
+    ])('names a refusal (%s)', (status, key) => {
+      const outcome = change();
+      one('PUT', CONNECTION).flush(null, { status, statusText: 'Refused' });
+
+      expect(outcome.result()).toEqual({ saved: false, errorKey: key, outcome: null });
+    });
+
+    it('names a mailbox that is not a password mailbox (409) and reads the list again', () => {
+      const outcome = change();
+      one('PUT', CONNECTION).flush(null, { status: 409, statusText: 'Conflict' });
+      reload();
+
+      expect(outcome.result()).toEqual({ saved: false, errorKey: 'mailbox-connection.error.not-password', outcome: null });
+    });
+
+    it('names a mailbox that is gone (404), puts the message on the page and reads the list again', () => {
+      const outcome = change();
+      one('PUT', CONNECTION).flush(null, { status: 404, statusText: 'Not Found' });
+      reload([]);
+
+      expect(outcome.result()).toEqual({ saved: false, errorKey: 'mailboxes.error.gone', outcome: null });
+      expect(service.actionErrorKey()).toBe('mailboxes.error.gone');
+    });
+
+    it('says nothing for a 401', () => {
+      const outcome = change();
+      one('PUT', CONNECTION).flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(outcome.result()).toEqual({ saved: false, errorKey: null, outcome: null });
+    });
+
+    it('does not start a second change, a password change or a test of the same mailbox while one runs', () => {
+      change();
+      let second = false;
+      service.changeConnection('a-1', { ...SETTINGS, password: null }).subscribe(() => (second = true));
+      service.changePassword('a-1', SECRET).subscribe(() => (second = true));
+      service.test('a-1');
+
+      expect(http.match({ method: 'PUT', url: CONNECTION }).length).toBe(1);
+      http.expectNone({ method: 'PUT', url: PASSWORD });
+      http.expectNone({ method: 'POST', url: TEST });
+      expect(second).toBe(false);
+    });
+
+    it('never keeps the password: it is in the request body only, not in any signal of the page', () => {
+      const outcome = change(SECRET);
+      expect(snapshot()).not.toContain(SECRET);
+      one('PUT', CONNECTION).flush({ saved: true, test: { ok: true, kind: 'Connected', messageCount: 1 } });
+      reload();
+
+      expect(snapshot()).not.toContain(SECRET);
+      expect(JSON.stringify(outcome.result())).not.toContain(SECRET);
     });
   });
 

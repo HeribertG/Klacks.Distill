@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { isMicrosoftMailHost, isPlainHostName } from './mail-host.helper';
+import { isMicrosoftMailHost, isPlainHostName, isSameMailHost } from './mail-host.helper';
 
 describe('isPlainHostName', () => {
   it.each([
@@ -85,5 +85,23 @@ describe('isMicrosoftMailHost', () => {
     '',
   ])('does not take %j for a Microsoft mailbox server', (host) => {
     expect(isMicrosoftMailHost(host)).toBe(false);
+  });
+});
+
+describe('isSameMailHost', () => {
+  it.each([
+    ['imap.example.org', 'imap.example.org'],
+    ['IMAP.Example.org', ' imap.example.org '],
+    ['imap.example.org.', 'imap.example.org'],
+  ])('takes %j and %j for the same server', (host, otherHost) => {
+    expect(isSameMailHost(host, otherHost)).toBe(true);
+  });
+
+  it.each([
+    ['imap.example.org', 'imap.example.org.evil.example'],
+    ['imap.example.org', 'mail.example.org'],
+    ['imap.example.org', ''],
+  ])('takes %j and %j for different servers', (host, otherHost) => {
+    expect(isSameMailHost(host, otherHost)).toBe(false);
   });
 });

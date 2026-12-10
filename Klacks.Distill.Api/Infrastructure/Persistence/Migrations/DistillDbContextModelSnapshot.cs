@@ -342,6 +342,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("note_language");
 
+                    b.Property<bool>("NoteLanguageChosen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("note_language_chosen");
+
                     b.Property<int?>("PollIntervalMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("poll_interval_minutes");

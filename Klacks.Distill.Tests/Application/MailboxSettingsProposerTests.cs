@@ -277,4 +277,96 @@ public class MailboxSettingsProposerTests
             }
         }
     }
+
+    [TestCase("mx1.mail.hostpoint.ch.", "Hostpoint", "imap.mail.hostpoint.ch", false)]
+    [TestCase("MX2.Mail.Hostpoint.CH", "Hostpoint", "imap.mail.hostpoint.ch", false)]
+    [TestCase("smtp.google.com", "Google Workspace", "imap.gmail.com", true)]
+    [TestCase("alt1.aspmx.l.google.com", "Google Workspace", "imap.gmail.com", true)]
+    [TestCase("mx01.mail.icloud.com", "iCloud Mail", "imap.mail.me.com", true)]
+    [TestCase("mx.zoho.com", "Zoho Mail", "imappro.zoho.com", false)]
+    [TestCase("mta-gw.infomaniak.ch", "Infomaniak", "mail.infomaniak.com", true)]
+    public void A_known_mail_exchanger_replaces_the_guess_with_the_providers_fixed_server(
+        string exchanger, string provider, string host, bool appPassword)
+    {
+        var derived = MailboxSettingsProposer.Propose("info@klacks-software.ch", microsoftSignInConfigured: false)!;
+
+        var proposal = MailboxSettingsProposer.FromExchangers(derived, ["mail.unknown.example", exchanger]);
+
+        proposal.Kind.ShouldBe(MailboxProposalKind.Imap);
+        proposal.Source.ShouldBe(MailboxProposalSource.MailExchanger);
+        proposal.ProviderName.ShouldBe(provider);
+        proposal.Host.ShouldBe(host);
+        proposal.Port.ShouldBe(MailboxProposalDefaults.ImapTlsPort);
+        proposal.UseSsl.ShouldBe(true);
+        proposal.AppPasswordLikely.ShouldBe(appPassword);
+        proposal.UserName.ShouldBe("info@klacks-software.ch");
+        proposal.Domain.ShouldBe("klacks-software.ch");
+    }
+
+    [TestCase("contoso-com.mail.protection.outlook.com")]
+    [TestCase("contosotest-com.o-v1.mx.microsoft.")]
+    public void A_microsoft_365_exchanger_leads_to_the_microsoft_sign_in(string exchanger)
+    {
+        var derived = MailboxSettingsProposer.Propose("anna@contoso.ch", microsoftSignInConfigured: true)!;
+
+        var proposal = MailboxSettingsProposer.FromExchangers(derived, [exchanger]);
+
+        proposal.Kind.ShouldBe(MailboxProposalKind.Microsoft);
+        proposal.Source.ShouldBe(MailboxProposalSource.MailExchanger);
+        proposal.Host.ShouldBeNull();
+        proposal.Port.ShouldBeNull();
+        proposal.UseSsl.ShouldBeNull();
+        proposal.MicrosoftSignInConfigured.ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_proton_exchanger_is_named_as_unsupported_without_a_server()
+    {
+        var derived = MailboxSettingsProposer.Propose("anna@proton-domain.ch", microsoftSignInConfigured: false)!;
+
+        var proposal = MailboxSettingsProposer.FromExchangers(derived, ["mail.protonmail.ch", "mailsec.protonmail.ch"]);
+
+        proposal.Kind.ShouldBe(MailboxProposalKind.Unsupported);
+        proposal.ProviderName.ShouldBe("Proton Mail");
+        proposal.Host.ShouldBeNull();
+    }
+
+    [TestCase("mx1.mail.hostpoint.ch.evil.example")]
+    [TestCase("evilmail.protection.outlook.com.example")]
+    [TestCase("xmx1.mail.hostpoint.ch")]
+    [TestCase("mail.protection.outlook.com")]
+    [TestCase(".mx.microsoft")]
+    [TestCase("aspmx.l.google.com.example")]
+    [TestCase("")]
+    public void A_look_alike_or_unknown_exchanger_keeps_the_marked_guess(string exchanger)
+    {
+        var derived = MailboxSettingsProposer.Propose("anna@example.ch", microsoftSignInConfigured: false)!;
+
+        var proposal = MailboxSettingsProposer.FromExchangers(derived, [exchanger]);
+
+        proposal.ShouldBe(derived);
+        proposal.Source.ShouldBe(MailboxProposalSource.Derived);
+        proposal.Host.ShouldBe("imap.example.ch");
+    }
+
+    [Test]
+    public void The_mail_exchanger_table_is_consistent()
+    {
+        foreach (var provider in KnownMailExchangers.All)
+        {
+            provider.Name.ShouldNotBeNullOrWhiteSpace();
+            (provider.ExchangerHosts.Count + provider.ExchangerSuffixes.Count).ShouldBeGreaterThan(0, provider.Name);
+            (provider.ImapHost is not null).ShouldBe(provider.Kind == MailboxProposalKind.Imap, provider.Name);
+            foreach (var host in provider.ExchangerHosts.Concat(provider.ImapHost is null ? [] : [provider.ImapHost]))
+            {
+                Regex.IsMatch(host, MailboxProposalDefaults.DomainPattern).ShouldBeTrue(host);
+            }
+
+            foreach (var suffix in provider.ExchangerSuffixes)
+            {
+                suffix.ShouldStartWith(".");
+                Regex.IsMatch(suffix[1..], MailboxProposalDefaults.DomainPattern).ShouldBeTrue(suffix);
+            }
+        }
+    }
 }

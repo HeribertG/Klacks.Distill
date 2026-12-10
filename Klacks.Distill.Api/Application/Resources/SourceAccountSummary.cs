@@ -19,6 +19,8 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="IconKey">The chosen icon, or null for the default of the kind (drawn by the UI); a stored key that is no longer allowed is null</param>
 /// <param name="MailOpenLinkState">Whether the open links in Outlook are set up (Microsoft mailboxes; NotSetUp for every other account)</param>
 /// <param name="MailOpenLinksDeclined">The owner's "do not ask again" for the open links in Outlook (Microsoft mailboxes; false for every other account)</param>
+/// <param name="Port">The stored connection port (meaningful for a mail account; the dialog to change the connection starts from it)</param>
+/// <param name="UseSsl">Whether the mail server connection is encrypted from the start</param>
 /// <param name="StepBackWhenRead">Whether the notes of this account step back once the message was read in its source (read today for mail accounts only)</param>
 public sealed record SourceAccountSummary(
     Guid Id,
@@ -39,4 +41,6 @@ public sealed record SourceAccountSummary(
     string? IconKey,
     MailOpenLinkState MailOpenLinkState = MailOpenLinkState.NotSetUp,
     bool StepBackWhenRead = true,
-    bool MailOpenLinksDeclined = false);
+    bool MailOpenLinksDeclined = false,
+    int Port = 0,
+    bool UseSsl = false);

@@ -9,6 +9,8 @@ export interface SourceAccountSummary {
   readonly id: string;
   readonly displayName: string;
   readonly host: string;
+  readonly port?: number;
+  readonly useSsl?: boolean;
   readonly userName: string;
   readonly folder: string;
   readonly isEnabled: boolean;

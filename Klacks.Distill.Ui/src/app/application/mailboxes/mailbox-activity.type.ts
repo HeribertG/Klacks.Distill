@@ -3,6 +3,7 @@
 export type MailboxActivity =
   | 'testing'
   | 'saving-password'
+  | 'saving-connection'
   | 'deleting'
   | 'renewing-token'
   | 'saving-mode'

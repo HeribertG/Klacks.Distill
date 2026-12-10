@@ -1,0 +1,12 @@
+<div class="provider-hint" role="note" [id]="hintId()">
+  <p class="provider-hint-text">{{ hint().textKey | translate }}</p>
+  @if (hint().links.length > 0) {
+    <ul class="provider-hint-links">
+      @for (link of hint().links; track link.url) {
+        <li>
+          <a [href]="link.url" target="_blank" rel="noopener noreferrer">{{ link.labelKey | translate }}</a>
+        </li>
+      }
+    </ul>
+  }
+</div>

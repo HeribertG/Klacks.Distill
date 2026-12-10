@@ -3,7 +3,7 @@
 /**
  * HTTP client of the source accounts (mailboxes and chat accounts): list, create a password mailbox, connection test, the release
  * of one more try after the sign-in halt,
- * delete, password change, the processing mode of a chat account, the name, the icon and the step-back switch of any account, the "do not ask again" for the open links of a Microsoft mailbox and the server
+ * delete, password change, the change of the connection settings of a password mailbox (tested before they are stored), the processing mode of a chat account, the name, the icon and the step-back switch of any account, the "do not ask again" for the open links of a Microsoft mailbox and the server
  * proposal for a mail address. Secrets are
  * only sent, never received. remove reads the header X-Distill-Remote-Logout of a removed Telegram account (none, done or failed).
  */
@@ -12,6 +12,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import {
   ApiRoutes,
+  sourceAccountConnectionUrl,
   sourceAccountDisplayNameUrl,
   sourceAccountHaltReleaseUrl,
   sourceAccountIconUrl,
@@ -24,9 +25,11 @@ import {
 } from '../../domain/constants/api-routes.constants';
 import { REMOTE_LOGOUT_HEADER_NAME } from '../../domain/constants/request-header.constants';
 import { remoteLogoutOf } from '../../domain/helpers/remote-logout.helper';
+import { ChangeMailboxConnectionRequest } from '../../domain/models/mailboxes/change-mailbox-connection-request.interface';
 import { ChangeMailboxPasswordRequest } from '../../domain/models/mailboxes/change-mailbox-password-request.interface';
 import { ConnectionTestResult } from '../../domain/models/mailboxes/connection-test-result.interface';
 import { CreateSourceAccountRequest } from '../../domain/models/mailboxes/create-source-account-request.interface';
+import { MailboxConnectionChange } from '../../domain/models/mailboxes/mailbox-connection-change.interface';
 import { MailboxProposalRequest } from '../../domain/models/mailboxes/mailbox-proposal-request.interface';
 import { MailboxProposal } from '../../domain/models/mailboxes/mailbox-proposal.interface';
 import { SourceAccountSummary } from '../../domain/models/mailboxes/source-account-summary.interface';
@@ -69,6 +72,10 @@ export class DataSourceAccountsService {
 
   changePassword(id: string, body: ChangeMailboxPasswordRequest): Observable<void> {
     return this.http.put<void>(sourceAccountPasswordUrl(id), body);
+  }
+
+  changeConnection(id: string, body: ChangeMailboxConnectionRequest): Observable<MailboxConnectionChange> {
+    return this.http.put<MailboxConnectionChange>(sourceAccountConnectionUrl(id), body);
   }
 
   setProcessingMode(id: string, body: UpdateProcessingModeRequest): Observable<void> {

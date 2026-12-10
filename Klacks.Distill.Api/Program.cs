@@ -25,6 +25,7 @@ using Klacks.Distill.Api.Infrastructure.LinkedDevices;
 using Klacks.Distill.Api.Infrastructure.LinkedDevices.Install;
 using Klacks.Distill.Api.Infrastructure.Llm;
 using Klacks.Distill.Api.Infrastructure.Mail;
+using Klacks.Distill.Api.Infrastructure.MailExchangers;
 using Klacks.Distill.Api.Infrastructure.HackerNews;
 using Klacks.Distill.Api.Infrastructure.Mastodon;
 using Klacks.Distill.Api.Infrastructure.Mediator;
@@ -252,6 +253,7 @@ builder.Services.AddScoped(provider => new Lazy<ProviderWebSearch>(provider.GetR
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();
 builder.Services.AddSingleton<ISourceConnectionTester, ImapConnectionTester>();
+builder.Services.AddSingleton<IMailExchangerLookup, DnsMailExchangerLookup>();
 builder.Services.AddSingleton<IMessageDistiller, MessageDistiller>();
 builder.Services.AddSingleton<IBulkRelevanceChecker, BulkRelevanceChecker>();
 
