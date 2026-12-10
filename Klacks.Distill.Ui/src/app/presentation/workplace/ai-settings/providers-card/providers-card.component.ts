@@ -12,9 +12,10 @@
  * refusal of the API is shown above the list, in plain words, until the next action starts. When the add or the edit dialog
  * saved a key, the card asks that provider for its models and tests them at once (the same model update as the button of the
  * models card, for this provider only) and shows the answer in the result dialog of the model update; when an update already
- * runs or it fails, the reason is shown above the list instead. After the result dialog of an update that followed a saved key, the
- * card has the state of the channel setup guide read again (so a welcome that still names the AI step goes away); the guide itself
- * never opens on this page, only once the owner leaves it.
+ * runs or it fails, the reason is shown above the list instead. After the result dialog of an update that followed a saved key (the
+ * update may have made a model the default), the card tells the channel setup guide that the AI step may be done: the guide asks the
+ * server whether it may open by itself now, also on this page, and otherwise reads its state again (so a welcome that still names
+ * the AI step goes away). It never opens behind the result dialog.
  * While the IT locked the AI providers (a company server), the card shows only the list and a note: no plus, no magnifier,
  * no pencil and no trash, and no empty text that points to the hidden plus.
  * @param busyProviderId - The provider whose delete is running or being confirmed; null when none
@@ -149,8 +150,8 @@ export class ProvidersCardComponent {
       size: LARGE_DIALOG,
       configure: (shown) => shown.configure(result),
     });
-    const reread = (): void => this.channelGuide.loadOverview();
-    dialog.result.then(reread, reread);
+    const aiStepDone = (): void => this.channelGuide.offerAfterAiStep();
+    dialog.result.then(aiStepDone, aiStepDone);
   }
 
   private delete(provider: LlmProvider): void {

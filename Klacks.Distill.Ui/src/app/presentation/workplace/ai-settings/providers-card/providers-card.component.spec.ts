@@ -29,10 +29,10 @@ describe('ProvidersCardComponent', () => {
   let fixture: ComponentFixture<ProvidersCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
-  let loadOverview: ReturnType<typeof vi.fn>;
+  let offerAfterAiStep: ReturnType<typeof vi.fn>;
 
   const open = async (providers: readonly LlmProvider[], models: readonly LlmModel[] = []): Promise<void> => {
-    loadOverview = vi.fn();
+    offerAfterAiStep = vi.fn();
     TestBed.configureTestingModule({
       imports: [ProvidersCardComponent],
       providers: [
@@ -40,7 +40,7 @@ describe('ProvidersCardComponent', () => {
         provideHttpClientTesting(),
         AiSettingsPageService,
         englishTranslation(),
-        { provide: ChannelSetupGuideService, useValue: { loadOverview } },
+        { provide: ChannelSetupGuideService, useValue: { offerAfterAiStep } },
       ],
     });
     useEnglish();
@@ -188,7 +188,7 @@ describe('ProvidersCardComponent', () => {
       await afterClick();
     };
 
-    it('after a key was saved and the model update answered, the guide state is read again (never opened here) once the result dialog closed', async () => {
+    it('after a key was saved and the model update answered, the guide is offered once the result dialog closed, never behind it', async () => {
       await open([providerOf()]);
       let closeResult: (value: unknown) => void = () => undefined;
       const modalOpen = await saveKeyThroughEditDialog(new Promise((resolve) => (closeResult = resolve)));
@@ -196,15 +196,15 @@ describe('ProvidersCardComponent', () => {
       await flushSyncReloads();
 
       expect(modalOpen).toHaveBeenCalledTimes(2);
-      expect(loadOverview).not.toHaveBeenCalled();
+      expect(offerAfterAiStep).not.toHaveBeenCalled();
 
       closeResult(true);
       await afterClick();
 
-      expect(loadOverview).toHaveBeenCalledTimes(1);
+      expect(offerAfterAiStep).toHaveBeenCalledTimes(1);
     });
 
-    it('reads the guide state also when the result dialog is dismissed, without an unhandled rejection', async () => {
+    it('offers the guide also when the result dialog is dismissed, without an unhandled rejection', async () => {
       await open([providerOf()]);
       let dismissResult: (reason: unknown) => void = () => undefined;
       await saveKeyThroughEditDialog(new Promise((_, reject) => (dismissResult = reject)));
@@ -214,7 +214,7 @@ describe('ProvidersCardComponent', () => {
       dismissResult(new Error('dismissed'));
       await afterClick();
 
-      expect(loadOverview).toHaveBeenCalledTimes(1);
+      expect(offerAfterAiStep).toHaveBeenCalledTimes(1);
     });
 
     it('reads nothing when the model update failed', async () => {
@@ -224,7 +224,7 @@ describe('ProvidersCardComponent', () => {
       await flushSyncReloads();
 
       expect(modalOpen).toHaveBeenCalledTimes(1);
-      expect(loadOverview).not.toHaveBeenCalled();
+      expect(offerAfterAiStep).not.toHaveBeenCalled();
     });
   });
 
@@ -562,7 +562,7 @@ describe('ProvidersCardComponent with the real edit dialog', () => {
         AiSettingsPageService,
         englishTranslation(),
         { provide: NgbConfig, useFactory: withoutAnimation },
-        { provide: ChannelSetupGuideService, useValue: { loadOverview: vi.fn() } },
+        { provide: ChannelSetupGuideService, useValue: { offerAfterAiStep: vi.fn() } },
       ],
     });
     useEnglish();

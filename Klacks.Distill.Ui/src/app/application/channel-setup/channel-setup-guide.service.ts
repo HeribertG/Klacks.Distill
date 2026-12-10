@@ -4,10 +4,12 @@
  * The channel setup guide in the browser. The server holds the list of kinds and the state; this service shows what GET
  * /api/channel-setup answers and walks the open kinds in the server's order. It asks the server whether this client may open the
  * guide by itself (once per installation, plus one comeback at a start after it was closed without an answer; the server decides),
- * but never while the owner is on the settings page, where the AI is set up: offerAtStart (the bar appears) asks at once on any other
+ * but not while the owner is still setting up the AI on the settings page: offerAtStart (the bar appears) asks at once on any other
  * page (before the first navigation has ended it waits for that page), else when the owner leaves the settings page, as a start;
- * every later leaving of the settings page asks again, not as a start; a refused ask after leaving the settings page reloads the
- * state quietly, since the AI may have changed there.
+ * every later leaving of the settings page asks again, not as a start. offerAfterAiStep asks at once, also on the settings page,
+ * when the AI step may just have been finished there (a default model was chosen, or a model update that may have set one ended),
+ * as a start while the start's ask is still pending. A refused ask after either reloads the state quietly, since the AI may have
+ * changed.
  * Nothing is asked while the guide is shown. openSelection starts it with the selection at any time
  * (button "Kanal mit Hilfe hinzufügen", the welcome of the greeting); continueGuide resumes it (the greeting's reminder); a request
  * of the assistant to open the guide continues at the first open kind, or shows the selection when no kind is open (no write). For the
@@ -108,6 +110,12 @@ export class ChannelSetupGuideService {
 
   continueGuide(): void {
     this.reload(() => this.walkOrFinish());
+  }
+
+  offerAfterAiStep(): void {
+    const atStart = this.startPending;
+    this.startPending = false;
+    this.offer(atStart, () => this.loadOverview());
   }
 
   loadOverview(): void {

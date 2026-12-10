@@ -615,6 +615,7 @@ public class DistillKnowledgeCatalogueTests
         var text = _knowledge.Read(DistillKnowledgeTopic.ChannelSetupGuide);
 
         text.ShouldContain("when he leaves that page or at the next start of Distill");
+        text.ShouldContain("On the settings page it opens once a default model is chosen there");
         text.ShouldContain("the close icon (X)");
         text.ShouldContain("comes back by itself once more at the next start of Distill");
         text.ShouldContain("\"Überspringen\" (skip) drops a kind for good");

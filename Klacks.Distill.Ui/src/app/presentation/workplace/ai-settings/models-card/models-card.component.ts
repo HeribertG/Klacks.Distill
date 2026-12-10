@@ -10,7 +10,8 @@
  * at a time and one update runs at a time, so a double click cannot send twice. While the update runs, its icon is disabled
  * and busy and a status line says that it can take minutes and that leaving the page ends it. A refusal of the API is shown
  * above the list, in plain words, until the next action starts. When the card ends during the update, the request is dropped
- * and no dialog opens.
+ * and no dialog opens. Once a model became the default, and once the result dialog of an update closed (an update may make a model
+ * the default), the card tells the channel setup guide that the AI step may be done, so the guide can open by itself on this page.
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action or update; null when it worked
  * @param syncing - True while a model update runs
@@ -34,6 +35,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
+import { ChannelSetupGuideService } from '../../../../application/channel-setup/channel-setup-guide.service';
 import { ModelSyncOutcome } from '../../../../application/ai-settings/model-sync-outcome.interface';
 import { LlmModel } from '../../../../domain/models/llm/llm-model.interface';
 import { ModelSyncResult } from '../../../../domain/models/llm/model-sync-result.interface';
@@ -75,6 +77,7 @@ export class ModelsCardComponent {
   private readonly injector = inject(Injector);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly channelGuide = inject(ChannelSetupGuideService);
   private readonly syncButton = viewChild<ElementRef<HTMLButtonElement>>('syncButton');
 
   protected readonly syncing = this.page.modelSyncRunning;
@@ -130,9 +133,14 @@ export class ModelsCardComponent {
   }
 
   protected makeDefault(model: LlmModel): void {
-    if (this.begin(model)) {
-      this.finish(this.page.setDefaultModel(model.modelId));
-    }
+    if (!this.begin(model)) return;
+    this.page
+      .setDefaultModel(model.modelId)
+      .pipe(finalize(() => this.busyModelId.set(null)))
+      .subscribe((key) => {
+        this.actionErrorKey.set(key);
+        if (key === null) this.channelGuide.offerAfterAiStep();
+      });
   }
 
   protected remove(model: LlmModel): void {
@@ -170,8 +178,11 @@ export class ModelsCardComponent {
       size: LARGE_DIALOG,
       configure: (shown) => shown.configure(result),
     });
-    const focusBack = (): void => this.focusSyncButton();
-    dialog.result.then(focusBack, focusBack);
+    const closed = (): void => {
+      this.focusSyncButton();
+      this.channelGuide.offerAfterAiStep();
+    };
+    dialog.result.then(closed, closed);
   }
 
   private focusSyncButton(): void {

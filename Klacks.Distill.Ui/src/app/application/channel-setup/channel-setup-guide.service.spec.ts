@@ -189,6 +189,39 @@ describe('ChannelSetupGuideService', () => {
     expect(calls).toEqual(['claim:true', 'claim:false', 'overview']);
   });
 
+  it('once the AI step is done on the settings page it asks at once as the start that waited there', () => {
+    router.url = '/settings#ai';
+    claimAnswer = { claimed: true, overview: channelSetupOverviewOf({ state: 'Choosing' }) };
+    guide.offerAtStart();
+
+    guide.offerAfterAiStep();
+
+    expect(calls).toEqual(['claim:true']);
+    expect(guide.view()).toBe('selection');
+    expect(expand).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused ask after the AI step reloads the state quietly and the next one is no longer a start', () => {
+    router.url = '/settings#ai';
+    guide.offerAtStart();
+    overviews.push(channelSetupOverviewOf({ aiReady: true }));
+
+    guide.offerAfterAiStep();
+    guide.offerAfterAiStep();
+
+    expect(calls).toEqual(['claim:true', 'overview', 'claim:false', 'overview']);
+    expect(guide.overview()?.aiReady).toBe(true);
+    expect(guide.view()).toBe('closed');
+    expect(guide.errorKey()).toBeNull();
+  });
+
+  it('asks nothing after the AI step while the guide is already shown', () => {
+    guide.openSelection();
+    guide.offerAfterAiStep();
+
+    expect(calls).toEqual(['overview']);
+  });
+
   it('asks nothing while the guide is already shown', () => {
     guide.openSelection();
     navigateTo('/settings');

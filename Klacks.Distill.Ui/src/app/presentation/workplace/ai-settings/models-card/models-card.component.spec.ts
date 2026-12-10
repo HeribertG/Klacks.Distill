@@ -6,6 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { AiSettingsPageService } from '../../../../application/ai-settings/ai-settings-page.service';
+import { ChannelSetupGuideService } from '../../../../application/channel-setup/channel-setup-guide.service';
 import { sessionExpiredInterceptor } from '../../../../application/session/session-expired.interceptor';
 import { SessionService } from '../../../../application/session/session.service';
 import { inModal, modalAccessibleName, modalIsOpen, noAnimationProvider, pressEscapeInModal, renderAll } from '../../../../testing/real-modal.testing';
@@ -31,11 +32,22 @@ describe('ModelsCardComponent', () => {
   let fixture: ComponentFixture<ModelsCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
+  let offerAfterAiStep: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    offerAfterAiStep = vi.fn();
+  });
 
   const open = async (models: readonly LlmModel[] = MODELS, providers: readonly LlmProvider[] = PROVIDERS): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [ModelsCardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), AiSettingsPageService, englishTranslation()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        AiSettingsPageService,
+        englishTranslation(),
+        { provide: ChannelSetupGuideService, useValue: { offerAfterAiStep } },
+      ],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -152,6 +164,7 @@ describe('ModelsCardComponent', () => {
 
       expect(alertText()).toBe('');
       expect(textOf(rows()[1].querySelector('.default-mark'))).toBe('Default');
+      expect(offerAfterAiStep).toHaveBeenCalledTimes(1);
     });
 
     it('explains in plain words what to check when the model cannot become the default', async () => {
@@ -166,6 +179,7 @@ describe('ModelsCardComponent', () => {
       expect(alertText()).toContain('cannot become the default right now');
       expect(alertText()).toContain('provider is switched on, has a key and an allowed address');
       expect(alertText()).toContain('model itself is switched on');
+      expect(offerAfterAiStep).not.toHaveBeenCalled();
     });
 
     it('drops the text of a refusal as soon as the next action starts, also the add dialog', async () => {
@@ -542,10 +556,13 @@ describe('ModelsCardComponent', () => {
       await settle(fixture);
       (document.activeElement as HTMLElement | null)?.blur();
 
+      expect(offerAfterAiStep).not.toHaveBeenCalled();
+
       closeDialog();
       await afterClick();
 
       expect(document.activeElement).toBe(syncButton());
+      expect(offerAfterAiStep).toHaveBeenCalledTimes(1);
     });
 
     it('says in words that an update is already running on a 409, with no dialog', async () => {
@@ -625,6 +642,11 @@ describe('ModelsCardComponent with the real dialogs', () => {
   let fixture: ComponentFixture<ModelsCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
+  let offerAfterAiStep: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    offerAfterAiStep = vi.fn();
+  });
 
   const open = async (): Promise<void> => {
     TestBed.configureTestingModule({
@@ -636,6 +658,7 @@ describe('ModelsCardComponent with the real dialogs', () => {
         AiSettingsPageService,
         englishTranslation(),
         noAnimationProvider,
+        { provide: ChannelSetupGuideService, useValue: { offerAfterAiStep } },
       ],
     });
     useEnglish();
