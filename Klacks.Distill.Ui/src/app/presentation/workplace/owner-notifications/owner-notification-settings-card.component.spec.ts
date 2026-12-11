@@ -2,17 +2,20 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
+import { OwnerNotificationOverviewService } from '../../../application/owner-notifications/owner-notification-overview.service';
 import { LanguageService } from '../../../application/preferences/language.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { WAIT } from '../../../application/polling/wait.token';
 import { AssistantStreamEvent } from '../../../domain/models/assistant/assistant-stream-event.type';
 import { DataAssistantStreamService } from '../../../infrastructure/api/data-assistant-stream.service';
+import { OwnerNotificationOverview } from '../../../domain/models/owner-notifications/owner-notification-overview.interface';
 import { OwnerNotificationSettings } from '../../../domain/models/owner-notifications/owner-notification-settings.interface';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { ManualWait } from '../../../testing/manual-wait.testing';
-import { noBotSettings, ownerNotificationSettingsOf } from '../../../testing/owner-notifications.testing';
+import { noBotSettings, ownerNotificationOverviewOf, ownerNotificationSettingsOf } from '../../../testing/owner-notifications.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { expectPasswordManagerOptOut } from '../../../testing/username-hint.testing';
 import { OwnerNotificationSettingsCardComponent } from './owner-notification-settings-card.component';
@@ -31,7 +34,10 @@ describe('OwnerNotificationSettingsCardComponent', () => {
   let wait: ManualWait;
   let stream: { open: ReturnType<typeof vi.fn> };
 
-  const create = async (settings: OwnerNotificationSettings | null = ownerNotificationSettingsOf()): Promise<void> => {
+  const create = async (
+    settings: OwnerNotificationSettings | null = ownerNotificationSettingsOf(),
+    overview?: OwnerNotificationOverview,
+  ): Promise<void> => {
     wait = new ManualWait();
     stream = {
       open: vi.fn(async function* () {
@@ -47,6 +53,9 @@ describe('OwnerNotificationSettingsCardComponent', () => {
         { provide: WAIT, useValue: wait.wait },
         { provide: CLOCK, useValue: () => NOW },
         { provide: DataAssistantStreamService, useValue: stream },
+        ...(overview === undefined
+          ? []
+          : [{ provide: OwnerNotificationOverviewService, useValue: { overview: signal(overview), reload: vi.fn(), start: vi.fn(), stop: vi.fn() } }]),
       ],
     });
     useEnglish();
@@ -105,6 +114,18 @@ describe('OwnerNotificationSettingsCardComponent', () => {
         'Quiet hours 22:00-07:00 (time zone: Europe/Zurich): what comes up at night arrives in one message in the morning.',
       );
       expect(textOf(field('notifications-status'))).toBe('Ready.');
+    });
+
+    it('warns strongly on top when no security alert can reach the owner, and only then', async () => {
+      await create(noBotSettings(), ownerNotificationOverviewOf({ securityAlertsReady: false }));
+
+      expect(textOf(field('notifications-alerts-missing'))).toContain('announced changes');
+    });
+
+    it('shows no such warning while security alerts reach the owner', async () => {
+      await create(ownerNotificationSettingsOf(), ownerNotificationOverviewOf({ securityAlertsReady: true }));
+
+      expect(field('notifications-alerts-missing')).toBeNull();
     });
 
     it('shows a load error with an icon command to load again', async () => {

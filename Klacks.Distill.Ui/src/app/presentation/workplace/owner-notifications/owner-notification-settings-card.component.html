@@ -13,6 +13,13 @@
     />
     <p class="card-note" id="notifications-rule">{{ 'notifications.rule' | translate }}<app-explain-button [topic]="'owner-notifications'" /></p>
 
+    @if (alertsMissing()) {
+      <div class="alert alert-danger" id="notifications-alerts-missing" role="alert">
+        <strong>{{ 'notifications.alerts-missing.title' | translate }}</strong>
+        {{ 'notifications.alerts-missing.text' | translate }}
+      </div>
+    }
+
     <div class="load-state" role="status" aria-live="polite">
       @if (page.settingsLoading() && page.settings() === null) {
         {{ 'common.loading' | translate }}

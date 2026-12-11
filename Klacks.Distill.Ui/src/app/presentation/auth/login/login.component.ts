@@ -10,8 +10,9 @@
  * When the API did not answer the state request, the page says so and offers to ask again. In the internet mode, when the browser
  * supports it, "Sign in with passkey" signs in without the password (the browser asks for the passkey); a cancelled prompt or a
  * refusal is shown on the same page; it is offered in the code step too, with a line for an owner without the authenticator app (the
- * setup chose a passkey), whose password is then forgotten. With an authenticator, "Cancel announced changes" cancels the recovery way
- * with an app code; without one it tells to sign in with a passkey instead.
+ * setup chose a passkey), whose password is then forgotten. The page offers no cancel of announced changes (owner decision 2026-12-11):
+ * a normal sign-in cancels them anyway, a signed-in session shows them in a banner, and the cancel with an app code has its own page,
+ * linked from the security alerts.
  * @param returnUrl - Query parameter: the page to open after sign-in (accepted only inside the app)
  */
 import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, input, signal, viewChild } from '@angular/core';
@@ -42,14 +43,13 @@ import { CodeInputKind } from '../../shared/code-input/code-input-kind.type';
 import { PasswordInputComponent } from '../../shared/password-input/password-input.component';
 import { UsernameHintComponent } from '../../shared/username-hint/username-hint.component';
 import { LoginPhase } from './login-phase.type';
-import { PendingChangesCancelComponent } from './pending-changes-cancel/pending-changes-cancel.component';
 
 const TOTP: CodeInputKind = 'totp';
 const RECOVERY: CodeInputKind = 'recovery';
 
 @Component({
   selector: 'app-login',
-  imports: [TranslateModule, RouterLink, PasswordInputComponent, CodeInputComponent, UsernameHintComponent, PendingChangesCancelComponent],
+  imports: [TranslateModule, RouterLink, PasswordInputComponent, CodeInputComponent, UsernameHintComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -76,7 +76,6 @@ export class LoginComponent implements OnDestroy {
   readonly errorParams = signal<Record<string, number>>({});
   readonly unreachable = this.session.checkFailed;
   readonly maxLength = this.session.passwordMaxLength;
-  readonly secondFactorRequired = this.session.secondFactorRequired;
   readonly passkeyOffered = computed(() => this.session.passkeysEnabled() && this.passkeys.supported());
 
   submit(event: Event): void {

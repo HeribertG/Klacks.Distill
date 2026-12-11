@@ -24,6 +24,8 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <param name="ReminderPrefix">The first words of a reminder of a change or passkey that still waits</param>
 /// <param name="PasskeyTrustedFrom">The line that names when a waiting passkey counts as the owner's (<c>{0}</c> as above)</param>
 /// <param name="ReminderAdvice">The last line of a reminder: how to cancel now</param>
+/// <param name="CancelLink">The line under an announced change or a reminder with the page that cancels without a sign-in (<c>{0}</c> is
+/// its address); left out when Distill has no address to link to</param>
 /// <param name="Summary">The message that sums up the events past the limit, with their count</param>
 public sealed record SecurityAlertTemplateSet(
     IReadOnlyDictionary<SignInEventKind, string> Titles,
@@ -41,6 +43,7 @@ public sealed record SecurityAlertTemplateSet(
     string ReminderPrefix,
     string PasskeyTrustedFrom,
     string ReminderAdvice,
+    string CancelLink,
     string Summary)
 {
     public override string ToString() => nameof(SecurityAlertTemplateSet);

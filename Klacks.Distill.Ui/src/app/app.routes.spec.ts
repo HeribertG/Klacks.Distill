@@ -3,6 +3,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { routes } from './app.routes';
+import { CancelChangesComponent } from './presentation/auth/cancel-changes/cancel-changes.component';
 import { ImprintComponent } from './presentation/legal/imprint/imprint.component';
 import { LicenceComponent } from './presentation/legal/licence/licence.component';
 import { PrivacyComponent } from './presentation/legal/privacy/privacy.component';
@@ -68,5 +69,15 @@ describe('the licence route', () => {
     expect(page?.canActivate).toBeUndefined();
     expect(page?.children).toBeUndefined();
     expect(await page?.loadComponent?.()).toBe(component);
+  });
+});
+
+describe('the page that cancels announced changes', () => {
+  it('opens without a session and outside the shell, because a security alert links to it', async () => {
+    const page = routes.find((route) => route.path === 'cancel-changes');
+
+    expect(page?.canActivate).toBeUndefined();
+    expect(page?.children).toBeUndefined();
+    expect(await page?.loadComponent?.()).toBe(CancelChangesComponent);
   });
 });

@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Frame of every signed-in page: header on top, icon rail on the left (pages, and the profile at its foot), the page in the main area and the footer below. The assistant bar floats above the footer, over the foot of the main area; its code is loaded right after the first render (@defer), so it stays out of the initial bundle. The shell starts the reading of the open notifications for the bell in the header and of the briefing (its line and panel sit at the top of the main area, above the page) and stops both when the frame ends (sign-out). Every time the frame opens, it reports the UI language to the server, which makes the note language follow it unless the owner chose a note language (for example through the assistant); an error toast says when the report fails.
+ * Frame of every signed-in page: header on top, icon rail on the left (pages, and the profile at its foot), the page in the main area and the footer below. The assistant bar floats above the footer, over the foot of the main area; its code is loaded right after the first render (@defer), so it stays out of the initial bundle. The shell starts the reading of the open notifications for the bell in the header and of the briefing (its line and panel sit at the top of the main area, above the page) and stops both when the frame ends (sign-out). Above the briefing stand the security banners (F47): the warning when no security alert can reach the owner, and the changes of the way in that a session signed in with a recovery code announced, with their cancel. Every time the frame opens, it reports the UI language to the server, which makes the note language follow it unless the owner chose a note language (for example through the assistant); an error toast says when the report fails.
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnDestroy, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,6 +16,8 @@ import { ToastService } from '../../toast/toast.service';
 import { BriefingBannerComponent } from '../briefing/briefing-banner.component';
 import { BriefingPanelComponent } from '../briefing/briefing-panel.component';
 import { AssistantBarComponent } from '../assistant-bar/assistant-bar.component';
+import { AlertsMissingBannerComponent } from '../security-banners/alerts-missing-banner.component';
+import { AnnouncedChangesBannerComponent } from '../security-banners/announced-changes-banner.component';
 import { FooterComponent } from '../footer/footer.component';
 import { HeaderComponent } from '../header/header.component';
 import { NAV_BOTTOM_ITEMS, NAV_ITEMS } from '../nav/nav-items.constants';
@@ -23,7 +25,17 @@ import { NavComponent } from '../nav/nav.component';
 
 @Component({
   selector: 'app-shell',
-  imports: [HeaderComponent, NavComponent, FooterComponent, AssistantBarComponent, BriefingBannerComponent, BriefingPanelComponent, RouterOutlet],
+  imports: [
+    HeaderComponent,
+    NavComponent,
+    FooterComponent,
+    AssistantBarComponent,
+    AlertsMissingBannerComponent,
+    AnnouncedChangesBannerComponent,
+    BriefingBannerComponent,
+    BriefingPanelComponent,
+    RouterOutlet,
+  ],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

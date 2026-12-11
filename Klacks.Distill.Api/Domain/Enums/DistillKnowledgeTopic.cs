@@ -54,4 +54,5 @@ public enum DistillKnowledgeTopic
     OwnApplicationIds,
     ReadingPasses,
     ExplainButton,
+    AnnouncedChanges,
 }

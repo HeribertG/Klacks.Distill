@@ -144,6 +144,7 @@ public class SecurityAlertTemplatesTests
             SecurityAlertTriggers.Waiting.Where(kind => !set.AnnouncedTitles.ContainsKey(kind)).ShouldBeEmpty(language);
             set.PasskeyTrustedFrom.ShouldContain("{0}", Case.Sensitive, language);
             new[] { set.ReminderPrefix, set.ReminderAdvice }.ShouldAllBe(text => !string.IsNullOrWhiteSpace(text), language);
+            set.CancelLink.ShouldContain("{0}", Case.Sensitive, language);
             set.Titles.ContainsKey(SignInEventKind.PendingChangesCancelled).ShouldBeTrue(language);
             set.KindAdvice.ContainsKey(SignInEventKind.PendingChangesCancelled).ShouldBeTrue(language);
         }
@@ -162,9 +163,71 @@ public class SecurityAlertTemplatesTests
         [
             "Reminder: A passkey was added at Distill with a recovery code.",
             "It counts as your own passkey from 2026-12-08 14:03, unless somebody cancels it first.",
-            "Not you? Cancel it now: sign in with an earlier passkey or with your password and an app code, or choose \"Cancel announced "
-            + "changes\" on the sign-in page and enter an app code.",
+            "Not you? Cancel it now: sign in with an earlier passkey or with your password and an app code, or open the page \"Cancel "
+            + "announced changes\" and enter an app code.",
         ]);
+    }
+
+    [Test]
+    public void A_reminder_ends_with_the_link_to_the_cancel_page_when_distill_has_an_address()
+    {
+        var text = OwnerNotificationTemplates.RenderSecurity(
+            new SecurityAlertFacts(
+                SignInEventKind.PasswordChange, null, DevicePlatform.Unknown, DeviceBrowser.Other, null, At,
+                new DateTime(2026, 12, 8, 14, 3, 0, DateTimeKind.Unspecified), Reminder: true),
+            "de",
+            "https://distill.example.org/").Value;
+
+        text.Split('\n')[^1].ShouldBe(
+            "Ohne Anmeldung abbrechen, nur mit einem App-Code (trau diesem Link nur in einer Nachricht deines eigenen Distill-Bots, prüfe die "
+            + "Adresse; die Seite fragt nie nach dem Passwort): https://distill.example.org/cancel-changes");
+    }
+
+    [Test]
+    public void An_announced_change_ends_with_the_link_to_the_cancel_page_in_every_language()
+    {
+        foreach (var language in OwnerNotificationLanguages.All)
+        {
+            var text = OwnerNotificationTemplates.RenderSecurity(
+                new SecurityAlertFacts(
+                    SignInEventKind.TotpDisabled, OwnerAuthMethod.Password, DevicePlatform.Windows, DeviceBrowser.Edge, null, At,
+                    new DateTime(2026, 12, 8, 14, 3, 0, DateTimeKind.Unspecified)),
+                language,
+                "http://127.0.0.1:5080").Value;
+
+            var lines = text.Split('\n');
+            lines.Length.ShouldBe(4, language);
+            lines[^1].ShouldEndWith(": http://127.0.0.1:5080/cancel-changes", Case.Sensitive, language);
+        }
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("https://user@evil.example/")]
+    [TestCase("https://distill.example.org/?next=evil")]
+    public void Without_a_valid_address_an_announced_change_has_no_link_line(string? linkBaseUrl)
+    {
+        var text = OwnerNotificationTemplates.RenderSecurity(
+            new SecurityAlertFacts(
+                SignInEventKind.PasswordChange, OwnerAuthMethod.Password, DevicePlatform.Windows, DeviceBrowser.Edge, null, At,
+                new DateTime(2026, 12, 8, 14, 3, 0, DateTimeKind.Unspecified)),
+            "en",
+            linkBaseUrl).Value;
+
+        text.Split('\n').Length.ShouldBe(3);
+        text.ShouldNotContain("cancel-changes");
+    }
+
+    [Test]
+    public void A_sign_in_alert_never_carries_the_cancel_link()
+    {
+        var text = OwnerNotificationTemplates.RenderSecurity(
+            new SecurityAlertFacts(
+                SignInEventKind.SignIn, OwnerAuthMethod.PasswordRecoveryCode, DevicePlatform.Windows, DeviceBrowser.Edge, null, At),
+            "en",
+            "https://distill.example.org").Value;
+
+        text.ShouldNotContain("cancel-changes");
     }
 
     [Test]

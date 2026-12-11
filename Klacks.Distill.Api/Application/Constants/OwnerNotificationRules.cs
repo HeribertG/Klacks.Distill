@@ -62,6 +62,7 @@ public static class OwnerNotificationRules
     public const string KeyGuidFormat = "N";
 
     public const string DashboardPath = "/dashboard";
+    public const string CancelChangesPath = "/cancel-changes";
     public const char UrlPathSeparator = '/';
     public const string LineSeparator = "\n";
 

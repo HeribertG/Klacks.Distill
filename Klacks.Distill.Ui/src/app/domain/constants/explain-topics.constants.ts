@@ -46,6 +46,7 @@ export const EXPLAIN_TOPICS: Readonly<Record<ExplainTopic, ExplainTopicEntry>> =
   passkeys: { questionKey: 'assistant.explain.passkeys', knowledge: 'passkeys' },
   'two-factor': { questionKey: 'assistant.explain.two-factor', knowledge: 'two_factor_sign_in' },
   'sign-in-security': { questionKey: 'assistant.explain.sign-in-security', knowledge: 'sign_in_and_security' },
+  'announced-changes': { questionKey: 'assistant.explain.announced-changes', knowledge: 'announced_changes' },
 };
 
 export const EXPLAIN_ASK_KEY = 'common.explanation.ask-assistant';

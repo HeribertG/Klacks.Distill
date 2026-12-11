@@ -1,0 +1,39 @@
+<div class="background">
+  <main class="container first">
+    <h1 class="auth-title" id="cancel-changes-title">{{ "login.cancel-pending.title" | translate }}</h1>
+
+    <form class="cancel-form" id="cancel-changes-form" (submit)="submit($event)" novalidate>
+      <p class="cancel-hint" id="cancel-changes-hint">
+        {{ "login.cancel-pending.hint" | translate }}
+      </p>
+      <label class="form-label" for="cancel-changes-code">{{ "second-factor.code" | translate }}</label>
+      <app-code-input
+        inputId="cancel-changes-code"
+        kind="totp"
+        [focusOnOpen]="true"
+        [invalid]="messageKey() !== null && !done()"
+        describedBy="cancel-changes-hint cancel-changes-message"
+        [(value)]="code"
+      />
+      <div
+        class="cancel-message"
+        id="cancel-changes-message"
+        role="status"
+        aria-live="polite"
+        [class.cancel-done]="done()"
+        [class.cancel-error]="!done()"
+      >
+        @if (messageKey(); as key) {
+          {{ key | translate: messageParams() }}
+        }
+      </div>
+      <button type="submit" class="btn btn-primary save-btn mt-2" id="cancel-changes-submit" [disabled]="busy()">
+        {{ "login.cancel-pending.submit" | translate }}
+      </button>
+    </form>
+
+    <p class="back-hint">
+      <a id="cancel-changes-login-link" [routerLink]="loginPath">{{ "login.cancel-pending.back" | translate }}</a>
+    </p>
+  </main>
+</div>

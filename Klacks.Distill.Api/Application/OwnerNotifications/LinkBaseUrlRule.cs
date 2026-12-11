@@ -60,4 +60,9 @@ public static class LinkBaseUrlRule
     /// <param name="baseUrl">An address that <see cref="TryNormalize"/> accepted</param>
     public static string DashboardUrl(string baseUrl) =>
         baseUrl.TrimEnd(OwnerNotificationRules.UrlPathSeparator) + OwnerNotificationRules.DashboardPath;
+
+    /// <param name="baseUrl">An address that <see cref="TryNormalize"/> accepted</param>
+    /// <returns>The page that cancels the announced changes with a code of the authenticator app, without a sign-in</returns>
+    public static string CancelChangesUrl(string baseUrl) =>
+        baseUrl.TrimEnd(OwnerNotificationRules.UrlPathSeparator) + OwnerNotificationRules.CancelChangesPath;
 }

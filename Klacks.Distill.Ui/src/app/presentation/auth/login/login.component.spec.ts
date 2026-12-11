@@ -350,6 +350,16 @@ describe('LoginComponent', () => {
     });
   });
 
+  it('offers no cancel of announced changes, also when the sign-in needs the authenticator', async () => {
+    await create(undefined, true);
+    TestBed.inject(SessionService).secondFactorRequired.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(host.querySelector('#login-cancel-pending')).toBeNull();
+    expect(host.textContent).not.toContain('Cancel announced changes');
+  });
+
   it('offers the passkey sign-in only when the API offers passkeys', async () => {
     await create();
     expect(host.querySelector('#login-passkey')).toBeNull();

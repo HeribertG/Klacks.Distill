@@ -1,0 +1,53 @@
+@use "../../../../assets/standard-styles/modal-buttons.scss";
+
+.security-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid;
+  border-radius: 8px;
+}
+
+.security-banner.danger {
+  border-color: var(--alertDangerBorder);
+  background-color: var(--alertDangerBackground);
+  color: var(--alertDangerText);
+}
+
+.security-banner-title {
+  margin: 0;
+  font-size: 1.05em;
+  font-weight: 600;
+}
+
+.security-banner-text,
+.security-banner-error {
+  margin: 0;
+}
+
+.security-banner-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-banner-item {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding: 4px 0;
+}
+
+.security-banner-name {
+  font-weight: 600;
+}
+
+.security-banner-detail {
+  font-size: var(--fontSizeLabel);
+}
+
+.delete-btn {
+  align-self: flex-start;
+}

@@ -105,7 +105,8 @@ public static class SecurityAlertTemplateTexts
                 AnnouncedAdvice: "Nicht du? Melde dich mit einem Passkey oder mit Passwort und App-Code an: das bricht alle Ankündigungen ab und meldet die Wiederherstellungs-Sitzungen ab. Ändere danach das Passwort und erstelle neue Wiederherstellungscodes.",
                 ReminderPrefix: "Erinnerung: ",
                 PasskeyTrustedFrom: "Er gilt ab {0} als dein eigener Passkey, wenn es niemand vorher abbricht.",
-                ReminderAdvice: "Nicht du? Brich es jetzt ab: melde dich mit einem früheren Passkey oder mit Passwort und App-Code an, oder wähle auf der Anmeldeseite «Angekündigte Änderungen abbrechen» und gib einen App-Code ein.",
+                ReminderAdvice: "Nicht du? Brich es jetzt ab: melde dich mit einem früheren Passkey oder mit Passwort und App-Code an, oder öffne die Seite «Angekündigte Änderungen abbrechen» und gib einen App-Code ein.",
+                CancelLink: "Ohne Anmeldung abbrechen, nur mit einem App-Code (trau diesem Link nur in einer Nachricht deines eigenen Distill-Bots, prüfe die Adresse; die Seite fragt nie nach dem Passwort): {0}",
                 Summary: "Distill: {0} weitere Sicherheitsereignisse. Details unter «Mein Profil», «Sicherheit: Anmeldungen»."),
             [OwnerNotificationLanguages.En] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -171,7 +172,8 @@ public static class SecurityAlertTemplateTexts
                 AnnouncedAdvice: "Not you? Sign in with a passkey or with your password and an app code: that cancels every announcement and signs out the recovery sessions. Then change the password and make new recovery codes.",
                 ReminderPrefix: "Reminder: ",
                 PasskeyTrustedFrom: "It counts as your own passkey from {0}, unless somebody cancels it first.",
-                ReminderAdvice: "Not you? Cancel it now: sign in with an earlier passkey or with your password and an app code, or choose \"Cancel announced changes\" on the sign-in page and enter an app code.",
+                ReminderAdvice: "Not you? Cancel it now: sign in with an earlier passkey or with your password and an app code, or open the page \"Cancel announced changes\" and enter an app code.",
+                CancelLink: "Cancel without signing in, with an app code only (trust this link only in a message of your own Distill bot, check the address; the page never asks for the password): {0}",
                 Summary: "Distill: {0} more security events. Details in \"My Profile\", \"Security: sign-ins\"."),
             [OwnerNotificationLanguages.Fr] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -237,7 +239,8 @@ public static class SecurityAlertTemplateTexts
                 AnnouncedAdvice: "Ce n'est pas vous ? Connectez-vous avec une clé d'accès ou avec le mot de passe et un code d'application : cela annule toutes les annonces et déconnecte les sessions de récupération. Changez ensuite le mot de passe et créez de nouveaux codes de récupération.",
                 ReminderPrefix: "Rappel : ",
                 PasskeyTrustedFrom: "Elle comptera comme votre propre clé d'accès à partir du {0}, sauf si quelqu'un l'annule avant.",
-                ReminderAdvice: "Ce n'est pas vous ? Annulez maintenant : connectez-vous avec une ancienne clé d'accès ou avec le mot de passe et un code d'application, ou choisissez « Annuler les modifications annoncées » sur la page de connexion et saisissez un code d'application.",
+                ReminderAdvice: "Ce n'est pas vous ? Annulez maintenant : connectez-vous avec une ancienne clé d'accès ou avec le mot de passe et un code d'application, ou ouvrez la page « Annuler les modifications annoncées » et saisissez un code d'application.",
+                CancelLink: "Annuler sans vous connecter, avec un code d'application seulement (ne faites confiance à ce lien que dans un message de votre propre bot Distill, vérifiez l'adresse ; la page ne demande jamais le mot de passe) : {0}",
                 Summary: "Distill : {0} autres événements de sécurité. Détails dans « Mon profil », « Sécurité : connexions »."),
             [OwnerNotificationLanguages.It] = new(
                 Titles: new Dictionary<SignInEventKind, string>
@@ -303,7 +306,8 @@ public static class SecurityAlertTemplateTexts
                 AnnouncedAdvice: "Non sei tu? Accedi con una passkey o con la password e un codice dell'app: così tutti gli annunci vengono annullati e le sessioni di recupero escono. Poi cambia la password e crea nuovi codici di recupero.",
                 ReminderPrefix: "Promemoria: ",
                 PasskeyTrustedFrom: "Conterà come tua passkey dal {0}, se nessuno lo annulla prima.",
-                ReminderAdvice: "Non sei tu? Annulla ora: accedi con una passkey precedente o con la password e un codice dell'app, oppure scegli «Annulla le modifiche annunciate» nella pagina di accesso e inserisci un codice dell'app.",
+                ReminderAdvice: "Non sei tu? Annulla ora: accedi con una passkey precedente o con la password e un codice dell'app, oppure apri la pagina «Annulla le modifiche annunciate» e inserisci un codice dell'app.",
+                CancelLink: "Annulla senza accedere, solo con un codice dell'app (fidati di questo link solo in un messaggio del tuo bot Distill, controlla l'indirizzo; la pagina non chiede mai la password): {0}",
                 Summary: "Distill: altri {0} eventi di sicurezza. Dettagli in «Il mio profilo», «Sicurezza: accessi»."),
         }.ToFrozenDictionary(StringComparer.Ordinal);
 }

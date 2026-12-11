@@ -20,20 +20,3 @@
 .load-error {
   color: var(--alertDangerText);
 }
-
-.pending-list {
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-}
-
-.pending-change {
-  display: flex;
-  flex-direction: column;
-  padding: 6px 0;
-}
-
-.pending-detail {
-  font-size: var(--fontSizeLabel);
-  color: var(--colorLabel);
-}

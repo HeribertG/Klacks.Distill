@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 export type ExplainTopic =
+  | 'announced-changes'
   | 'ai-processing'
   | 'ai-providers'
   | 'provider-discovery'

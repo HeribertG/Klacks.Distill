@@ -3,6 +3,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Klacks.Distill.Api.Application.Assistant;
+using Klacks.Distill.Api.Application.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Tests.Architecture;
 using Shouldly;
@@ -63,6 +64,37 @@ public class ExplainTopicKnowledgeTests
         text.ShouldContain(question, Case.Sensitive);
         text.ShouldContain("never a value of a field");
         text.ShouldContain("above an open dialog");
+    }
+
+    [TestCase("profile.pending-changes.banner-title")]
+    [TestCase("profile.pending-changes.not-me")]
+    [TestCase("login.cancel-pending.title")]
+    [TestCase("notifications.alerts-missing.title")]
+    public void The_announced_changes_nugget_quotes_the_german_ui(string key)
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var label = german.RootElement.GetProperty(key).GetString()!.TrimEnd('.');
+
+        _knowledge.Read(DistillKnowledgeTopic.AnnouncedChanges).ShouldContain(label, Case.Sensitive);
+    }
+
+    [Test]
+    public void The_announced_changes_nugget_says_why_the_sign_in_page_has_no_cancel_and_where_the_link_goes()
+    {
+        var text = _knowledge.Read(DistillKnowledgeTopic.AnnouncedChanges);
+
+        text.ShouldContain("A normal sign-in already cancels");
+        text.ShouldContain(OwnerNotificationRules.CancelChangesPath, Case.Sensitive);
+        text.ShouldContain("15 minutes");
+        text.ShouldContain("security alert");
+    }
+
+    [Test]
+    public void The_page_the_security_alerts_link_to_is_a_route_of_the_web_interface()
+    {
+        var source = File.ReadAllText(RepositoryPaths.UiAppFile("domain", "constants", "app-paths.constants.ts"));
+
+        source.ShouldContain($"CANCEL_CHANGES: '{OwnerNotificationRules.CancelChangesPath.TrimStart(OwnerNotificationRules.UrlPathSeparator)}'");
     }
 
     [Test]

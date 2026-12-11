@@ -1,12 +1,4 @@
-.cancel-pending {
-  display: flex;
-  flex-direction: column;
-}
-
-.toggle {
-  align-self: flex-start;
-  padding-inline: 0;
-}
+@use "../auth-card";
 
 .cancel-form {
   display: flex;
@@ -14,8 +6,7 @@
 }
 
 .cancel-hint {
-  margin: 0 0 8px;
-  font-size: 0.875em;
+  margin: 0 0 12px;
 }
 
 .cancel-message {
@@ -29,4 +20,9 @@
 
 .cancel-done {
   color: var(--bs-success);
+}
+
+.back-hint {
+  margin: 24px 0 32px;
+  font-size: var(--fontSizeLabel);
 }

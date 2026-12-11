@@ -20,6 +20,8 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// only), the device in the closed vocabulary, the client address only when it parses as an address (printed in its canonical form,
 /// without a zone, so a stored string can never reach the text as it is) and the time on the installation's wall clock, and one fixed
 /// line of advice (a lock of the password way and one of the recovery-code way, which needs the right password, have their own). The summary of the events past the limit is one fixed line with their count.
+/// An announced change and a reminder end with the link to the page that cancels without a sign-in (with a code of the authenticator
+/// app), built from Distill's own validated address only; without such an address that line is left out.
 /// </summary>
 public static class OwnerNotificationTemplates
 {
@@ -54,12 +56,13 @@ public static class OwnerNotificationTemplates
 
     /// <param name="facts">The closed facts of one row of the sign-in log</param>
     /// <param name="language">One of the four template languages</param>
-    public static OwnerNotificationText RenderSecurity(SecurityAlertFacts facts, string language)
+    /// <param name="linkBaseUrl">The validated address Distill links to, or null for no link</param>
+    public static OwnerNotificationText RenderSecurity(SecurityAlertFacts facts, string language, string? linkBaseUrl = null)
     {
         var set = SecuritySetFor(language);
         if (facts.Reminder)
         {
-            return RenderReminder(set, facts);
+            return RenderReminder(set, facts, linkBaseUrl);
         }
 
         var titles = facts.AnnouncedEffectiveLocal is null ? set.Titles : set.AnnouncedTitles;
@@ -86,23 +89,35 @@ public static class OwnerNotificationTemplates
         if (facts.AnnouncedEffectiveLocal is { } effective)
         {
             var when = effective.ToString(SecurityAlertRules.EffectiveFormat, CultureInfo.InvariantCulture);
-            return Text([first, string.Format(CultureInfo.InvariantCulture, set.AnnouncedEffective, when), set.AnnouncedAdvice]);
+            List<string> lines = [first, string.Format(CultureInfo.InvariantCulture, set.AnnouncedEffective, when), set.AnnouncedAdvice];
+            return Text(WithCancelLink(lines, set, linkBaseUrl));
         }
 
         return Text([first, Advice(set, facts)]);
     }
 
-    private static OwnerNotificationText RenderReminder(SecurityAlertTemplateSet set, SecurityAlertFacts facts)
+    private static OwnerNotificationText RenderReminder(SecurityAlertTemplateSet set, SecurityAlertFacts facts, string? linkBaseUrl)
     {
         var title = set.AnnouncedTitles.TryGetValue(facts.Kind, out var known) ? known : set.FallbackTitle;
         var when = (facts.AnnouncedEffectiveLocal ?? default).ToString(SecurityAlertRules.EffectiveFormat, CultureInfo.InvariantCulture);
         var effective = facts.Kind == SignInEventKind.PasskeyAdded ? set.PasskeyTrustedFrom : set.AnnouncedEffective;
-        return Text(
+        List<string> lines =
         [
             set.ReminderPrefix + title + SecurityAlertTemplateTexts.SentenceEnd,
             string.Format(CultureInfo.InvariantCulture, effective, when),
             set.ReminderAdvice,
-        ]);
+        ];
+        return Text(WithCancelLink(lines, set, linkBaseUrl));
+    }
+
+    private static List<string> WithCancelLink(List<string> lines, SecurityAlertTemplateSet set, string? linkBaseUrl)
+    {
+        if (LinkBaseUrlRule.TryNormalize(linkBaseUrl, out var normalized) && normalized is not null)
+        {
+            lines.Add(string.Format(CultureInfo.InvariantCulture, set.CancelLink, LinkBaseUrlRule.CancelChangesUrl(normalized)));
+        }
+
+        return lines;
     }
 
     /// <param name="count">How many security events the summary stands for</param>

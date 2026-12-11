@@ -8,7 +8,8 @@
  * command, because it is sent once: the field is cleared as soon as the save is sent and the token is never kept in a signal. A save
  * sends the stored values of the fields it does not change. While no bot is set up, an icon command asks the assistant
  * how to set one up (a fixed question that names no token) and opens its transcript; it is disabled while a turn runs. The card
- * provides the page services, so the data ends with it.
+ * provides the page services, so the data ends with it. While the bell's overview says that no security alert can reach the owner, a
+ * strong warning on top says that sign-ins and announced changes of the way in cannot be reported (F47).
  * @param busy - A save is running
  * @param testing - A test message is on its way
  * @param errorKey - i18n key of the refusal of the last action; null when there is none
@@ -22,6 +23,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
 import { AssistantTurnService } from '../../../application/assistant/assistant-turn.service';
 import { LanguageService } from '../../../application/preferences/language.service';
+import { OwnerNotificationOverviewService } from '../../../application/owner-notifications/owner-notification-overview.service';
 import { OwnerNotificationPairingService } from '../../../application/owner-notifications/owner-notification-pairing.service';
 import { OwnerNotificationSettingsPageService } from '../../../application/owner-notifications/owner-notification-settings-page.service';
 import { WriteResult } from '../../../application/shared/write-result.interface';
@@ -56,6 +58,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly uiLanguage = inject(LanguageService).language;
   protected readonly turns = inject(AssistantTurnService);
+  private readonly overview = inject(OwnerNotificationOverviewService).overview;
 
   protected readonly icons = OWNER_NOTIFICATION_ICONS;
   protected readonly switchHintParams = { hours: OWNER_NOTIFICATION_MIN_HOURS_BETWEEN_MESSAGES };
@@ -70,6 +73,7 @@ export class OwnerNotificationSettingsCardComponent implements OnInit {
     const stored = this.page.settings();
     return stored === null ? null : ownerNotificationChannelStatusKey(stored);
   });
+  protected readonly alertsMissing = computed(() => this.overview()?.securityAlertsReady === false);
   protected readonly notConfigured = computed(() => this.statusKey() === OwnerNotificationStateKeys.NOT_CONFIGURED);
   protected readonly statusIsProblem = computed(() => {
     const stored = this.page.settings();

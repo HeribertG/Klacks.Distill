@@ -3,7 +3,8 @@
 /**
  * The changes a session signed in with a recovery code announced (security review 2026-12-06): the list with their times, and the
  * cancel, which a session that is not restricted may send (it also signs out every restricted session), and the cancel without a session
- * with a current code of the authenticator app (sign-in page; it only cancels and opens no session).
+ * with a current code of the authenticator app (page /cancel-changes, linked from the security alerts; it only cancels and opens no
+ * session).
  */
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';

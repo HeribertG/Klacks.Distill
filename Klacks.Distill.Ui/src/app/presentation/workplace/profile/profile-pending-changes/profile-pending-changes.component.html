@@ -7,27 +7,8 @@
     <div class="container-line"></div>
 
     <div class="custom-container">
-      @if (state(); as current) {
-        <p class="pending-hint" id="profile-pending-changes-hint">
-          {{ (current.recoveryRestricted ? 'profile.pending-changes.restricted-hint' : 'profile.pending-changes.hint') | translate }}
-        </p>
-
-        @if (current.changes.length > 0) {
-          <ul class="pending-list" id="profile-pending-changes-list">
-            @for (change of current.changes; track change.kind + (change.passkeyId ?? '')) {
-              <li class="pending-change">
-                <span class="pending-name">{{ kindKey(change) | translate }}</span>
-                <span class="pending-detail">{{ detailKey(change) | translate: { time: time(change.effectiveUtc) } }}</span>
-              </li>
-            }
-          </ul>
-        }
-
-        @if (!current.recoveryRestricted && current.changes.length > 0) {
-          <button type="button" id="profile-pending-changes-cancel" class="delete-btn" [disabled]="busy()" (click)="cancelAll()">
-            {{ 'profile.pending-changes.cancel' | translate }}
-          </button>
-        }
+      @if (visible()) {
+        <p class="pending-hint" id="profile-pending-changes-hint">{{ 'profile.pending-changes.restricted-hint' | translate }}</p>
       }
 
       @if (errorKey(); as key) {

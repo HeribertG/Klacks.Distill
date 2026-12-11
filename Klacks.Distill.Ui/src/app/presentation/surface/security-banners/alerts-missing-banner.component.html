@@ -1,0 +1,11 @@
+@if (shown()) {
+  <section class="security-banner danger" id="alerts-missing-banner" role="status">
+    <p class="security-banner-text">
+      <strong>{{ 'notifications.alerts-missing.title' | translate }}</strong>
+      {{ 'notifications.alerts-missing.text' | translate }}
+      <a id="alerts-missing-banner-link" [routerLink]="settingsPath" [fragment]="notificationsFragment">{{
+        'notifications.alerts-missing.link' | translate
+      }}</a>
+    </p>
+  </section>
+}

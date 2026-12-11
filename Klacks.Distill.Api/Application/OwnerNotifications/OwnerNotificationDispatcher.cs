@@ -48,7 +48,7 @@ namespace Klacks.Distill.Api.Application.OwnerNotifications;
 /// <param name="events">The event ledger with the reservation and its revert</param>
 /// <param name="alerts">The claim, release and count of the security alerts</param>
 /// <param name="signIns">The rows of the sign-in log a security alert names</param>
-/// <param name="deployment">Whether the installation runs in the internet mode</param>
+/// <param name="deployment">Whether the installation runs in the internet mode, and the address the links of a message use</param>
 /// <param name="channel">The one way a message reaches the owner</param>
 /// <param name="clock">The current instant and the installation's wall-clock time</param>
 /// <param name="time">Waits before the one retry of a recipient-change alert</param>
@@ -272,7 +272,8 @@ public sealed class OwnerNotificationDispatcher(
     {
         var text = batch.Count > 1
             ? OwnerNotificationTemplates.RenderSecuritySummary(batch.Count, setting.Language)
-            : OwnerNotificationTemplates.RenderSecurity(Facts(rowsById[LogRowId(batch[0])]), setting.Language);
+            : OwnerNotificationTemplates.RenderSecurity(
+                Facts(rowsById[LogRowId(batch[0])]), setting.Language, EffectiveLinkBaseUrl.Of(deployment.Value));
         var ids = batch.Select(row => row.Id).ToList();
         if (await alerts.ClaimAsync(ids, NextClaimUtc(), cancellationToken) == 0)
         {

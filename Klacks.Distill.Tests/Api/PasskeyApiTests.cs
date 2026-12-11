@@ -583,6 +583,45 @@ public class PasskeyApiTests
     }
 
     [Test]
+    public async Task An_open_owner_session_sees_a_later_announcement_with_its_times_and_cancels_it_only_after_a_fresh_confirmation()
+    {
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var owner = await SignInWithCodeAsync(factory);
+        _time.Advance(TimeSpan.FromMinutes(OwnerSessionDefaults.FreshMinutes + 1));
+
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        (await travel.PostAsync("/api/session/recovery-codes", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        var listed = JsonDocument.Parse(await owner.GetStringAsync(PendingPath)).RootElement;
+        listed.GetProperty("recoveryRestricted").GetBoolean().ShouldBeFalse();
+        var change = listed.GetProperty("changes").EnumerateArray().Single();
+        change.GetProperty("kind").GetString().ShouldBe(nameof(SignInEventKind.RecoveryCodesRenewed));
+        var requested = change.GetProperty("requestedUtc").GetDateTime();
+        change.GetProperty("effectiveUtc").GetDateTime().ShouldBe(requested.AddHours(RecoveryRestrictionDefaults.WaitHours));
+
+        var stale = await owner.DeleteAsync(PendingPath);
+        stale.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stale.Headers.GetValues(FreshSignInRequirement.ResponseHeaderName).Single().ShouldBe(FreshSignInRequirement.ResponseHeaderValue);
+        (await travel.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+        (await owner.PostAsync("/api/session/step-up", JsonContent.Create(new { password = Password, totpCode = CurrentCode() })))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await owner.DeleteAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await travel.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        JsonDocument.Parse(await owner.GetStringAsync(PendingPath)).RootElement.GetProperty("changes").GetArrayLength().ShouldBe(0);
+        await using var check = TestDatabase.CreateContext();
+        (await check.PendingSecurityChanges.CountAsync()).ShouldBe(0);
+        var cancel = await check.SignInEvents.SingleAsync(row => row.Kind == SignInEventKind.PendingChangesCancelled);
+        cancel.Outcome.ShouldBe(SignInEventOutcome.Succeeded);
+        cancel.Method.ShouldBe(OwnerAuthMethod.PasswordTotp);
+        cancel.SessionId.ShouldNotBeNull();
+        SecurityAlertTriggers.IsAlert(cancel.Kind, cancel.Outcome).ShouldBeTrue();
+    }
+
+    [Test]
     public async Task Without_a_session_a_current_app_code_cancels_the_recovery_way_once_and_wrong_codes_lock_only_the_address()
     {
         var factory = await InternetFactoryAsync();

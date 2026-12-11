@@ -3,6 +3,7 @@
 export const AppPaths = {
   SETUP: 'setup',
   LOGIN: 'login',
+  CANCEL_CHANGES: 'cancel-changes',
   DASHBOARD: 'dashboard',
   NOTES: 'notes',
   MAILBOXES: 'mailboxes',

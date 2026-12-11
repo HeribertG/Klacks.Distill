@@ -1,0 +1,27 @@
+@if (shown()) {
+  <section class="security-banner danger" id="announced-changes-banner" role="region" aria-labelledby="announced-changes-banner-title">
+    <h2 class="security-banner-title" id="announced-changes-banner-title">
+      {{ 'profile.pending-changes.banner-title' | translate }}<app-explain-button [topic]="'announced-changes'" />
+    </h2>
+    <p class="security-banner-text" id="announced-changes-banner-hint">
+      {{ (restricted() ? 'profile.pending-changes.restricted-hint' : 'profile.pending-changes.banner-hint') | translate }}
+    </p>
+    <ul class="security-banner-list" id="announced-changes-banner-list">
+      @for (change of changes(); track change.kind + (change.passkeyId ?? '')) {
+        <li class="security-banner-item">
+          <span class="security-banner-name">{{ kindKey(change) | translate }}</span>
+          <span class="security-banner-detail">{{ 'profile.pending-changes.requested' | translate: { time: time(change.requestedUtc) } }}</span>
+          <span class="security-banner-detail">{{ detailKey(change) | translate: { time: time(change.effectiveUtc) } }}</span>
+        </li>
+      }
+    </ul>
+    @if (!restricted()) {
+      <button type="button" id="announced-changes-banner-cancel" class="btn delete-btn" [disabled]="busy()" (click)="cancelAll()">
+        {{ 'profile.pending-changes.not-me' | translate }}
+      </button>
+    }
+    @if (cancelFailed()) {
+      <p class="security-banner-error" id="announced-changes-banner-error" role="alert">{{ 'profile.pending-changes.cancel-error' | translate }}</p>
+    }
+  </section>
+}
