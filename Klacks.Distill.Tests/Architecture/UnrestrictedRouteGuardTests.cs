@@ -25,6 +25,7 @@ public sealed class UnrestrictedRouteGuardTests
     private const string UiLanguage =
         "reports the UI language; the note language follows it only while the owner has not chosen one, a change PUT api/settings allows anyway";
     private const string DeviceToken = "device token only (vault extension); no session of any kind reaches it";
+    private const string OwnNotice = "deletes only the asking session's own notice of what its sign-in cancelled (F47); a restricted session never has one";
     private const string OpenPoint = "not on the owner's list of 2026-12-06; open point for the owner";
 
     private static readonly Dictionary<string, string> AllowList = new(StringComparer.Ordinal)
@@ -38,6 +39,7 @@ public sealed class UnrestrictedRouteGuardTests
         ["POST api/session/passkey/options"] = Anonymous,
         ["POST api/session/passkey"] = Anonymous,
         ["POST api/session/pending-changes/cancel"] = Anonymous,
+        ["DELETE api/session/pending-changes/notice"] = OwnNotice,
         ["POST api/session/password"] = AnnounceGate,
         ["POST api/session/totp/enrolment"] = AnnounceGate,
         ["POST api/session/totp"] = AnnounceGate,

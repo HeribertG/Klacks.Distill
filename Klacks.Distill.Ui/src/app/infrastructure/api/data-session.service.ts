@@ -82,6 +82,10 @@ export class DataSessionService {
     return this.http.delete<void>(ApiRoutes.SESSION_PENDING_CHANGES);
   }
 
+  acknowledgeSignInCancelNotice(): Observable<void> {
+    return this.http.delete<void>(ApiRoutes.SESSION_PENDING_CHANGES_NOTICE);
+  }
+
   cancelPendingChangesWithCode(body: TotpCodeRequest): Observable<void> {
     return this.http.post<void>(ApiRoutes.SESSION_PENDING_CHANGES_CANCEL, body);
   }

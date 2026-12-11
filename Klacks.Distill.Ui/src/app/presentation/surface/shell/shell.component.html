@@ -2,8 +2,11 @@
   <app-header class="shell-header" />
   <app-nav class="shell-nav" [items]="navItems" [bottomItems]="navBottomItems" />
   <main class="shell-main" id="main-content">
-    <app-alerts-missing-banner />
-    <app-announced-changes-banner />
+    @defer (on immediate) {
+      <app-alerts-missing-banner />
+      <app-sign-in-cancel-notice-banner />
+      <app-announced-changes-banner />
+    }
     <app-briefing-banner />
     <app-briefing-panel />
     <router-outlet />

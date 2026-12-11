@@ -1,0 +1,24 @@
+@if (shown()) {
+  <section class="security-banner danger" id="sign-in-cancel-notice" role="region" aria-labelledby="sign-in-cancel-notice-title">
+    <h2 class="security-banner-title" id="sign-in-cancel-notice-title">{{ 'profile.pending-changes.notice.title' | translate }}</h2>
+    <ul class="security-banner-list" id="sign-in-cancel-notice-list">
+      @for (notice of notices(); track $index) {
+        <li class="security-banner-item">
+          <span class="security-banner-name">{{ kindKey(notice) | translate }}</span>
+          <span class="security-banner-detail">{{ timeKey(notice) | translate: { time: time(notice.requestedUtc) } }}</span>
+        </li>
+      }
+    </ul>
+    <p class="security-banner-text" id="sign-in-cancel-notice-warning">
+      <strong>{{ 'profile.pending-changes.notice.not-you' | translate }}</strong>
+      {{ 'profile.pending-changes.notice.next' | translate }}
+      <a id="sign-in-cancel-notice-profile-link" [routerLink]="profilePath">{{ 'profile.pending-changes.notice.profile-link' | translate }}</a>
+    </p>
+    <button type="button" id="sign-in-cancel-notice-confirm" class="btn normal-btn" [disabled]="busy()" (click)="acknowledge()">
+      {{ 'profile.pending-changes.notice.confirm' | translate }}
+    </button>
+    @if (failed()) {
+      <p class="security-banner-error" id="sign-in-cancel-notice-error" role="alert">{{ 'profile.pending-changes.notice.confirm-error' | translate }}</p>
+    }
+  </section>
+}

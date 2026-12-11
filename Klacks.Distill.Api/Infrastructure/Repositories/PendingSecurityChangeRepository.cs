@@ -17,7 +17,9 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 /// takes the same owner row lock and then deletes every row, the passkeys still in their wait and revokes the restricted sessions in one
 /// transaction, so an announcement or a passkey registration that runs at the same time cannot outlast it. A reminder marks its stage
 /// with a conditional update (the change still waits) and writes its row of the sign-in log in the same transaction: the update holds
-/// the row lock, so a cancel either ran before (no row, no reminder) or waits until the reminder is committed.
+/// the row lock, so a cancel either ran before (no row, no reminder) or waits until the reminder is committed. A cancel by a sign-in
+/// first writes what it cancels as notices of the new session (<see cref="SignInCancelNotice"/>), inside the same transaction, and
+/// drops the notices of sessions no longer active (sessions are revoked, never deleted, so the cascade alone would keep them).
 /// </summary>
 /// <param name="context">Database context of the current scope</param>
 public sealed class PendingSecurityChangeRepository(DistillDbContext context) : IPendingSecurityChangeRepository
@@ -109,12 +111,17 @@ public sealed class PendingSecurityChangeRepository(DistillDbContext context) : 
             .ThenBy(change => change.Id)
             .ToListAsync(cancellationToken);
 
-    public async Task<int> CancelAllAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    public async Task<int> CancelAllAsync(DateTime nowUtc, Guid? noticeSessionId, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database
             .SqlQueryRaw<string>(OwnerSessionCheckConstraints.OwnerRowLockSql, SingleRowIds.OwnerAccount)
             .ToListAsync(cancellationToken);
+        if (noticeSessionId is { } sessionId)
+        {
+            await WriteNoticesAsync(sessionId, nowUtc, cancellationToken);
+        }
+
         var changes = await context.PendingSecurityChanges
             .Where(PendingSecurityChange.OpenAt(nowUtc))
             .CountAsync(change => change.Kind != SignInEventKind.PasskeyAdded, cancellationToken);
@@ -129,4 +136,44 @@ public sealed class PendingSecurityChangeRepository(DistillDbContext context) : 
         await transaction.CommitAsync(cancellationToken);
         return changes + passkeys + sessions;
     }
+
+    private async Task WriteNoticesAsync(Guid sessionId, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var active = context.OwnerSessions.Where(OwnerSession.ActiveAt(nowUtc)).Select(session => session.Id);
+        await context.SignInCancelNotices.Where(notice => !active.Contains(notice.SessionId)).ExecuteDeleteAsync(cancellationToken);
+        var changes = await context.PendingSecurityChanges
+            .AsNoTracking()
+            .Where(PendingSecurityChange.OpenAt(nowUtc))
+            .Where(change => change.Kind != SignInEventKind.PasskeyAdded || change.EffectiveUtc > nowUtc)
+            .Select(change => new { change.Kind, change.RequestedUtc, change.EffectiveUtc })
+            .ToListAsync(cancellationToken);
+        var restricted = await context.OwnerSessions
+            .AsNoTracking()
+            .Where(OwnerSession.ActiveAt(nowUtc))
+            .Where(session => session.RecoveryRestricted && session.Id != sessionId)
+            .Select(session => session.CreatedUtc)
+            .ToListAsync(cancellationToken);
+        var notices = changes
+            .Select(change => Notice(sessionId, change.Kind, change.RequestedUtc, change.EffectiveUtc, nowUtc))
+            .Concat(restricted.Select(signedInUtc => Notice(sessionId, SignInEventKind.SignIn, signedInUtc, null, nowUtc)))
+            .ToList();
+        if (notices.Count == 0)
+        {
+            return;
+        }
+
+        context.SignInCancelNotices.AddRange(notices);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static SignInCancelNotice Notice(Guid sessionId, SignInEventKind kind, DateTime requestedUtc, DateTime? effectiveUtc, DateTime nowUtc) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            SessionId = sessionId,
+            Kind = kind,
+            RequestedUtc = requestedUtc,
+            EffectiveUtc = effectiveUtc,
+            CancelledUtc = nowUtc,
+        };
 }

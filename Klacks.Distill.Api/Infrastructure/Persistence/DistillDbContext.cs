@@ -42,6 +42,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<PendingSecurityChange> PendingSecurityChanges => Set<PendingSecurityChange>();
 
+    public DbSet<SignInCancelNotice> SignInCancelNotices => Set<SignInCancelNotice>();
+
     public DbSet<AuthThrottleEntry> AuthThrottles => Set<AuthThrottleEntry>();
 
     public DbSet<SignInEvent> SignInEvents => Set<SignInEvent>();
@@ -288,6 +290,18 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.HasOne<OwnerAccount>()
                 .WithMany()
                 .HasForeignKey(change => change.OwnerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SignInCancelNotice>(entity =>
+        {
+            entity.ToTable(SignInCancelNoticeTables.Table, table =>
+                table.HasCheckConstraint(SignInCancelNoticeTables.KindName, SignInCancelNoticeTables.Kind));
+            entity.Property(notice => notice.Id).ValueGeneratedNever();
+            entity.HasIndex(notice => notice.SessionId).HasDatabaseName(SignInCancelNoticeTables.SessionIndexName);
+            entity.HasOne<OwnerSession>()
+                .WithMany()
+                .HasForeignKey(notice => notice.SessionId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

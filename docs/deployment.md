@@ -207,7 +207,7 @@ always the public origin; in the local mode it is the address Distill listens on
 A sign-in with a recovery code is restricted (see "Recovery restriction" in `docs/api.md`): it can add a passkey, but it can change
 the password, the authenticator, the recovery codes or remove a passkey only 48 hours after announcing it, and it cannot touch the
 recipient, the AI providers, MCP or the other sessions. A sign-in with an older passkey or with the password and an app code cancels
-every announcement; a session that was already open shows them in a banner with "Das war ich nicht, alle abbrechen"; without any session
+every announcement and then shows, in that session only, what it cancelled until the owner confirms it; a session that was already open shows them in a banner with "Das war ich nicht, alle abbrechen"; without any session
 the page `/cancel-changes`, linked from every announcement and reminder alert, cancels with a current app code (the sign-in page has no
 such button since 2026-12-11). Reminders come 24 hours after an announcement and 2 hours before its wait ends. Only when the owner has neither a passkey nor the app is the reset above the way back. An owner who set up with a passkey has no
 app: he cancels by signing in with that passkey, and the last passkey cannot be removed while no app is connected (409).

@@ -59,6 +59,22 @@ describe('PendingChangesStateService', () => {
     expect(service.changes()).toEqual([]);
   });
 
+  it('confirms the notice of what the sign-in cancelled and reads the state again', () => {
+    service.reload();
+    http.expectOne({ method: 'GET', url: URL }).flush({
+      recoveryRestricted: false,
+      changes: [],
+      cancelledAtSignIn: [{ kind: 'SignIn', requestedUtc: '2026-12-06T08:00:00Z', effectiveUtc: null, cancelledUtc: '2026-12-07T08:00:00Z' }],
+    });
+    expect(service.cancelledAtSignIn()).toHaveLength(1);
+
+    service.acknowledgeNotice().subscribe();
+    http.expectOne({ method: 'DELETE', url: `${URL}/notice` }).flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne({ method: 'GET', url: URL }).flush({ recoveryRestricted: false, changes: [], cancelledAtSignIn: [] });
+
+    expect(service.cancelledAtSignIn()).toEqual([]);
+  });
+
   it('ignores a read still on its way when the state is dropped at the sign-out', () => {
     service.reload();
     const late = http.expectOne({ method: 'GET', url: URL });

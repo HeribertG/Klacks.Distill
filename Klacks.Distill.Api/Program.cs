@@ -91,6 +91,7 @@ builder.Services.AddScoped<StepUpCodeCheck>();
 builder.Services.AddSingleton<IPendingTotpEnrolmentStore, InMemoryPendingTotpEnrolmentStore>();
 builder.Services.AddScoped<IOwnerPasskeyRepository, OwnerPasskeyRepository>();
 builder.Services.AddScoped<IPendingSecurityChangeRepository, PendingSecurityChangeRepository>();
+builder.Services.AddScoped<ISignInCancelNoticeRepository, SignInCancelNoticeRepository>();
 builder.Services.AddScoped<RecoveryRestrictionGate>();
 builder.Services.AddScoped<RecoveryRestrictionCancel>();
 builder.Services.AddSingleton<IPasskeyCeremonyStore, PasskeyCeremonyStore>();

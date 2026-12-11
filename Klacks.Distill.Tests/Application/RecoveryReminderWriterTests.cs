@@ -72,7 +72,7 @@ public class RecoveryReminderWriterTests
     public async Task A_cancelled_change_is_never_reminded()
     {
         Waiting(SignInEventKind.RecoveryCodesRenewed);
-        await _pending.CancelAllAsync(Start.UtcDateTime, CancellationToken.None);
+        await _pending.CancelAllAsync(Start.UtcDateTime, null, CancellationToken.None);
 
         (await WriteAfterAsync(TimeSpan.FromHours(RecoveryRestrictionDefaults.FirstReminderHours))).ShouldBe(0);
         _events.Rows.ShouldBeEmpty();

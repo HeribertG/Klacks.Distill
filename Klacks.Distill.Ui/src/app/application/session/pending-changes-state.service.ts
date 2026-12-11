@@ -10,17 +10,20 @@
  * @param loadFailed - True when the last read failed
  * @param changes - The changes that wait, an empty list while nothing is known
  * @param restricted - True when this session was signed in with a recovery code
+ * @param cancelledAtSignIn - What the sign-in of this session cancelled, until the owner confirms it with acknowledgeNotice
  */
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subject, switchMap, tap } from 'rxjs';
 import { PendingSecurityChange } from '../../domain/models/session/pending-security-change.interface';
 import { PendingSecurityChanges } from '../../domain/models/session/pending-security-changes.interface';
+import { SignInCancelNotice } from '../../domain/models/session/sign-in-cancel-notice.interface';
 import { LoadAnswer } from '../shared/load-answer.type';
 import { toLoadAnswer } from '../shared/load-answer.helper';
 import { PendingChangesService } from './pending-changes.service';
 
 const NO_CHANGES: readonly PendingSecurityChange[] = [];
+const NO_NOTICES: readonly SignInCancelNotice[] = [];
 
 @Injectable({ providedIn: 'root' })
 export class PendingChangesStateService {
@@ -33,6 +36,7 @@ export class PendingChangesStateService {
   readonly loadFailed = this.loadFailedSignal.asReadonly();
   readonly changes = computed(() => this.stateSignal()?.changes ?? NO_CHANGES);
   readonly restricted = computed(() => this.stateSignal()?.recoveryRestricted ?? false);
+  readonly cancelledAtSignIn = computed(() => this.stateSignal()?.cancelledAtSignIn ?? NO_NOTICES);
 
   constructor() {
     this.reads
@@ -49,6 +53,10 @@ export class PendingChangesStateService {
 
   cancelAll(): Observable<void> {
     return this.api.cancel().pipe(tap(() => this.reload()));
+  }
+
+  acknowledgeNotice(): Observable<void> {
+    return this.api.acknowledgeNotice().pipe(tap(() => this.reload()));
   }
 
   clear(): void {

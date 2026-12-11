@@ -1598,6 +1598,44 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SignInCancelNotice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CancelledUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_utc");
+
+                    b.Property<DateTime?>("EffectiveUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_utc");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTime>("RequestedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_utc");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sign_in_cancel_notice");
+
+                    b.HasIndex("SessionId")
+                        .HasDatabaseName("ix_sign_in_cancel_notice_session_id");
+
+                    b.ToTable("sign_in_cancel_notice", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sign_in_cancel_notice_kind", "kind IN (0, 2, 11, 12, 13, 17, 18)");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SignInEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2182,6 +2220,16 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_pending_security_change_owner_account_owner_id");
+                });
+
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.SignInCancelNotice", b =>
+                {
+                    b.HasOne("Klacks.Distill.Api.Domain.Models.OwnerSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sign_in_cancel_notice_owner_session_session_id");
                 });
 #pragma warning restore 612, 618
         }

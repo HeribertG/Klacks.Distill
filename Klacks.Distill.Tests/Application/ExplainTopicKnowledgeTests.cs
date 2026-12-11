@@ -70,6 +70,9 @@ public class ExplainTopicKnowledgeTests
     [TestCase("profile.pending-changes.not-me")]
     [TestCase("login.cancel-pending.title")]
     [TestCase("notifications.alerts-missing.title")]
+    [TestCase("profile.pending-changes.notice.title")]
+    [TestCase("profile.pending-changes.notice.not-you")]
+    [TestCase("profile.pending-changes.notice.confirm")]
     public void The_announced_changes_nugget_quotes_the_german_ui(string key)
     {
         using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));

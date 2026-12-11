@@ -40,7 +40,8 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// step-up and password change sit behind the flood brake <see cref="SessionRateLimit"/> (internet mode only, 429 with <c>Retry-After</c>).
 /// A session restricted to the recovery way gets 202 with the effective time instead of the password change, the authenticator
 /// replacement or removal and new recovery codes until the announced change is released (<c>docs/api.md</c>, "Recovery restriction");
-/// <c>pending-changes</c> lists the announcements and, from an unrestricted session, cancels them.
+/// <c>pending-changes</c> lists the announcements and what the sign-in of this session cancelled, and, from an unrestricted session,
+/// cancels them; <c>pending-changes/notice</c> confirms that notice (F47).
 /// </summary>
 /// <param name="mediator">Dispatches the commands and the query</param>
 /// <param name="deployment">The section <c>Distill:Deployment</c>, for the answer of the setup when an owner exists</param>
@@ -295,7 +296,16 @@ public sealed class SessionController(IMediator mediator, IOptions<DeploymentOpt
     [HttpGet("pending-changes")]
     public Task<IActionResult> GetPendingChanges(CancellationToken cancellationToken) =>
         WithSessionAsync(async session =>
-            Ok(await mediator.Send(new ListPendingSecurityChangesQuery(session.RecoveryRestricted), cancellationToken)));
+            Ok(await mediator.Send(new ListPendingSecurityChangesQuery(session.Id, session.RecoveryRestricted), cancellationToken)));
+
+    [Authorize]
+    [HttpDelete("pending-changes/notice")]
+    public Task<IActionResult> AcknowledgeSignInCancelNotice(CancellationToken cancellationToken) =>
+        WithSessionAsync(async session =>
+        {
+            await mediator.Send(new AcknowledgeSignInCancelNoticeCommand(session.Id), cancellationToken);
+            return NoContent();
+        });
 
     [Authorize(Policy = UnrestrictedSessionRequirement.PolicyName)]
     [HttpDelete("pending-changes")]

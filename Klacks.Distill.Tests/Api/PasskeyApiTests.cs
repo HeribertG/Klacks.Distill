@@ -48,6 +48,7 @@ public class PasskeyApiTests
     private const string StatusPath = "/api/session/second-factor";
     private const string PendingPath = "/api/session/pending-changes";
     private const string CancelWithCodePath = "/api/session/pending-changes/cancel";
+    private const string NoticePath = "/api/session/pending-changes/notice";
     private const string Password = "passkey-api-password-4f8a";
     private const string PublicOrigin = "https://distill.klacks-software.ch";
     private const string PublicHost = "distill.klacks-software.ch";
@@ -619,6 +620,49 @@ public class PasskeyApiTests
         cancel.Method.ShouldBe(OwnerAuthMethod.PasswordTotp);
         cancel.SessionId.ShouldNotBeNull();
         SecurityAlertTriggers.IsAlert(cancel.Kind, cancel.Outcome).ShouldBeTrue();
+        JsonDocument.Parse(await owner.GetStringAsync(PendingPath)).RootElement.GetProperty("cancelledAtSignIn").GetArrayLength().ShouldBe(0);
+        (await check.SignInCancelNotices.CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_sign_in_that_cancels_shows_only_its_own_session_what_it_cancelled_until_the_owner_confirms_it()
+    {
+        var factory = await InternetFactoryAsync();
+        var codes = await NewRecoveryCodesAsync(factory);
+        using var earlier = await SignInWithCodeAsync(factory);
+        using var travel = await SignInWithRecoveryCodeAsync(factory, codes[0]);
+        (await travel.PostAsync("/api/session/recovery-codes", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var announced = JsonDocument.Parse(await earlier.GetStringAsync(PendingPath)).RootElement
+            .GetProperty("changes").EnumerateArray().Single().GetProperty("requestedUtc").GetDateTime();
+        _time.Advance(TimeSpan.FromHours(1));
+
+        using var owner = await SignInWithCodeAsync(factory);
+
+        (await travel.GetAsync(PendingPath)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var notices = JsonDocument.Parse(await owner.GetStringAsync(PendingPath)).RootElement.GetProperty("cancelledAtSignIn").EnumerateArray().ToList();
+        notices.Select(notice => notice.GetProperty("kind").GetString())
+            .OrderBy(kind => kind, StringComparer.Ordinal)
+            .ShouldBe(new[] { nameof(SignInEventKind.RecoveryCodesRenewed), nameof(SignInEventKind.SignIn) }.Order(StringComparer.Ordinal));
+        var renewed = notices.Single(notice => notice.GetProperty("kind").GetString() == nameof(SignInEventKind.RecoveryCodesRenewed));
+        renewed.GetProperty("requestedUtc").GetDateTime().ShouldBe(announced);
+        renewed.GetProperty("effectiveUtc").GetDateTime().ShouldBe(announced.AddHours(RecoveryRestrictionDefaults.WaitHours));
+        notices.Single(notice => notice.GetProperty("kind").GetString() == nameof(SignInEventKind.SignIn))
+            .GetProperty("effectiveUtc").ValueKind.ShouldBe(JsonValueKind.Null);
+        JsonDocument.Parse(await owner.GetStringAsync(PendingPath)).RootElement.GetProperty("cancelledAtSignIn").GetArrayLength().ShouldBe(2);
+        JsonDocument.Parse(await earlier.GetStringAsync(PendingPath)).RootElement.GetProperty("cancelledAtSignIn").GetArrayLength().ShouldBe(0);
+
+        await using (var check = TestDatabase.CreateContext())
+        {
+            var cancel = await check.SignInEvents.SingleAsync(row => row.Kind == SignInEventKind.PendingChangesCancelled);
+            cancel.Outcome.ShouldBe(SignInEventOutcome.Succeeded);
+            SecurityAlertTriggers.IsAlert(cancel.Kind, cancel.Outcome).ShouldBeTrue();
+            SecurityAlertTriggers.IsRecoveryWay(cancel.Kind, cancel.Outcome, cancel.Method).ShouldBeTrue();
+        }
+
+        (await earlier.DeleteAsync(NoticePath)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        JsonDocument.Parse(await owner.GetStringAsync(PendingPath)).RootElement.GetProperty("cancelledAtSignIn").GetArrayLength().ShouldBe(2);
+        (await owner.DeleteAsync(NoticePath)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        JsonDocument.Parse(await owner.GetStringAsync(PendingPath)).RootElement.GetProperty("cancelledAtSignIn").GetArrayLength().ShouldBe(0);
     }
 
     [Test]
