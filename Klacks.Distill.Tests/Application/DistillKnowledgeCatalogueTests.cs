@@ -1179,6 +1179,7 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("the dialog was closed while Microsoft confirmed");
         text.ShouldContain("the channel guide moves on only after that offer");
     }
+
     [Test]
     public void The_approved_private_destinations_nugget_names_the_card_the_rule_for_names_the_port_rule_and_who_may_change_the_list()
     {

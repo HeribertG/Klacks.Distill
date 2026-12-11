@@ -178,8 +178,9 @@ the pre-deploy dump for that (see "Restore").
   does not open another service on the server's own addresses. This cap covers loopback and the addresses of the machine or
   container Distill itself runs in. In a Docker or company-server installation it also covers the container's own network: the
   neighbouring containers (the database, the speech service, the reverse proxy) and the host as gateway are reached only through
-  an entry for that single address with its port, never through a network entry. So an Ollama on the Docker host is approved as
-  the gateway address with port 11434, and approving the office network does not open the database beside Distill. Only the
+  an entry for that single address with its port, never through a network entry. So in a plain Docker installation an Ollama on
+  the Docker host is approved as the gateway address with port 11434 (on a company server the host stays unreachable from an
+  instance whatever is approved, see the egress rules), and approving the office network does not open the database beside Distill. Only the
   gateway address of the container network is capped this way: the host's own address in the office network is an ordinary
   address of that network, so an approved office network also reaches host services that listen there. With host
   networking the same holds for every host in the host's private networks. Link-local addresses (169.254/16 with the cloud metadata service,

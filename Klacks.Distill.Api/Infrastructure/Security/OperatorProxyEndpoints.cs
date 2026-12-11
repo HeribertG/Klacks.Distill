@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace Klacks.Distill.Api.Infrastructure.Security;
 
@@ -18,5 +19,5 @@ public sealed class OperatorProxyEndpoints
 
     public bool Contains(string host, int port) => _endpoints.ContainsKey(Key(host, port));
 
-    private static string Key(string host, int port) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{host}:{port}");
+    private static string Key(string host, int port) => string.Create(CultureInfo.InvariantCulture, $"{host}:{port}");
 }

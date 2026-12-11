@@ -25,6 +25,7 @@ public sealed class NetworkInterfaceLocalAddressSource(
 {
     private const int RefreshSeconds = 60;
     private const string ContainerKey = "DOTNET_RUNNING_IN_CONTAINER";
+    private const string ContainerFlagAsNumber = "1";
 
     private static readonly LocalAddressSnapshot Unknown = new(new HashSet<IPAddress>(), [], false, DateTimeOffset.MinValue);
 
@@ -78,6 +79,12 @@ public sealed class NetworkInterfaceLocalAddressSource(
         return new LocalAddressSnapshot(addresses, networks, true, readAt);
     }
 
+    /// <summary>Whether the value of <c>DOTNET_RUNNING_IN_CONTAINER</c> says that Distill runs in a container.</summary>
+    /// <param name="value">The configured value; the base image sets <c>true</c>, the runtime also reads <c>1</c></param>
+    internal static bool InContainer(string? value) =>
+        string.Equals(value?.Trim(), bool.TrueString, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(value?.Trim(), ContainerFlagAsNumber, StringComparison.Ordinal);
+
     private LocalAddressSnapshot? Read(DateTimeOffset now)
     {
         try
@@ -86,7 +93,7 @@ public sealed class NetworkInterfaceLocalAddressSource(
                 .SelectMany(network => network.GetIPProperties().UnicastAddresses)
                 .Select(unicast => (unicast.Address, unicast.PrefixLength))
                 .ToList();
-            return SnapshotOf(interfaces, configuration.GetValue<bool>(ContainerKey), now);
+            return SnapshotOf(interfaces, InContainer(configuration[ContainerKey]), now);
         }
         catch (Exception exception) when (exception is NetworkInformationException or PlatformNotSupportedException)
         {

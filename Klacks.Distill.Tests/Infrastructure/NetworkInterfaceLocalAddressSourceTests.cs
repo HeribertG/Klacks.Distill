@@ -57,6 +57,18 @@ public class NetworkInterfaceLocalAddressSourceTests
         NetworkInterfaceLocalAddressSource.IsOwn(unknown, IPAddress.Parse(address)).ShouldBeTrue();
     }
 
+    [TestCase("true", true)]
+    [TestCase("True", true)]
+    [TestCase(" true ", true)]
+    [TestCase("1", true)]
+    [TestCase("false", false)]
+    [TestCase("0", false)]
+    [TestCase("yes", false)]
+    [TestCase("", false)]
+    [TestCase(null, false)]
+    public void The_container_flag_is_read_as_the_runtime_reads_it_and_anything_else_means_no_container(string? value, bool expected) =>
+        NetworkInterfaceLocalAddressSource.InContainer(value).ShouldBe(expected);
+
     private static LocalAddressSnapshot Snapshot(bool inContainer) =>
         NetworkInterfaceLocalAddressSource.SnapshotOf(Interfaces, inContainer, DateTimeOffset.UnixEpoch);
 }

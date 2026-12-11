@@ -20,6 +20,8 @@ public static class PrivateDestinationRule
 {
     private const char PrefixSeparator = '/';
     private const char ScopeSeparator = '%';
+    private const char OpeningBracket = '[';
+    private const char ClosingBracket = ']';
     private const int IPv4Bits = 32;
     private const int IPv6Bits = 128;
     private const int MappedPrefixBits = 96;
@@ -114,8 +116,8 @@ public static class PrivateDestinationRule
     public static string Display(IPNetwork network) => IsSingleAddress(network) ? network.BaseAddress.ToString() : network.ToString();
 
     /// <summary>
-    /// Reads an address or a network in CIDR form. An IPv4 address counts only in its four-number form, an address with a scope is
-    /// refused, bits behind the prefix length are cleared, and an IPv4-mapped IPv6 address is read as its IPv4 address.
+    /// Reads an address or a network in CIDR form. An IPv4 address counts only in its four-number form, an address with a scope or
+    /// in brackets (the form with a port behind it, whose port would be dropped unseen) is refused, bits behind the prefix length are cleared, and an IPv4-mapped IPv6 address is read as its IPv4 address.
     /// </summary>
     /// <param name="text">The text of the owner or of a stored row</param>
     /// <param name="network">The network that was read</param>
@@ -123,7 +125,11 @@ public static class PrivateDestinationRule
     {
         network = default;
         var trimmed = text?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > PrivateDestinationLimits.MaxDestinationLength || trimmed.Contains(ScopeSeparator))
+        if (string.IsNullOrEmpty(trimmed)
+            || trimmed.Length > PrivateDestinationLimits.MaxDestinationLength
+            || trimmed.Contains(ScopeSeparator)
+            || trimmed.Contains(OpeningBracket)
+            || trimmed.Contains(ClosingBracket))
         {
             return false;
         }

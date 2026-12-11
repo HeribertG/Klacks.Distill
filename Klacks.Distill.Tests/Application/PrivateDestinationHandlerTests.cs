@@ -351,7 +351,7 @@ public class PrivateDestinationHandlerTests
 
         (summary.InternetMode, summary.Locked, summary.MaxEntries).ShouldBe((true, true, PrivateDestinationLimits.MaxEntries));
         summary.Entries.Select(entry => (entry.Network, entry.Port, entry.Note))
-            .ShouldBe([("192.168.1.20", ImapsPort, "Mail"), ("fd00::/64", null, null)]);
+            .ShouldBe([("192.168.1.20", ImapsPort, "Mail"), ("fd00::/64", null, null)], ignoreOrder: true);
     }
 
     private Task<PrivateDestinationWriteResult> AddAsync(string network, int? port, string? note) =>

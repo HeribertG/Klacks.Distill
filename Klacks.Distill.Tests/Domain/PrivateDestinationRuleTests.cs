@@ -139,6 +139,9 @@ public class PrivateDestinationRuleTests
     [TestCase("192.168.1.0/24/1")]
     [TestCase("fd00::1/129")]
     [TestCase("fe80::1%eth0")]
+    [TestCase("[fd00::5]:993")]
+    [TestCase("[fd00::5]")]
+    [TestCase("[fd00::5]/64")]
     [TestCase("::ffff:192.168.1.20/64")]
     [TestCase("192.168.1.20:993")]
     public void A_text_that_is_no_address_or_network_is_not_read(string? text) =>
