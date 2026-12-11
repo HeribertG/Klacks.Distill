@@ -19,5 +19,7 @@ internal static class EffectiveDistillSettingsRule
         new(
             NoteLanguageRule.Resolve(stored?.NoteLanguage ?? options.NoteLanguage),
             stored?.DailyTokenBudget ?? options.DailyTokenBudget,
-            stored?.StartGreeting ?? StartGreetingMode.Model);
+            stored?.StartGreeting ?? StartGreetingMode.Model,
+            stored?.BriefingSentence ?? true,
+            BriefingPauseRule.Resolve(stored?.BriefingPauseHours));
 }

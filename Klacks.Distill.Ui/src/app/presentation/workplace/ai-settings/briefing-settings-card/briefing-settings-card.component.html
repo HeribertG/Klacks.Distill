@@ -1,0 +1,83 @@
+<section class="card" aria-labelledby="briefing-settings-title">
+  <div class="card-head">
+    <h3 class="container-header" id="briefing-settings-title">{{ 'ai-settings.briefing.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <app-explanation
+      explanationId="briefing-settings-note"
+      [title]="'ai-settings.briefing.note-title' | translate"
+      [text]="'ai-settings.briefing.note' | translate"
+    />
+
+    @if (page.settingsErrorKey(); as key) {
+      <div class="alert alert-danger load-error" id="briefing-settings-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+      </div>
+    }
+
+    @if (page.settings(); as stored) {
+      <div class="form-check form-switch field">
+        <input
+          #sentence
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="briefing-sentence"
+          name="briefing-sentence"
+          [checked]="stored.sentenceEnabled"
+          [attr.aria-disabled]="busy()"
+          [attr.aria-busy]="busy()"
+          aria-describedby="briefing-sentence-hint briefing-settings-error"
+          (change)="onSwitch(sentence)"
+        />
+        <label class="form-check-label" for="briefing-sentence">{{ 'ai-settings.briefing.switch' | translate }}</label>
+        <app-explanation
+          explanationId="briefing-sentence-hint"
+          [title]="'ai-settings.briefing.switch-hint-title' | translate"
+          [text]="'ai-settings.briefing.switch-hint' | translate"
+        />
+      </div>
+
+      <div class="field">
+        <label class="form-label" for="briefing-pause">{{ 'ai-settings.briefing.pause' | translate }}</label>
+        <input
+          class="form-control pause-input"
+          type="number"
+          id="briefing-pause"
+          inputmode="numeric"
+          step="1"
+          required
+          aria-required="true"
+          #pauseInput
+          [value]="pauseText()"
+          [min]="pauseMin"
+          [max]="pauseMax"
+          [class.is-invalid]="pauseErrorKey() !== null"
+          [attr.aria-invalid]="pauseErrorKey() !== null ? true : null"
+          aria-describedby="briefing-pause-hint briefing-settings-error"
+          [readOnly]="busy()"
+          [attr.aria-busy]="busy()"
+          (input)="onPauseInput(pauseInput.value)"
+          (keydown.enter)="commit()"
+          (blur)="commit()"
+        />
+        <app-explanation
+          explanationId="briefing-pause-hint"
+          [title]="'ai-settings.briefing.pause-hint-title' | translate"
+          [text]="'ai-settings.briefing.pause-hint' | translate: rangeParams()"
+        />
+      </div>
+    }
+
+    <div class="field-error" id="briefing-settings-error" role="alert" aria-live="assertive">
+      @if (pauseErrorKey(); as key) {
+        <p class="error-text">{{ key | translate: rangeParams() }}</p>
+      }
+      @if (saveErrorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>

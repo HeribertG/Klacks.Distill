@@ -54,7 +54,7 @@ public class AiExclusionGuardTests
     public async Task The_distiller_refuses_before_any_provider_call(SourceAccount account, MessageRef messageRef)
     {
         var exception = await Should.ThrowAsync<AiExcludedMessageException>(() => new MessageDistiller().DistillAsync(
-            _llm, account, messageRef, Message(), DistillerDefaults.DefaultNoteLanguage, new HashSet<string>(), CancellationToken.None));
+            _llm, account, messageRef, Message(), DistillerDefaults.DefaultNoteLanguage, false, new HashSet<string>(), CancellationToken.None));
 
         exception.MessageRefId.ShouldBe(messageRef.Id);
         _provider.ReceivedCalls().ShouldBeEmpty();
@@ -141,7 +141,7 @@ public class AiExclusionGuardTests
             0, "s4000:7", "Cora", "u2002", "Team", DateTime.UtcNow, "an answer", false, MessagePlatform.Telegram, ChatContext.Reply);
 
         await Should.ThrowAsync<AiExcludedMessageException>(() => new MessageDistiller().DistillAsync(
-            _llm, account, reference, reply, DistillerDefaults.DefaultNoteLanguage, new HashSet<string>(), CancellationToken.None));
+            _llm, account, reference, reply, DistillerDefaults.DefaultNoteLanguage, false, new HashSet<string>(), CancellationToken.None));
         await Should.ThrowAsync<AiExcludedMessageException>(() => new BulkRelevanceChecker().CheckAsync(
             _llm, account, reference, reply with { IsBulk = true }, CancellationToken.None));
 

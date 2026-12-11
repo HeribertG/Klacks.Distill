@@ -6,6 +6,7 @@
   <div class="notes-sticky" #stickyHead>
     <div class="notes-head">
       <h1 class="notes-title" id="notes-title" tabindex="-1" #notesTitle>{{ 'notes.title' | translate }}</h1>
+      <app-briefing-open-command />
       @if (notes.result(); as result) {
         @if (result.totalCount > notes.filter().pageSize) {
           <app-simple-pagination
@@ -39,7 +40,13 @@
     </div>
   </div>
 
-  <div [id]="panelId" role="tabpanel" [attr.aria-labelledby]="activeTabId()">
+  <div
+    [id]="panelId"
+    role="tabpanel"
+    [attr.aria-labelledby]="activeTabId()"
+    [appNoteFocusRequest]="notes.items()"
+    [loading]="notes.loading() || notes.errorKey() !== null || notes.result() === null"
+  >
     <p class="retention-hint" id="notes-retention-hint">{{ 'notes.retention-hint' | translate: retentionParams }}</p>
     <div class="status" role="status" aria-live="polite">
       @if (notes.loading()) {

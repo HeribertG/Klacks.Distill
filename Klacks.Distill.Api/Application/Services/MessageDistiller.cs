@@ -18,13 +18,15 @@ namespace Klacks.Distill.Api.Application.Services;
 /// The caller also passes the message's reference and its account; a reference that may not reach a model is refused with
 /// <see cref="Domain.Exceptions.AiExcludedMessageException"/> before any provider call (<see cref="AiExclusionGuard"/>), and so is a
 /// chat message whose context holds a line of a message excluded from AI (the caller passes the excluded external ids of the account).
-/// A chat message (one with a chat context) gets the chat prompt (<see cref="ChatDistillerPrompt"/>).
+/// A chat message (one with a chat context) gets the chat prompt (<see cref="ChatDistillerPrompt"/>). With the briefing sentence
+/// switched on the same call asks for one more field, the secretary sentence of the briefing; switched off, the prompt is the one
+/// without it and a sentence the model writes anyway is dropped.
 /// </summary>
 public sealed class MessageDistiller : IMessageDistiller
 {
     public async Task<DistillOutcome> DistillAsync(
         ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
-        IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        bool briefingSentence, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         AiExclusionGuard.EnsureAllowed(account, messageRef);
         AiExclusionGuard.EnsureContextAllowed(messageRef, message.Context, aiExcludedExternalIds);
@@ -36,7 +38,7 @@ public sealed class MessageDistiller : IMessageDistiller
             LLMProviderResponse response;
             try
             {
-                response = await llm.Provider.ProcessAsync(BuildRequest(message, llm.ApiModelId, noteLanguage), cancellationToken);
+                response = await llm.Provider.ProcessAsync(BuildRequest(message, llm.ApiModelId, noteLanguage, briefingSentence), cancellationToken);
             }
             catch (Exception exception) when (LlmCallGuard.IsTransportFailure(exception, cancellationToken))
             {
@@ -53,7 +55,7 @@ public sealed class MessageDistiller : IMessageDistiller
 
             if (DistilledNoteParser.TryParse(response.Content, out var note))
             {
-                return new DistillOutcome(note, inputTokens, outputTokens);
+                return new DistillOutcome(briefingSentence ? note : note! with { Briefing = null }, inputTokens, outputTokens);
             }
         }
 
@@ -67,9 +69,11 @@ public sealed class MessageDistiller : IMessageDistiller
         return new DistillOutcome(null, inputTokens, outputTokens, ProviderUnavailable: !providerWorks);
     }
 
-    private static LLMProviderRequest BuildRequest(SourceMessage message, string apiModelId, string noteLanguage) => new()
+    private static LLMProviderRequest BuildRequest(SourceMessage message, string apiModelId, string noteLanguage, bool briefingSentence) => new()
     {
-        SystemPrompt = message.ChatContext is null ? DistillerPrompt.SystemText(noteLanguage) : ChatDistillerPrompt.SystemText(noteLanguage),
+        SystemPrompt = message.ChatContext is null
+            ? DistillerPrompt.SystemText(noteLanguage, briefingSentence)
+            : ChatDistillerPrompt.SystemText(noteLanguage, briefingSentence),
         Message = message.ChatContext is null ? DistillerPrompt.UserText(message) : ChatDistillerPrompt.UserText(message),
         ModelId = apiModelId,
         Temperature = DistillerDefaults.Temperature,

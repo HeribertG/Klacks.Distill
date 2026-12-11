@@ -52,6 +52,10 @@ export const POLLING_UPDATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>
   [HttpStatus.BAD_REQUEST]: 'ai-settings.polling.error.invalid',
 };
 
+export const BRIEFING_UPDATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
+  [HttpStatus.BAD_REQUEST]: 'ai-settings.briefing.error.invalid',
+};
+
 export const SETTINGS_UPDATE_ERROR_KEYS: Readonly<Partial<Record<number, string>>> = {
   [HttpStatus.BAD_REQUEST]: 'ai-settings.general.error.invalid',
 };

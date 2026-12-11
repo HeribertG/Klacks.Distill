@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { modelOf, pollingSettingsOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
+import { briefingSettingsOf, modelOf, pollingSettingsOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
 import { dashboardStatus } from '../../../testing/dashboard.testing';
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
@@ -51,6 +51,7 @@ describe('AiSettingsComponent', () => {
   const answerPollingCard = (): void => {
     http.expectOne('/api/settings/polling').flush(pollingSettingsOf());
     http.expectOne('/api/pipeline/status').flush(dashboardStatus());
+    http.expectOne('/api/settings/briefing').flush(briefingSettingsOf());
   };
 
   afterEach(() => {
@@ -114,7 +115,7 @@ describe('AiSettingsComponent', () => {
     expect(textOf(host.querySelector('app-models-card .rows'))).toContain('deepseek-chat');
   });
 
-  it('lays the five small cards out in one row that wraps with the width, the log of the model update last', async () => {
+  it('lays the six small cards out in one row that wraps with the width, the log of the model update last', async () => {
     await create();
     await answer();
 
@@ -125,6 +126,7 @@ describe('AiSettingsComponent', () => {
       'app-models-card',
       'app-general-settings-card',
       'app-polling-settings-card',
+      'app-briefing-settings-card',
       'app-sync-log-card',
     ]);
     expect(Array.from(rows[0].children).every((card) => card.classList.contains('container-setting-small'))).toBe(true);

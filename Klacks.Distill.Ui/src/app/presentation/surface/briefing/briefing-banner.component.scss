@@ -1,0 +1,22 @@
+.briefing-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 8px;
+  background-color: var(--bs-body-bg);
+}
+
+.briefing-banner-text {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.briefing-banner-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--bs-danger-text-emphasis);
+}

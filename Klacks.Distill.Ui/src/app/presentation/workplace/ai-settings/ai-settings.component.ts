@@ -12,6 +12,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { AiSettingsPageService } from '../../../application/ai-settings/ai-settings-page.service';
 import { GeneralSettingsCardComponent } from './general-settings-card/general-settings-card.component';
 import { ModelsCardComponent } from './models-card/models-card.component';
+import { BriefingSettingsCardComponent } from './briefing-settings-card/briefing-settings-card.component';
 import { PollingSettingsCardComponent } from './polling-settings-card/polling-settings-card.component';
 import { ProvidersCardComponent } from './providers-card/providers-card.component';
 import { ExplanationComponent } from '../../shared/explanation/explanation.component';
@@ -19,7 +20,7 @@ import { SyncLogCardComponent } from './sync-log-card/sync-log-card.component';
 
 @Component({
   selector: 'app-ai-settings',
-  imports: [TranslateModule, ExplanationComponent, ProvidersCardComponent, ModelsCardComponent, SyncLogCardComponent, GeneralSettingsCardComponent, PollingSettingsCardComponent],
+  imports: [TranslateModule, ExplanationComponent, ProvidersCardComponent, ModelsCardComponent, SyncLogCardComponent, GeneralSettingsCardComponent, PollingSettingsCardComponent, BriefingSettingsCardComponent],
   providers: [AiSettingsPageService],
   templateUrl: './ai-settings.component.html',
   styleUrl: './ai-settings.component.scss',

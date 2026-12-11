@@ -48,6 +48,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<DistillSetting> DistillSettings => Set<DistillSetting>();
 
+    public DbSet<BriefingMark> BriefingMarks => Set<BriefingMark>();
+
     public DbSet<LinkedDeviceKeyRow> LinkedDeviceKeys => Set<LinkedDeviceKeyRow>();
 
     public DbSet<ProfilePicture> ProfilePictures => Set<ProfilePicture>();
@@ -317,6 +319,14 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
             entity.Property(setting => setting.Id).ValueGeneratedNever();
             entity.Property(setting => setting.AutoPollingEnabled).HasDefaultValue(true).HasSentinel(true);
             entity.Property(setting => setting.StartGreeting).HasConversion<short>();
+            entity.Property(setting => setting.BriefingSentence).HasDefaultValue(true).HasSentinel(true);
+        });
+
+        modelBuilder.Entity<BriefingMark>(entity =>
+        {
+            entity.ToTable("briefing_mark", table =>
+                table.HasCheckConstraint("ck_briefing_mark_single_row", $"id = {SingleRowIds.BriefingMark}"));
+            entity.Property(mark => mark.Id).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<AssistantMessage>(entity =>

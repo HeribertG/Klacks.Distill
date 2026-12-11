@@ -195,7 +195,7 @@ public class MastodonDistillTests
         {
             AiExclusionGuard.IsAllowed(account, reference).ShouldBeFalse();
             await Should.ThrowAsync<AiExcludedMessageException>(() => new MessageDistiller().DistillAsync(
-                llm, account, reference, DirectMessage(), DistillerDefaults.DefaultNoteLanguage, new HashSet<string>(), CancellationToken.None));
+                llm, account, reference, DirectMessage(), DistillerDefaults.DefaultNoteLanguage, false, new HashSet<string>(), CancellationToken.None));
         }
 
         provider.ReceivedCalls().ShouldBeEmpty();
@@ -231,11 +231,11 @@ public class MastodonDistillTests
         var allowed = MastodonReference(account, excludedFromAi: false);
 
         await Should.ThrowAsync<AiExcludedMessageException>(() => new MessageDistiller().DistillAsync(
-            llm, account, excluded, DirectMessage(), DistillerDefaults.DefaultNoteLanguage, new HashSet<string>(), CancellationToken.None));
+            llm, account, excluded, DirectMessage(), DistillerDefaults.DefaultNoteLanguage, false, new HashSet<string>(), CancellationToken.None));
         provider.ReceivedCalls().ShouldBeEmpty();
 
         await new MessageDistiller().DistillAsync(
-            llm, account, allowed, DirectMessage(), DistillerDefaults.DefaultNoteLanguage, new HashSet<string>(), CancellationToken.None);
+            llm, account, allowed, DirectMessage(), DistillerDefaults.DefaultNoteLanguage, false, new HashSet<string>(), CancellationToken.None);
 
         var request = provider.ReceivedCalls().First().GetArguments().OfType<LLMProviderRequest>().Single();
         request.SystemPrompt.ShouldBe(ChatDistillerPrompt.SystemText(DistillerDefaults.DefaultNoteLanguage));

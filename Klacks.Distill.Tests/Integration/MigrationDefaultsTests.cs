@@ -68,7 +68,7 @@ public class MigrationDefaultsTests
     private const string AccountRowsQuery =
         "SELECT (to_jsonb(t) - 'telegram_api_id')::text AS \"Value\" FROM source_account t ORDER BY id";
     private const string ReferenceRowsQuery = "SELECT to_jsonb(t)::text AS \"Value\" FROM message_ref t ORDER BY id";
-    private const string NoteRowsQuery = "SELECT (to_jsonb(t) - 'notice' - 'source_answered')::text AS \"Value\" FROM message_note t ORDER BY id";
+    private const string NoteRowsQuery = "SELECT (to_jsonb(t) - 'notice' - 'source_answered' - 'briefing')::text AS \"Value\" FROM message_note t ORDER BY id";
     private const string CursorRowsQuery = "SELECT to_jsonb(t)::text AS \"Value\" FROM chat_cursor t ORDER BY id";
 
     private DistillDbContext _context = null!;

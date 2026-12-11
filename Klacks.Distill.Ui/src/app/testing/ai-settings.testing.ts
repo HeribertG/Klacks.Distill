@@ -3,6 +3,7 @@
 /**
  * Fixtures shared by the specs of the AI settings page: provider, model and settings objects with sensible defaults.
  */
+import { BriefingSettings } from '../domain/models/settings/briefing-settings.interface';
 import { LlmModel } from '../domain/models/llm/llm-model.interface';
 import { LlmProvider } from '../domain/models/llm/llm-provider.interface';
 import { DistillSettings } from '../domain/models/settings/distill-settings.interface';
@@ -27,6 +28,12 @@ export const modelOf = (overrides: Partial<LlmModel> = {}): LlmModel => ({
   providerId: 'deepseek',
   isEnabled: true,
   isDefault: false,
+  ...overrides,
+});
+
+export const briefingSettingsOf = (overrides: Partial<BriefingSettings> = {}): BriefingSettings => ({
+  sentenceEnabled: true,
+  pauseHours: 3,
   ...overrides,
 });
 

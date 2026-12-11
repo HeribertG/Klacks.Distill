@@ -604,6 +604,32 @@ public class DistillPipelineTests
         _distiller.Languages.ShouldAllBe(distilledLanguage => distilledLanguage == language);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_switch_of_the_briefing_sentence_is_handed_to_the_distiller(bool sentence)
+    {
+        var pipeline = CreatePipeline(
+            new MessageRepository(_context), _distiller,
+            settings: new EffectiveDistillSettings("de", Budget, StartGreetingMode.Model, BriefingSentence: sentence));
+        _reader.MessagesByAccount[AccountA] = [Message(10), Message(11)];
+
+        await pipeline.RunOnceAsync(CancellationToken.None);
+
+        _distiller.BriefingSentences.ShouldBe([sentence, sentence]);
+    }
+
+    [Test]
+    public async Task The_briefing_sentence_of_a_distilled_note_is_stored_with_it_and_cleaned_like_the_topic()
+    {
+        _distiller.NoteFactory = _ => new DistilledNote("T", "G", null, null, 3, "R", "en", NoteKind.Request, "Anna\0 asks about Friday.");
+        _reader.MessagesByAccount[AccountA] = [Message(10)];
+
+        (await _pipeline.RunOnceAsync(CancellationToken.None)).Distilled.ShouldBe(1);
+
+        await using var check = TestDatabase.CreateContext();
+        (await check.MessageNotes.SingleAsync()).Briefing.ShouldBe("Anna asks about Friday.");
+    }
+
     [Test]
     public async Task A_daily_budget_of_zero_allows_no_llm_call_at_all_neither_distilling_nor_the_bulk_pre_check()
     {

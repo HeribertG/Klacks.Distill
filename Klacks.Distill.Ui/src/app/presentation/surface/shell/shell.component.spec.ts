@@ -12,6 +12,8 @@ import { BundledTranslateLoader } from '../../../testing/bundled-translate-loade
 import { ToastService } from '../../toast/toast.service';
 import { ShellComponent } from './shell.component';
 
+const NO_BRIEFING = { offered: false, sinceUtc: '2026-12-11T08:00:00Z', untilUtc: '2026-12-11T13:00:00Z', newCount: 0, points: [], pauseHours: 3 };
+
 describe('ShellComponent', () => {
   const SETTINGS_URL = '/api/settings';
   const FOLLOW_URL = '/api/settings/note-language/ui-language';
@@ -38,7 +40,7 @@ describe('ShellComponent', () => {
     for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
   };
 
-  const open = async (answerNoteLanguage = true): Promise<HTMLElement> => {
+  const open = async (answerNoteLanguage = true, briefing: object = NO_BRIEFING): Promise<HTMLElement> => {
     shown?.destroy();
     const fixture = TestBed.createComponent(ShellComponent);
     shown = fixture;
@@ -47,6 +49,7 @@ describe('ShellComponent', () => {
     http.expectOne('/api/assistant/history').flush([]);
     http.match({ method: 'POST', url: WELCOME_URL }).forEach((request) => request.flush(null, { status: 204, statusText: 'No Content' }));
     http.expectOne('/api/owner-notifications/open').flush({ groups: [], channelState: 'NotConfigured', telegramConfigured: false, securityAlertsReady: false, quietNow: false, nextAllowedUtc: null });
+    http.match('/api/briefing').forEach((request) => request.flush(briefing));
     if (answerNoteLanguage) http.expectOne({ method: 'PUT', url: FOLLOW_URL }).flush(null, { status: 204, statusText: 'No Content' });
     return fixture.nativeElement as HTMLElement;
   };
@@ -57,6 +60,17 @@ describe('ShellComponent', () => {
   };
 
   beforeEach(() => globalThis.localStorage.clear());
+
+  it('shows the briefing line above the page when the server offers it, and only then', async () => {
+    configure();
+    const offered = await open(true, { ...NO_BRIEFING, offered: true, newCount: 3 });
+    shown?.detectChanges();
+    expect(offered.querySelector('main #briefing-banner')?.textContent).toContain('3');
+
+    const quiet = await open();
+    shown?.detectChanges();
+    expect(quiet.querySelector('#briefing-banner')).toBeNull();
+  });
 
   afterEach(() => {
     shown = undefined;

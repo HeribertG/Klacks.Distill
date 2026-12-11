@@ -12,7 +12,8 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// Validates the distiller's model output. Anything that is not a complete, in-range note is rejected;
-/// nothing is guessed or repaired.
+/// nothing is guessed or repaired. The briefing sentence is optional: a missing, wrong or unusable one is null and never rejects the note
+/// (<see cref="BriefingSentenceRule"/>).
 /// </summary>
 internal static class DistilledNoteParser
 {
@@ -26,6 +27,7 @@ internal static class DistilledNoteParser
     private const string ReasonField = "reason";
     private const string LanguageField = "language";
     private const string KindField = "kind";
+    private const string BriefingField = "briefing";
 
     internal static bool TryParse(string content, out DistilledNote? note)
     {
@@ -66,7 +68,8 @@ internal static class DistilledNoteParser
             }
 
             note = new DistilledNote(
-                topic, gist, ReadText(root, ExpectedActionField, FieldLimits.GistLength, allowLineBreaks: true), deadline, importance, reason, language, kind);
+                topic, gist, ReadText(root, ExpectedActionField, FieldLimits.GistLength, allowLineBreaks: true), deadline, importance, reason, language, kind,
+                ReadBriefing(root));
             return true;
         }
         catch (JsonException)
@@ -85,6 +88,11 @@ internal static class DistilledNoteParser
         var text = TextSanitizer.Clean(element.GetString()?.Trim(), maxLength, allowLineBreaks).Trim();
         return text.Length == 0 ? null : text;
     }
+
+    private static string? ReadBriefing(JsonElement root) =>
+        root.TryGetProperty(BriefingField, out var element) && element.ValueKind == JsonValueKind.String
+            ? BriefingSentenceRule.Accept(element.GetString())
+            : null;
 
     private static bool TryReadKind(JsonElement root, out NoteKind kind)
     {

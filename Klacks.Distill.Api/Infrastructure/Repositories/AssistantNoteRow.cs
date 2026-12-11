@@ -5,7 +5,7 @@ using Klacks.Distill.Api.Domain.Models;
 namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
-/// One note with its message reference and its account, as <see cref="AssistantReadRepository"/> joins them: the reference is not
+/// One note with its message reference and its account, as <see cref="AiEligibleNoteRows"/> joins them: the reference is not
 /// excluded from AI and the account's effective mode is Distill. Never handed out of the repository.
 /// </summary>
 internal sealed class AssistantNoteRow

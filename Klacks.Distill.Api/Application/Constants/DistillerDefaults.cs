@@ -6,7 +6,7 @@ public static class DistillerDefaults
 {
     public const int MaxAttempts = 2;
     public const int MaxBodyChars = 6000;
-    public const int MaxOutputTokens = 600;
+    public const int MaxOutputTokens = 700;
     public const double Temperature = 0.1;
     public const int MinImportance = 1;
     public const int MaxImportance = 5;

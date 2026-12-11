@@ -11,7 +11,8 @@ namespace Klacks.Distill.Api.Domain.Models;
 /// <see cref="GistKind"/> says what the gist is (a model's summary exactly when <see cref="WithoutAi"/> is false).
 /// The state facts (<see cref="DoneUtc"/>, <see cref="KeptOpenUtc"/> by the owner; the three <c>Source…</c> facts by a pass) decide the computed state (<see cref="Services.NoteStateRule"/>).
 /// <see cref="Notice"/> is a fact the UI shows as a badge (restricted preview, deleted by the sender, disappearing or view-once); None
-/// for every other note.
+/// for every other note. <see cref="Briefing"/> is the one secretary sentence the distiller wrote in the same call as the note (null for a
+/// note without AI, an older note, or when the owner switched the sentence off); the briefing falls back to the topic without it.
 /// </summary>
 public class MessageNote
 {
@@ -36,6 +37,9 @@ public class MessageNote
 
     [MaxLength(FieldLimits.ReasonLength)]
     public string Reason { get; set; } = string.Empty;
+
+    [MaxLength(FieldLimits.BriefingLength)]
+    public string? Briefing { get; set; }
 
     [MaxLength(FieldLimits.LanguageLength)]
     public string Language { get; set; } = string.Empty;

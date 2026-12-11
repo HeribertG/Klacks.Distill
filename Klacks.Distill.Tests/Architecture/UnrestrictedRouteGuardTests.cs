@@ -50,6 +50,7 @@ public sealed class UnrestrictedRouteGuardTests
         ["POST api/session/step-up/passkey/options"] = StepUp,
         ["POST api/session/step-up/passkey"] = StepUp,
         ["POST api/notes/done"] = NormalWork,
+        ["POST api/briefing/seen"] = NormalWork,
         ["PUT api/notes/{messageRefId:guid}/done"] = NormalWork,
         ["DELETE api/notes/{messageRefId:guid}/done"] = NormalWork,
         ["PUT api/notes/{messageRefId:guid}/kept-open"] = NormalWork,
@@ -110,6 +111,7 @@ public sealed class UnrestrictedRouteGuardTests
         ["PUT api/settings"] = BudgetRaiseRefused,
         ["PUT api/settings/note-language/ui-language"] = UiLanguage,
         ["PUT api/settings/polling"] = OpenPoint,
+        ["PUT api/settings/briefing"] = OpenPoint,
         ["PUT api/speech/settings"] = OpenPoint,
         ["PUT api/profile/picture"] = OpenPoint,
     };

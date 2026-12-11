@@ -17,7 +17,7 @@ internal sealed class HookedDistiller(FakeDistiller inner, Func<Task> beforeFirs
 
     public async Task<DistillOutcome> DistillAsync(
         ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
-        IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        bool briefingSentence, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         if (!_ran)
         {
@@ -25,6 +25,6 @@ internal sealed class HookedDistiller(FakeDistiller inner, Func<Task> beforeFirs
             await beforeFirstCall();
         }
 
-        return await inner.DistillAsync(llm, account, messageRef, message, noteLanguage, aiExcludedExternalIds, cancellationToken);
+        return await inner.DistillAsync(llm, account, messageRef, message, noteLanguage, briefingSentence, aiExcludedExternalIds, cancellationToken);
     }
 }

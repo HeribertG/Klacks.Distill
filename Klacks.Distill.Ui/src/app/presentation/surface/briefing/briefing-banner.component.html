@@ -1,0 +1,30 @@
+<div class="briefing-live" role="status">
+  @if (briefing.bannerShown()) {
+    <div class="briefing-banner" id="briefing-banner">
+      <p class="briefing-banner-text">{{ bannerKey() | translate: { count: count() } }}</p>
+      <button
+        appIconCommand
+        type="button"
+        [id]="openId"
+        tone="attention"
+        [label]="'notes.briefing.open' | translate"
+        (click)="briefing.openPanel()"
+      >
+        <fa-icon [icon]="icons.open" aria-hidden="true" />
+      </button>
+      <button
+        appIconCommand
+        type="button"
+        id="briefing-banner-dismiss"
+        [label]="'notes.briefing.dismiss' | translate"
+        [disabled]="briefing.busy()"
+        (click)="briefing.markSeen()"
+      >
+        <fa-icon [icon]="icons.close" aria-hidden="true" />
+      </button>
+      @if (briefing.errorKey(); as key) {
+        <p class="briefing-banner-error" id="briefing-banner-error">{{ key | translate }}</p>
+      }
+    </div>
+  }
+</div>

@@ -50,4 +50,5 @@ public enum DistillKnowledgeTopic
     MailAnsweredAndRecheck,
     SpeechNameListAndCorrection,
     SenderBlockRules,
+    Briefing,
 }

@@ -132,17 +132,8 @@ public sealed class AssistantReadRepository(DistillDbContext context, IOptions<D
 
     private IQueryable<SourceAccount> EligibleAccounts() => context.SourceAccounts.AsNoTracking().InDistillMode();
 
-    private IQueryable<MessageNote> LiveNotes()
-    {
-        var notes = context.MessageNotes.AsNoTracking();
-        return options.Value.NotePurgeEnabled ? notes.Where(NoteExpiry.NotExpiredAt(timeProvider.GetUtcNow().UtcDateTime)) : notes;
-    }
-
     private IQueryable<AssistantNoteRow> EligibleNotes() =>
-        from note in LiveNotes()
-        join message in EligibleMessages() on note.MessageRefId equals message.Id
-        join account in EligibleAccounts() on message.SourceAccountId equals account.Id
-        select new AssistantNoteRow { Note = note, Message = message, Account = account };
+        AiEligibleNoteRows.Query(context, options.Value.NotePurgeEnabled, timeProvider.GetUtcNow().UtcDateTime);
 
     private IQueryable<AssistantNoteRow>? Matching(string words, AssistantNoteQuery query)
     {

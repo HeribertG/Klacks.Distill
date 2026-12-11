@@ -9,7 +9,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { modelOf, pollingSettingsOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
+import { briefingSettingsOf, modelOf, pollingSettingsOf, providerOf, settingsOf } from '../../../testing/ai-settings.testing';
 import { dashboardStatus } from '../../../testing/dashboard.testing';
 import { ownerNotificationSettingsOf } from '../../../testing/owner-notifications.testing';
 import { settle, textOf } from '../../../testing/dom.testing';
@@ -22,6 +22,7 @@ const ACCOUNTS = '/api/source-accounts';
 const SYNC_LOG = '/api/llm/models/sync-log?limit=20';
 const LLM_ADMINISTRATION = '/api/llm/administration';
 const POLLING = '/api/settings/polling';
+const BRIEFING_SETTINGS = '/api/settings/briefing';
 const PIPELINE_STATUS = '/api/pipeline/status';
 const SPEECH_SETTINGS = '/api/speech/settings';
 const SPEECH_STATUS = '/api/speech/status';
@@ -45,6 +46,7 @@ describe('SettingsComponent', () => {
     http.expectOne(SYNC_LOG).flush([]);
     http.expectOne(POLLING).flush(pollingSettingsOf());
     http.expectOne(PIPELINE_STATUS).flush(dashboardStatus());
+    http.expectOne(BRIEFING_SETTINGS).flush(briefingSettingsOf());
     http.expectOne(ACCOUNTS).flush([]);
   };
 
@@ -401,6 +403,7 @@ describe('SettingsComponent', () => {
       http.expectOne(SYNC_LOG).flush([]);
       http.expectOne(POLLING).flush(pollingSettingsOf());
       http.expectOne(PIPELINE_STATUS).flush(dashboardStatus());
+      http.expectOne(BRIEFING_SETTINGS).flush(briefingSettingsOf());
       await settle(harness.fixture);
       expect(scrolled.length).toBe(1);
 
@@ -420,6 +423,7 @@ describe('SettingsComponent', () => {
       http.expectOne(SYNC_LOG).error(new ProgressEvent('error'));
       http.expectOne(POLLING).error(new ProgressEvent('error'));
       http.expectOne(PIPELINE_STATUS).error(new ProgressEvent('error'));
+      http.expectOne(BRIEFING_SETTINGS).error(new ProgressEvent('error'));
       http.expectOne(ACCOUNTS).error(new ProgressEvent('error'));
       await settle(harness.fixture);
       header(0).click();

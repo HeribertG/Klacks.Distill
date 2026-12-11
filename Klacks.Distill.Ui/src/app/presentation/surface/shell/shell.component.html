@@ -1,7 +1,11 @@
 <div class="shell">
   <app-header class="shell-header" />
   <app-nav class="shell-nav" [items]="navItems" [bottomItems]="navBottomItems" />
-  <main class="shell-main" id="main-content"><router-outlet /></main>
+  <main class="shell-main" id="main-content">
+    <app-briefing-banner />
+    <app-briefing-panel />
+    <router-outlet />
+  </main>
   <app-footer class="shell-footer" />
   @defer (on immediate) {
     <app-assistant-bar />

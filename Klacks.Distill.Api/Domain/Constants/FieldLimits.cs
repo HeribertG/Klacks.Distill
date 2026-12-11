@@ -14,6 +14,7 @@ public static class FieldLimits
     public const int TopicLength = 200;
     public const int GistLength = 1000;
     public const int ReasonLength = 500;
+    public const int BriefingLength = 160;
     public const int LanguageLength = 10;
     public const int ErrorLength = 200;
     public const int ProviderIdLength = 50;

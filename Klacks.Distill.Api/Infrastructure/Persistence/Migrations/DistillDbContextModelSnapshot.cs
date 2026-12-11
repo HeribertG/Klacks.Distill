@@ -140,6 +140,25 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.BriefingMark", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("SeenUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("seen_utc");
+
+                    b.HasKey("Id")
+                        .HasName("pk_briefing_mark");
+
+                    b.ToTable("briefing_mark", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_briefing_mark_single_row", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Klacks.Distill.Api.Domain.Models.ChannelSetupChoice", b =>
                 {
                     b.Property<int>("Kind")
@@ -332,6 +351,16 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true)
                         .HasColumnName("auto_polling_enabled");
+
+                    b.Property<int?>("BriefingPauseHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("briefing_pause_hours");
+
+                    b.Property<bool>("BriefingSentence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("briefing_sentence");
 
                     b.Property<int?>("DailyTokenBudget")
                         .HasColumnType("integer")
@@ -774,6 +803,11 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("Briefing")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("briefing");
 
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("timestamp with time zone")

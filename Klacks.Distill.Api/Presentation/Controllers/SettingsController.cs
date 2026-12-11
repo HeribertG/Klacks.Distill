@@ -16,6 +16,7 @@ namespace Klacks.Distill.Api.Presentation.Controllers;
 /// A session restricted to the recovery way may change the language and keep or lower the budget, never raise it (403 with the
 /// restricted mark, like a route of the unrestricted policy). The web UI reports its UI language with PUT …/note-language/ui-language:
 /// the note language follows it until the owner chose a note language himself (204; 400 for a value that is not a short language code).
+/// The briefing settings (GET/PUT …/briefing) hold the switch of the briefing sentence and the pause after which the briefing is offered.
 /// </summary>
 /// <param name="mediator">Dispatches commands and queries</param>
 [ApiController]
@@ -47,6 +48,18 @@ public sealed class SettingsController(IMediator mediator) : ControllerBase
     public async Task<IActionResult> FollowUiLanguage([FromBody] UiLanguageInput input, CancellationToken cancellationToken)
     {
         await mediator.Send(new FollowUiLanguageCommand(input.Language), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpGet("briefing")]
+    public Task<BriefingSettingsSummary> GetBriefing(CancellationToken cancellationToken) =>
+        mediator.Send(new GetBriefingSettingsQuery(), cancellationToken);
+
+    /// <response code="204">Stored; the sentence follows from the next distilled note on, the pause at the next briefing read.</response>
+    [HttpPut("briefing")]
+    public async Task<IActionResult> UpdateBriefing([FromBody] BriefingSettingsInput input, CancellationToken cancellationToken)
+    {
+        await mediator.Send(new UpdateBriefingSettingsCommand(input), cancellationToken);
         return NoContent();
     }
 

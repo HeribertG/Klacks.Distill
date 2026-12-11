@@ -271,6 +271,7 @@ builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<INoteStateRepository, NoteStateRepository>();
 builder.Services.AddScoped<IMailReadStateRepository, MailReadStateRepository>();
 builder.Services.AddScoped<IAssistantReadRepository, AssistantReadRepository>();
+builder.Services.AddScoped<IBriefingRepository, BriefingRepository>();
 builder.Services.AddScoped<IAssistantDictionarySource, AssistantDictionarySource>();
 builder.Services.AddScoped<IPseudonymDictionarySource, PseudonymDictionarySource>();
 builder.Services.AddScoped<IAssistantLlmResolver, AssistantLlmResolver>();

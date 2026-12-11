@@ -12,4 +12,5 @@ public sealed record DistilledNote(
     int Importance,
     string Reason,
     string Language,
-    NoteKind Kind);
+    NoteKind Kind,
+    string? Briefing = null);

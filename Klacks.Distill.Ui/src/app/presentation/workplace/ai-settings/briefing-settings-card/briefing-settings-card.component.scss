@@ -1,0 +1,40 @@
+@use "../../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../../page";
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.field {
+  margin-bottom: 16px;
+}
+
+.pause-input {
+  max-width: 260px;
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}

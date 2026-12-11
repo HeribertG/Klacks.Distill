@@ -229,7 +229,7 @@ describe('NotesComponent: note state', () => {
       await open(manyPages());
 
       const row = host.querySelector('.notes-head') as HTMLElement;
-      expect(Array.from(row.children).map((child) => child.tagName.toLowerCase())).toEqual(['h1', 'app-simple-pagination']);
+      expect(Array.from(row.children).map((child) => child.tagName.toLowerCase())).toEqual(['h1', 'app-briefing-open-command', 'app-simple-pagination']);
       expect(sticky().contains(row.querySelector('app-simple-pagination'))).toBe(true);
       expect(row.querySelector('ngb-pagination')).not.toBeNull();
       expect(host.querySelectorAll('app-simple-pagination').length).toBe(1);
@@ -242,7 +242,7 @@ describe('NotesComponent: note state', () => {
       await open(pageOf([note('a')]));
 
       expect(host.querySelector('app-simple-pagination')).toBeNull();
-      expect(Array.from((host.querySelector('.notes-head') as HTMLElement).children).map((child) => child.tagName.toLowerCase())).toEqual(['h1']);
+      expect(Array.from((host.querySelector('.notes-head') as HTMLElement).children).map((child) => child.tagName.toLowerCase())).toEqual(['h1', 'app-briefing-open-command']);
       expect(rulesOf('.notes-head')).toMatch(/min-height:\s*40px/);
       expect(rulesOf('.notes-head')).toMatch(/flex-wrap:\s*wrap/);
     });

@@ -59,6 +59,12 @@ public interface IDistillSettingsRepository
     Task SavePollIntervalAsync(int pollIntervalMinutes, DateTime updatedUtc, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Changes the briefing columns only (the switch of the briefing sentence and the pause); without a stored row it inserts one that
+    /// holds only them, so every other value keeps following the configuration.
+    /// </summary>
+    Task SaveBriefingAsync(bool sentenceEnabled, int pauseHours, DateTime updatedUtc, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Changes the start greeting mode only; without a stored row it inserts one that holds only the mode, so every other value keeps
     /// following the configuration.
     /// </summary>

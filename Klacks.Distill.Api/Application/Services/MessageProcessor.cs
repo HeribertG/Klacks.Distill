@@ -522,13 +522,14 @@ internal sealed class MessageProcessor(
             return DistillStep.BudgetUsedUp;
         }
 
-        var noteLanguage = (await settings.GetAsync(cancellationToken)).NoteLanguage;
+        var effective = await settings.GetAsync(cancellationToken);
         var (allowedMessage, aiExcluded) = await WithoutExcludedContextAsync(account, WithoutBotContext(account, message), cancellationToken);
 
         DistillOutcome outcome;
         try
         {
-            outcome = await distiller.DistillAsync(llm, account, messageRef, allowedMessage, noteLanguage, aiExcluded, cancellationToken);
+            outcome = await distiller.DistillAsync(
+                llm, account, messageRef, allowedMessage, effective.NoteLanguage, effective.BriefingSentence, aiExcluded, cancellationToken);
         }
         catch (AiExcludedMessageException)
         {
@@ -857,6 +858,9 @@ internal sealed class MessageProcessor(
             Importance = NoteImportanceFloor.Apply(note.Kind, note.Importance, messageRef.ChatContext),
             Kind = note.Kind,
             Reason = TextSanitizer.Clean(note.Reason, FieldLimits.ReasonLength, allowLineBreaks: false),
+            Briefing = gistKind == NoteGistKind.Summary && note.Briefing is not null
+                ? TextSanitizer.Clean(note.Briefing, FieldLimits.BriefingLength, allowLineBreaks: false)
+                : null,
             Language = TextSanitizer.Clean(note.Language, FieldLimits.LanguageLength, allowLineBreaks: false),
             CreatedUtc = clock.UtcNow,
             ExpiresUtc = clock.UtcNow.AddDays(PipelineDefaults.NoteRetentionDays),

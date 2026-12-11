@@ -124,7 +124,7 @@ public class DiscourseDistillTests
         };
 
         await new MessageDistiller().DistillAsync(
-            llm, account, reference, message, DistillerDefaults.DefaultNoteLanguage, new HashSet<string>(), CancellationToken.None);
+            llm, account, reference, message, DistillerDefaults.DefaultNoteLanguage, false, new HashSet<string>(), CancellationToken.None);
 
         var request = provider.ReceivedCalls().First().GetArguments().OfType<LLMProviderRequest>().Single();
         request.SystemPrompt.ShouldBe(ChatDistillerPrompt.SystemText(DistillerDefaults.DefaultNoteLanguage));

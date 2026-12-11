@@ -1,0 +1,64 @@
+@if (briefing.panelOpen()) {
+  <section class="briefing-panel" id="briefing-panel" aria-labelledby="briefing-panel-title">
+    <div class="briefing-panel-head">
+      <h2 class="briefing-panel-title" id="briefing-panel-title" tabindex="-1" #panelTitle>{{ 'notes.briefing.title' | translate }}</h2>
+      <div class="briefing-panel-commands">
+        <button
+          appIconCommand
+          type="button"
+          id="briefing-read"
+          [tone]="reading() ? 'attention' : 'default'"
+          [label]="speakerKey() | translate"
+          [attr.aria-disabled]="voiceReady() || reading() ? null : true"
+          (click)="reading() ? stop() : read()"
+        >
+          <fa-icon [icon]="reading() ? icons.stop : icons.read" aria-hidden="true" />
+        </button>
+        <button
+          appIconCommand
+          type="button"
+          id="briefing-seen"
+          [label]="'notes.briefing.seen' | translate"
+          [disabled]="briefing.busy() || briefing.answer() === null"
+          (click)="markSeen()"
+        >
+          <fa-icon [icon]="icons.seen" aria-hidden="true" />
+        </button>
+        <button appIconCommand type="button" id="briefing-close" [label]="'common.close' | translate" (click)="close()">
+          <fa-icon [icon]="icons.close" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+
+    @if (briefing.answer(); as answer) {
+      @if (answer.newCount === 0) {
+        <p class="briefing-nothing" id="briefing-nothing">{{ 'notes.briefing.nothing-new' | translate }}</p>
+      } @else {
+        @for (group of groups(); track group.key) {
+          <h3 class="briefing-group" [id]="'briefing-group-' + group.key">{{ group.titleKey | translate }}</h3>
+          <ul class="briefing-points" [attr.aria-labelledby]="'briefing-group-' + group.key">
+            @for (point of group.points; track point.messageRefId) {
+              <li>
+                <button type="button" class="briefing-point" [attr.data-briefing-note-id]="point.messageRefId" (click)="show(point)">
+                  <bdi class="briefing-sender">{{ point.senderName || (someoneKey | translate) }}</bdi>
+                  <bdi class="briefing-text">{{ point.text }}</bdi>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        @if (more() > 0) {
+          <p class="briefing-more" id="briefing-more">{{ 'notes.briefing.more' | translate: { count: more() } }}</p>
+        }
+      }
+    } @else if (briefing.readErrorKey(); as key) {
+      <p class="briefing-error" id="briefing-read-error" role="alert">{{ key | translate }}</p>
+    } @else {
+      <p class="briefing-loading">{{ 'common.loading' | translate }}</p>
+    }
+
+    @if (briefing.errorKey(); as key) {
+      <p class="briefing-error" role="alert">{{ key | translate }}</p>
+    }
+  </section>
+}

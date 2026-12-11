@@ -23,6 +23,8 @@ internal sealed class FakeDistiller : IMessageDistiller
 
     internal List<string> Languages { get; } = [];
 
+    internal List<bool> BriefingSentences { get; } = [];
+
     internal Func<SourceMessage, DistilledNote>? NoteFactory { get; set; }
 
     internal string FailureMessage { get; set; } = "llm unreachable";
@@ -37,13 +39,14 @@ internal sealed class FakeDistiller : IMessageDistiller
 
     public Task<DistillOutcome> DistillAsync(
         ConfiguredLlm llm, SourceAccount account, MessageRef messageRef, SourceMessage message, string noteLanguage,
-        IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
+        bool briefingSentence, IReadOnlySet<string> aiExcludedExternalIds, CancellationToken cancellationToken)
     {
         DistilledUids.Add(message.Uid);
         DistilledExternalIds.Add(message.ExternalId);
         Messages.Add(message);
         ApiModelIds.Add(llm.ApiModelId);
         Languages.Add(noteLanguage);
+        BriefingSentences.Add(briefingSentence);
         if (UidsRefusedAsExcluded.Contains(message.Uid))
         {
             throw new AiExcludedMessageException(messageRef.Id);

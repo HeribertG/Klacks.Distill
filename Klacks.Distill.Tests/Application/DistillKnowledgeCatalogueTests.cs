@@ -1104,6 +1104,29 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_briefing_nugget_names_the_labels_the_pause_the_same_call_and_what_never_appears()
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var text = _knowledge.Read(DistillKnowledgeTopic.Briefing);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.Briefing).ShouldBe("briefing");
+        foreach (var label in new[] { "Überblick", "Überblick-Satz beim Verdichten schreiben", "Überblick anbieten nach (Stunden)", "Alle gesehen" })
+        {
+            text.ShouldContain($"\"{label}\"");
+            german.RootElement.EnumerateObject().Select(property => property.Value.GetString()).ShouldContain(label);
+        }
+
+        text.ShouldContain("default 3 hours");
+        text.ShouldContain("stored on the server, not in the browser");
+        text.ShouldContain("same model call that writes the note: no extra call");
+        text.ShouldContain("the note itself is never lost");
+        text.ShouldContain("Building the overview calls no model at all");
+        text.ShouldContain("excluded from AI");
+        text.ShouldContain("already done");
+        text.ShouldContain("does not read the briefing sentences");
+    }
+
+    [Test]
     public void The_notes_nugget_says_the_filters_stay_across_pages_but_not_across_a_reload()
     {
         var text = _knowledge.Read(DistillKnowledgeTopic.NotesAndStates);

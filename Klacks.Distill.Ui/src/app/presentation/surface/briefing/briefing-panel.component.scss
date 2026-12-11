@@ -1,0 +1,77 @@
+.briefing-panel {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 8px;
+  background-color: var(--bs-body-bg);
+}
+
+.briefing-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.briefing-panel-title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 1.15rem;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.briefing-panel-commands {
+  display: flex;
+  gap: 4px;
+}
+
+.briefing-group {
+  margin: 12px 0 4px;
+  font-size: 0.95rem;
+  color: var(--colorLabel);
+}
+
+.briefing-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.briefing-point {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  text-align: start;
+
+  &:hover,
+  &:focus-visible {
+    background-color: var(--bs-tertiary-bg);
+  }
+}
+
+.briefing-sender {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.briefing-text {
+  flex: 1 1 auto;
+}
+
+.briefing-nothing,
+.briefing-more,
+.briefing-loading {
+  margin: 12px 0 0;
+}
+
+.briefing-error {
+  margin: 8px 0 0;
+  color: var(--bs-danger);
+}

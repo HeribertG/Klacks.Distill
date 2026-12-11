@@ -90,6 +90,8 @@ import { NoteWritingReadinessService } from '../../../application/ai-settings/no
 import { MarkShownDoneResult } from '../../../application/notes/mark-shown-done-result.type';
 import { NoteActionResult } from '../../../application/notes/note-action-result.type';
 import { NotesPageService } from '../../../application/notes/notes-page.service';
+import { BriefingOpenCommandComponent } from '../../surface/briefing/briefing-open-command.component';
+import { NoteFocusRequestDirective } from './keyboard/note-focus-request.directive';
 import { NotesFilterMemoryService } from '../../../application/notes/notes-filter-memory.service';
 import { CLOCK } from '../../../application/polling/clock.token';
 import { LanguageService } from '../../../application/preferences/language.service';
@@ -197,6 +199,8 @@ const cardIdOf = (messageRefId: string): string => `${CARD_ID_PREFIX}${messageRe
   selector: 'app-notes',
   imports: [
     TranslateModule,
+    BriefingOpenCommandComponent,
+    NoteFocusRequestDirective,
     SimplePaginationComponent,
     TimestampPipe,
     ShortTimestampPipe,
