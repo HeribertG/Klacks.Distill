@@ -51,7 +51,7 @@ public sealed class ExchangeVaultPairingCodeCommandHandler(IChannelVaultReposito
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        if (!await vaults.ConsumePairingCodeAsync(VaultSecretGenerator.Hash(code), now, cancellationToken))
+        if (!await vaults.ConsumePairingCodeAsync(VaultSecretGenerator.HashPairingCode(code), now, cancellationToken))
         {
             return Refused(ExchangeVaultPairingCodeResult.CodeInvalid);
         }

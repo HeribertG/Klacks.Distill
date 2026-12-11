@@ -113,6 +113,26 @@ public class VaultPairingApiTests
     }
 
     [Test]
+    public async Task A_code_stored_as_its_plain_sha256_as_before_the_keyed_hash_cannot_be_used()
+    {
+        await using (var context = TestDatabase.CreateContext())
+        {
+            var now = DateTime.UtcNow;
+            await new ChannelVaultRepository(context).SetPairingCodeAsync(
+                VaultSecretGenerator.Hash(VaultSecretGenerator.NormalizePairingCode(VaultApiTestSupport.PairingCode)!),
+                now.AddMinutes(VaultDefaults.PairingCodeLifetimeMinutes),
+                now,
+                CancellationToken.None);
+        }
+
+        var refused = await VaultApiTestSupport.SendPairAsync(_client);
+
+        await VaultApiTestSupport.ShouldBeRefusedAsync(refused, HttpStatusCode.Forbidden, "CodeInvalid");
+        await using var check = TestDatabase.CreateContext();
+        (await check.VaultDevices.AsNoTracking().CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
     public async Task One_wrong_code_does_not_burn_the_waiting_code()
     {
         await VaultApiTestSupport.SeedPairingCodeAsync();

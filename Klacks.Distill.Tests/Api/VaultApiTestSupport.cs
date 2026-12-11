@@ -57,7 +57,7 @@ internal static class VaultApiTestSupport
         await using var context = TestDatabase.CreateContext();
         var now = DateTime.UtcNow;
         await new ChannelVaultRepository(context).SetPairingCodeAsync(
-            VaultSecretGenerator.Hash(VaultSecretGenerator.NormalizePairingCode(code)!),
+            VaultSecretGenerator.HashPairingCode(VaultSecretGenerator.NormalizePairingCode(code)!),
             now.AddMinutes(VaultDefaults.PairingCodeLifetimeMinutes),
             now,
             CancellationToken.None);

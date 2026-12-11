@@ -57,7 +57,9 @@ public sealed class VaultPairingHandlerTests
         var normalised = VaultSecretGenerator.NormalizePairingCode(created.Code);
         normalised.ShouldNotBeNull();
         await _vaults.Received(1).SetPairingCodeAsync(
-            VaultSecretGenerator.Hash(normalised), expectedExpiry, Now, Arg.Any<CancellationToken>());
+            VaultSecretGenerator.HashPairingCode(normalised), expectedExpiry, Now, Arg.Any<CancellationToken>());
+        await _vaults.DidNotReceive().SetPairingCodeAsync(
+            VaultSecretGenerator.Hash(normalised), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -192,7 +194,8 @@ public sealed class VaultPairingHandlerTests
     {
         await Exchange("abcd efgh", DeviceName, ValidOrigin);
 
-        await _vaults.Received(1).ConsumePairingCodeAsync(VaultSecretGenerator.Hash("ABCDEFGH"), Now, Arg.Any<CancellationToken>());
+        await _vaults.Received(1).ConsumePairingCodeAsync(VaultSecretGenerator.HashPairingCode("ABCDEFGH"), Now, Arg.Any<CancellationToken>());
+        await _vaults.DidNotReceive().ConsumePairingCodeAsync(VaultSecretGenerator.Hash("ABCDEFGH"), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Test]

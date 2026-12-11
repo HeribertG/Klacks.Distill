@@ -95,7 +95,8 @@ public class VaultOwnerApiTests
         await using (var context = TestDatabase.CreateContext())
         {
             var stored = await context.ChannelVaults.AsNoTracking().SingleAsync();
-            stored.PairingCodeHash.ShouldBe(VaultSecretGenerator.Hash(VaultSecretGenerator.NormalizePairingCode(code)!));
+            stored.PairingCodeHash.ShouldBe(VaultSecretGenerator.HashPairingCode(VaultSecretGenerator.NormalizePairingCode(code)!));
+            stored.PairingCodeHash.ShouldNotBe(VaultSecretGenerator.Hash(VaultSecretGenerator.NormalizePairingCode(code)!));
             stored.PairingCodeHash.ShouldNotContain(code.Replace("-", string.Empty));
         }
 

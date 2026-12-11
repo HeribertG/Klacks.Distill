@@ -10,7 +10,8 @@ using Klacks.Distill.Api.Infrastructure.Mediator;
 namespace Klacks.Distill.Api.Application.Handlers;
 
 /// <summary>
-/// Creates the pairing code: <see cref="VaultDefaults.PairingCodeLength"/> random characters, stored only as a hash with an expiry of
+/// Creates the pairing code: <see cref="VaultDefaults.PairingCodeLength"/> random characters, stored only as a keyed hash
+/// (<see cref="VaultSecretGenerator.HashPairingCode(string)"/>) with an expiry of
 /// <see cref="VaultDefaults.PairingCodeLifetimeMinutes"/> minutes; the code itself is in the answer once. A new code replaces the
 /// waiting one.
 /// </summary>
@@ -24,7 +25,7 @@ public sealed class CreateVaultPairingCodeCommandHandler(IChannelVaultRepository
         var now = time.GetUtcNow().UtcDateTime;
         var code = VaultSecretGenerator.NewPairingCode();
         var expires = now.AddMinutes(VaultDefaults.PairingCodeLifetimeMinutes);
-        await vaults.SetPairingCodeAsync(VaultSecretGenerator.Hash(code), expires, now, cancellationToken);
+        await vaults.SetPairingCodeAsync(VaultSecretGenerator.HashPairingCode(code), expires, now, cancellationToken);
         return new VaultPairingCodeCreated(VaultSecretGenerator.FormatPairingCode(code), expires);
     }
 }

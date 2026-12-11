@@ -10,7 +10,8 @@ namespace Klacks.Distill.Tests.Application;
 
 /// <summary>
 /// The vault secret generator: the device token (prefix, Base64url body, distinct values, well-formed check), the hash as lower-case hex
-/// SHA-256, the pairing code (alphabet, length, group format) and the normalisation of a code the owner typed.
+/// SHA-256, the pairing code (alphabet, length, group format), its keyed hash (HMAC-SHA256 under a key of the process) and the
+/// normalisation of a code the owner typed.
 /// </summary>
 [TestFixture]
 public sealed class VaultSecretGeneratorTests
@@ -49,6 +50,30 @@ public sealed class VaultSecretGeneratorTests
         token.Hash.ShouldBe(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token.PlainKey))).ToLowerInvariant());
         VaultSecretGenerator.Hash(token.PlainKey).ShouldBe(token.Hash);
         VaultSecretGenerator.Hash(token.PlainKey).ShouldBe(VaultSecretGenerator.Hash(token.PlainKey));
+    }
+
+    [Test]
+    public void A_pairing_code_is_hashed_with_a_key_so_the_stored_value_is_not_its_plain_sha256()
+    {
+        var keyed = VaultSecretGenerator.HashPairingCode(CompactCode);
+
+        keyed.Length.ShouldBe(HexLengthOfSha256);
+        keyed.ShouldBe(keyed.ToLowerInvariant());
+        keyed.ShouldNotBe(VaultSecretGenerator.Hash(CompactCode));
+        VaultSecretGenerator.HashPairingCode(CompactCode).ShouldBe(keyed);
+        VaultSecretGenerator.HashPairingCode("ABCDEFGJ").ShouldNotBe(keyed);
+    }
+
+    [Test]
+    public void The_pairing_code_hash_is_hmac_sha256_under_the_key_and_another_key_gives_another_value()
+    {
+        var key = RandomNumberGenerator.GetBytes(HMACSHA256.HashSizeInBytes);
+        var otherKey = RandomNumberGenerator.GetBytes(HMACSHA256.HashSizeInBytes);
+
+        var hash = VaultSecretGenerator.HashPairingCode(key, CompactCode);
+
+        hash.ShouldBe(Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(CompactCode))).ToLowerInvariant());
+        VaultSecretGenerator.HashPairingCode(otherKey, CompactCode).ShouldNotBe(hash);
     }
 
     [Test]

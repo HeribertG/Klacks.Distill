@@ -168,6 +168,8 @@ the pre-deploy dump for that (see "Restore").
   `scripts/new-sm-signing-key.ps1`), only the pinned tag can be installed. Never older than the installed release or the pin.
   Outgoing: `api.github.com` (release list, at most daily, no credentials), `github.com` and its release download hosts; no proxy (`Helpers:HttpsProxy` is passed only to the helpers: Distill's download
   refuses private addresses at connect time, which a proxy in the own network would be).
+- Channel vault: a pairing code that waits while the service restarts (also by a deploy) stops working; the owner makes a new one
+  (the code is stored as a keyed hash whose key lives only in the memory of the running service).
 
 ## Allowing the owner's address (until gate L7)
 

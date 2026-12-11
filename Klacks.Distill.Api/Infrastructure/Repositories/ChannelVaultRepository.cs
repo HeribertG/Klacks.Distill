@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Linq.Expressions;
+using System.Security.Cryptography;
+using System.Text;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
@@ -13,9 +15,11 @@ namespace Klacks.Distill.Api.Infrastructure.Repositories;
 
 /// <summary>
 /// Stores the channel vault: the single vault row (created on first use with a fresh vault id; two first uses at once end with one
-/// row), the one pairing code (used at most once by a conditional update; a wrong attempt is counted first, in the same conditional
-/// update that compares it, and a right one is used only while fewer than the allowed wrong attempts were counted, so attempts at the
-/// same moment never get more comparisons than allowed; the fifth wrong attempt or an expiry burns the code), the wrapped key (written
+/// row), the one pairing code (used at most once by a conditional update; every attempt is counted first, by a conditional update
+/// that passes only while fewer than the allowed attempts were counted, and only a counted attempt is compared, in constant time and
+/// outside the database, so attempts at the same moment never get more comparisons than allowed; a right code is then used by a
+/// conditional update on the value that was compared, which also clears the count; the fifth wrong attempt or an expiry burns the
+/// code), the wrapped key (written
 /// only over the expected key version), and the entries (a reservation counts and inserts under a table lock so the limit and the
 /// one-entry-per-key rule hold under concurrency; a stored entry moves only to the next version). A reset deletes the entries and the
 /// row in one transaction, so the next use starts a new vault with a new id.
@@ -65,18 +69,15 @@ public sealed class ChannelVaultRepository(DistillDbContext context) : IChannelV
 
     public async Task<bool> ConsumePairingCodeAsync(string codeHash, DateTime nowUtc, CancellationToken cancellationToken)
     {
-        await context.ChannelVaults
+        var counted = await context.ChannelVaults
             .Where(vault => vault.Id == SingleRowIds.ChannelVault && vault.PairingCodeHash != null
-                && vault.PairingCodeFailures < VaultDefaults.MaxPairingFailures
-                && !(vault.PairingCodeHash == codeHash && vault.PairingCodeExpiresUtc > nowUtc))
+                && vault.PairingCodeFailures < VaultDefaults.MaxPairingFailures)
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(vault => vault.PairingCodeFailures, vault => vault.PairingCodeFailures + 1),
                 cancellationToken);
-        var consumed = await ClearCodeAsync(
-            vault => vault.PairingCodeHash == codeHash && vault.PairingCodeExpiresUtc > nowUtc
-                && vault.PairingCodeFailures < VaultDefaults.MaxPairingFailures,
-            cancellationToken);
-        if (consumed == 1)
+        if (counted == 1 && await ReadWaitingCodeIfEqualAsync(codeHash, cancellationToken) is { } stored
+            && await ClearCodeAsync(
+                vault => vault.PairingCodeHash == stored && vault.PairingCodeExpiresUtc > nowUtc, cancellationToken) == 1)
         {
             return true;
         }
@@ -86,6 +87,17 @@ public sealed class ChannelVaultRepository(DistillDbContext context) : IChannelV
                 && (vault.PairingCodeFailures >= VaultDefaults.MaxPairingFailures || vault.PairingCodeExpiresUtc <= nowUtc),
             cancellationToken);
         return false;
+    }
+
+    private async Task<string?> ReadWaitingCodeIfEqualAsync(string codeHash, CancellationToken cancellationToken)
+    {
+        var stored = await context.ChannelVaults
+            .Where(vault => vault.Id == SingleRowIds.ChannelVault)
+            .Select(vault => vault.PairingCodeHash)
+            .SingleOrDefaultAsync(cancellationToken);
+        return stored is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(stored), Encoding.UTF8.GetBytes(codeHash))
+            ? stored
+            : null;
     }
 
     public async Task<bool> SetKeyAsync(
