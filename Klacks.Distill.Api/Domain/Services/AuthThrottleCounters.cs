@@ -18,7 +18,8 @@ namespace Klacks.Distill.Api.Domain.Services;
 /// local mode (one computer, no stranger can reach it) its lock is a fixed one. The recovery-code way (password with a recovery code)
 /// counts every attempt on its own address counter <c>rc:ip:&lt;prefix&gt;</c> (never on <c>pw:ip:</c>) and only an attempt with a right
 /// password and a wrong code on <c>rc:global</c>
-/// (<see cref="RecoveryPath"/>). The step-up of a signed-in session counts on <c>stepup:session:&lt;id&gt;</c>. The passkey way (sign-in
+/// (<see cref="RecoveryPath"/>); an attempt with a wrong password counts on <c>rc:shadow</c> instead (<see cref="RecoveryPathShadow"/>,
+/// which never locks), so both do the same work. The step-up of a signed-in session counts on <c>stepup:session:&lt;id&gt;</c>. The passkey way (sign-in
 /// and step-up by passkey) counts failed assertions on its own address counter <c>pk:ip:&lt;prefix&gt;</c> only: a passkey cannot be
 /// guessed, and a whole-way counter would let a stranger lock the main way in (login design B9); no lock of another way ever closes it.
 /// The anonymous cancel of the recovery way counts on <c>cx:ip:&lt;prefix&gt;</c> only; its lock closes nothing else.
@@ -33,6 +34,7 @@ public static class AuthThrottleCounters
     public const string UnknownAddress = "unknown";
     public const string PasswordChangeKeyPrefix = "pwchange:session:";
     public const string RecoveryPathKey = "rc:global";
+    public const string RecoveryPathShadowKey = "rc:shadow";
     public const string RecoveryAddressKeyPrefix = "rc:ip:";
     public const string StepUpKeyPrefix = "stepup:session:";
     public const string PasskeyAddressKeyPrefix = "pk:ip:";
@@ -76,6 +78,13 @@ public static class AuthThrottleCounters
         TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathLockHours),
         false);
 
+    public static AuthThrottlePolicy RecoveryPathShadowPolicy { get; } = new(
+        int.MaxValue,
+        TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathWindowHours),
+        TimeSpan.Zero,
+        TimeSpan.Zero,
+        false);
+
     public static AuthThrottlePolicy StepUpPolicy { get; } = new(
         AuthThrottleDefaults.StepUpMaxFailures,
         TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpWindowMinutes),
@@ -83,14 +92,25 @@ public static class AuthThrottleCounters
         TimeSpan.FromMinutes(AuthThrottleDefaults.StepUpLockMinutes),
         false);
 
-    /// <summary>The whole recovery-code way; counted and checked only behind a right password, so its lock never tells whether a password was right.</summary>
+    /// <summary>
+    /// The whole recovery-code way; counted only behind a right password and read behind every password check (a wrong password counts
+    /// on <see cref="RecoveryPathShadow"/> instead), so its lock does not tell whether a password was right and a refused attempt
+    /// does the same work for both, apart from the one attempt that sets the lock.
+    /// </summary>
     public static AuthThrottleCounter RecoveryPath { get; } = new(RecoveryPathKey, RecoveryPathPolicy, AuthThrottleScope.RecoveryPath);
+
+    /// <summary>
+    /// The shadow of <see cref="RecoveryPath"/>: an attempt on the recovery-code way with a wrong password counts here, so it does the
+    /// same work as one with a right password, which counts on <see cref="RecoveryPath"/>. It never locks and nothing is decided by it;
+    /// its row is swept like any other.
+    /// </summary>
+    public static AuthThrottleCounter RecoveryPathShadow { get; } = new(RecoveryPathShadowKey, RecoveryPathShadowPolicy, AuthThrottleScope.RecoveryPath);
 
     /// <summary>The longest window of any counter: a row whose window began earlier and that holds no lock is stale.</summary>
     public static TimeSpan LongestWindow { get; } = new[]
     {
         AddressPolicy.Window, PasswordPathPolicy.Window, LocalPasswordPathPolicy.Window, PasswordChangePolicy.Window,
-        RecoveryPathPolicy.Window, StepUpPolicy.Window,
+        RecoveryPathPolicy.Window, RecoveryPathShadowPolicy.Window, StepUpPolicy.Window,
     }.Max();
 
     /// <param name="ip">The client address of the attempt, or null when the server does not know it</param>

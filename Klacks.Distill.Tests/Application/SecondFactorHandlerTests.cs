@@ -176,8 +176,72 @@ public class SecondFactorHandlerTests
         await LoginAsync(WrongPassword, null, codes[0]);
 
         _throttle.Rows.Keys.Order(StringComparer.Ordinal).ShouldBe(
-            new[] { AuthThrottleCounters.PasswordPathKey, AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix) }
-                .Order(StringComparer.Ordinal));
+            new[]
+            {
+                AuthThrottleCounters.PasswordPathKey, AuthThrottleCounters.RecoveryPathShadowKey,
+                AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix),
+            }.Order(StringComparer.Ordinal));
+        _throttle.Rows.Keys.ShouldNotContain(AuthThrottleCounters.RecoveryPathKey);
+    }
+
+    [Test]
+    public async Task On_the_recovery_way_a_refused_attempt_does_the_same_work_with_a_wrong_and_with_a_right_password()
+    {
+        await EnrolAsync();
+        await LoginAsync(WrongPassword, null, "22222-22222");
+        await LoginAsync(Password, null, "22222-22222");
+        var wrongPassword = await RefusedRecoveryWorkAsync(WrongPassword);
+        var rightPassword = await RefusedRecoveryWorkAsync(Password);
+
+        wrongPassword.Reservations.ShouldBe([(2, 0, true), (1, 1, true)]);
+        rightPassword.Reservations.ShouldBe(wrongPassword.Reservations);
+        wrongPassword.LogRows.ShouldBe(1);
+        rightPassword.LogRows.ShouldBe(1);
+        _throttle.Rows[AuthThrottleCounters.RecoveryPathShadowKey].Failures.ShouldBe(2);
+        _throttle.Rows[AuthThrottleCounters.RecoveryPathKey].Failures.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task While_the_recovery_way_is_locked_a_refused_attempt_does_the_same_work_with_a_wrong_and_with_a_right_password()
+    {
+        var codes = await EnrolAsync();
+        _throttle.Rows[AuthThrottleCounters.RecoveryPathKey] = new AuthThrottleEntry
+        {
+            Key = AuthThrottleCounters.RecoveryPathKey,
+            Failures = AuthThrottleDefaults.RecoveryPathMaxFailures,
+            WindowStartUtc = _time.GetUtcNow().UtcDateTime,
+            LockedUntilUtc = _time.GetUtcNow().UtcDateTime.AddHours(AuthThrottleDefaults.RecoveryPathLockHours),
+        };
+
+        var wrongPassword = await RefusedRecoveryWorkAsync(WrongPassword, codes[0]);
+        var rightPassword = await RefusedRecoveryWorkAsync(Password, codes[0]);
+
+        wrongPassword.Reservations.ShouldBe([(2, 0, true), (1, 1, false)]);
+        rightPassword.Reservations.ShouldBe(wrongPassword.Reservations);
+        wrongPassword.LogRows.ShouldBe(1);
+        rightPassword.LogRows.ShouldBe(1);
+        _throttle.Rows.Keys.ShouldNotContain(AuthThrottleCounters.RecoveryPathShadowKey);
+        _throttle.Rows[AuthThrottleCounters.RecoveryPathKey].Failures.ShouldBe(AuthThrottleDefaults.RecoveryPathMaxFailures);
+        _owners.RecoveryCodes.ShouldAllBe(code => code.UsedUtc == null);
+        _events.Rows[^1].Kind.ShouldBe(SignInEventKind.SecondFactorRefused);
+        _events.Rows[^2].Kind.ShouldBe(SignInEventKind.SignIn);
+    }
+
+    [Test]
+    public async Task Wrong_passwords_on_the_recovery_way_never_lock_the_recovery_way_or_its_shadow()
+    {
+        var codes = await EnrolAsync();
+        for (var attempt = 0; attempt < AuthThrottleDefaults.RecoveryPathMaxFailures * 3; attempt++)
+        {
+            await LoginAsync(WrongPassword, null, codes[0], new SignInDevice(DevicePlatform.Windows, DeviceBrowser.Edge, $"198.51.100.{attempt + 1}"));
+            _throttle.Rows.Remove(AuthThrottleCounters.PasswordPathKey);
+        }
+
+        _throttle.Rows.Keys.ShouldNotContain(AuthThrottleCounters.RecoveryPathKey);
+        _throttle.Rows[AuthThrottleCounters.RecoveryPathShadowKey].LockedUntilUtc.ShouldBeNull();
+        _events.Rows.ShouldNotContain(row => row.Kind == SignInEventKind.RecoveryPathLocked);
+        (await LoginAsync(Password, null, codes[0], OtherDevice)).Result.ShouldBe(OwnerLoginResult.SignedIn);
+        _throttle.Rows.Keys.ShouldNotContain(AuthThrottleCounters.RecoveryPathShadowKey);
     }
 
     [Test]
@@ -629,6 +693,19 @@ public class SecondFactorHandlerTests
     private static bool IsRestricted(OwnerAuthMethod sessionAuthMethod) => sessionAuthMethod == OwnerAuthMethod.PasswordRecoveryCode;
 
     private IOptions<DeploymentOptions> Deployment() => Options.Create(new DeploymentOptions { Mode = _mode });
+
+    private async Task<(IReadOnlyList<(int Counted, int CheckedOnly, bool Wrote)> Reservations, int LogRows)> RefusedRecoveryWorkAsync(
+        string password, string recoveryCode = "22222-22222")
+    {
+        _throttle.Rows.Remove(AuthThrottleCounters.PasswordPathKey);
+        _throttle.Rows.Remove(AuthThrottleCounters.AddressKey(Device.Ip, AuthThrottleCounters.RecoveryAddressKeyPrefix));
+        _throttle.Reservations.Clear();
+        var logRows = _events.Rows.Count;
+
+        (await LoginAsync(password, null, recoveryCode)).Result.ShouldBe(OwnerLoginResult.WrongPassword);
+
+        return (_throttle.Reservations.ToList(), _events.Rows.Count - logRows);
+    }
 
     private Task<OwnerLoginOutcome> LoginAsync(string password, string? totpCode, string? recoveryCode = null, SignInDevice? device = null) =>
         new LoginOwnerCommandHandler(

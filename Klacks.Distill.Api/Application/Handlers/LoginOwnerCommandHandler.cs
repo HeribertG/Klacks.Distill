@@ -28,7 +28,12 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// (a right password counts like a wrong one; a success clears the counters like a sign-in with the code of the app). Both parts are always checked, so the
 /// time of the answer does not tell a right password. The whole recovery way (<see cref="AuthThrottleCounters.RecoveryPath"/>) counts
 /// only an attempt whose password was right; while it is locked every attempt gets the same refusal as a wrong password, right password
-/// or not, so the lock never tells whether a password was right. A code is used once (conditional update).</item>
+/// or not, so the lock never tells whether a password was right. A refused attempt does the same work whether the password was right
+/// or wrong (apart from the one attempt that sets the lock of the recovery way, which also writes the lock's row): the same checks,
+/// then one reservation that reads the recovery way and
+/// its shadow counter (<see cref="AuthThrottleCounters.RecoveryPathShadow"/>) and counts on one of them (the recovery way behind a
+/// right password, the shadow behind a wrong one; on neither while the recovery way is locked), then one row in the sign-in log. A
+/// code is used once (conditional update).</item>
 /// <item>Password alone (<see cref="OwnerAuthMethod.Password"/>): only in the local mode and only while the owner has no authenticator.
 /// The internet mode never opens a session on the password alone.</item>
 /// </list>
@@ -150,6 +155,7 @@ public sealed class LoginOwnerCommandHandler(
         IReadOnlyList<AuthThrottleCounter> counted =
             [AuthThrottleCounters.ForRecoveryAddress(request.Device.Ip), .. AuthThrottleCounters.ForPasswordPath(deployment.Value.Mode)];
         IReadOnlyList<AuthThrottleCounter> path = [AuthThrottleCounters.RecoveryPath];
+        IReadOnlyList<AuthThrottleCounter> shadow = [AuthThrottleCounters.RecoveryPathShadow];
         var reservation = await throttle.ReserveAsync(counted, Now, cancellationToken);
         if (reservation.RetryAfter is { } retryAfter)
         {
@@ -158,17 +164,20 @@ public sealed class LoginOwnerCommandHandler(
 
         var check = hasher.Verify(owner.PasswordHash, request.Password);
         var stored = await secondFactor.MatchRecoveryCodeAsync(request.RecoveryCode, cancellationToken);
-        if (check == OwnerPasswordCheck.Wrong)
+        var wrongPassword = check == OwnerPasswordCheck.Wrong;
+        var pathReservation = await throttle.ReserveAsync(wrongPassword ? shadow : path, wrongPassword ? path : shadow, Now, cancellationToken);
+        if (wrongPassword)
         {
             logger.LogWarning("Owner sign-in refused: wrong password or code");
             await events.RecordFailureAsync(SignInEventKind.SignIn, OwnerAuthMethod.PasswordRecoveryCode, request.Device, null, reservation);
             return Refused;
         }
 
-        var pathReservation = await throttle.ReserveAsync(path, Now, cancellationToken);
         if (pathReservation.RetryAfter is not null)
         {
             logger.LogWarning("Owner sign-in refused: wrong password or code");
+            await events.RecordFailureAsync(
+                SignInEventKind.SecondFactorRefused, OwnerAuthMethod.PasswordRecoveryCode, request.Device, null, reservation);
             return Refused;
         }
 
@@ -180,7 +189,8 @@ public sealed class LoginOwnerCommandHandler(
             return Refused;
         }
 
-        return await OpenAsync(owner, request, check, OwnerAuthMethod.PasswordRecoveryCode, [.. counted, .. path], cancellationToken);
+        return await OpenAsync(
+            owner, request, check, OwnerAuthMethod.PasswordRecoveryCode, [.. counted, .. path, .. shadow], cancellationToken);
     }
 
     private async Task<OwnerLoginOutcome> OpenAsync(

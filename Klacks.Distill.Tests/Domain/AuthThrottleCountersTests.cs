@@ -2,6 +2,7 @@
 
 using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Shouldly;
 
@@ -15,6 +16,8 @@ namespace Klacks.Distill.Tests.Domain;
 [TestFixture]
 public class AuthThrottleCountersTests
 {
+    private static readonly DateTime Moment = new(2026, 12, 11, 9, 0, 0, DateTimeKind.Utc);
+
     [TestCase("203.0.113.7", "pw:ip:203.0.113.7")]
     [TestCase("::ffff:203.0.113.7", "pw:ip:203.0.113.7")]
     [TestCase("2001:db8:1:2:aaaa:bbbb:cccc:dddd", "pw:ip:2001:db8:1:2::/64")]
@@ -82,6 +85,26 @@ public class AuthThrottleCountersTests
         AuthThrottleCounters.RecoveryPath.Policy.Escalates.ShouldBeFalse();
         AuthThrottleCounters.RecoveryPath.Policy.Lock.ShouldBe(TimeSpan.FromHours(AuthThrottleDefaults.RecoveryPathLockHours));
         AuthThrottleCounters.RecoveryPath.Policy.MaxFailures.ShouldBe(AuthThrottleDefaults.RecoveryPathMaxFailures);
+    }
+
+    [Test]
+    public void The_shadow_of_the_recovery_way_has_its_own_key_never_locks_and_is_swept_like_the_recovery_way()
+    {
+        var shadow = AuthThrottleCounters.RecoveryPathShadow;
+        var entry = new AuthThrottleEntry { Key = shadow.Key, WindowStartUtc = Moment };
+
+        shadow.Key.ShouldBe("rc:shadow");
+        shadow.Key.ShouldNotBe(AuthThrottleCounters.RecoveryPath.Key);
+        shadow.Policy.Escalates.ShouldBeFalse();
+        shadow.Policy.Window.ShouldBe(AuthThrottleCounters.RecoveryPath.Policy.Window);
+        for (var attempt = 0; attempt < AuthThrottleDefaults.RecoveryPathMaxFailures * 100; attempt++)
+        {
+            AuthThrottleRules.CountFailure(entry, shadow.Policy, Moment).ShouldBeFalse();
+        }
+
+        entry.LockedUntilUtc.ShouldBeNull();
+        entry.LockLevel.ShouldBe(0);
+        AuthThrottleRules.RemainingLock(entry, Moment).ShouldBeNull();
     }
 
     [Test]
