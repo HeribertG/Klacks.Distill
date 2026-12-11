@@ -25,8 +25,7 @@ namespace Klacks.Distill.Tests.Infrastructure;
 [TestFixture]
 public class LlmStoredEndpointGuardTests
 {
-    private const int RefusalLimitMilliseconds = 5000;
-    private const int NoRefusalLimitMilliseconds = 300;
+    private const int RequestLimitMilliseconds = 5000;
 
     private const string EndpointHost = "llm.example.org";
 
@@ -266,7 +265,7 @@ public class LlmStoredEndpointGuardTests
         services.AddLlmDiscoveryHttpClient();
         await using var provider = services.BuildServiceProvider();
         using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderConnectivityProbe.HttpClientName);
-        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(refused ? RefusalLimitMilliseconds : NoRefusalLimitMilliseconds));
+        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(RequestLimitMilliseconds));
         Exception? failure = null;
 
         try

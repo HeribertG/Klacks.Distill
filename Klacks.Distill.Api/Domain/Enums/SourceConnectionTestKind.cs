@@ -18,7 +18,7 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// is not installed or not found, refused (checksum, permissions, network or contract version), crashing, refused by the network as
 /// outdated; the network is unreachable, has banned the account for a time, or another client uses the device keys.
 /// <see cref="HostNotAllowed"/> concerns mailboxes read over IMAP on a server installation (the internet mode): the mail server's
-/// name leads to an address in a private or reserved network, which such an installation never connects to.
+/// name leads to an address in a private or reserved network or to the server itself, and the owner did not approve that address.
 /// </summary>
 public enum SourceConnectionTestKind
 {
