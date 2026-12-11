@@ -13,7 +13,9 @@ namespace Klacks.Distill.Api.Infrastructure.Security;
 /// other until one answers, never to the name again. The check sits at the moment of the real connection, so a redirect target or a
 /// name that resolves differently later (DNS rebinding) is caught too.
 /// A caller may hand in the owner's approvals: a blocked address then passes when it is approved for the port, and only then (the
-/// approvals are asked at every connection, never copied). A caller whose requests may go through the server's own proxy hands in
+/// approvals are asked at every connection, never copied); with approvals a public address of one of the server's own interfaces
+/// is refused like a blocked one, because a connection to it stays on the server. A caller without approvals may hand in the
+/// own addresses to have such an address refused too. A caller whose requests may go through the server's own proxy hands in
 /// the noted proxy endpoints: the connection to such an endpoint is opened without the check, because the proxy was set by whoever
 /// runs the server, and the destination behind it is checked before the request is sent (<see cref="EnsureAllowedAsync"/>).
 /// </summary>

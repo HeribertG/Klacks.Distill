@@ -17,7 +17,8 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// login uses the credential handed in (password, or an access token by XOAUTH2) and the folder is opened read-only, so nothing
 /// in the mailbox can change. Used by the reader and the connection test, so both behave the same.
 /// In the internet mode the connection is opened by the connect guard (<see cref="PrivateNetworkBlockingConnectCallback"/>): the
-/// server name is resolved once, a name or address in a private, loopback, link-local or reserved range is refused with
+/// server name is resolved once, a name or address in a private, loopback, link-local or reserved range (or a public address of the
+/// server's own interfaces) is refused with
 /// <see cref="PrivateNetworkAccessBlockedException"/> before any socket is opened (so neither a port of the own network can be probed
 /// nor the mailbox password sent there) unless the owner approved that address for the port
 /// (<see cref="IPrivateDestinationApprovals"/>), and the mail library gets the connected socket to the checked address, so the name

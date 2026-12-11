@@ -80,7 +80,8 @@ public static class LlmHttpClientSetup
     /// seconds, at most 64 KB of answer. It follows the machine's proxy configuration. In the internet mode a destination behind
     /// the proxy is checked before the request is sent, one this server cannot resolve is refused, and the proxy itself may have
     /// a private address; in the local mode the proxy path is as it was (the destination behind a proxy is not looked up, and a
-    /// proxy with a private address is refused at connect time).
+    /// proxy with a private address is refused at connect time). In the internet mode a public address of the server's own
+    /// interfaces is refused as well.
     /// </summary>
     public static IServiceCollection AddLlmDiscoveryHttpClient(this IServiceCollection services)
     {

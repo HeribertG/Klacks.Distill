@@ -183,6 +183,17 @@ public class ApprovedPrivateDestinationsTests
     }
 
     [Test]
+    public void A_public_address_that_counts_as_own_without_being_on_an_interface_is_an_ordinary_public_address()
+    {
+        var local = new FixedLocalAddressSource();
+        local.OwnButNotOnAnInterface.Add(IPAddress.Parse("8.8.8.8"));
+        var approvals = new ApprovedPrivateDestinations(local);
+
+        approvals.IsOwnPublicAddress(IPAddress.Parse("8.8.8.8")).ShouldBeFalse();
+        approvals.ClassOf(Network("8.8.8.8")).ShouldBe(PrivateDestinationClass.NotPrivate);
+    }
+
+    [Test]
     public void An_own_private_address_is_not_an_own_public_address()
     {
         var approvals = Approvals();

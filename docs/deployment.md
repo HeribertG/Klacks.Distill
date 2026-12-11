@@ -184,7 +184,8 @@ the pre-deploy dump for that (see "Restore").
   gateway address of the container network is capped this way: the host's own address in the office network is an ordinary
   address of that network, so an approved office network also reaches host services that listen there. With host
   networking the same holds for every host in the host's private networks. The server's own public address (when it is on a
-  network interface, not mapped from outside by the cloud) is refused too until it is approved with its port: a connection to
+  network interface of the machine or container Distill runs in: not when the cloud maps it from outside, and not the host's
+  address seen from a container without host networking) is refused too until it is approved with its port: a connection to
   it stays on the server. A mail server on the same machine therefore needs its address approved with port 993. Link-local addresses (169.254/16 with the cloud metadata service,
   fe80::/10) can never be approved. A change needs a fresh sign-in, is written to the sign-in log and reported to the owner's
   notification recipient; it applies at once.

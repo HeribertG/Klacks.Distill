@@ -250,6 +250,35 @@ public class LlmStoredEndpointGuardTests
         proxyServer.RequestLines.ShouldBeEmpty();
     }
 
+    [TestCase(DeploymentMode.Internet, true)]
+    [TestCase(DeploymentMode.Local, false)]
+    public async Task The_discovery_client_refuses_a_public_address_of_the_server_itself_in_the_internet_mode_only(
+        DeploymentMode mode, bool refused)
+    {
+        var services = new ServiceCollection();
+        services.Configure<DeploymentOptions>(options => options.Mode = mode);
+        services.AddSingleton(Resolving(IPAddress.Parse("203.0.113.40")));
+        services.AddSingleton<ILocalAddressSource>(new FixedLocalAddressSource("203.0.113.40"));
+        services.AddSingleton<IOutboundProxySource>(new FixedOutboundProxySource(new WebProxy()));
+        services.AddLlmDiscoveryHttpClient();
+        await using var provider = services.BuildServiceProvider();
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderConnectivityProbe.HttpClientName);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        Exception? failure = null;
+
+        try
+        {
+            await client.GetAsync("http://same.server.example/v1/models", limit.Token);
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+        }
+
+        failure.ShouldNotBeNull();
+        Causes(failure!).Any(cause => cause is PrivateNetworkAccessBlockedException).ShouldBe(refused);
+    }
+
     [Test]
     public async Task The_discovery_client_without_a_proxy_refuses_an_approved_private_address()
     {

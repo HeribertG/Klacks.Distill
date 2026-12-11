@@ -57,6 +57,25 @@ public class NetworkInterfaceLocalAddressSourceTests
         NetworkInterfaceLocalAddressSource.IsOwn(unknown, IPAddress.Parse(address)).ShouldBeTrue();
     }
 
+    [TestCase("172.20.0.5", true)]
+    [TestCase("203.0.113.40", true)]
+    [TestCase("::ffff:203.0.113.40", true)]
+    [TestCase("fd12:3456:789a::5%7", true)]
+    [TestCase("172.20.0.6", false)]
+    [TestCase("203.0.113.41", false)]
+    public void Only_an_address_of_an_own_interface_is_on_an_interface_also_in_a_container(string address, bool expected) =>
+        NetworkInterfaceLocalAddressSource.IsInterface(Snapshot(inContainer: true), IPAddress.Parse(address)).ShouldBe(expected);
+
+    [TestCase("203.0.113.40")]
+    [TestCase("8.8.8.8")]
+    [TestCase("10.0.0.5")]
+    public void Until_the_interfaces_were_read_no_address_is_on_an_interface(string address)
+    {
+        var unknown = new LocalAddressSnapshot(new HashSet<IPAddress>(), [], false, DateTimeOffset.MinValue);
+
+        NetworkInterfaceLocalAddressSource.IsInterface(unknown, IPAddress.Parse(address)).ShouldBeFalse();
+    }
+
     [TestCase("true", true)]
     [TestCase("True", true)]
     [TestCase(" true ", true)]

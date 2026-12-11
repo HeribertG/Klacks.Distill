@@ -13,7 +13,8 @@ namespace Klacks.Distill.Api.Infrastructure.Security;
 /// so a check at every connection does not walk the interfaces again. In a container the private networks the interfaces are
 /// attached to count as the server itself too: the neighbours there are the installation's own services (the database, the
 /// speech service, the reverse proxy, the host as gateway), not hosts of the owner's network. Until the interfaces could be read
-/// once, every address counts as an own one, so nothing is opened by a network entry in the meantime; when a later read fails,
+/// once, every address counts as an own one, so nothing is opened by a network entry in the meantime (the narrower question
+/// "is this address on an own interface", asked for public addresses, answers no in that state, so no public destination is refused); when a later read fails,
 /// the last list stays. A failed read never ends a connection attempt: it is logged and tried again after the same time.
 /// </summary>
 /// <param name="time">The clock</param>
@@ -33,7 +34,7 @@ public sealed class NetworkInterfaceLocalAddressSource(
 
     public bool IsOwnAddress(IPAddress address) => IsOwn(Current(), address);
 
-    public bool IsInterfaceAddress(IPAddress address) => Current().Addresses.Contains(PrivateDestinationRule.Normalise(address));
+    public bool IsInterfaceAddress(IPAddress address) => IsInterface(Current(), address);
 
     private LocalAddressSnapshot Current()
     {
@@ -58,6 +59,15 @@ public sealed class NetworkInterfaceLocalAddressSource(
             || snapshot.Addresses.Contains(normalised)
             || snapshot.ContainerNetworks.Any(network => network.Contains(normalised));
     }
+
+    /// <summary>
+    /// Whether the address is known to be on one of the own interfaces by the given snapshot: never while the interfaces were
+    /// not read, and never for a neighbour in a container network.
+    /// </summary>
+    /// <param name="snapshot">The own addresses as they were read</param>
+    /// <param name="address">The address in question</param>
+    internal static bool IsInterface(LocalAddressSnapshot snapshot, IPAddress address) =>
+        snapshot.Addresses.Contains(PrivateDestinationRule.Normalise(address));
 
     /// <summary>The snapshot of the given interface addresses with their prefix lengths.</summary>
     /// <param name="interfaces">The addresses of the own interfaces, each with the prefix length of its network</param>

@@ -301,6 +301,19 @@ public class ApprovedDestinationConnectGuardTests
     }
 
     [Test]
+    public async Task While_the_own_addresses_are_unknown_a_public_destination_still_connects()
+    {
+        var local = new FixedLocalAddressSource();
+        local.OwnButNotOnAnInterface.Add(PublicAddress);
+        _approvals = new ApprovedPrivateDestinations(local);
+        _resolver.Names["api.example.org"] = [PublicAddress];
+
+        (await Guard().ConnectSocketAsync("api.example.org", 443, CancellationToken.None)).Dispose();
+
+        _opened.ShouldBe([(PublicAddress, 443)]);
+    }
+
+    [Test]
     public async Task A_guard_without_approvals_refuses_a_public_address_of_the_server_itself_only_when_it_was_given_the_own_addresses()
     {
         _resolver.Names["same.server.example"] = [IPAddress.Parse("203.0.113.40")];
