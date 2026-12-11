@@ -37,6 +37,7 @@ export const EXPLAIN_TOPICS: Readonly<Record<ExplainTopic, ExplainTopicEntry>> =
   'external-ai-tools': { questionKey: 'assistant.explain.external-ai-tools', knowledge: 'external_ai_tools' },
   'owner-notifications': { questionKey: 'assistant.explain.owner-notifications', knowledge: 'owner_notifications' },
   'sender-block': { questionKey: 'assistant.explain.sender-block', knowledge: 'sender_block_rules' },
+  'private-destinations': { questionKey: 'assistant.explain.private-destinations', knowledge: 'approved_private_destinations' },
   'speech-name-list': { questionKey: 'assistant.explain.speech-name-list', knowledge: 'speech_name_list_and_correction' },
   microphone: { questionKey: 'assistant.explain.microphone', knowledge: 'microphone_input' },
   'spoken-replies': { questionKey: 'assistant.explain.spoken-replies', knowledge: 'spoken_replies' },

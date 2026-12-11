@@ -31,6 +31,7 @@ const SPEECH_GLOSSARY = '/api/speech/glossary';
 const NOTIFICATION_SETTINGS = '/api/owner-notifications/settings';
 const MICROSOFT_SETTINGS = '/api/microsoft-sign-in/settings';
 const SENDER_BLOCK_RULES = '/api/sender-block-rules';
+const PRIVATE_DESTINATIONS = '/api/private-destinations';
 const SETTINGS_URL = '/settings';
 
 describe('SettingsComponent', () => {
@@ -61,6 +62,7 @@ describe('SettingsComponent', () => {
     http.expectOne(NOTIFICATION_SETTINGS).flush(ownerNotificationSettingsOf());
     http.expectOne(MICROSOFT_SETTINGS).flush({ ready: true, ownClientId: null });
     http.expectOne(SENDER_BLOCK_RULES).flush([]);
+    http.expectOne(PRIVATE_DESTINATIONS).flush({ internetMode: true, locked: false, maxEntries: 20, entries: [] });
     answerMcpReads(http);
     answerVaultReads(http);
   };
@@ -236,13 +238,16 @@ describe('SettingsComponent', () => {
     expect(textOf(cards[3].querySelector('h3'))).toBe('Microphone & speech recognition test');
   });
 
-  it('shows the hidden senders after the accounts card in the accounts section, in the width of a small card', async () => {
+  it('shows the hidden senders and then the approved private destinations after the accounts card in the accounts section, each in the width of a small card', async () => {
     await open();
 
     const cards = Array.from(body('settings-section-accounts').querySelectorAll('.container-profilline > *'));
-    expect(cards.map((card) => card.tagName.toLowerCase())).toEqual(['app-accounts-card', 'app-sender-block-card']);
+    expect(cards.map((card) => card.tagName.toLowerCase())).toEqual(['app-accounts-card', 'app-sender-block-card', 'app-private-destinations-card']);
     expect(cards[1].classList.contains('container-setting-small')).toBe(true);
     expect(textOf(cards[1].querySelector('h3'))).toBe('Hidden senders');
+    expect(cards[2].className).toBe(cards[1].className);
+    expect(textOf(cards[2].querySelector('h3'))).toBe('Approved private destinations');
+    expect(textOf(cards[2].querySelector('#private-destinations-empty'))).toBe('Nothing approved yet.');
   });
 
   it('gives the accounts card the anchor "accounts" and does not scroll without the fragment', async () => {

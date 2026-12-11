@@ -11,6 +11,7 @@ export const KNOWN_LAST_ERROR_KEYS: Readonly<Record<string, string>> = {
   SslHandshakeException: 'last-error.tls-failed',
   AuthenticationException: 'last-error.login-failed',
   FolderNotFoundException: 'last-error.folder-not-found',
+  PrivateNetworkAccessBlockedException: 'last-error.host-not-allowed',
 };
 
 export const OTHER_LAST_ERROR_KEY = 'last-error.other';

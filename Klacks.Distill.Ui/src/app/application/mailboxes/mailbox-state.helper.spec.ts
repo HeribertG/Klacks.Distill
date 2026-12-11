@@ -64,6 +64,7 @@ describe('mailboxState', () => {
     ['SslHandshakeException', 'last-error.tls-failed'],
     ['AuthenticationException', 'last-error.login-failed'],
     ['FolderNotFoundException', 'last-error.folder-not-found'],
+    ['PrivateNetworkAccessBlockedException', 'last-error.host-not-allowed'],
   ])('says in plain words, as a past pass, what the exception type %s means, without the type name', (lastError, key) => {
     expect(mailboxState(account({ lastError }))).toEqual({ key, detail: null, needsAttention: true });
   });

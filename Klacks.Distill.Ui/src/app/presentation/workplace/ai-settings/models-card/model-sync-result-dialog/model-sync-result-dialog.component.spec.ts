@@ -108,6 +108,10 @@ describe('ModelSyncResultDialogComponent', () => {
       ['BudgetExhausted', 'Daily budget used up, not tested'],
       ['ProviderError', 'The model list was not usable, or the stored address is not allowed.'],
       ['Unreachable', 'Provider does not answer'],
+      [
+        'DestinationNotApproved',
+        'The provider\'s address is in a private network and is not approved (Settings, section "Accounts", card "Approved private destinations").',
+      ],
       ['TestLimitReached', 'Only a few new models per provider are tested in each update; the next update goes on.'],
       ['KeyRejected', "The provider refused the key. Check the key on the provider's website and enter it again."],
       [

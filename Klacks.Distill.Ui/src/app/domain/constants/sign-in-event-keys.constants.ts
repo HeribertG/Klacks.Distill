@@ -24,6 +24,7 @@ export const SIGN_IN_EVENT_KIND_KEYS: Readonly<Record<string, string>> = {
   NotificationRecipientChanged: 'profile.sign-ins.kind.notification-recipient-changed',
   NotificationRecipientRemoved: 'profile.sign-ins.kind.notification-recipient-removed',
   LlmProviderEndpointChanged: 'profile.sign-ins.kind.llm-provider-endpoint-changed',
+  PrivateDestinationsChanged: 'profile.sign-ins.kind.private-destinations-changed',
   PendingChangesCancelled: 'profile.sign-ins.kind.pending-changes-cancelled',
 };
 

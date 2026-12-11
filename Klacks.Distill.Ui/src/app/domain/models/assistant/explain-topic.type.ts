@@ -28,6 +28,7 @@ export type ExplainTopic =
   | 'external-ai-tools'
   | 'owner-notifications'
   | 'sender-block'
+  | 'private-destinations'
   | 'speech-name-list'
   | 'microphone'
   | 'spoken-replies'

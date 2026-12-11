@@ -36,6 +36,8 @@ export const ApiRoutes = {
   SPEECH_VOICE: '/api/speech/voice',
   SPEECH_GLOSSARY: '/api/speech/glossary',
   SENDER_BLOCK_RULES: '/api/sender-block-rules',
+  PRIVATE_DESTINATIONS: '/api/private-destinations',
+  PRIVATE_DESTINATIONS_RESOLVE: '/api/private-destinations/resolve',
   NOTES: '/api/notes',
   NOTES_COUNTS: '/api/notes/counts',
   NOTES_DONE: '/api/notes/done',
@@ -124,6 +126,7 @@ export const noteDoneUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}
 export const noteKeptOpenUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/kept-open`;
 export const noteOpenLinkUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/open-link`;
 export const senderBlockRuleUrl = (id: string): string => `${ApiRoutes.SENDER_BLOCK_RULES}/${segment(id)}`;
+export const privateDestinationUrl = (id: string): string => `${ApiRoutes.PRIVATE_DESTINATIONS}/${segment(id)}`;
 export const noteRecheckUrl = (messageRefId: string): string => `${ApiRoutes.NOTES}/${segment(messageRefId)}/recheck`;
 export const sourceAccountTestUrl = (id: string): string => `${sourceAccountUrl(id)}/test`;
 export const sourceAccountPasswordUrl = (id: string): string => `${sourceAccountUrl(id)}/password`;

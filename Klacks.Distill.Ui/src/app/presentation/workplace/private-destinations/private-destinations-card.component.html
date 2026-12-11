@@ -1,0 +1,284 @@
+<section class="card" aria-labelledby="private-destinations-title">
+  <div class="card-head">
+    <h3 class="container-header" id="private-destinations-title">{{ 'settings.private-destinations.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+
+  <div class="card-body">
+    <app-explanation
+      explanationId="private-destinations-intro"
+      [explainTopic]="'private-destinations'"
+      [title]="'settings.private-destinations.intro-title' | translate"
+      [text]="'settings.private-destinations.intro' | translate"
+    />
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (page.loading() && page.destinations() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (page.errorKey(); as key) {
+      <div class="alert alert-danger load-error" id="private-destinations-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button appIconCommand type="button" id="private-destinations-reload" [label]="'settings.private-destinations.reload' | translate" (click)="page.load()">
+          <fa-icon [icon]="icons.refresh" aria-hidden="true" />
+        </button>
+      </div>
+    }
+
+    @if (page.destinations(); as data) {
+      @if (!data.internetMode) {
+        <p class="mode-note" id="private-destinations-local-mode">{{ 'settings.private-destinations.local-mode' | translate }}</p>
+      } @else {
+        @if (data.locked) {
+          <p class="locked-note" id="private-destinations-locked">{{ 'settings.private-destinations.locked' | translate }}</p>
+        } @else {
+          <div class="add-form" id="private-destinations-form" role="group" [attr.aria-label]="'settings.private-destinations.add-title' | translate">
+            <div class="field">
+              <label class="form-label" for="private-destinations-destination">{{ 'settings.private-destinations.destination' | translate }}</label>
+              <input
+                #destinationInput
+                class="form-control"
+                type="text"
+                id="private-destinations-destination"
+                name="private-destinations-destination"
+                autocomplete="off"
+                [maxLength]="destinationMaxLength"
+                [value]="draftDestination()"
+                [disabled]="busy()"
+                [attr.aria-invalid]="destinationErrorKey() !== null"
+                aria-describedby="private-destinations-destination-hint private-destinations-destination-error"
+                (input)="setDestination(destinationInput.value)"
+                (keydown.enter)="check()"
+              />
+              <div class="form-text" id="private-destinations-destination-hint">{{ 'settings.private-destinations.destination-hint' | translate }}</div>
+              <div class="field-error" id="private-destinations-destination-error" role="alert" aria-live="assertive">
+                @if (destinationErrorKey(); as key) {
+                  <p class="error-text">{{ key | translate }}</p>
+                }
+              </div>
+            </div>
+            <div class="field">
+              <label class="form-label" for="private-destinations-port">{{ 'settings.private-destinations.port' | translate }}</label>
+              <input
+                #portInput
+                class="form-control port-input"
+                type="number"
+                id="private-destinations-port"
+                name="private-destinations-port"
+                autocomplete="off"
+                [min]="minPort"
+                [max]="maxPort"
+                [value]="draftPort()"
+                [disabled]="busy()"
+                [attr.aria-invalid]="editingId() === null && portErrorKey() !== null"
+                aria-describedby="private-destinations-port-hint private-destinations-port-error"
+                (input)="draftPort.set(portInput.value)"
+                (keydown.enter)="check()"
+              />
+              <div class="form-text" id="private-destinations-port-hint">{{ 'settings.private-destinations.port-hint' | translate }}</div>
+              <div class="field-error" id="private-destinations-port-error" role="alert" aria-live="assertive">
+                @if (editingId() === null) {
+                  @if (portErrorKey(); as key) {
+                    <p class="error-text">{{ key | translate }}</p>
+                  }
+                }
+              </div>
+            </div>
+            <div class="field">
+              <label class="form-label" for="private-destinations-note">{{ 'settings.private-destinations.note' | translate }}</label>
+              <input
+                #noteInput
+                class="form-control"
+                type="text"
+                id="private-destinations-note"
+                name="private-destinations-note"
+                autocomplete="off"
+                [maxLength]="noteMaxLength"
+                [value]="draftNote()"
+                [disabled]="busy()"
+                [attr.aria-invalid]="editingId() === null && noteErrorKey() !== null"
+                aria-describedby="private-destinations-note-hint private-destinations-note-error"
+                (input)="draftNote.set(noteInput.value)"
+                (keydown.enter)="check()"
+              />
+              <div class="form-text" id="private-destinations-note-hint">{{ 'settings.private-destinations.note-hint' | translate }}</div>
+              <div class="field-error" id="private-destinations-note-error" role="alert" aria-live="assertive">
+                @if (editingId() === null) {
+                  @if (noteErrorKey(); as key) {
+                    <p class="error-text">{{ key | translate }}</p>
+                  }
+                }
+              </div>
+            </div>
+            <div class="form-commands">
+              <button
+                appIconCommand
+                type="button"
+                id="private-destinations-check"
+                [label]="'settings.private-destinations.check' | translate"
+                [disabled]="busy()"
+                [attr.aria-busy]="busy()"
+                (click)="check()"
+              >
+                <fa-icon [icon]="icons.check" aria-hidden="true" />
+              </button>
+            </div>
+            <div class="candidates" id="private-destinations-candidates" role="status" aria-live="polite">
+              @if (candidates(); as found) {
+                @if (found.length === 0) {
+                  <p class="no-candidates" id="private-destinations-no-candidates">{{ 'settings.private-destinations.no-candidates' | translate }}</p>
+                } @else {
+                  <ul class="candidate-list" [attr.aria-label]="'settings.private-destinations.candidates' | translate">
+                    @for (candidate of found; track candidate.network) {
+                      <li class="candidate-row">
+                        <div class="candidate-text">
+                          <strong class="candidate-network">{{ candidate.network }}</strong>
+                          <span class="candidate-state">{{ stateKey(candidate) | translate }}</span>
+                        </div>
+                        @if (canApprove(candidate)) {
+                          <button
+                            appIconCommand
+                            type="button"
+                            class="candidate-approve"
+                            tone="attention"
+                            [label]="'settings.private-destinations.approve' | translate"
+                            [disabled]="busy()"
+                            (click)="approve(candidate)"
+                          >
+                            <fa-icon [icon]="icons.approve" aria-hidden="true" />
+                          </button>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              }
+            </div>
+          </div>
+        }
+
+        @if (data.entries.length === 0) {
+          <p class="empty" id="private-destinations-empty">{{ 'settings.private-destinations.empty' | translate }}</p>
+        } @else {
+          <ul class="entry-list" id="private-destinations-list" aria-labelledby="private-destinations-title">
+            @for (entry of data.entries; track entry.id) {
+              <li class="entry-row">
+                @if (editingId() === entry.id) {
+                  <div class="editor" id="private-destinations-editor" role="group" [attr.aria-label]="'settings.private-destinations.edit' | translate: { destination: labelOf(entry) }">
+                    <strong class="entry-network">{{ entry.network }}</strong>
+                    <div class="field">
+                      <label class="form-label" for="private-destinations-edit-port">{{ 'settings.private-destinations.port' | translate }}</label>
+                      <input
+                        #editPortInput
+                        class="form-control port-input"
+                        type="number"
+                        id="private-destinations-edit-port"
+                        name="private-destinations-edit-port"
+                        autocomplete="off"
+                        [min]="minPort"
+                        [max]="maxPort"
+                        [value]="editPort()"
+                        [disabled]="busy()"
+                        [attr.aria-invalid]="portErrorKey() !== null"
+                        aria-describedby="private-destinations-edit-port-error"
+                        (input)="editPort.set(editPortInput.value)"
+                        (keydown.enter)="save()"
+                        (keydown.escape)="cancel()"
+                      />
+                      <div class="field-error" id="private-destinations-edit-port-error" role="alert" aria-live="assertive">
+                        @if (portErrorKey(); as key) {
+                          <p class="error-text">{{ key | translate }}</p>
+                        }
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label class="form-label" for="private-destinations-edit-note">{{ 'settings.private-destinations.note' | translate }}</label>
+                      <input
+                        #editNoteInput
+                        class="form-control"
+                        type="text"
+                        id="private-destinations-edit-note"
+                        name="private-destinations-edit-note"
+                        autocomplete="off"
+                        [maxLength]="noteMaxLength"
+                        [value]="editNote()"
+                        [disabled]="busy()"
+                        [attr.aria-invalid]="noteErrorKey() !== null"
+                        aria-describedby="private-destinations-edit-note-error"
+                        (input)="editNote.set(editNoteInput.value)"
+                        (keydown.enter)="save()"
+                        (keydown.escape)="cancel()"
+                      />
+                      <div class="field-error" id="private-destinations-edit-note-error" role="alert" aria-live="assertive">
+                        @if (noteErrorKey(); as key) {
+                          <p class="error-text">{{ key | translate }}</p>
+                        }
+                      </div>
+                    </div>
+                    <div class="editor-commands">
+                      <button
+                        appIconCommand
+                        type="button"
+                        id="private-destinations-save"
+                        tone="attention"
+                        [label]="'settings.private-destinations.save' | translate"
+                        [disabled]="busy()"
+                        [attr.aria-busy]="busy()"
+                        (click)="save()"
+                      >
+                        <fa-icon [icon]="icons.save" aria-hidden="true" />
+                      </button>
+                      <button appIconCommand type="button" id="private-destinations-cancel" [label]="'settings.private-destinations.cancel' | translate" [disabled]="busy()" (click)="cancel()">
+                        <fa-icon [icon]="icons.cancel" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="entry-text">
+                    <strong class="entry-destination">{{ labelOf(entry) }}</strong>
+                    @if (entry.note) {
+                      <span class="entry-note">{{ entry.note }}</span>
+                    }
+                  </div>
+                  @if (!data.locked) {
+                    <div class="entry-commands">
+                      <button
+                        appIconCommand
+                        type="button"
+                        class="entry-edit"
+                        [label]="'settings.private-destinations.edit' | translate: { destination: labelOf(entry) }"
+                        [disabled]="busy()"
+                        (click)="startEdit(entry)"
+                      >
+                        <fa-icon [icon]="icons.edit" aria-hidden="true" />
+                      </button>
+                      <button
+                        appIconCommand
+                        type="button"
+                        class="entry-remove"
+                        tone="danger"
+                        [label]="'settings.private-destinations.delete' | translate: { destination: labelOf(entry) }"
+                        [disabled]="busy()"
+                        (click)="remove(entry)"
+                      >
+                        <fa-icon [icon]="icons.remove" aria-hidden="true" />
+                      </button>
+                    </div>
+                  }
+                }
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+
+    <div class="field-error" id="private-destinations-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate: errorParams() }}</p>
+      }
+    </div>
+  </div>
+</section>

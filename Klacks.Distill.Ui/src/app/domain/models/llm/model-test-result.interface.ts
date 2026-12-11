@@ -2,7 +2,7 @@
 
 /**
  * The test call of one model in a log row of the model update. errorKind is a category of the API (Timeout, Unauthorized,
- * RateLimited, BadAnswer, Unreachable, Other, or a value a later version adds) and null when the test passed.
+ * RateLimited, BadAnswer, Unreachable, DestinationNotApproved, Other, or a value a later version adds) and null when the test passed.
  */
 export interface ModelTestResult {
   readonly apiModelId: string;

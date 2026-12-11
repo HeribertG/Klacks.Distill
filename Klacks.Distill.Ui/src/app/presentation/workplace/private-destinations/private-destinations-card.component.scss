@@ -1,0 +1,109 @@
+@use "../../../../assets/standard-styles/standard-card-interior.scss";
+@use "../page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.field {
+  margin-bottom: 8px;
+}
+
+.port-input {
+  max-width: 10em;
+}
+
+.load-state {
+  min-height: 1.5em;
+  color: var(--colorInactive);
+}
+
+.load-error {
+  @include page.inline-error;
+}
+
+.mode-note,
+.locked-note {
+  @include page.settings-card-note;
+}
+
+.empty {
+  @include page.empty-state-single;
+}
+
+.add-form {
+  margin-bottom: 16px;
+}
+
+.candidates {
+  min-height: 1.5em;
+}
+
+.no-candidates {
+  margin: 0;
+  color: var(--colorInactive);
+}
+
+.candidate-list,
+.entry-list {
+  @include page.settings-list;
+}
+
+.candidate-row,
+.entry-row {
+  @include page.settings-list-row;
+
+  flex-wrap: wrap;
+}
+
+.candidate-text,
+.entry-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.candidate-state,
+.entry-note {
+  margin-inline-start: 8px;
+  color: var(--colorInactive);
+}
+
+.form-commands,
+.entry-commands,
+.editor-commands {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor {
+  flex: 1 1 100%;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.field-error {
+  min-height: 1.5em;
+  color: var(--bs-danger);
+
+  .error-text {
+    margin: 0 0 4px;
+  }
+}
+
+.icon-command {
+  @include page.icon-command;
+}
