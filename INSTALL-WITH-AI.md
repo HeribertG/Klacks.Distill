@@ -160,6 +160,11 @@ Only if a release bundle exists (see the table in section 2). The IT administrat
    not start).
 
 The egress rules (no instance reaches another, the host or 169.254/16) are applied by the unit `distill-company-firewall.service`.
+A mail server or a model in the company network is reached only when the person approved its address in their instance
+(settings, section "Konten", card "Freigegebene private Ziele") **and** the egress rules let it through (they do, unless
+`DISTILL_EGRESS_BLOCK_PRIVATE=1` is set in `server.env`). The list follows the lock of the AI provider settings: once the IT
+locked them, a person can read the list but not change it, and there is no `distill-instance` command for the list, so the IT
+has the entries made before it sets the lock. A model on the host itself is not reachable from an instance (egress rules).
 Docker bypasses UFW for published ports; only Caddy publishes 80/443 (TCP). Keep 443/udp closed.
 
 ## 5. Local mode on a Windows PC (from source)
@@ -187,7 +192,13 @@ after 7 days it is a new one, so do not reuse an old link. After six wrong codes
 **The AI provider gives no models or "The field BaseUrl is not an allowed endpoint."** The base URL must be the provider's API
 address, not its website or console. For an OpenAI-compatible provider it ends in the API version path, for example
 `https://api.groq.com/openai/v1/`; Distill asks `<base URL>models`. Only `https` (plain `http` only to this machine, or to a key-less
-local Ollama); no query, no fragment, no user name in the URL. The preset providers already carry the right address.
+local Ollama); no query, no fragment, no user name in the URL. The preset providers already carry the right address. On a
+server installation (internet mode) Distill connects to AI providers and mail servers on the internet; an address on the
+server itself or in a private network is refused until the owner approves it in the settings (section "Konten", card
+"Freigegebene private Ziele": a private address or network, an address of the server itself only with its port, for example
+127.0.0.1 and 11434 for a local Ollama). The model update then says that the address is in a private network and not approved.
+The AI calls follow `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY` of the service's environment (`docs/deployment.md`); with a proxy,
+put every approved private destination into `NO_PROXY`.
 
 **Qwen Cloud refuses the key or should not be used with it.** Distill uses Qwen's pay-as-you-go address
 (`https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/`) and needs a pay-as-you-go key. Token Plan keys are allowed by Qwen

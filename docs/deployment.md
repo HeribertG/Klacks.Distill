@@ -168,6 +168,32 @@ the pre-deploy dump for that (see "Restore").
   `scripts/new-sm-signing-key.ps1`), only the pinned tag can be installed. Never older than the installed release or the pin.
   Outgoing: `api.github.com` (release list, at most daily, no credentials), `github.com` and its release download hosts; no proxy (`Helpers:HttpsProxy` is passed only to the helpers: Distill's download
   refuses private addresses at connect time, which a proxy in the own network would be).
+- Mail servers and AI providers in a private network (since 2026-12-11): in the internet mode Distill connects to a mail server
+  (IMAP) and to the stored endpoint of an AI provider on the internet. An address on the server itself or in a private network
+  is refused **unless the owner approved it** in the settings, section "Konten", card "Freigegebene private Ziele"
+  (`docs/api.md`, "Approved private destinations"). The list is empty after an installation, so a mail server in the office
+  network, Proton Mail Bridge or an Ollama on the server work only after their address is approved there: a private address or
+  network (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7), with a port if wanted; an address of the server itself (127.0.0.1,
+  ::1, an own interface address) only as a single address **with** its port, so that an approved Ollama (127.0.0.1, port 11434)
+  does not open another service on the server's own addresses. This cap covers loopback and the addresses of the machine or
+  container Distill itself runs in. A neighbouring container (the database or the speech service of a Docker or company-server
+  installation) has an address of its own in a private network and is covered by a network entry like any other host there:
+  approve single addresses with a port, not a whole container network. Link-local addresses (169.254/16 with the cloud metadata service,
+  fe80::/10) can never be approved. A change needs a fresh sign-in, is written to the sign-in log and reported to the owner's
+  notification recipient; it applies at once.
+- Outgoing proxy for the AI calls: the AI clients follow `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` of the service's
+  environment (`/etc/distill/distill.env`; read once at start, so restart the service after a change). The proxy itself may have
+  a private address and needs no approval: it is the operator's configuration. What Distill checks with a proxy: it resolves the
+  destination of every AI request itself and refuses a private address that is not approved before anything is sent to the
+  proxy. What it cannot check: the proxy resolves the name again and opens the connection itself, so a name that the proxy
+  resolves differently than the server (split DNS, a name only the proxy knows) goes where the proxy sends it. Whoever needs
+  that last check sets it in the proxy's own rules (no private destinations, or only the approved ones). An approved private
+  destination also follows the proxy configuration: unless `NO_PROXY` names it, the request goes to the proxy, and the proxy
+  connects from its own place (an approved `127.0.0.1` would then be the proxy's own machine, not this server). List every
+  approved private destination that Distill must reach directly in `NO_PROXY`. Mail (IMAP), the
+  Mastodon, Discourse and Misskey clients, the Telegram bot client and the helper download never use a proxy.
+- After removing an approval, an AI connection that is already open can still be reused for up to two minutes; a new connection
+  is refused at once.
 - Channel vault: a pairing code that waits while the service restarts (also by a deploy) stops working; the owner makes a new one
   (the code is stored as a keyed hash whose key lives only in the memory of the running service).
 
