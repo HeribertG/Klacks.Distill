@@ -7,7 +7,8 @@
  * title, always as plain text, and ends with an arrow (mirrored in right-to-left languages) that shows the row jumps to its card;
  * the whole row is the one button. A click on a point opens the notes page in the Open tab, newest first, with only the account
  * filter set to the note's account (the owner removes it as any filter), and asks it to bring that card into focus
- * (NoteFocusRequestService; the page finds the page that holds it); the panel and the banner step aside without marking anything as
+ * (NoteFocusRequestService, asked once the navigation ends; a click while the same filtered list is shown navigates nowhere and the
+ * router answers false, so the request also goes out whenever the notes page is the one shown; the page finds the page that holds it); the panel and the banner step aside without marking anything as
  * seen and without taking the focus back, so it stays on the card. Below
  * the points a line counts the new notes that are not shown. The icons: "Vorlesen" reads the briefing aloud through the local voice
  * (it needs a ready voice, like the speaker of an explanation, and is called in the click handler itself; while it reads it turns into
@@ -62,6 +63,7 @@ import {
 const URGENT_GROUP = 'urgent';
 const OTHER_GROUP = 'other';
 const SPOKEN_SEPARATOR = ' ';
+const NOTES_URL_PREFIX = `/${AppPaths.NOTES}`;
 
 @Component({
   selector: 'app-briefing-panel',
@@ -175,7 +177,7 @@ export class BriefingPanelComponent {
         },
       })
       .then((navigated) => {
-        if (navigated !== false) this.focusRequest.request(point.messageRefId);
+        if (navigated !== false || this.router.url.startsWith(NOTES_URL_PREFIX)) this.focusRequest.request(point.messageRefId);
       });
   }
 

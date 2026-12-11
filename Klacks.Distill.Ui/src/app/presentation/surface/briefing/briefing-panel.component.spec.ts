@@ -242,6 +242,32 @@ describe('briefing banner and panel', () => {
     http.expectNone('/api/briefing/seen');
   });
 
+  it('still asks for the card when the notes page already shows that filtered list and the router skips the navigation', async () => {
+    await open();
+    await openPanel(answerOf());
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(false);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/notes?account=acc-1&sort=Received');
+
+    (panelHost().querySelector('[data-briefing-note-id="m1"]') as HTMLButtonElement).click();
+    await settleAll();
+
+    expect(TestBed.inject(NoteFocusRequestService).pending()).toBe('m1');
+  });
+
+  it('asks for no card when the navigation to the notes page was refused', async () => {
+    await open();
+    await openPanel(answerOf());
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(false);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/settings');
+
+    (panelHost().querySelector('[data-briefing-note-id="m1"]') as HTMLButtonElement).click();
+    await settleAll();
+
+    expect(TestBed.inject(NoteFocusRequestService).pending()).toBeNull();
+  });
+
   it('does not take the focus back to the opener when a point was clicked, so the requested card keeps it', async () => {
     await open();
     const opener = document.createElement('button');
