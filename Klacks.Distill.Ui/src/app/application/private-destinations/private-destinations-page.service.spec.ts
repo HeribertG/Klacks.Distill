@@ -3,9 +3,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 import { PrivateDestinationsErrorKeys } from '../../domain/constants/private-destinations-error-keys.constants';
 import { UNREACHABLE_ERROR_KEY } from '../../domain/helpers/error-key.helper';
+import { PrivateDestinationWriteResult } from '../../domain/models/private-destinations/private-destination-write-result.interface';
 import { PrivateDestinationsPageService } from './private-destinations-page.service';
 
 const URL = '/api/private-destinations';
@@ -155,25 +156,35 @@ describe('PrivateDestinationsPageService', () => {
     expect(reads()).toBe(0);
   });
 
-  it.each([
-    ['LimitReached', PrivateDestinationsErrorKeys.LIMIT],
-    ['NotAvailableInLocalMode', PrivateDestinationsErrorKeys.LOCAL_MODE],
-  ])('names the result %s of a 409 and reloads nothing', async (name, key) => {
+  it('names a full list for a 409 and reloads nothing', async () => {
     const result = firstValueFrom(page.approve(ADD));
 
-    http.expectOne(URL).flush({ result: name }, { status: 409, statusText: 'Conflict' });
+    http.expectOne(URL).flush({ result: 'LimitReached' }, { status: 409, statusText: 'Conflict' });
 
-    expect((await result).errorKey).toBe(key);
+    expect((await result).errorKey).toBe(PrivateDestinationsErrorKeys.LIMIT);
     expect(reads()).toBe(0);
   });
 
-  it('names the lock of the IT for a refused write and reloads nothing', async () => {
-    const result = firstValueFrom(page.remove(ID));
+  it('names the local mode for a 409 and reloads the list, so the card shows its note', async () => {
+    const result = firstValueFrom(page.approve(ADD));
 
-    http.expectOne(`${URL}/${ID}`).flush({ title: 'providerSettingsLocked' }, { status: 403, statusText: 'Forbidden' });
+    http.expectOne(URL).flush({ result: 'NotAvailableInLocalMode' }, { status: 409, statusText: 'Conflict' });
+
+    expect((await result).errorKey).toBe(PrivateDestinationsErrorKeys.LOCAL_MODE);
+    expect(reads()).toBe(1);
+  });
+
+  it.each([
+    ['approve', (): Observable<PrivateDestinationWriteResult> => page.approve(ADD), URL],
+    ['update', (): Observable<PrivateDestinationWriteResult> => page.update(ID, CHANGE), `${URL}/${ID}`],
+    ['remove', (): Observable<PrivateDestinationWriteResult> => page.remove(ID), `${URL}/${ID}`],
+  ])('names the lock of the IT for a refused %s and reloads the list, so the card turns read only', async (_name, send, url) => {
+    const result = firstValueFrom(send());
+
+    http.expectOne((request) => request.url === url && request.method !== 'GET').flush({ title: 'providerSettingsLocked' }, { status: 403, statusText: 'Forbidden' });
 
     expect((await result).errorKey).toBe(PrivateDestinationsErrorKeys.LOCKED);
-    expect(reads()).toBe(0);
+    expect(reads()).toBe(1);
   });
 
   it('names a vanished entry for a 404 and reloads the list', async () => {

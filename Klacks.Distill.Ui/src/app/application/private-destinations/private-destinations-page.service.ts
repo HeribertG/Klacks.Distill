@@ -6,8 +6,9 @@
  * the list. resolve asks what a text (an address, a network or a server name) leads to and hands the candidates to the caller;
  * it changes nothing and reloads nothing. approve, update and remove send one write each and return whether it worked, or the
  * i18n keys of the refusal (per field for a 400, the full list or the local mode for a 409, the lock of the IT for a 403, "no
- * longer exists" for a 404), or that the session ended (no text then). A write that worked reloads the list, and so does a 404,
- * so a stale entry disappears; any other refusal reloads nothing. Provided by the card, so the data ends with it.
+ * longer exists" for a 404), or that the session ended (no text then). A write that worked reloads the list, and so do a 404 (a
+ * stale entry disappears), the lock of the IT and the local mode (the card turns read only or shows its note); any other refusal
+ * reloads nothing. Provided by the card, so the data ends with it.
  * @param destinations - The list with its mode and lock; null before the first answer
  * @param loading - True while the list loads
  * @param errorKey - i18n key of the error text of the last load; null when it worked
@@ -18,7 +19,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
-import { HttpStatus } from '../../domain/constants/http-status.constants';
+import { PrivateDestinationsErrorKeys } from '../../domain/constants/private-destinations-error-keys.constants';
 import { PRIVATE_DESTINATION_WRITE_OK, privateDestinationsFailure } from '../../domain/helpers/private-destinations-failure.helper';
 import { PrivateDestinationAddRequest } from '../../domain/models/private-destinations/private-destination-add-request.interface';
 import { PrivateDestinationResolveResult } from '../../domain/models/private-destinations/private-destination-resolve-result.interface';
@@ -28,6 +29,12 @@ import { PrivateDestinations } from '../../domain/models/private-destinations/pr
 import { DataPrivateDestinationsService } from '../../infrastructure/api/data-private-destinations.service';
 import { statusOf } from '../shared/http-status.helper';
 import { LoadedResource } from '../shared/loaded-resource';
+
+const RELOADING_ERROR_KEYS: ReadonlySet<string> = new Set([
+  PrivateDestinationsErrorKeys.NOT_FOUND,
+  PrivateDestinationsErrorKeys.LOCKED,
+  PrivateDestinationsErrorKeys.LOCAL_MODE,
+]);
 
 @Injectable()
 export class PrivateDestinationsPageService {
@@ -68,8 +75,9 @@ export class PrivateDestinationsPageService {
       tap(() => this.load()),
       map(() => PRIVATE_DESTINATION_WRITE_OK),
       catchError((error: unknown) => {
-        if (statusOf(error) === HttpStatus.NOT_FOUND) this.load();
-        return of(this.refused(error));
+        const result = this.refused(error);
+        if (result.errorKey !== null && RELOADING_ERROR_KEYS.has(result.errorKey)) this.load();
+        return of(result);
       }),
     );
   }

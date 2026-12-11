@@ -21,6 +21,7 @@ public class DistillKnowledgeCatalogueTests
     private const string ResourceSuffix = ".md";
     private const int MaxNuggetChars = 4000;
     private const string German = "de";
+    private const string DestinationPlaceholder = "{{destination}}";
     private const string HaltReleaseKey = "connection-test.halt-release";
     private const string SetupHelpQuestionKey = "setup-playbook.fallback.ask";
     private const string DoneTooltipKey = "notes.state.action-title.done";
@@ -1191,11 +1192,15 @@ public class DistillKnowledgeCatalogueTests
                  {
                      "settings.section.accounts", "settings.private-destinations.title", "settings.private-destinations.destination",
                      "settings.private-destinations.port", "settings.private-destinations.note", "settings.private-destinations.check",
-                     "settings.private-destinations.approve", "profile.sign-ins.kind.private-destinations-changed",
+                     "profile.sign-ins.kind.private-destinations-changed",
                  })
         {
             text.ShouldContain($"\"{german.RootElement.GetProperty(key).GetString()}\"", Case.Sensitive, key);
         }
+
+        var approve = german.RootElement.GetProperty("settings.private-destinations.approve-named").GetString()!
+            .Replace(DestinationPlaceholder, "<address>", StringComparison.Ordinal);
+        text.ShouldContain($"\"{approve}\"", Case.Sensitive);
 
         german.RootElement.GetProperty("settings.private-destinations.title").GetString().ShouldBe("Freigegebene private Ziele");
 

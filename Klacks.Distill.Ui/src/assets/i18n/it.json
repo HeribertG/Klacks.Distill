@@ -2127,7 +2127,7 @@
   "settings.collapse-all": "Chiudi tutte le sezioni",
   "settings.expand-all": "Apri tutte le sezioni",
   "settings.private-destinations.add-title": "Approva una destinazione",
-  "settings.private-destinations.approve": "Approva",
+  "settings.private-destinations.approve-named": "Approva {{destination}}",
   "settings.private-destinations.approved": "Destinazione approvata.",
   "settings.private-destinations.cancel": "Annulla",
   "settings.private-destinations.candidates": "Indirizzi trovati",

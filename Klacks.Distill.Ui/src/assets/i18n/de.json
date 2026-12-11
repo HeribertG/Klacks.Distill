@@ -2127,7 +2127,7 @@
   "settings.collapse-all": "Alle Bereiche schliessen",
   "settings.expand-all": "Alle Bereiche öffnen",
   "settings.private-destinations.add-title": "Ziel freigeben",
-  "settings.private-destinations.approve": "Freigeben",
+  "settings.private-destinations.approve-named": "{{destination}} freigeben",
   "settings.private-destinations.approved": "Ziel freigegeben.",
   "settings.private-destinations.cancel": "Abbrechen",
   "settings.private-destinations.candidates": "Gefundene Adressen",

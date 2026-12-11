@@ -2,13 +2,14 @@
 
 /**
  * The fixed words and limits of the approved private destinations: how long the text to check and a note may be, the range of a
- * port (they equal the limits of the API), the states of a checked address and the refusal names as the API writes them.
+ * port (they equal the limits of the API) and how many digits the field "Port" takes, the states of a checked address and the refusal names as the API writes them.
  */
 export const PrivateDestinationLimits = {
   DESTINATION_MAX_LENGTH: 255,
   NOTE_MAX_LENGTH: 100,
   MIN_PORT: 1,
   MAX_PORT: 65535,
+  PORT_MAX_LENGTH: 5,
 } as const;
 
 export const PrivateDestinationState = {

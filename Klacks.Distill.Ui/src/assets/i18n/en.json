@@ -2127,7 +2127,7 @@
   "settings.collapse-all": "Close all sections",
   "settings.expand-all": "Open all sections",
   "settings.private-destinations.add-title": "Approve a destination",
-  "settings.private-destinations.approve": "Approve",
+  "settings.private-destinations.approve-named": "Approve {{destination}}",
   "settings.private-destinations.approved": "Destination approved.",
   "settings.private-destinations.cancel": "Cancel",
   "settings.private-destinations.candidates": "Addresses found",

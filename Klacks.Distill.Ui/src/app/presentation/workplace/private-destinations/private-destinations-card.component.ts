@@ -5,9 +5,10 @@
  * that Distill on a server may connect to (mail servers and AI providers). On the owner's own computer it shows only a note,
  * because nothing needs approval there. While the IT of the company locked the list, it shows the entries read only and a note.
  * Otherwise the owner approves in two steps, so he always sees what gets stored: he types an address, a network or a server name
- * (with an optional port and note) and takes the command "Prüfen"; the card then lists what the text leads to, each address with
+ * (with an optional port and note) and takes the command "Prüfen" (or Enter in that field); the card then lists what the text leads to, each address with
  * its state, and offers the command "Freigeben" at every address that can be approved (an address of the server itself only once
- * a port is entered). Approving stores the address with the port and the note of the fields, shows a toast and empties the
+ * a port is entered). A port text that is not empty and no whole number from 1 to 65535 is refused at the field and sends
+ * nothing, it never means every port. Approving stores the address with the port and the note of the fields, shows a toast and empties the
  * fields. Each entry of the list reads as its address with the port and the note, with icon commands to change port and note in
  * place (Enter saves, Escape cancels) and to remove the entry (no confirmation: it is quickly approved again). Every write goes
  * out at once, one at a time. A refusal shows its text at the field the API names or for the whole card. The card provides the
@@ -35,7 +36,7 @@ import { COMMON_SAVED_KEY } from '../../../domain/constants/common-keys.constant
 import { PrivateDestinationsErrorKeys } from '../../../domain/constants/private-destinations-error-keys.constants';
 import { PrivateDestinationLimits, PrivateDestinationState } from '../../../domain/constants/private-destinations.constants';
 import { GENERIC_ERROR_KEY } from '../../../domain/helpers/error-key.helper';
-import { isPortText, noteOfText, portOfText, privateDestinationLabel } from '../../../domain/helpers/private-destination-text.helper';
+import { INVALID_PORT, noteOfText, portOfText, privateDestinationLabel } from '../../../domain/helpers/private-destination-text.helper';
 import { PrivateDestination } from '../../../domain/models/private-destinations/private-destination.interface';
 import { PrivateDestinationCandidate } from '../../../domain/models/private-destinations/private-destination-candidate.interface';
 import { PrivateDestinationWriteResult } from '../../../domain/models/private-destinations/private-destination-write-result.interface';
@@ -73,8 +74,7 @@ export class PrivateDestinationsCardComponent implements OnInit {
   protected readonly icons = PRIVATE_DESTINATIONS_ICONS;
   protected readonly destinationMaxLength = PrivateDestinationLimits.DESTINATION_MAX_LENGTH;
   protected readonly noteMaxLength = PrivateDestinationLimits.NOTE_MAX_LENGTH;
-  protected readonly minPort = PrivateDestinationLimits.MIN_PORT;
-  protected readonly maxPort = PrivateDestinationLimits.MAX_PORT;
+  protected readonly portMaxLength = PrivateDestinationLimits.PORT_MAX_LENGTH;
 
   protected readonly draftDestination = signal('');
   protected readonly draftPort = signal('');
@@ -89,7 +89,7 @@ export class PrivateDestinationsCardComponent implements OnInit {
   protected readonly noteErrorKey = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
 
-  protected readonly hasPort = computed(() => this.draftPort().trim() !== '' && isPortText(this.draftPort()));
+  protected readonly hasPort = computed(() => this.draftPort().trim() !== '');
   protected readonly errorParams = computed(() => ({ max: this.page.destinations()?.maxEntries ?? 0 }));
 
   private readonly editPortInput = viewChild<ElementRef<HTMLInputElement>>('editPortInput');
@@ -118,7 +118,6 @@ export class PrivateDestinationsCardComponent implements OnInit {
 
   protected check(): void {
     if (this.busy()) return;
-    this.closeEditor();
     this.clearErrors();
     this.candidates.set(null);
     const destination = this.draftDestination().trim();
@@ -126,6 +125,7 @@ export class PrivateDestinationsCardComponent implements OnInit {
       this.destinationErrorKey.set(PrivateDestinationsErrorKeys.DESTINATION_MISSING);
       return;
     }
+    this.closeEditor();
     this.busy.set(true);
     this.page
       .resolve(destination)
@@ -144,11 +144,12 @@ export class PrivateDestinationsCardComponent implements OnInit {
     if (this.busy() || !this.canApprove(candidate)) return;
     this.closeEditor();
     this.clearErrors();
-    if (!isPortText(this.draftPort())) {
+    const port = portOfText(this.draftPort());
+    if (port === INVALID_PORT) {
       this.portErrorKey.set(PrivateDestinationsErrorKeys.PORT);
       return;
     }
-    const request = { network: candidate.network, port: portOfText(this.draftPort()), note: noteOfText(this.draftNote()) };
+    const request = { network: candidate.network, port, note: noteOfText(this.draftNote()) };
     this.send(this.page.approve(request), APPROVED_KEY, false, () => this.resetForm());
   }
 
@@ -171,11 +172,12 @@ export class PrivateDestinationsCardComponent implements OnInit {
     const id = this.editingId();
     if (this.busy() || id === null) return;
     this.clearErrors();
-    if (!isPortText(this.editPort())) {
+    const port = portOfText(this.editPort());
+    if (port === INVALID_PORT) {
       this.portErrorKey.set(PrivateDestinationsErrorKeys.PORT);
       return;
     }
-    const request = { port: portOfText(this.editPort()), note: noteOfText(this.editNote()) };
+    const request = { port, note: noteOfText(this.editNote()) };
     this.send(this.page.update(id, request), COMMON_SAVED_KEY, true, () => this.closeEditor());
   }
 

@@ -36,6 +36,9 @@ const CREATED = { status: 201, statusText: 'Created' };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const BAD_REQUEST = { status: 400, statusText: 'Bad Request' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
+const FORBIDDEN = { status: 403, statusText: 'Forbidden' };
+const LOCK = { title: 'providerSettingsLocked' };
+const BAD_PORTS = ['993-', '99e', '0', '65536'];
 
 describe('PrivateDestinationsCardComponent', () => {
   let fixture: ComponentFixture<PrivateDestinationsCardComponent>;
@@ -88,6 +91,10 @@ describe('PrivateDestinationsCardComponent', () => {
     http.expectOne((request) => request.method === 'GET' && request.url === URL).flush(list);
     await settle(fixture);
   };
+  const press = async (id: string, key: string): Promise<void> => {
+    field(id).dispatchEvent(new KeyboardEvent('keydown', { key }));
+    await settle(fixture);
+  };
   const check = async (text: string, candidates: readonly PrivateDestinationCandidate[] = CANDIDATES): Promise<void> => {
     await type('private-destinations-destination', text);
     await click(field('private-destinations-check'));
@@ -119,9 +126,10 @@ describe('PrivateDestinationsCardComponent', () => {
       expect(labels).toEqual(['Address, network or server name', 'Port', 'Note']);
       expect(field<HTMLInputElement>('private-destinations-destination').maxLength).toBe(255);
       expect(field<HTMLInputElement>('private-destinations-note').maxLength).toBe(100);
-      expect(field<HTMLInputElement>('private-destinations-port').type).toBe('number');
-      expect(field<HTMLInputElement>('private-destinations-port').min).toBe('1');
-      expect(field<HTMLInputElement>('private-destinations-port').max).toBe('65535');
+      expect(field<HTMLInputElement>('private-destinations-port').type).toBe('text');
+      expect(field('private-destinations-port').getAttribute('inputmode')).toBe('numeric');
+      expect(field<HTMLInputElement>('private-destinations-port').maxLength).toBe(5);
+      expect(field('private-destinations-port').getAttribute('aria-invalid')).toBeNull();
       expect(host.querySelector('form')).toBeNull();
       expect(host.querySelector('select')).toBeNull();
       expect(host.querySelector('button[type="submit"]')).toBeNull();
@@ -218,8 +226,8 @@ describe('PrivateDestinationsCardComponent', () => {
         ['203.0.113.5', 'This address is on the internet. It needs no approval.', false],
         ['169.254.169.254', 'This address cannot be approved.', false],
       ]);
-      expect(approveOf(found()[0])?.getAttribute('aria-label')).toBe('Approve');
-      expect(approveOf(found()[0])?.getAttribute('title')).toBe('Approve');
+      expect(approveOf(found()[0])?.getAttribute('aria-label')).toBe('Approve 192.168.1.20');
+      expect(approveOf(found()[0])?.getAttribute('title')).toBe('Approve 192.168.1.20');
       expect(toastTexts()).toEqual([]);
     });
 
@@ -234,8 +242,46 @@ describe('PrivateDestinationsCardComponent', () => {
       expect(approveOf(found()[0])).not.toBeNull();
 
       await type('private-destinations-port', '70000');
+      await click(approveOf(found()[0]) as HTMLElement);
 
-      expect(approveOf(found()[0])).toBeNull();
+      http.expectNone((request) => request.method === 'POST');
+      expect(textOf(field('private-destinations-port-error'))).toBe('The port must be a number from 1 to 65535.');
+    });
+
+    it('names every approve command after its address', async () => {
+      await create();
+      await check('office.example', [
+        { network: '192.168.1.20', state: 'Approvable' },
+        { network: '192.168.1.21', state: 'Approvable' },
+      ]);
+
+      expect(found().map((row) => approveOf(row)?.getAttribute('aria-label'))).toEqual(['Approve 192.168.1.20', 'Approve 192.168.1.21']);
+    });
+
+    it('checks with Enter only in the field of the text, not in the port or the note, and keeps the result', async () => {
+      await create();
+      await check('192.168.1.20');
+
+      await type('private-destinations-port', '993');
+      await press('private-destinations-port', 'Enter');
+      await type('private-destinations-note', 'Office mail server');
+      await press('private-destinations-note', 'Enter');
+
+      http.expectNone((request) => request.method === 'POST');
+      expect(found().length).toBe(4);
+    });
+
+    it('keeps an open editor with its typed values when the text to check is empty', async () => {
+      await create();
+      await click(rows()[0].querySelector('.entry-edit') as HTMLElement);
+      await type('private-destinations-edit-port', '143');
+
+      await click(field('private-destinations-check'));
+
+      http.expectNone((request) => request.method === 'POST');
+      expect(textOf(field('private-destinations-destination-error'))).toBe('Enter an address, a network or a server name.');
+      expect(field('private-destinations-editor')).not.toBeNull();
+      expect(field<HTMLInputElement>('private-destinations-edit-port').value).toBe('143');
     });
 
     it('says that a name leads to no address', async () => {
@@ -341,6 +387,28 @@ describe('PrivateDestinationsCardComponent', () => {
       await reload();
     });
 
+    it.each(BAD_PORTS)('refuses the port text "%s" without a request, never as every port', async (port) => {
+      await create();
+      await check('192.168.1.20');
+      await type('private-destinations-port', port);
+      await click(approveOf(found()[0]) as HTMLElement);
+
+      http.expectNone((request) => request.method === 'POST');
+      expect(textOf(field('private-destinations-port-error'))).toBe('The port must be a number from 1 to 65535.');
+    });
+
+    it('takes a port with blanks around it', async () => {
+      await create();
+      await check('192.168.1.20');
+      await type('private-destinations-port', ' 993 ');
+      await click(approveOf(found()[0]) as HTMLElement);
+
+      const post = write('POST');
+      expect(post.request.body).toEqual({ network: '192.168.1.20', port: 993, note: null });
+      await answer(post, LIST.entries[0], CREATED);
+      await reload();
+    });
+
     it('refuses a port outside 1 to 65535 without a request', async () => {
       await create();
       await check('192.168.1.20');
@@ -362,6 +430,8 @@ describe('PrivateDestinationsCardComponent', () => {
       expect(textOf(field('private-destinations-port-error'))).toBe('An address of the server itself can only be approved together with a port.');
       expect(textOf(field('private-destinations-note-error'))).toContain('At most 100 characters');
       expect(textOf(field('private-destinations-error'))).toBe('This address is already in the list with this port.');
+      expect(field('private-destinations-candidates').compareDocumentPosition(field('private-destinations-error')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(field('private-destinations-error').compareDocumentPosition(field('private-destinations-list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(found().length).toBe(4);
       expect(field<HTMLInputElement>('private-destinations-destination').value).toBe('192.168.1.20');
       expect(toastTexts()).toEqual([]);
@@ -390,22 +460,30 @@ describe('PrivateDestinationsCardComponent', () => {
       expect(textOf(field('private-destinations-error'))).toBe('The list is full (at most 20 entries). Remove an entry first.');
     });
 
-    it('says that nothing needs approval on the own computer for a 409', async () => {
+    it('says that nothing needs approval on the own computer for a 409 and reloads the list', async () => {
       await create();
       await check('192.168.1.20');
       await click(approveOf(found()[0]) as HTMLElement);
       await answer(write('POST'), { result: 'NotAvailableInLocalMode' }, CONFLICT);
 
       expect(textOf(field('private-destinations-error'))).toBe('On your own computer nothing needs approval.');
+
+      await reload({ ...LIST, internetMode: false });
+
+      expect(field('private-destinations-local-mode')).not.toBeNull();
+      expect(field('private-destinations-form')).toBeNull();
     });
 
-    it('names the lock of the IT for a 403 with the title providerSettingsLocked', async () => {
+    it('names the lock of the IT for a 403 with the title providerSettingsLocked and reloads the list read only', async () => {
       await create();
       await check('192.168.1.20');
       await click(approveOf(found()[0]) as HTMLElement);
-      await answer(write('POST'), { title: 'providerSettingsLocked' }, { status: 403, statusText: 'Forbidden' });
+      await answer(write('POST'), LOCK, FORBIDDEN);
+      await reload({ ...LIST, locked: true });
 
       expect(textOf(field('private-destinations-error'))).toBe("Your company's IT has set the approved private destinations. You cannot change them.");
+      expect(field('private-destinations-locked')).not.toBeNull();
+      expect(field('private-destinations-form')).toBeNull();
       expect(toastTexts()).toEqual([]);
     });
   });
@@ -483,6 +561,44 @@ describe('PrivateDestinationsCardComponent', () => {
       expect(textOf(field('private-destinations-edit-port-error'))).toBe('The port must be a number from 1 to 65535.');
       expect(textOf(field('private-destinations-port-error'))).toBe('');
       expect(field('private-destinations-editor')).not.toBeNull();
+    });
+
+    it.each(BAD_PORTS)('refuses the port text "%s" in the editor without a request, never as every port', async (port) => {
+      await create();
+
+      await click(rows()[0].querySelector('.entry-edit') as HTMLElement);
+      await type('private-destinations-edit-port', port);
+      await click(field('private-destinations-save'));
+
+      http.expectNone((request) => request.method === 'PUT');
+      expect(textOf(field('private-destinations-edit-port-error'))).toBe('The port must be a number from 1 to 65535.');
+      expect(field('private-destinations-edit-port').getAttribute('aria-invalid')).toBe('true');
+    });
+
+    it('takes a port with blanks around it in the editor', async () => {
+      await create();
+
+      await click(rows()[0].querySelector('.entry-edit') as HTMLElement);
+      await type('private-destinations-edit-port', ' 993 ');
+      await click(field('private-destinations-save'));
+
+      const put = write('PUT');
+      expect(put.request.body).toEqual({ port: 993, note: 'Office mail server' });
+      await answer(put, LIST.entries[0], OK);
+      await reload();
+    });
+
+    it('drops the editor when a save meets the lock of the IT and the list comes back read only', async () => {
+      await create();
+
+      await click(rows()[0].querySelector('.entry-edit') as HTMLElement);
+      await click(field('private-destinations-save'));
+      await answer(write('PUT'), LOCK, FORBIDDEN);
+      await reload({ ...LIST, locked: true });
+
+      expect(field('private-destinations-editor')).toBeNull();
+      expect(field('private-destinations-edit-port')).toBeNull();
+      expect(textOf(field('private-destinations-error'))).toBe("Your company's IT has set the approved private destinations. You cannot change them.");
     });
 
     it('shows what the API refuses at the fields of the editor and keeps it open', async () => {

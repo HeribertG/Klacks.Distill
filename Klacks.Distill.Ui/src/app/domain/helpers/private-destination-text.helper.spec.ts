@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { isPortText, noteOfText, portOfText, privateDestinationLabel } from './private-destination-text.helper';
+import { INVALID_PORT, isPortText, noteOfText, portOfText, privateDestinationLabel } from './private-destination-text.helper';
 
 describe('privateDestinationLabel', () => {
   it.each([
@@ -21,7 +21,7 @@ describe('isPortText', () => {
     expect(isPortText(text)).toBe(true);
   });
 
-  it.each(['0', '65536', '70000', '-1', '9.5', '1e3', 'abc', '99 3', '123456'])('refuses "%s"', (text) => {
+  it.each(['0', '65536', '70000', '-1', '9.5', '1e3', 'abc', '99 3', '123456', '993-', '99e'])('refuses "%s"', (text) => {
     expect(isPortText(text)).toBe(false);
   });
 });
@@ -37,9 +37,8 @@ describe('portOfText', () => {
     expect(portOfText(' 11434 ')).toBe(11434);
   });
 
-  it('gives no port for a text that is no port', () => {
-    expect(portOfText('70000')).toBeNull();
-    expect(portOfText('abc')).toBeNull();
+  it.each(['70000', '65536', '0', 'abc', '993-', '99e', '-1', '9.5'])('marks "%s" as invalid, never as no port', (text) => {
+    expect(portOfText(text)).toBe(INVALID_PORT);
   });
 });
 

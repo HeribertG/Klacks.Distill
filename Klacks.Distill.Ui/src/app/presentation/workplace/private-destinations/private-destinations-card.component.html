@@ -47,7 +47,7 @@
                 [maxLength]="destinationMaxLength"
                 [value]="draftDestination()"
                 [disabled]="busy()"
-                [attr.aria-invalid]="destinationErrorKey() !== null"
+                [attr.aria-invalid]="destinationErrorKey() !== null ? 'true' : null"
                 aria-describedby="private-destinations-destination-hint private-destinations-destination-error"
                 (input)="setDestination(destinationInput.value)"
                 (keydown.enter)="check()"
@@ -64,18 +64,17 @@
               <input
                 #portInput
                 class="form-control port-input"
-                type="number"
+                type="text"
+                inputmode="numeric"
                 id="private-destinations-port"
                 name="private-destinations-port"
                 autocomplete="off"
-                [min]="minPort"
-                [max]="maxPort"
+                [maxLength]="portMaxLength"
                 [value]="draftPort()"
                 [disabled]="busy()"
-                [attr.aria-invalid]="editingId() === null && portErrorKey() !== null"
+                [attr.aria-invalid]="editingId() === null && portErrorKey() !== null ? 'true' : null"
                 aria-describedby="private-destinations-port-hint private-destinations-port-error"
                 (input)="draftPort.set(portInput.value)"
-                (keydown.enter)="check()"
               />
               <div class="form-text" id="private-destinations-port-hint">{{ 'settings.private-destinations.port-hint' | translate }}</div>
               <div class="field-error" id="private-destinations-port-error" role="alert" aria-live="assertive">
@@ -98,10 +97,9 @@
                 [maxLength]="noteMaxLength"
                 [value]="draftNote()"
                 [disabled]="busy()"
-                [attr.aria-invalid]="editingId() === null && noteErrorKey() !== null"
+                [attr.aria-invalid]="editingId() === null && noteErrorKey() !== null ? 'true' : null"
                 aria-describedby="private-destinations-note-hint private-destinations-note-error"
                 (input)="draftNote.set(noteInput.value)"
-                (keydown.enter)="check()"
               />
               <div class="form-text" id="private-destinations-note-hint">{{ 'settings.private-destinations.note-hint' | translate }}</div>
               <div class="field-error" id="private-destinations-note-error" role="alert" aria-live="assertive">
@@ -143,7 +141,7 @@
                             type="button"
                             class="candidate-approve"
                             tone="attention"
-                            [label]="'settings.private-destinations.approve' | translate"
+                            [label]="'settings.private-destinations.approve-named' | translate: { destination: candidate.network }"
                             [disabled]="busy()"
                             (click)="approve(candidate)"
                           >
@@ -159,13 +157,19 @@
           </div>
         }
 
+        <div class="field-error" id="private-destinations-error" role="alert" aria-live="assertive">
+          @if (errorKey(); as key) {
+            <p class="error-text">{{ key | translate: errorParams() }}</p>
+          }
+        </div>
+
         @if (data.entries.length === 0) {
           <p class="empty" id="private-destinations-empty">{{ 'settings.private-destinations.empty' | translate }}</p>
         } @else {
           <ul class="entry-list" id="private-destinations-list" aria-labelledby="private-destinations-title">
             @for (entry of data.entries; track entry.id) {
               <li class="entry-row">
-                @if (editingId() === entry.id) {
+                @if (editingId() === entry.id && !data.locked) {
                   <div class="editor" id="private-destinations-editor" role="group" [attr.aria-label]="'settings.private-destinations.edit' | translate: { destination: labelOf(entry) }">
                     <strong class="entry-network">{{ entry.network }}</strong>
                     <div class="field">
@@ -173,15 +177,15 @@
                       <input
                         #editPortInput
                         class="form-control port-input"
-                        type="number"
+                        type="text"
+                        inputmode="numeric"
                         id="private-destinations-edit-port"
                         name="private-destinations-edit-port"
                         autocomplete="off"
-                        [min]="minPort"
-                        [max]="maxPort"
+                        [maxLength]="portMaxLength"
                         [value]="editPort()"
                         [disabled]="busy()"
-                        [attr.aria-invalid]="portErrorKey() !== null"
+                        [attr.aria-invalid]="portErrorKey() !== null ? 'true' : null"
                         aria-describedby="private-destinations-edit-port-error"
                         (input)="editPort.set(editPortInput.value)"
                         (keydown.enter)="save()"
@@ -205,7 +209,7 @@
                         [maxLength]="noteMaxLength"
                         [value]="editNote()"
                         [disabled]="busy()"
-                        [attr.aria-invalid]="noteErrorKey() !== null"
+                        [attr.aria-invalid]="noteErrorKey() !== null ? 'true' : null"
                         aria-describedby="private-destinations-edit-note-error"
                         (input)="editNote.set(editNoteInput.value)"
                         (keydown.enter)="save()"
@@ -274,11 +278,5 @@
         }
       }
     }
-
-    <div class="field-error" id="private-destinations-error" role="alert" aria-live="assertive">
-      @if (errorKey(); as key) {
-        <p class="error-text">{{ key | translate: errorParams() }}</p>
-      }
-    </div>
   </div>
 </section>
