@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Klacks.Distill.Api.Application.Assistant;
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Tests.Architecture;
 using Shouldly;
