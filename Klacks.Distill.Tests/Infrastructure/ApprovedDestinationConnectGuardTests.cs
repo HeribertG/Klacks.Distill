@@ -223,7 +223,7 @@ public class ApprovedDestinationConnectGuardTests
     [TestCase("fd00::1")]
     public async Task A_destination_behind_a_proxy_that_is_a_private_address_is_refused(string address) =>
         await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
-            async () => await Guard().EnsureAllowedAsync(address, 80, CancellationToken.None));
+            async () => await Guard().EnsureAllowedAsync(address, 80, true, CancellationToken.None));
 
     [Test]
     public async Task A_destination_behind_a_proxy_is_refused_when_its_name_leads_to_a_private_address_here()
@@ -231,7 +231,7 @@ public class ApprovedDestinationConnectGuardTests
         _resolver.Names[MailName] = [PublicAddress, MailAddress];
 
         await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
-            async () => await Guard().EnsureAllowedAsync(MailName, 443, CancellationToken.None));
+            async () => await Guard().EnsureAllowedAsync(MailName, 443, true, CancellationToken.None));
     }
 
     [Test]
@@ -242,14 +242,39 @@ public class ApprovedDestinationConnectGuardTests
         Approve("192.168.1.20/32", 443);
         var guard = Guard();
 
-        await guard.EnsureAllowedAsync("api.example.org", 443, CancellationToken.None);
-        await guard.EnsureAllowedAsync(MailName, 443, CancellationToken.None);
-        await guard.EnsureAllowedAsync("192.168.1.20", 443, CancellationToken.None);
-        await guard.EnsureAllowedAsync("only-the-proxy-knows.example", 443, CancellationToken.None);
+        await guard.EnsureAllowedAsync("api.example.org", 443, true, CancellationToken.None);
+        await guard.EnsureAllowedAsync(MailName, 443, true, CancellationToken.None);
+        await guard.EnsureAllowedAsync("192.168.1.20", 443, true, CancellationToken.None);
+        await guard.EnsureAllowedAsync("only-the-proxy-knows.example", 443, true, CancellationToken.None);
 
         _opened.ShouldBeEmpty();
         await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
-            async () => await guard.EnsureAllowedAsync("192.168.1.20", 8443, CancellationToken.None));
+            async () => await guard.EnsureAllowedAsync("192.168.1.20", 8443, true, CancellationToken.None));
+    }
+
+    [Test]
+    public async Task A_destination_behind_a_proxy_that_only_the_proxy_can_resolve_is_refused_when_the_caller_did_not_get_it_from_the_owner()
+    {
+        _resolver.Names["api.example.org"] = [PublicAddress];
+        var guard = new PrivateNetworkBlockingConnectCallback(_resolver, _proxies);
+
+        await guard.EnsureAllowedAsync("api.example.org", 443, false, CancellationToken.None);
+
+        await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
+            async () => await guard.EnsureAllowedAsync("only-the-proxy-knows.example", 443, false, CancellationToken.None));
+    }
+
+    [Test]
+    public async Task A_guard_with_the_proxy_endpoints_and_without_approvals_refuses_an_approved_private_address()
+    {
+        _resolver.Names[MailName] = [MailAddress];
+        Approve("192.168.1.0/24");
+        var guard = new PrivateNetworkBlockingConnectCallback(_resolver, _proxies);
+
+        await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
+            async () => await guard.EnsureAllowedAsync(MailName, 443, true, CancellationToken.None));
+        await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
+            async () => await guard.ConnectSocketAsync(MailName, 443, CancellationToken.None));
     }
 
     private PrivateNetworkBlockingConnectCallback Guard() => new(_resolver, _approvals, _proxies, Open);

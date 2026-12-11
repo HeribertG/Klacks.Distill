@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net.Sockets;
 using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Domain.Models;
@@ -20,13 +21,19 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// <see cref="PrivateNetworkAccessBlockedException"/> before any socket is opened (so neither a port of the own network can be probed
 /// nor the mailbox password sent there) unless the owner approved that address for the port
 /// (<see cref="IPrivateDestinationApprovals"/>), and the mail library gets the connected socket to the checked address, so the name
-/// is never resolved a second time and the library keeps its own read and write time limits on that socket. The local mode
+/// is never resolved a second time and the library keeps its own read and write time limits on that socket; opening the socket
+/// is bounded by the same time limit. The local mode
 /// connects as before, so a mail server on the own computer or in the own network works there.
 /// </summary>
 public sealed class ImapFolderConnector
 {
+    private const string ConnectTimedOut = "The mail server did not accept the connection within the time limit.";
+
     private readonly IOptions<DeploymentOptions> _deployment;
     private readonly PrivateNetworkBlockingConnectCallback _guard;
+
+    /// <summary>The time limit for opening the guarded socket; null uses the mail library's own time limit (shortened in tests).</summary>
+    internal int? ConnectTimeoutMilliseconds { get; set; }
 
     /// <param name="deployment">The deployment mode</param>
     /// <param name="resolver">Resolves the server name for the connect guard</param>
@@ -75,7 +82,7 @@ public sealed class ImapFolderConnector
     private async Task ConnectGuardedAsync(
         ImapClient client, SourceAccount account, SecureSocketOptions socketOptions, CancellationToken cancellationToken)
     {
-        var socket = await _guard.ConnectSocketAsync(account.Host, account.Port, cancellationToken);
+        var socket = await ConnectWithinTimeLimitAsync(ConnectTimeoutMilliseconds ?? client.Timeout, account, cancellationToken);
         try
         {
             await client.ConnectAsync(socket, account.Host, account.Port, socketOptions, cancellationToken);
@@ -84,6 +91,20 @@ public sealed class ImapFolderConnector
         {
             socket.Dispose();
             throw;
+        }
+    }
+
+    private async Task<Socket> ConnectWithinTimeLimitAsync(int timeoutMilliseconds, SourceAccount account, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeoutMilliseconds);
+        try
+        {
+            return await _guard.ConnectSocketAsync(account.Host, account.Port, limit.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(ConnectTimedOut);
         }
     }
 }

@@ -16,8 +16,13 @@ namespace Klacks.Distill.Api.Infrastructure.Security;
 /// <param name="guard">The connect guard with the owner's approvals; null switches the handler off (local mode)</param>
 /// <param name="proxies">Where the proxy endpoints are noted</param>
 /// <param name="proxy">The server's own proxy configuration; null for no proxy</param>
+/// <param name="unknownNamePasses">
+/// Whether a destination name this server cannot resolve is left to the proxy (true for an address the owner stored) or refused
+/// (false for a destination that came from elsewhere, such as a search result)
+/// </param>
 public sealed class PrivateDestinationGuardHandler(
-    PrivateNetworkBlockingConnectCallback? guard, OperatorProxyEndpoints proxies, IWebProxy? proxy) : DelegatingHandler
+    PrivateNetworkBlockingConnectCallback? guard, OperatorProxyEndpoints proxies, IWebProxy? proxy, bool unknownNamePasses = true)
+    : DelegatingHandler
 {
     private const string SynchronousSendRefused = "Synchronous sending is not supported: it would skip the destination check.";
 
@@ -54,12 +59,12 @@ public sealed class PrivateDestinationGuardHandler(
         return proxyUri is null || proxyUri == destination ? null : proxyUri;
     }
 
-    private static async Task EnsureAllowedAsync(
+    private async Task EnsureAllowedAsync(
         PrivateNetworkBlockingConnectCallback guard, Uri destination, CancellationToken cancellationToken)
     {
         try
         {
-            await guard.EnsureAllowedAsync(destination.IdnHost, destination.Port, cancellationToken);
+            await guard.EnsureAllowedAsync(destination.IdnHost, destination.Port, unknownNamePasses, cancellationToken);
         }
         catch (PrivateNetworkAccessBlockedException exception)
         {

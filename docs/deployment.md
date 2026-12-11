@@ -176,9 +176,11 @@ the pre-deploy dump for that (see "Restore").
   network (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7), with a port if wanted; an address of the server itself (127.0.0.1,
   ::1, an own interface address) only as a single address **with** its port, so that an approved Ollama (127.0.0.1, port 11434)
   does not open another service on the server's own addresses. This cap covers loopback and the addresses of the machine or
-  container Distill itself runs in. A neighbouring container (the database or the speech service of a Docker or company-server
-  installation) has an address of its own in a private network and is covered by a network entry like any other host there:
-  approve single addresses with a port, not a whole container network. Link-local addresses (169.254/16 with the cloud metadata service,
+  container Distill itself runs in. In a Docker or company-server installation it also covers the container's own network: the
+  neighbouring containers (the database, the speech service, the reverse proxy) and the host as gateway are reached only through
+  an entry for that single address with its port, never through a network entry. So an Ollama on the Docker host is approved as
+  the gateway address with port 11434, and approving the office network does not open the database beside Distill. With host
+  networking the same holds for every host in the host's private networks. Link-local addresses (169.254/16 with the cloud metadata service,
   fe80::/10) can never be approved. A change needs a fresh sign-in, is written to the sign-in log and reported to the owner's
   notification recipient; it applies at once.
 - Outgoing proxy for the AI calls: the AI clients follow `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` of the service's
@@ -190,7 +192,9 @@ the pre-deploy dump for that (see "Restore").
   that last check sets it in the proxy's own rules (no private destinations, or only the approved ones). An approved private
   destination also follows the proxy configuration: unless `NO_PROXY` names it, the request goes to the proxy, and the proxy
   connects from its own place (an approved `127.0.0.1` would then be the proxy's own machine, not this server). List every
-  approved private destination that Distill must reach directly in `NO_PROXY`. Mail (IMAP), the
+  approved private destination that Distill must reach directly in `NO_PROXY`. The provider discovery follows the proxy too;
+  it never reaches a private address, approved or not, and refuses a name the server itself cannot resolve (so on a server
+  whose own DNS resolves no public names it finds nothing, and providers are added by hand). Mail (IMAP), the
   Mastodon, Discourse and Misskey clients, the Telegram bot client and the helper download never use a proxy.
 - After removing an approval, an AI connection that is already open can still be reused for up to two minutes; a new connection
   is refused at once.

@@ -38,9 +38,20 @@ public static class PrivateDestinationRule
     private static readonly IPNetwork[] ServiceAddresses =
         Networks("100.100.100.200/32", "fd00:ec2::/32", "fd20:ce::254/128", "fd00:c1::a9fe:a9fe/128");
 
-    /// <summary>The address as the rule compares it: an IPv4-mapped IPv6 address becomes its IPv4 address.</summary>
+    /// <summary>
+    /// The address as the rule compares it: an IPv4-mapped IPv6 address becomes its IPv4 address, and an IPv6 address loses its
+    /// scope (a scope names an interface of this machine, not another address).
+    /// </summary>
     /// <param name="address">The address to compare</param>
-    public static IPAddress Normalise(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+    public static IPAddress Normalise(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return address.MapToIPv4();
+        }
+
+        return address is { AddressFamily: AddressFamily.InterNetworkV6, ScopeId: not 0 } ? new IPAddress(address.GetAddressBytes()) : address;
+    }
 
     public static PrivateDestinationClass Classify(IPAddress address)
     {
@@ -83,6 +94,20 @@ public static class PrivateDestinationRule
     }
 
     public static bool IsSingleAddress(IPNetwork network) => network.PrefixLength == BitsOf(network.BaseAddress);
+
+    /// <summary>The last address of a network.</summary>
+    /// <param name="network">The network</param>
+    public static IPAddress LastAddress(IPNetwork network)
+    {
+        var bytes = network.BaseAddress.GetAddressBytes();
+        for (var index = 0; index < bytes.Length; index++)
+        {
+            var keptBits = Math.Clamp(network.PrefixLength - (index * BitsPerByte), 0, BitsPerByte);
+            bytes[index] |= (byte)(FullByte >> keptBits);
+        }
+
+        return new IPAddress(bytes);
+    }
 
     /// <summary>The text shown for an entry: a single address without its prefix length, a network with it.</summary>
     /// <param name="network">The network of the entry</param>

@@ -32,13 +32,13 @@ public sealed class AddPrivateDestinationCommandHandler(
     TimeProvider time)
     : IRequestHandler<AddPrivateDestinationCommand, PrivateDestinationWriteResult>
 {
-    public async Task<PrivateDestinationWriteResult> Handle(AddPrivateDestinationCommand request, CancellationToken cancellationToken)
-    {
-        if (!deployment.Value.IsInternet)
-        {
-            return new PrivateDestinationWriteResult(PrivateDestinationWriteOutcome.NotAvailableInLocalMode);
-        }
+    public Task<PrivateDestinationWriteResult> Handle(AddPrivateDestinationCommand request, CancellationToken cancellationToken) =>
+        deployment.Value.IsInternet
+            ? approvals.ChangeAsync(() => AddAsync(request, cancellationToken), cancellationToken)
+            : Task.FromResult(new PrivateDestinationWriteResult(PrivateDestinationWriteOutcome.NotAvailableInLocalMode));
 
+    private async Task<PrivateDestinationWriteResult> AddAsync(AddPrivateDestinationCommand request, CancellationToken cancellationToken)
+    {
         if (!PrivateDestinationRule.TryParse(request.Input.Network, out var network))
         {
             return new PrivateDestinationWriteResult(PrivateDestinationWriteOutcome.NetworkNotValid);
@@ -53,6 +53,7 @@ public sealed class AddPrivateDestinationCommandHandler(
         }
 
         var existing = await repository.ListAsync(cancellationToken);
+        approvals.Replace(existing);
         var canonical = network.ToString();
         var refused = PrivateDestinationInputRule.Check(
             destinationClass, canonical, request.Input.Port, request.Input.Note, existing, null, out var note);
@@ -76,8 +77,8 @@ public sealed class AddPrivateDestinationCommandHandler(
             CreatedUtc = now,
             UpdatedUtc = now,
         };
-        await repository.AddAsync(entry, cancellationToken);
-        await approvals.ReloadAsync(repository.ListAsync, CancellationToken.None);
+        await repository.AddAsync(entry, CancellationToken.None);
+        approvals.Replace([.. existing, entry]);
         await events.RecordAsync(
             SignInEventKind.PrivateDestinationsChanged, SignInEventOutcome.Succeeded, null, request.Device, request.SessionId);
         return new PrivateDestinationWriteResult(PrivateDestinationWriteOutcome.Saved, PrivateDestinationSummaries.Of(entry));

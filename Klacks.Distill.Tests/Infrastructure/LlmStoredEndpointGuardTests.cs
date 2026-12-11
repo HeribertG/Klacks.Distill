@@ -208,6 +208,63 @@ public class LlmStoredEndpointGuardTests
         handler.AllowAutoRedirect.ShouldBeFalse();
     }
 
+    [Test]
+    public async Task The_discovery_client_goes_through_the_servers_proxy_and_refuses_what_is_private_or_unknown_here_whatever_is_approved()
+    {
+        using var proxyServer = new RequestLineListener(HttpStatusCode.OK);
+        var resolver = new NamedHostAddressResolver();
+        resolver.Names["api.example.org"] = [IPAddress.Parse("203.0.113.9")];
+        resolver.Names["intranet.office.example"] = [IPAddress.Parse("10.0.0.5")];
+        await using var provider = Provider(DeploymentMode.Internet, resolver, proxy: new WebProxy($"http://127.0.0.1:{proxyServer.Port}"));
+        provider.GetRequiredService<ApprovedPrivateDestinations>()
+            .Replace([new ApprovedPrivateDestination { Id = Guid.NewGuid(), Network = "10.0.0.0/24" }]);
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderConnectivityProbe.HttpClientName);
+
+        (await client.GetAsync("http://api.example.org/v1/models")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        foreach (var url in new[]
+                 {
+                     "http://10.0.0.5/v1/models", "http://intranet.office.example/v1/models", "http://only-the-proxy-knows.example/v1/models",
+                 })
+        {
+            var failure = await Should.ThrowAsync<HttpRequestException>(async () => await client.GetAsync(url));
+            Causes(failure).ShouldContain(cause => cause is PrivateNetworkAccessBlockedException, url);
+        }
+
+        proxyServer.RequestLines.ShouldBe(["GET http://api.example.org/v1/models HTTP/1.1"]);
+    }
+
+    [Test]
+    public async Task In_the_local_mode_the_discovery_client_does_not_look_up_a_destination_behind_a_proxy_and_refuses_a_private_proxy_as_before()
+    {
+        using var proxyServer = new RequestLineListener(HttpStatusCode.OK);
+        var resolver = Resolving(IPAddress.Loopback);
+        await using var provider = Provider(DeploymentMode.Local, resolver, proxy: new WebProxy($"http://127.0.0.1:{proxyServer.Port}"));
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderConnectivityProbe.HttpClientName);
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(
+            async () => await client.GetAsync("http://only-the-proxy-knows.example/v1/models"));
+
+        Causes(failure).ShouldContain(cause => cause is PrivateNetworkAccessBlockedException);
+        await resolver.DidNotReceive().ResolveAsync("only-the-proxy-knows.example", Arg.Any<CancellationToken>());
+        await resolver.Received().ResolveAsync("127.0.0.1", Arg.Any<CancellationToken>());
+        proxyServer.RequestLines.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_discovery_client_without_a_proxy_refuses_an_approved_private_address()
+    {
+        using var listener = new RequestLineListener(HttpStatusCode.OK);
+        await using var provider = Provider(DeploymentMode.Internet, new DnsHostAddressResolver());
+        provider.GetRequiredService<ApprovedPrivateDestinations>()
+            .Replace([new ApprovedPrivateDestination { Id = Guid.NewGuid(), Network = "127.0.0.1/32", Port = listener.Port }]);
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderConnectivityProbe.HttpClientName);
+
+        var failure = await Should.ThrowAsync<HttpRequestException>(async () => await client.GetAsync($"http://127.0.0.1:{listener.Port}/v1/models"));
+
+        Causes(failure).ShouldContain(cause => cause is PrivateNetworkAccessBlockedException);
+        listener.RequestLines.ShouldBeEmpty();
+    }
+
     private static ServiceProvider Provider(
         DeploymentMode mode, IHostAddressResolver resolver, IWebProxy? proxy = null, bool systemProxy = false)
     {
@@ -222,7 +279,7 @@ public class LlmStoredEndpointGuardTests
             services.AddSingleton<IOutboundProxySource>(new FixedOutboundProxySource(proxy ?? new WebProxy()));
         }
 
-        services.AddLlmHttpClient().AddLlmSyncHttpClient().AddLlmWebSearchHttpClient();
+        services.AddLlmHttpClient().AddLlmSyncHttpClient().AddLlmWebSearchHttpClient().AddLlmDiscoveryHttpClient();
         return services.BuildServiceProvider();
     }
 

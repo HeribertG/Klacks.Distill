@@ -115,6 +115,16 @@ public class ApprovedPrivateDestinationsTests
         approvals.IsApproved(IPAddress.Parse("192.168.1.6"), ImapsPort).ShouldBeFalse();
     }
 
+    [Test]
+    public void An_own_ipv6_address_written_with_a_scope_is_still_an_own_address()
+    {
+        var approvals = new ApprovedPrivateDestinations(new FixedLocalAddressSource("fd12:3456:789a::5"));
+        approvals.Replace([Entry("fd12:3456:789a::/48")]);
+
+        approvals.IsApproved(IPAddress.Parse("fd12:3456:789a::5%2"), PostgresPort).ShouldBeFalse();
+        approvals.IsApproved(IPAddress.Parse("fd12:3456:789a::6%2"), PostgresPort).ShouldBeTrue();
+    }
+
     [TestCase("100.64.0.0/10", "100.100.100.200")]
     [TestCase("fd00::/8", "fd00:ec2::254")]
     [TestCase("fd00::/8", "fd20:ce::254")]
@@ -149,6 +159,17 @@ public class ApprovedPrivateDestinationsTests
 
         approvals.IsApproved(IPAddress.Parse("192.168.1.20"), ImapsPort).ShouldBeFalse();
         approvals.IsApproved(IPAddress.Parse("10.0.0.5"), ImapsPort).ShouldBeTrue();
+    }
+
+    [Test]
+    public void A_network_whose_first_and_last_address_belong_to_the_server_itself_cannot_be_approved()
+    {
+        var approvals = new ApprovedPrivateDestinations(new FixedLocalAddressSource("172.20.0.0", "172.20.0.5", "172.20.0.63"));
+
+        approvals.ClassOf(Network("172.20.0.0/26")).ShouldBe(PrivateDestinationClass.NeverApprovable);
+        approvals.ClassOf(Network("172.20.0.0/24")).ShouldBe(PrivateDestinationClass.Approvable);
+        approvals.ClassOf(Network("172.20.0.5")).ShouldBe(PrivateDestinationClass.ApprovableWithPort);
+        approvals.ClassOf(Network("172.20.1.0/26")).ShouldBe(PrivateDestinationClass.Approvable);
     }
 
     [Test]

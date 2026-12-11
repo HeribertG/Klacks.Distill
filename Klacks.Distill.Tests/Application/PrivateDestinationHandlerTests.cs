@@ -211,6 +211,39 @@ public class PrivateDestinationHandlerTests
     }
 
     [Test]
+    public async Task A_held_list_that_fell_behind_the_stored_one_is_brought_back_by_the_next_change_even_a_refused_one()
+    {
+        var id = (await AddAsync("192.168.1.0/24", null, null)).Entry!.Id;
+        _repository.Rows.Clear();
+        _approvals.IsApproved(IPAddress.Parse("192.168.1.20"), ImapsPort).ShouldBeTrue();
+
+        (await DeleteAsync(id)).Outcome.ShouldBe(PrivateDestinationWriteOutcome.NotFound);
+
+        _approvals.IsApproved(IPAddress.Parse("192.168.1.20"), ImapsPort).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Changes_of_the_list_run_one_after_the_other()
+    {
+        var firstMayEnd = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = false;
+
+        var first = _approvals.ChangeAsync(() => firstMayEnd.Task, CancellationToken.None);
+        var second = _approvals.ChangeAsync(
+            () =>
+            {
+                secondStarted = true;
+                return Task.FromResult(2);
+            },
+            CancellationToken.None);
+
+        secondStarted.ShouldBeFalse();
+        firstMayEnd.SetResult(1);
+        (await first, await second).ShouldBe((1, 2));
+        secondStarted.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task In_the_local_mode_the_list_cannot_be_changed_and_nothing_is_looked_up()
     {
         var local = Options.Create(new DeploymentOptions());

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Klacks.Distill.Api.Application.Options;
@@ -190,6 +191,26 @@ public class ImapInternetModeConnectionTests
         inside.Kind.ShouldBe(SourceConnectionTestKind.ServerUnreachable);
         outside.Kind.ShouldBe(SourceConnectionTestKind.HostNotAllowed);
         opened.ShouldBe([IPAddress.Parse("192.168.1.20")]);
+    }
+
+    [Test]
+    public async Task A_server_that_never_accepts_the_connection_ends_at_the_connect_time_limit_as_not_reachable()
+    {
+        var guard = new PrivateNetworkBlockingConnectCallback(Resolving(PublicAddress), async (_, _, token) =>
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return new Socket(SocketType.Stream, ProtocolType.Tcp);
+        });
+        var tester = new ImapConnectionTester(
+            new ImapFolderConnector(InternetMode(), guard) { ConnectTimeoutMilliseconds = SilentServerTimeoutMilliseconds },
+            new CapturingLogger<ImapConnectionTester>(_logs),
+            TimeSpan.FromSeconds(GenerousTimeoutSeconds));
+        var started = Stopwatch.GetTimestamp();
+
+        var result = await tester.TestAsync(Account(PublicName, ImapsPort), MailboxCredential.Password(Secret), CancellationToken.None);
+
+        result.Kind.ShouldBe(SourceConnectionTestKind.ServerUnreachable);
+        Stopwatch.GetElapsedTime(started).ShouldBeLessThan(TimeSpan.FromSeconds(GenerousTimeoutSeconds / 2));
     }
 
     private ImapConnectionTester Tester(IHostAddressResolver resolver) =>

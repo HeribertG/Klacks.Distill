@@ -184,6 +184,25 @@ public class PrivateDestinationRuleTests
         (PrivateDestinationRule.Classify(address) != PrivateDestinationClass.NotPrivate).ShouldBe(blocked);
     }
 
+    [TestCase("172.20.0.0/26", "172.20.0.63")]
+    [TestCase("10.0.0.0/8", "10.255.255.255")]
+    [TestCase("192.168.1.20/32", "192.168.1.20")]
+    [TestCase("192.168.1.128/25", "192.168.1.255")]
+    [TestCase("fd12:3456:789a::/48", "fd12:3456:789a:ffff:ffff:ffff:ffff:ffff")]
+    [TestCase("fd12:3456:789a::5/128", "fd12:3456:789a::5")]
+    public void The_last_address_of_a_network_has_every_bit_behind_the_prefix_set(string text, string expected)
+    {
+        PrivateDestinationRule.TryParse(text, out var network).ShouldBeTrue();
+
+        PrivateDestinationRule.LastAddress(network).ShouldBe(IPAddress.Parse(expected));
+    }
+
+    [TestCase("fd12:3456:789a::5%2", "fd12:3456:789a::5")]
+    [TestCase("::ffff:10.0.0.5", "10.0.0.5")]
+    [TestCase("10.0.0.5", "10.0.0.5")]
+    public void An_address_is_compared_without_its_scope_and_as_ipv4_when_it_is_mapped(string text, string expected) =>
+        PrivateDestinationRule.Normalise(IPAddress.Parse(text)).ShouldBe(IPAddress.Parse(expected));
+
     [TestCase("64:ff9b::808:808")]
     [TestCase("2002:808:808::1")]
     public void An_ipv6_form_that_carries_a_public_ipv4_address_is_not_blocked_and_still_cannot_be_approved(string text)

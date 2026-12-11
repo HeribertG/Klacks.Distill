@@ -26,19 +26,21 @@ public sealed class DeletePrivateDestinationCommandHandler(
     SignInEventRecorder events)
     : IRequestHandler<DeletePrivateDestinationCommand, PrivateDestinationWriteResult>
 {
-    public async Task<PrivateDestinationWriteResult> Handle(DeletePrivateDestinationCommand request, CancellationToken cancellationToken)
-    {
-        if (!deployment.Value.IsInternet)
-        {
-            return new PrivateDestinationWriteResult(PrivateDestinationWriteOutcome.NotAvailableInLocalMode);
-        }
+    public Task<PrivateDestinationWriteResult> Handle(DeletePrivateDestinationCommand request, CancellationToken cancellationToken) =>
+        deployment.Value.IsInternet
+            ? approvals.ChangeAsync(() => DeleteAsync(request, cancellationToken), cancellationToken)
+            : Task.FromResult(new PrivateDestinationWriteResult(PrivateDestinationWriteOutcome.NotAvailableInLocalMode));
 
-        if (!await repository.DeleteAsync(request.Id, cancellationToken))
+    private async Task<PrivateDestinationWriteResult> DeleteAsync(DeletePrivateDestinationCommand request, CancellationToken cancellationToken)
+    {
+        var existing = await repository.ListAsync(cancellationToken);
+        approvals.Replace(existing);
+        if (!await repository.DeleteAsync(request.Id, CancellationToken.None))
         {
             return new PrivateDestinationWriteResult(PrivateDestinationWriteOutcome.NotFound);
         }
 
-        await approvals.ReloadAsync(repository.ListAsync, CancellationToken.None);
+        approvals.Replace(existing.Where(entry => entry.Id != request.Id));
         await events.RecordAsync(
             SignInEventKind.PrivateDestinationsChanged, SignInEventOutcome.Succeeded, null, request.Device, request.SessionId);
         return new PrivateDestinationWriteResult(PrivateDestinationWriteOutcome.Saved);

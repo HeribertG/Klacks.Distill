@@ -40,6 +40,13 @@ public sealed class PrivateNetworkBlockingConnectCallback
     }
 
     /// <param name="resolver">Resolves the host of the connection</param>
+    /// <param name="proxies">The proxy endpoints of the server's own proxy configuration</param>
+    public PrivateNetworkBlockingConnectCallback(IHostAddressResolver resolver, OperatorProxyEndpoints proxies)
+        : this(resolver, null, proxies, OpenSocketAsync)
+    {
+    }
+
+    /// <param name="resolver">Resolves the host of the connection</param>
     /// <param name="open">Opens the connection to one checked address (replaced in tests)</param>
     internal PrivateNetworkBlockingConnectCallback(
         IHostAddressResolver resolver, Func<IPAddress, int, CancellationToken, ValueTask<Socket>> open)
@@ -96,21 +103,32 @@ public sealed class PrivateNetworkBlockingConnectCallback
 
     /// <summary>
     /// Checks a destination a proxy will connect to, as far as this server can see it: an address is checked as it is, a name by
-    /// what it resolves to here. A name that this server cannot resolve is left to the proxy.
+    /// what it resolves to here. A name that this server cannot resolve is left to the proxy when the caller says so (a
+    /// destination the owner stored), and refused otherwise (a destination that came from elsewhere).
     /// </summary>
     /// <param name="host">The name or address of the destination</param>
     /// <param name="port">The port of the destination</param>
+    /// <param name="unknownNamePasses">Whether a name this server cannot resolve is left to the proxy</param>
     /// <param name="cancellationToken">Ends the look-up</param>
-    public async ValueTask EnsureAllowedAsync(string host, int port, CancellationToken cancellationToken)
+    public async ValueTask EnsureAllowedAsync(string host, int port, bool unknownNamePasses, CancellationToken cancellationToken)
     {
         IPAddress[] addresses;
         try
         {
             addresses = await _resolver.ResolveAsync(host, cancellationToken);
         }
-        catch (SocketException)
+        catch (SocketException) when (unknownNamePasses)
         {
             return;
+        }
+        catch (SocketException)
+        {
+            throw new PrivateNetworkAccessBlockedException(host);
+        }
+
+        if (addresses.Length == 0 && !unknownNamePasses)
+        {
+            throw new PrivateNetworkAccessBlockedException(host);
         }
 
         if (addresses.Any(address => IsRefused(address, port)))

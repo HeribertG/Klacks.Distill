@@ -10,7 +10,7 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// Holds the approved private destinations for the whole process, so the connect guard can ask at every connection without a
-/// database call. The list is loaded at the start and read again after every change (the row is written first). An address is
+/// database call. The list is loaded at the start; a change runs alone (<see cref="ChangeAsync"/>), takes the stored entries as it reads them, and replaces the held list with what it wrote. An address is
 /// approved when the rule allows approving it at all (<see cref="PrivateDestinationRule"/>, so a service address inside an approved
 /// network stays refused) and an entry contains it for the port. An address of the server itself (loopback or one of its own
 /// network interfaces) is covered only by an entry for that single address that names the port, so approving a whole network,
@@ -19,26 +19,25 @@ namespace Klacks.Distill.Api.Application.Services;
 /// <param name="local">Tells which addresses belong to the server itself</param>
 public sealed class ApprovedPrivateDestinations(ILocalAddressSource local) : IPrivateDestinationApprovals
 {
-    private readonly SemaphoreSlim _reload = new(1, 1);
+    private readonly SemaphoreSlim _changes = new(1, 1);
     private volatile ApprovedNetwork[] _entries = [];
 
     /// <summary>
-    /// Reads the stored entries and replaces the held list, one reload at a time: two changes that end at the same moment cannot
-    /// leave the list of the earlier read behind.
+    /// Runs one change of the list at a time (read the stored entries, check, write the row, replace the held list), so two
+    /// changes that arrive together cannot leave an entry in the held list that the other one removed.
     /// </summary>
-    /// <param name="read">Reads the stored entries; called after the change was written</param>
-    /// <param name="cancellationToken">Ends the wait and the read</param>
-    public async Task ReloadAsync(
-        Func<CancellationToken, Task<IReadOnlyList<ApprovedPrivateDestination>>> read, CancellationToken cancellationToken)
+    /// <param name="change">The change</param>
+    /// <param name="cancellationToken">Ends the wait for an earlier change</param>
+    public async Task<T> ChangeAsync<T>(Func<Task<T>> change, CancellationToken cancellationToken)
     {
-        await _reload.WaitAsync(cancellationToken);
+        await _changes.WaitAsync(cancellationToken);
         try
         {
-            Replace(await read(cancellationToken));
+            return await change();
         }
         finally
         {
-            _reload.Release();
+            _changes.Release();
         }
     }
 
@@ -78,17 +77,24 @@ public sealed class ApprovedPrivateDestinations(ILocalAddressSource local) : IPr
         entry.Port == port && PrivateDestinationRule.IsSingleAddress(entry.Network);
 
     /// <summary>
-    /// The class of an entry before it is stored: the class of the rule, and a single address of the server itself needs a port
-    /// like loopback.
+    /// The class of an entry before it is stored: the class of the rule, a single address of the server itself needs a port like
+    /// loopback, and a network whose first and last address both belong to the server itself cannot be approved (it would be
+    /// stored and open nothing, because a network entry never covers an own address).
     /// </summary>
     /// <param name="network">The network of the entry</param>
     public PrivateDestinationClass ClassOf(IPNetwork network)
     {
         var destinationClass = PrivateDestinationRule.Classify(network);
-        return destinationClass == PrivateDestinationClass.Approvable
-            && PrivateDestinationRule.IsSingleAddress(network)
-            && local.IsOwnAddress(network.BaseAddress)
-                ? PrivateDestinationClass.ApprovableWithPort
-                : destinationClass;
+        if (destinationClass != PrivateDestinationClass.Approvable || !local.IsOwnAddress(network.BaseAddress))
+        {
+            return destinationClass;
+        }
+
+        if (PrivateDestinationRule.IsSingleAddress(network))
+        {
+            return PrivateDestinationClass.ApprovableWithPort;
+        }
+
+        return local.IsOwnAddress(PrivateDestinationRule.LastAddress(network)) ? PrivateDestinationClass.NeverApprovable : destinationClass;
     }
 }

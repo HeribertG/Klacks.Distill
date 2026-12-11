@@ -21,7 +21,7 @@ namespace Klacks.Distill.Api.Infrastructure.Llm;
 /// (<see cref="PooledConnectionMinutes"/>), so a removed approval stops requests on an open connection after that time at the
 /// latest, however long a caller keeps its client. The local mode connects as before, so a model on the own computer or in the
 /// own network (Ollama) works there. The discovery client never reaches a private address, approved or not: its destinations come
-/// from the built-in catalog and from a web search, never from the owner.
+/// from the built-in catalog and from a web search, never from the owner. In the internet mode its destination behind a proxy is checked too.
 /// </summary>
 public static class LlmHttpClientSetup
 {
@@ -76,12 +76,15 @@ public static class LlmHttpClientSetup
 
     /// <summary>
     /// The client of the provider discovery: no redirects, every connection to a private, loopback, link-local or reserved address
-    /// refused (<see cref="PrivateNetworkBlockingConnectCallback"/>), at most 5 seconds, at most 64 KB of answer.
+    /// refused (<see cref="PrivateNetworkBlockingConnectCallback"/>, in both modes and whatever the owner approved), at most 5
+    /// seconds, at most 64 KB of answer. It follows the machine's proxy configuration. In the internet mode a destination behind
+    /// the proxy is checked before the request is sent, one this server cannot resolve is refused, and the proxy itself may have
+    /// a private address; in the local mode the proxy path is as it was (the destination behind a proxy is not looked up, and a
+    /// proxy with a private address is refused at connect time).
     /// </summary>
     public static IServiceCollection AddLlmDiscoveryHttpClient(this IServiceCollection services)
     {
-        services.TryAddSingleton<IHostAddressResolver, DnsHostAddressResolver>();
-        services.AddHttpClient(
+        services.AddStoredEndpointGuard().AddHttpClient(
                 ProviderConnectivityProbe.HttpClientName,
                 client =>
                 {
@@ -90,11 +93,25 @@ public static class LlmHttpClientSetup
                 })
             .ConfigurePrimaryHttpMessageHandler(provider =>
             {
-                var callback = new PrivateNetworkBlockingConnectCallback(provider.GetRequiredService<IHostAddressResolver>());
-                return new SocketsHttpHandler { AllowAutoRedirect = false, ConnectCallback = callback.ConnectAsync };
-            });
+                var proxy = provider.GetRequiredService<IOutboundProxySource>().Proxy;
+                return new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseProxy = proxy is not null,
+                    Proxy = proxy,
+                    ConnectCallback = DiscoveryGuard(provider).ConnectAsync,
+                };
+            })
+            .AddHttpMessageHandler(provider => new PrivateDestinationGuardHandler(
+                IsInternet(provider) ? DiscoveryGuard(provider) : null,
+                provider.GetRequiredService<OperatorProxyEndpoints>(),
+                provider.GetRequiredService<IOutboundProxySource>().Proxy,
+                unknownNamePasses: false));
         return services;
     }
+
+    private static PrivateNetworkBlockingConnectCallback DiscoveryGuard(IServiceProvider provider) =>
+        new(provider.GetRequiredService<IHostAddressResolver>(), provider.GetRequiredService<OperatorProxyEndpoints>());
 
     private static IServiceCollection AddStoredEndpointGuard(this IServiceCollection services)
     {
