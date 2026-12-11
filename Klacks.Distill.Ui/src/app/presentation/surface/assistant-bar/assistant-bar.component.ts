@@ -20,16 +20,25 @@
  * hears every navigate request of the assistant, and asks it once whether it may open itself at this start (the guide waits while the
  * settings page is open); a view of the guide or an error of it unfolds the bar, and every unfolding returns
  * the bar to its chosen place.
+ * The bar takes the questions of the explain icons (AssistantExplainService): while it is there the icons are available and wait
+ * while a turn runs; a click sends the fixed question of its topic like a typed one (it unfolds a folded bar). While the conversation
+ * of an explain icon in an open dialog is open, the bar lies above that dialog, so the answer is seen without closing it; it goes back
+ * below dialogs when the conversation closes, the dialog closes or another dialog opens (for example the confirmation of the bar's own
+ * deletion of the history). Known limit: ng-bootstrap hides everything outside an open dialog from screen readers (aria-hidden)
+ * and keeps the Tab key in the dialog, so the lifted answer is seen and scrolled with the mouse, not reached by a screen reader.
  * @param text - What the owner has typed so far
  * @param overlaySide - Whether the conversation overlay opens above the row or, near the top of the window, below it
  * @param canCollapse - No recording and no question runs, so the bar may be folded
  */
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, OnInit, signal, untracked, viewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TranslateModule } from '@ngx-translate/core';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { map } from 'rxjs';
 import { AssistantBarCollapseService } from '../../../application/assistant/assistant-bar-collapse.service';
 import { AssistantBarPositionService } from '../../../application/assistant/assistant-bar-position.service';
+import { AssistantExplainService } from '../../../application/assistant/assistant-explain.service';
 import { AssistantMicrophoneService } from '../../../application/assistant/assistant-microphone.service';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
@@ -38,6 +47,7 @@ import { ChannelSetupGuideService } from '../../../application/channel-setup/cha
 import { AssistantSpeech } from '../../../domain/constants/assistant-speech.constants';
 import { ASSISTANT_MESSAGE_MAX_CHARS } from '../../../domain/constants/assistant.constants';
 import { AssistantBarPosition } from '../../../domain/constants/assistant-bar-position.constants';
+import { EXPLAIN_TOPICS } from '../../../domain/constants/explain-topics.constants';
 import { SpeechLimits } from '../../../domain/constants/speech.constants';
 import { BAR_HOME, clampBarOffset, isBarHome, moveOfKey, overlayPlacementOf, shiftBarRect } from '../../../domain/helpers/assistant-bar-position.helper';
 import { appendTranscript } from '../../../domain/helpers/transcript-append.helper';
@@ -45,6 +55,7 @@ import { AssistantBarDrag } from '../../../domain/models/assistant/assistant-bar
 import { AssistantBarOffset } from '../../../domain/models/assistant/assistant-bar-offset.interface';
 import { AssistantBarRect } from '../../../domain/models/assistant/assistant-bar-rect.interface';
 import { AssistantOverlaySide } from '../../../domain/models/assistant/assistant-overlay-side.type';
+import { ExplainTopic } from '../../../domain/models/assistant/explain-topic.type';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { AssistantGreetingBubbleComponent } from '../assistant-greeting/assistant-greeting-bubble.component';
 import { AssistantTranscriptComponent } from '../assistant-transcript/assistant-transcript.component';
@@ -57,7 +68,7 @@ import { ASSISTANT_BAR_ICONS } from './assistant-bar-icons.constants';
   templateUrl: './assistant-bar.component.html',
   styleUrl: './assistant-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(window:resize)': 'refit()' },
+  host: { '(window:resize)': 'refit()', '[class.bar-over-dialog]': 'overDialog()' },
 })
 export class AssistantBarComponent implements OnInit {
   protected readonly turns = inject(AssistantTurnService);
@@ -67,6 +78,9 @@ export class AssistantBarComponent implements OnInit {
   private readonly position = inject(AssistantBarPositionService);
   private readonly collapseState = inject(AssistantBarCollapseService);
   private readonly channelGuide = inject(ChannelSetupGuideService);
+  private readonly explain = inject(AssistantExplainService);
+  private readonly translate = inject(TranslateService);
+  private readonly modal = inject(NgbModal);
   private readonly injector = inject(Injector);
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
@@ -86,10 +100,17 @@ export class AssistantBarComponent implements OnInit {
   protected readonly canSend = computed(() => !this.turns.running() && this.text().trim() !== '');
   protected readonly collapsed = this.collapseState.collapsed;
   protected readonly canCollapse = computed(() => !this.turns.running() && this.mic.phase() === 'idle');
+  private readonly dialogCount = toSignal(this.modal.activeInstances.pipe(map((dialogs) => dialogs.length)), { initialValue: 0 });
+  private readonly explainedInDialogs = signal<number | null>(null);
+  protected readonly overDialog = computed(
+    () => this.turns.overlayOpen() && this.explainedInDialogs() === this.dialogCount(),
+  );
 
   constructor() {
     afterNextRender(() => this.refit());
+    this.explain.attach(this.turns.running);
     inject(DestroyRef).onDestroy(() => {
+      this.explain.detach(this.turns.running);
       this.turns.reset();
       this.greeting.reset();
       this.speech.stop();
@@ -99,8 +120,12 @@ export class AssistantBarComponent implements OnInit {
       if (this.collapsed() && (this.turns.running() || this.turns.overlayOpen())) untracked(() => this.reveal(false));
     });
     effect(() => {
+      if (!this.overDialog() && this.explainedInDialogs() !== null) untracked(() => this.explainedInDialogs.set(null));
+    });
+    effect(() => {
       if (!this.collapsed()) untracked(() => afterNextRender(() => this.refit(), { injector: this.injector }));
     });
+    this.explain.questions.pipe(takeUntilDestroyed()).subscribe((topic) => this.askExplanation(topic));
     this.mic.transcripts.pipe(takeUntilDestroyed()).subscribe((spoken) => {
       this.text.update((current) => appendTranscript(current, spoken, this.maxChars));
       this.field()?.nativeElement.focus();
@@ -237,6 +262,15 @@ export class AssistantBarComponent implements OnInit {
     this.speech.prepare();
     void this.turns.send(question);
     this.field()?.nativeElement.focus();
+  }
+
+  private askExplanation(topic: ExplainTopic): void {
+    const question = this.translate.instant(EXPLAIN_TOPICS[topic].questionKey) as string;
+    const dialogs = this.dialogCount();
+    this.explainedInDialogs.set(dialogs > 0 ? dialogs : null);
+    this.greeting.dismiss();
+    this.speech.prepare();
+    void this.turns.send(question);
   }
 
   protected focusField(): void {

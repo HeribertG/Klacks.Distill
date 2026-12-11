@@ -2,6 +2,7 @@
   <h1 class="messages-title" id="messages-title">{{ 'messages.title' | translate }}</h1>
   <app-explanation
     explanationId="messages-intro"
+    [explainTopic]="'given-up'"
     [title]="'messages.intro-title' | translate"
     [text]="'messages.intro' | translate"
   />
@@ -124,6 +125,7 @@
         <ng-template ngbNavContent>
           <app-explanation
             explanationId="messages-failed-intro"
+            [explainTopic]="'given-up'"
             [title]="'messages.failed.intro-title' | translate"
             [text]="'messages.failed.intro' | translate"
           />
@@ -143,6 +145,7 @@
             } @else {
               <app-explanation
                 explanationId="messages-failed-id-hint"
+                [explainTopic]="'given-up'"
                 [title]="'messages.failed.id-hint-title' | translate"
                 [text]="'messages.failed.id-hint' | translate"
               />

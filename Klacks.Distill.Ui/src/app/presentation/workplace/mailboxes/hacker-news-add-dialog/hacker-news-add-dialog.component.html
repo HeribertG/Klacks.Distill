@@ -9,6 +9,7 @@
     <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'hacker-news-add.done.mode-notify' : 'hacker-news-add.done.mode-distill') | translate }}</p>
     <app-explanation
       explanationId="hacker-news-add-done-first-pass"
+      [explainTopic]="'first-read'"
       [title]="'hacker-news-add.done.first-pass-title' | translate"
       [text]="'hacker-news-add.done.first-pass' | translate"
     />
@@ -17,6 +18,7 @@
       <h3 class="step-title h6" id="hacker-news-add-heading">{{ 'hacker-news-add.about.title' | translate }}</h3>
       <app-explanation
         explanationId="hacker-news-add-about-reads"
+        [explainTopic]="'sources'"
         [title]="'hacker-news-add.about.reads-title' | translate"
         [text]="'hacker-news-add.about.reads' | translate"
       />
@@ -44,6 +46,7 @@
         />
         <app-explanation
           explanationId="hacker-news-add-user-name-hint"
+          [explainTopic]="null"
           [title]="'hacker-news-add.user-name.hint-title' | translate"
           [text]="'hacker-news-add.user-name.hint' | translate"
         />

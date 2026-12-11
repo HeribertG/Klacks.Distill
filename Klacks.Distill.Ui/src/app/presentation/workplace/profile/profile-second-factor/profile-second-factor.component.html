@@ -6,7 +6,7 @@
   <div class="container-line"></div>
 
   <div class="custom-container">
-    <p class="second-factor-hint">{{ 'profile.second-factor.hint' | translate }}</p>
+    <p class="second-factor-hint">{{ 'profile.second-factor.hint' | translate }}<app-explain-button [topic]="'two-factor'" /></p>
 
     @if (errorKey(); as key) {
       <p class="load-error" role="alert">{{ key | translate }}</p>

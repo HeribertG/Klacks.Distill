@@ -125,6 +125,7 @@
         </div>
         <app-explanation
           explanationId="telegram-sign-in-entry-stored"
+          [explainTopic]="'telegram-access'"
           [title]="'telegram-sign-in.entry.stored-title' | translate"
           [text]="'telegram-sign-in.entry.stored' | translate"
         />
@@ -136,6 +137,7 @@
         @if (renewing()) {
           <app-explanation
             explanationId="telegram-sign-in-phone-renew-hint"
+            [explainTopic]="'telegram-access'"
             [title]="'telegram-sign-in.phone.renew-hint-title' | translate"
             [text]="'telegram-sign-in.phone.renew-hint' | translate"
           />
@@ -260,6 +262,7 @@
         }
         <app-explanation
           explanationId="telegram-sign-in-done-no-ai"
+          [explainTopic]="'notify-only'"
           [title]="'telegram-sign-in.done.no-ai-title' | translate"
           [text]="'telegram-sign-in.done.no-ai' | translate"
         />
@@ -267,6 +270,7 @@
         @if (!completed.renewed) {
           <app-explanation
             explanationId="telegram-sign-in-done-preview"
+            [explainTopic]="'notify-only'"
             [title]="'telegram-sign-in.done.preview-title' | translate"
             [text]="'telegram-sign-in.done.preview' | translate"
           />

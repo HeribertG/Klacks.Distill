@@ -10,6 +10,7 @@ export const STEP_BACK_SWITCH_TEXTS: Readonly<Record<StepBackSwitchKind, StepBac
     labelKey: 'mailboxes.step-back.label',
     hintTitleKey: 'mailboxes.step-back.hint-title',
     hintKey: 'mailboxes.step-back.hint',
+    explainTopic: 'read-state',
     hintKeyByKind: {
       [TELEGRAM_KIND]: 'mailboxes.step-back.hint-telegram',
       [SLACK_KIND]: 'mailboxes.step-back.hint-slack',
@@ -20,6 +21,7 @@ export const STEP_BACK_SWITCH_TEXTS: Readonly<Record<StepBackSwitchKind, StepBac
     labelKey: 'mailboxes.step-back-answered.label',
     hintTitleKey: 'mailboxes.step-back-answered.hint-title',
     hintKey: 'mailboxes.step-back-answered.hint',
+    explainTopic: 'answered',
     hintKeyByKind: {
       [TELEGRAM_KIND]: 'mailboxes.step-back-answered.hint-telegram',
       [SLACK_KIND]: 'mailboxes.step-back-answered.hint-slack',

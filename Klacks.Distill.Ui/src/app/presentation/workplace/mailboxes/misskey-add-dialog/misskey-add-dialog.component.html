@@ -17,12 +17,14 @@
         <h3 class="step-title h6" id="misskey-add-heading">{{ 'misskey-add.about.title' | translate }}</h3>
         <app-explanation
           explanationId="misskey-add-about-reads"
+          [explainTopic]="'sources'"
           [title]="'misskey-add.about.reads-title' | translate"
           [text]="'misskey-add.about.reads' | translate"
         />
         <p>{{ 'misskey-add.about.never' | translate }}</p>
         <app-explanation
           explanationId="misskey-add-about-token"
+          [explainTopic]="'forum-access'"
           [title]="'misskey-add.about.token-title' | translate"
           [text]="'misskey-add.about.token' | translate"
         />
@@ -48,6 +50,7 @@
           />
           <app-explanation
             explanationId="misskey-add-server-hint"
+            [explainTopic]="null"
             [title]="'misskey-add.server.hint-title' | translate"
             [text]="'misskey-add.server.hint' | translate"
           />
@@ -117,12 +120,14 @@
         <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'misskey-add.done.mode-notify' : 'misskey-add.done.mode-distill') | translate }}</p>
         <app-explanation
           explanationId="misskey-add-done-first-pass"
+          [explainTopic]="'first-read'"
           [title]="'misskey-add.done.first-pass-title' | translate"
           [text]="'misskey-add.done.first-pass' | translate"
         />
       }
       <app-explanation
         explanationId="misskey-add-done-revoke"
+        [explainTopic]="'forum-access'"
         [title]="'misskey-add.done.revoke-title' | translate"
         [text]="'misskey-add.done.revoke' | translate"
       />

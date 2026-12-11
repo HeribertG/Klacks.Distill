@@ -7,6 +7,7 @@
   <div class="card-body">
     <app-explanation
       explanationId="briefing-settings-note"
+      [explainTopic]="'briefing'"
       [title]="'ai-settings.briefing.note-title' | translate"
       [text]="'ai-settings.briefing.note' | translate"
     />
@@ -35,6 +36,7 @@
         <label class="form-check-label" for="briefing-sentence">{{ 'ai-settings.briefing.switch' | translate }}</label>
         <app-explanation
           explanationId="briefing-sentence-hint"
+          [explainTopic]="'briefing'"
           [title]="'ai-settings.briefing.switch-hint-title' | translate"
           [text]="'ai-settings.briefing.switch-hint' | translate"
         />
@@ -65,6 +67,7 @@
         />
         <app-explanation
           explanationId="briefing-pause-hint"
+          [explainTopic]="'briefing'"
           [title]="'ai-settings.briefing.pause-hint-title' | translate"
           [text]="'ai-settings.briefing.pause-hint' | translate: rangeParams()"
         />

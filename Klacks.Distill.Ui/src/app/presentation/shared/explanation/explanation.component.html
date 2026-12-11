@@ -22,6 +22,9 @@
     >
       <fa-icon [icon]="reading() ? icons.stop : icons.read" aria-hidden="true" />
     </button>
+    @if (explainTopic(); as topic) {
+      <app-explain-button [topic]="topic" [describedBy]="explanationId()" />
+    }
   </div>
   <p class="explanation-text" [id]="explanationId()" [hidden]="!expanded()">{{ text() }}</p>
 </div>

@@ -6,7 +6,7 @@
   <div class="container-line"></div>
 
   <div class="custom-container">
-    <p class="passkeys-hint">{{ 'profile.passkeys.hint' | translate }}</p>
+    <p class="passkeys-hint">{{ 'profile.passkeys.hint' | translate }}<app-explain-button [topic]="'passkeys'" /></p>
     @if (supported) {
       <div class="passkeys-hint" id="profile-passkeys-explain">
         <p>{{ 'profile.passkeys.explain-what' | translate }}</p>

@@ -12,6 +12,7 @@
       <h3 class="step-title h6" id="mastodon-add-step-heading" tabindex="-1" ngbAutofocus>{{ 'mastodon-add.about.title' | translate }}</h3>
       <app-explanation
         explanationId="mastodon-add-about-reads"
+        [explainTopic]="'sources'"
         [title]="'mastodon-add.about.reads-title' | translate"
         [text]="'mastodon-add.about.reads' | translate"
       />
@@ -19,6 +20,7 @@
       <p class="hint">{{ 'mastodon-add.about.rights' | translate }}</p>
       <app-explanation
         explanationId="mastodon-add-about-not-seen"
+        [explainTopic]="'sources'"
         [title]="'mastodon-add.about.not-seen-title' | translate"
         [text]="'mastodon-add.about.not-seen' | translate"
       />
@@ -82,6 +84,7 @@
           />
           <app-explanation
             explanationId="mastodon-add-instance-hint"
+            [explainTopic]="null"
             [title]="'mastodon-add.instance.hint-title' | translate"
             [text]="'mastodon-add.instance.hint' | translate"
           />
@@ -144,6 +147,7 @@
         }
         <app-explanation
           explanationId="mastodon-add-done-first-pass"
+          [explainTopic]="'first-read'"
           [title]="'mastodon-add.done.first-pass-title' | translate"
           [text]="'mastodon-add.done.first-pass' | translate: retentionParams"
         />

@@ -51,6 +51,7 @@ import { ToastService } from '../../toast/toast.service';
 import { VAULT_ICONS } from './vault-icons.constants';
 import { VAULT_READY_KEYS } from './vault-status-keys.constants';
 import { pluralKey } from '../../../domain/helpers/plural-key.helper';
+import { ExplainButtonComponent } from '../../shared/explain-button/explain-button.component';
 
 const REVOKE_TITLE_KEY = 'vault.revoke.title';
 const REVOKE_MESSAGE_KEY = 'vault.revoke.message';
@@ -67,7 +68,7 @@ const HIDDEN = 'hidden';
 
 @Component({
   selector: 'app-vault-settings-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, ExplanationComponent],
+  imports: [ExplainButtonComponent, TranslateModule, FaIconComponent, IconCommandDirective, ExplanationComponent],
   providers: [VaultSettingsPageService],
   templateUrl: './vault-settings-card.component.html',
   styleUrl: './vault-settings-card.component.scss',

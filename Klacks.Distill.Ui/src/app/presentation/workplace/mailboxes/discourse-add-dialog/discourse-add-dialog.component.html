@@ -17,12 +17,14 @@
         <h3 class="step-title h6" id="discourse-add-heading">{{ 'discourse-add.about.title' | translate }}</h3>
         <app-explanation
           explanationId="discourse-add-about-reads"
+          [explainTopic]="'sources'"
           [title]="'discourse-add.about.reads-title' | translate"
           [text]="'discourse-add.about.reads' | translate"
         />
         <p>{{ 'discourse-add.about.never' | translate }}</p>
         <app-explanation
           explanationId="discourse-add-about-key"
+          [explainTopic]="'forum-access'"
           [title]="'discourse-add.about.key-title' | translate"
           [text]="'discourse-add.about.key' | translate"
         />
@@ -48,6 +50,7 @@
           />
           <app-explanation
             explanationId="discourse-add-forum-hint"
+            [explainTopic]="null"
             [title]="'discourse-add.forum.hint-title' | translate"
             [text]="'discourse-add.forum.hint' | translate"
           />
@@ -138,12 +141,14 @@
         <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'discourse-add.done.mode-notify' : 'discourse-add.done.mode-distill') | translate }}</p>
         <app-explanation
           explanationId="discourse-add-done-first-pass"
+          [explainTopic]="'first-read'"
           [title]="'discourse-add.done.first-pass-title' | translate"
           [text]="'discourse-add.done.first-pass' | translate"
         />
       }
       <app-explanation
         explanationId="discourse-add-done-revoke"
+        [explainTopic]="'forum-access'"
         [title]="'discourse-add.done.revoke-title' | translate"
         [text]="'discourse-add.done.revoke' | translate"
       />

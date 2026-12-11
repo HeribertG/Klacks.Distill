@@ -7,6 +7,7 @@
   <div class="card-body">
     <app-explanation
       explanationId="speech-privacy"
+      [explainTopic]="'microphone'"
       [title]="'settings.speech.privacy-title' | translate"
       [text]="'settings.speech.privacy' | translate"
     />
@@ -64,6 +65,7 @@
         <label class="form-check-label" for="speech-ai-correction">{{ 'settings.speech.ai-correction.label' | translate }}</label>
         <app-explanation
           explanationId="speech-ai-correction-hint"
+          [explainTopic]="'speech-name-list'"
           [title]="'settings.speech.ai-correction.hint-title' | translate"
           [text]="'settings.speech.ai-correction.hint' | translate"
         />
@@ -91,6 +93,7 @@
       </div>
       <app-explanation
         explanationId="speech-pause-hint"
+        [explainTopic]="'microphone'"
         [title]="'settings.speech.pause-hint-title' | translate"
         [text]="'settings.speech.pause-hint' | translate"
       />

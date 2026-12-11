@@ -1,0 +1,19 @@
+@use "../../workplace/page";
+
+:host {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: 2px;
+}
+
+:host(.explain-unavailable) {
+  visibility: hidden;
+}
+
+.icon-command {
+  @include page.icon-command;
+
+  width: 28px;
+  height: 28px;
+  margin-block: -6px;
+}

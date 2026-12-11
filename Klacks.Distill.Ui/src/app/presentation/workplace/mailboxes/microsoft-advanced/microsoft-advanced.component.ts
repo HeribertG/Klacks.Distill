@@ -26,10 +26,11 @@ import {
 } from '../../../../domain/constants/microsoft-advanced.constants';
 import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
 import { MICROSOFT_ADVANCED_ICONS } from './microsoft-advanced-icons.constants';
+import { ExplainButtonComponent } from '../../../shared/explain-button/explain-button.component';
 
 @Component({
   selector: 'app-microsoft-advanced',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [ExplainButtonComponent, TranslateModule, FaIconComponent, IconCommandDirective],
   templateUrl: './microsoft-advanced.component.html',
   styleUrl: './microsoft-advanced.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

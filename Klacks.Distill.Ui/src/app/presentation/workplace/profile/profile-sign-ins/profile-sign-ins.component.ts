@@ -35,10 +35,11 @@ import { SIGN_IN_EVENTS_PAGE_LINKS } from '../../../../domain/constants/paging.c
 import { formatShortTimestamp } from '../../../../domain/helpers/date-format.helper';
 import { SignInEvent } from '../../../../domain/models/session/sign-in-event.interface';
 import { SimplePaginationComponent } from '../../../shared/simple-pagination/simple-pagination.component';
+import { ExplainButtonComponent } from '../../../shared/explain-button/explain-button.component';
 
 @Component({
   selector: 'app-profile-sign-ins',
-  imports: [TranslateModule, RouterLink, SimplePaginationComponent],
+  imports: [ExplainButtonComponent, TranslateModule, RouterLink, SimplePaginationComponent],
   providers: [SignInEventsPageService],
   templateUrl: './profile-sign-ins.component.html',
   styleUrl: './profile-sign-ins.component.scss',

@@ -11,6 +11,10 @@
   pointer-events: none;
 }
 
+:host(.bar-over-dialog) {
+  z-index: layout.$assistant-bar-over-dialog-z-index;
+}
+
 .bar {
   position: relative;
   max-width: layout.$assistant-bar-max-width;

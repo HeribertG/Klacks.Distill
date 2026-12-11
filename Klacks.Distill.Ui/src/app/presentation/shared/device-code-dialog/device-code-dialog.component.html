@@ -9,6 +9,7 @@
   @if (openLinks() || offersOpenLinks()) {
     <app-explanation
       explanationId="device-code-open-links-intro"
+      [explainTopic]="'microsoft-open-links'"
       [title]="'device-code.open-links.intro-title' | translate"
       [text]="'device-code.open-links.intro' | translate"
     />
@@ -56,6 +57,7 @@
       @if (openLinks()) {
         <app-explanation
           explanationId="device-code-open-links-redirect-hint"
+          [explainTopic]="'microsoft-open-links'"
           [title]="'device-code.open-links.redirect-hint-title' | translate"
           [text]="'device-code.open-links.redirect-hint' | translate"
         />

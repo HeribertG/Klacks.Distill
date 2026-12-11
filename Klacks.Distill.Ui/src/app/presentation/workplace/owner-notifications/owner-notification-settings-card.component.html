@@ -7,10 +7,11 @@
   <div class="card-body">
     <app-explanation
       explanationId="notifications-note"
+      [explainTopic]="'owner-notifications'"
       [title]="'notifications.note-title' | translate"
       [text]="'notifications.note' | translate"
     />
-    <p class="card-note" id="notifications-rule">{{ 'notifications.rule' | translate }}</p>
+    <p class="card-note" id="notifications-rule">{{ 'notifications.rule' | translate }}<app-explain-button [topic]="'owner-notifications'" /></p>
 
     <div class="load-state" role="status" aria-live="polite">
       @if (page.settingsLoading() && page.settings() === null) {
@@ -97,6 +98,7 @@
         </div>
         <app-explanation
           explanationId="notifications-token-hint"
+          [explainTopic]="'owner-notifications'"
           [title]="'notifications.token.hint-title' | translate"
           [text]="'notifications.token.hint' | translate"
         />

@@ -51,4 +51,7 @@ public enum DistillKnowledgeTopic
     SpeechNameListAndCorrection,
     SenderBlockRules,
     Briefing,
+    OwnApplicationIds,
+    ReadingPasses,
+    ExplainButton,
 }

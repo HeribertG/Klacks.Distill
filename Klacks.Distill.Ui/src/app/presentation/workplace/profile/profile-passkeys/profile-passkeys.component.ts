@@ -32,6 +32,7 @@ import { CONFIRM_DIALOG_TITLE_ID } from '../../../shared/confirm-dialog/confirm-
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { ToastService } from '../../../toast/toast.service';
 import { RecoveryWayHandledError } from '../../../../domain/errors/recovery-way-handled.error';
+import { ExplainButtonComponent } from '../../../shared/explain-button/explain-button.component';
 
 const REMOVE_KEY = 'profile.passkeys.remove';
 const REMOVE_QUESTION_KEY = 'profile.passkeys.remove-question';
@@ -44,7 +45,7 @@ const LABEL_MISSING_KEY = 'passkey.error.label';
 
 @Component({
   selector: 'app-profile-passkeys',
-  imports: [TranslateModule],
+  imports: [ExplainButtonComponent, TranslateModule],
   templateUrl: './profile-passkeys.component.html',
   styleUrl: './profile-passkeys.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

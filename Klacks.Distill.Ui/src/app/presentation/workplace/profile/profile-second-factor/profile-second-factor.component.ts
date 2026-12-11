@@ -24,6 +24,7 @@ import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.he
 import { DisableTotpDialogComponent } from '../disable-totp-dialog/disable-totp-dialog.component';
 import { canLeaveRecoveryCodes, RecoveryCodesDialogComponent } from '../recovery-codes-dialog/recovery-codes-dialog.component';
 import { canLeaveTotpEnrolment, TotpEnrolmentDialogComponent } from '../totp-enrolment-dialog/totp-enrolment-dialog.component';
+import { ExplainButtonComponent } from '../../../shared/explain-button/explain-button.component';
 
 const ENROLMENT_TITLE_ID = 'totp-enrolment-title';
 const RECOVERY_CODES_TITLE_ID = 'recovery-codes-title';
@@ -31,7 +32,7 @@ const DISABLE_TITLE_ID = 'disable-totp-title';
 
 @Component({
   selector: 'app-profile-second-factor',
-  imports: [TranslateModule],
+  imports: [ExplainButtonComponent, TranslateModule],
   templateUrl: './profile-second-factor.component.html',
   styleUrl: './profile-second-factor.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

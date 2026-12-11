@@ -12,6 +12,7 @@
       <h3 class="step-title h6" id="slack-add-step-heading" tabindex="-1" ngbAutofocus>{{ 'slack-add.about.title' | translate }}</h3>
       <app-explanation
         explanationId="slack-add-about-reads"
+        [explainTopic]="'sources'"
         [title]="'slack-add.about.reads-title' | translate"
         [text]="'slack-add.about.reads' | translate"
       />
@@ -19,6 +20,7 @@
       <p class="hint">{{ 'slack-add.about.scopes' | translate }}</p>
       <app-explanation
         explanationId="slack-add-about-app"
+        [explainTopic]="'slack-setup'"
         [title]="'slack-add.about.app-title' | translate"
         [text]="'slack-add.about.app' | translate"
       />
@@ -90,6 +92,7 @@
         <h3 class="step-title h6">{{ 'slack-add.token.title' | translate }}</h3>
         <app-explanation
           explanationId="slack-add-token-where"
+          [explainTopic]="'slack-setup'"
           [title]="'slack-add.token.where-title' | translate"
           [text]="'slack-add.token.where' | translate"
         />
@@ -150,6 +153,7 @@
         <p class="done-mode">{{ (mode() === notifyOnlyMode ? 'slack-add.done.mode-notify' : 'slack-add.done.mode-distill') | translate }}</p>
         <app-explanation
           explanationId="slack-add-done-first-pass"
+          [explainTopic]="'first-read'"
           [title]="'slack-add.done.first-pass-title' | translate"
           [text]="'slack-add.done.first-pass' | translate"
         />

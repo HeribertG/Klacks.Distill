@@ -1,0 +1,12 @@
+<button
+  appIconCommand
+  type="button"
+  class="explain-ask"
+  [label]="(explain.busy() ? busyKey : askKey) | translate"
+  [attr.aria-disabled]="explain.busy() ? true : null"
+  [attr.data-topic]="topic()"
+  [attr.aria-describedby]="describedBy()"
+  (click)="ask()"
+>
+  <fa-icon [icon]="icons.ask" aria-hidden="true" />
+</button>

@@ -6,7 +6,7 @@
   <div class="container-line"></div>
 
   <div class="custom-container">
-    <p class="devices-hint">{{ 'profile.devices.hint' | translate }}</p>
+    <p class="devices-hint">{{ 'profile.devices.hint' | translate }}<app-explain-button [topic]="'sign-in-security'" /></p>
 
     @if (page.errorKey(); as key) {
       <p class="load-error" role="alert">{{ key | translate }}</p>

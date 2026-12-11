@@ -158,7 +158,7 @@ describe('McpConnectInstructionsComponent', () => {
   it('has only the copy command for the address and never the key: a variable or a placeholder stands where the key goes', async () => {
     await open();
 
-    const commands = [...host.querySelectorAll('button:not(.explanation-toggle):not(.explanation-speak), a[href]')].map((element) => element.id);
+    const commands = [...host.querySelectorAll('button:not(.explanation-toggle):not(.explanation-speak):not(.explain-ask), a[href]')].map((element) => element.id);
     expect(commands).toEqual(['mcp-connect-address-copy']);
     expect(host.innerHTML).not.toContain('distill_mcp_');
   });

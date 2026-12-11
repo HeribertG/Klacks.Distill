@@ -127,6 +127,7 @@
             </div>
             <app-explanation
               explanationId="mailbox-add-encryption-hint"
+              [explainTopic]="'mailbox-setup'"
               [title]="'mailbox-add.server.encryption-hint-title' | translate"
               [text]="'mailbox-add.server.encryption-hint' | translate"
             />
@@ -197,6 +198,7 @@
             } @else if (flow.proposal()?.appPasswordLikely) {
               <app-explanation
                 explanationId="mailbox-add-app-password"
+                [explainTopic]="'mailbox-setup'"
                 [title]="'mailbox-add.app-password-hint-title' | translate"
                 [text]="'mailbox-add.app-password-hint' | translate: { provider: providerLabel() }"
               />

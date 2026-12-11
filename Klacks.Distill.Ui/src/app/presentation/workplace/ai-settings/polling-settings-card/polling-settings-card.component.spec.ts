@@ -96,7 +96,7 @@ describe('PollingSettingsCardComponent', () => {
     it('has no save button and is no form', async () => {
       await open();
 
-      expect(host.querySelector('button:not(.explanation-toggle):not(.explanation-speak)')).toBeNull();
+      expect(host.querySelector('button:not(.explanation-toggle):not(.explanation-speak):not(.explain-ask)')).toBeNull();
       expect(host.querySelector('form')).toBeNull();
     });
 

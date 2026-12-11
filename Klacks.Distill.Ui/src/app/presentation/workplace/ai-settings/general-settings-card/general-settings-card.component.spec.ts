@@ -126,7 +126,7 @@ describe('GeneralSettingsCardComponent', () => {
     it('has no save button and is no form: the entry is saved by committing it', async () => {
       await open();
 
-      expect(host.querySelector('button:not(.explanation-toggle):not(.explanation-speak)')).toBeNull();
+      expect(host.querySelector('button:not(.explanation-toggle):not(.explanation-speak):not(.explain-ask)')).toBeNull();
       expect(host.querySelector('[type="submit"]')).toBeNull();
       expect(host.querySelector('form')).toBeNull();
       expect(host.querySelector('#general-save')).toBeNull();

@@ -6,7 +6,7 @@
   <div class="container-line"></div>
 
   <div class="custom-container">
-    <p class="sign-ins-hint">{{ 'profile.sign-ins.hint' | translate }}</p>
+    <p class="sign-ins-hint">{{ 'profile.sign-ins.hint' | translate }}<app-explain-button [topic]="'sign-in-security'" /></p>
 
     @if (alertsNeedRecipient()) {
       <p id="profile-sign-ins-alerts-missing" class="alerts-missing" role="status">

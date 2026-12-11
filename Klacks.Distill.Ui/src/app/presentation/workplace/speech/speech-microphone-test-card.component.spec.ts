@@ -131,17 +131,18 @@ describe('SpeechMicrophoneTestCardComponent', () => {
     it('shows every command but the check as an icon with a tooltip and an accessible name', async () => {
       await create();
 
-      const names = Array.from(host.querySelectorAll<HTMLButtonElement>('button.icon-command')).map((button) => [button.id, button.getAttribute('aria-label')]);
+      const names = Array.from(host.querySelectorAll<HTMLButtonElement>('button.icon-command:not(.explain-ask)')).map((button) => [button.id, button.getAttribute('aria-label')]);
       expect(names).toEqual([
         ['microphone-test-refresh', 'Refresh the list of microphones'],
         ['microphone-test-record', 'Record (at most 5 seconds)'],
         ['microphone-test-play', 'Play the recording'],
       ]);
-      for (const button of Array.from(host.querySelectorAll<HTMLButtonElement>('button.icon-command'))) {
+      for (const button of Array.from(host.querySelectorAll<HTMLButtonElement>('button.icon-command:not(.explain-ask)'))) {
         expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'));
         expect(button.querySelector('fa-icon')).not.toBeNull();
         expect(textOf(button)).toBe('');
       }
+      expect(host.querySelector('#microphone-test-hint app-explain-button button')?.getAttribute('data-topic')).toBe('microphone');
     });
 
     it('starts the check with a button in words, described by the headline of its block', async () => {

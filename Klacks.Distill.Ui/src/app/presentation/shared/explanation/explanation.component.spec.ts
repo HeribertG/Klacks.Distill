@@ -6,6 +6,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
 import { PreferenceStorageService } from '../../../infrastructure/storage/preference-storage.service';
 import { VoiceStatus } from '../../../domain/models/speech/voice-status.interface';
+import { ExplainTopic } from '../../../domain/models/assistant/explain-topic.type';
 import { ExplanationComponent } from './explanation.component';
 
 const TEXT = 'Distill schickt Mailtexte an den KI-Anbieter. Notizen ohne KI entstehen weiter.';
@@ -16,7 +17,7 @@ describe('ExplanationComponent', () => {
   let spoken: ReturnType<typeof signal<string | null>>;
   let speech: { status: typeof status; explanationSpoken: typeof spoken; readExplanation: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> };
 
-  const setup = (stored: string | null): void => {
+  const setup = (stored: string | null, explainTopic: ExplainTopic | null = null): void => {
     status = signal<VoiceStatus | null>({ ready: true, reason: null, spokenReplies: false, replyVoice: 'supertonic:F1', models: 'Ready' });
     spoken = signal<string | null>(null);
     speech = { status, explanationSpoken: spoken, readExplanation: vi.fn(), stop: vi.fn() };
@@ -31,6 +32,7 @@ describe('ExplanationComponent', () => {
     fixture.componentRef.setInput('explanationId', 'ai-intro');
     fixture.componentRef.setInput('title', 'Was an den KI-Anbieter geht');
     fixture.componentRef.setInput('text', TEXT);
+    fixture.componentRef.setInput('explainTopic', explainTopic);
     fixture.detectChanges();
   };
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
@@ -110,5 +112,19 @@ describe('ExplanationComponent', () => {
     speaker().click();
     expect(speech.readExplanation).not.toHaveBeenCalled();
     expect(speech.stop).not.toHaveBeenCalled();
+  });
+
+  it('shows no explain icon when its topic is null on purpose', () => {
+    setup(null);
+
+    expect(element().querySelector('app-explain-button')).toBeNull();
+  });
+
+  it('shows the explain icon of its topic next to the speaker', () => {
+    setup(null, 'vault');
+
+    const icon = element().querySelector('.explanation-head app-explain-button button') as HTMLButtonElement;
+    expect(icon.getAttribute('data-topic')).toBe('vault');
+    expect(icon.getAttribute('aria-describedby')).toBe('ai-intro');
   });
 });

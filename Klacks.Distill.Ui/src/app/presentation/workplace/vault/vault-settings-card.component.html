@@ -33,11 +33,13 @@
   <div class="card-body">
     <app-explanation
       explanationId="vault-intro"
+      [explainTopic]="'vault'"
       [title]="'vault.intro-title' | translate"
       [text]="'vault.intro' | translate"
     />
     <app-explanation
       explanationId="vault-extension"
+      [explainTopic]="'vault-extension'"
       [title]="'vault.extension-title' | translate"
       [text]="'vault.extension' | translate"
     />
@@ -52,7 +54,7 @@
       >
         <fa-icon [icon]="icons.download" aria-hidden="true" />
       </button>
-      <span class="extension-download-hint">{{ 'vault.download.hint' | translate }}</span>
+      <span class="extension-download-hint">{{ 'vault.download.hint' | translate }}<app-explain-button [topic]="'vault-extension'" /></span>
     </div>
 
     <div class="load-state" role="status" aria-live="polite">
@@ -109,7 +111,7 @@
           </button>
         </div>
         <p class="pairing-expires" id="vault-pairing-expires">{{ 'vault.pairing.expires' | translate: { time: expiresAt(code) } }}</p>
-        <p class="pairing-hint" id="vault-pairing-hint">{{ 'vault.pairing.hint' | translate }}</p>
+        <p class="pairing-hint" id="vault-pairing-hint">{{ 'vault.pairing.hint' | translate }}<app-explain-button [topic]="'vault-extension'" /></p>
       </div>
     }
 

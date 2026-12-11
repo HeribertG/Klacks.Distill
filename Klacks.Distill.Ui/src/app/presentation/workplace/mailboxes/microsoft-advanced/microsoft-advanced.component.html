@@ -1,6 +1,6 @@
 <details class="advanced" data-testid="microsoft-advanced">
   <summary>{{ 'mailboxes.advanced.title' | translate }}</summary>
-  <p class="intro">{{ 'mailboxes.advanced.intro' | translate }}</p>
+  <p class="intro">{{ 'mailboxes.advanced.intro' | translate }}<app-explain-button [topic]="'microsoft-app-id'" /></p>
   @if (stateKey(); as key) {
     <p class="state" data-testid="microsoft-advanced-state">{{ key | translate: { id: page.settings()?.ownClientId } }}</p>
   }

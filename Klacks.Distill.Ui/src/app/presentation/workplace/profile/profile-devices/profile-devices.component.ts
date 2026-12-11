@@ -33,6 +33,7 @@ import { ConfirmDialogComponent } from '../../../shared/confirm-dialog/confirm-d
 import { openGuardedDialog } from '../../../shared/dialog/open-guarded-dialog.helper';
 import { IconCommandDirective } from '../../../shared/icon-command/icon-command.directive';
 import { ToastService } from '../../../toast/toast.service';
+import { ExplainButtonComponent } from '../../../shared/explain-button/explain-button.component';
 
 const EVERYWHERE_KEY = 'profile.devices.everywhere';
 const EVERYWHERE_QUESTION_KEY = 'profile.devices.everywhere-question';
@@ -40,7 +41,7 @@ const SIGNED_OUT_KEY = 'profile.devices.signed-out';
 
 @Component({
   selector: 'app-profile-devices',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [ExplainButtonComponent, TranslateModule, FaIconComponent, IconCommandDirective],
   providers: [OwnerDevicesPageService],
   templateUrl: './profile-devices.component.html',
   styleUrl: './profile-devices.component.scss',

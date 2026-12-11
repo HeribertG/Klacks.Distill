@@ -7,6 +7,7 @@
   <div class="card-body">
     <app-explanation
       explanationId="polling-note"
+      [explainTopic]="'automatic-reading'"
       [title]="'ai-settings.polling.note-title' | translate"
       [text]="'ai-settings.polling.note' | translate"
     />
@@ -41,6 +42,7 @@
         <label class="form-check-label" for="polling-enabled">{{ 'ai-settings.polling.switch' | translate }}</label>
         <app-explanation
           explanationId="polling-enabled-hint"
+          [explainTopic]="'automatic-reading'"
           [title]="'ai-settings.polling.switch-hint-title' | translate"
           [text]="'ai-settings.polling.switch-hint' | translate"
         />
@@ -71,6 +73,7 @@
         />
         <app-explanation
           explanationId="polling-interval-hint"
+          [explainTopic]="'automatic-reading'"
           [title]="'ai-settings.polling.interval-hint-title' | translate"
           [text]="'ai-settings.polling.interval-hint' | translate: rangeParams()"
         />

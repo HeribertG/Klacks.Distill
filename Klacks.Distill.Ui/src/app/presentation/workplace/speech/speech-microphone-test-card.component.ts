@@ -22,10 +22,11 @@ import { MICROPHONE_CHECK_NAME_KEYS } from '../../../domain/constants/microphone
 import { SPEECH_RECORDING_SECONDS, SpeechLimits } from '../../../domain/constants/speech.constants';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { DIAGNOSTIC_STATE_ICONS, SPEECH_MICROPHONE_TEST_ICONS } from './speech-microphone-test-icons.constants';
+import { ExplainButtonComponent } from '../../shared/explain-button/explain-button.component';
 
 @Component({
   selector: 'app-speech-microphone-test-card',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective],
+  imports: [ExplainButtonComponent, TranslateModule, FaIconComponent, IconCommandDirective],
   providers: [MicrophoneTestService],
   templateUrl: './speech-microphone-test-card.component.html',
   styleUrl: './speech-microphone-test-card.component.scss',

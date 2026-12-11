@@ -5,7 +5,7 @@
   <div class="container-line"></div>
 
   <div class="card-body">
-    <p id="microphone-test-hint" class="card-note">{{ 'settings.speech.microphone.hint' | translate }}</p>
+    <p id="microphone-test-hint" class="card-note">{{ 'settings.speech.microphone.hint' | translate }}<app-explain-button [topic]="'microphone'" /></p>
 
     @if (test.speechNotConfigured()) {
       <p id="microphone-test-not-configured" class="card-note" role="status">

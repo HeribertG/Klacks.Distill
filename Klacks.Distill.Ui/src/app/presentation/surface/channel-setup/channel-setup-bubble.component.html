@@ -16,7 +16,7 @@
       }
       @switch (guide.view()) {
         @case ('selection') {
-          <p>{{ 'channel-setup.intro' | translate }}</p>
+          <p>{{ 'channel-setup.intro' | translate }}<app-explain-button [topic]="'channel-guide'" /></p>
           <ul class="channel-list">
             @for (entry of channels(); track entry.kind) {
               <li [class.unavailable]="!entry.available">
@@ -77,7 +77,7 @@
             {{ 'channel-setup.progress' | translate: { index: guide.progress().index, total: guide.progress().total, name: currentName() } }}
           </p>
           @if (currentEntry(); as entry) {
-            <p class="channel-help">{{ textKey(entry.helpKey) | translate }}</p>
+            <p class="channel-help">{{ textKey(entry.helpKey) | translate }}<app-explain-button [topic]="channelTopics[entry.kind]" /></p>
           }
           <app-setup-playbook-panel />
           <div class="channel-buttons">

@@ -8,7 +8,8 @@
  * again after a success, so the kind becomes selectable; a limitation is shown under its kind; the services that come by mail are named under the list; "Los" sends the picked
  * kinds (the ticks live in the guide service, so folding the bar keeps them; a running reload never blocks a tick; the name and the
  * line "what you need" are both labels of the checkbox, so a click on either ticks it), "Später" postpones. In the selection and the channel view a close icon (X) at the top counts like "Später": it postpones, so
- * a guide that opened by itself comes back once at the next start. Channel: the progress, the help text of the current kind, the setup playbook of that kind (its own panel) and the word buttons "Dialog öffnen",
+ * a guide that opened by itself comes back once at the next start. The intro of the selection and the help text of a kind carry the
+ * explain icon (the guide in general, the kind's own topic). Channel: the progress, the help text of the current kind, the setup playbook of that kind (its own panel) and the word buttons "Dialog öffnen",
  * "Überspringen" and "Später". Later: one line naming the chosen kinds that are not connected ("Später kannst du noch … anbinden"),
  * without a button; the owner's next click or deliberate key anywhere closes it (Escape, Enter or a character; not Tab, Shift,
  * the other modifiers or the arrows, so moving the focus or a screen reader does not lose it). A failed call the owner started
@@ -35,6 +36,7 @@ import {
   CHANNEL_SETUP_TEXT_FALLBACK_KEY,
   CHANNEL_UNAVAILABLE_KEYS,
 } from '../../../domain/constants/channel-setup.constants';
+import { CHANNEL_EXPLAIN_TOPICS } from '../../../domain/constants/explain-topics.constants';
 import { SIGNAL_KIND } from '../../../domain/constants/source-kinds.constants';
 import { channelTextKey } from '../../../domain/helpers/channel-text-key.helper';
 import { isDeliberateKey } from '../../../domain/helpers/deliberate-key.helper';
@@ -43,6 +45,7 @@ import { ChannelGuideView } from '../../../domain/models/channel-setup/channel-g
 import { ChannelSetupEntry } from '../../../domain/models/channel-setup/channel-setup-entry.interface';
 import { ChannelUnavailableReason } from '../../../domain/models/channel-setup/channel-unavailable-reason.type';
 import { SourceKind } from '../../../domain/models/mailboxes/source-kind.type';
+import { ExplainButtonComponent } from '../../shared/explain-button/explain-button.component';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { CHANNEL_SETUP_ICONS } from './channel-setup-icons.constants';
 import { SetupPlaybookPanelComponent } from './setup-playbook-panel/setup-playbook-panel.component';
@@ -51,7 +54,7 @@ const CLOSABLE_VIEWS: readonly ChannelGuideView[] = ['selection', 'channel'];
 
 @Component({
   selector: 'app-channel-setup-bubble',
-  imports: [TranslateModule, FaIconComponent, IconCommandDirective, SetupPlaybookPanelComponent],
+  imports: [TranslateModule, FaIconComponent, IconCommandDirective, SetupPlaybookPanelComponent, ExplainButtonComponent],
   templateUrl: './channel-setup-bubble.component.html',
   styleUrl: './channel-setup-bubble.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -64,6 +67,7 @@ export class ChannelSetupBubbleComponent {
   protected readonly guide = inject(ChannelSetupGuideService);
   protected readonly signalInstall = inject(SignalHelperInstallService);
   protected readonly textKey = channelTextKey;
+  protected readonly channelTopics = CHANNEL_EXPLAIN_TOPICS;
   protected readonly icons = CHANNEL_SETUP_ICONS;
   protected readonly closeLaterKey = CHANNEL_SETUP_CLOSE_KEY;
   protected readonly installKey = SIGNAL_HELPER_INSTALL_KEY;
