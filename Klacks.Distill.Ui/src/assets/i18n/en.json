@@ -1552,7 +1552,7 @@
   "notes.briefing.dismiss": "Hide and mark as seen",
   "notes.briefing.error.seen": "Distill could not store the overview as seen. Try again.",
   "notes.briefing.more": "+{{count}} more",
-  "notes.briefing.not-found": "This note is not in the current list. It may already be done or on another page.",
+  "notes.briefing.not-found": "This note is no longer open. It may already be done or deleted.",
   "notes.briefing.nothing-new": "Nothing new since your last visit.",
   "notes.briefing.open": "Overview",
   "notes.briefing.open-hint": "Overview since your last visit",

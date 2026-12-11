@@ -23,6 +23,7 @@ internal static class BriefingPointOrder
                 note.MessageRefId,
                 note.CreatedUtc,
                 note.Platform,
+                note.SourceAccountId,
                 note.AccountName,
                 TextSanitizer.CleanName(note.SenderName, BriefingDefaults.SenderChars),
                 note.Briefing ?? TextSanitizer.CleanName(note.Topic, FieldLimits.TopicLength),

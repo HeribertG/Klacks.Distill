@@ -46,6 +46,8 @@
     [attr.aria-labelledby]="activeTabId()"
     [appNoteFocusRequest]="notes.items()"
     [loading]="notes.loading() || notes.errorKey() !== null || notes.result() === null"
+    (locate)="notes.showPageOf($event)"
+    #focusRequest="noteFocusRequest"
   >
     <p class="retention-hint" id="notes-retention-hint">{{ 'notes.retention-hint' | translate: retentionParams }}</p>
     <div class="status" role="status" aria-live="polite">
@@ -85,6 +87,7 @@
             <article
               class="note-card"
               [class.note-card-active]="cardFocus.activeId() === note.messageRefId"
+              [class.note-card-landed]="focusRequest.landedId() === note.messageRefId"
               [attr.tabindex]="cardFocus.tabIndexOf(note)"
               [id]="cardId(note)"
               [attr.data-note-id]="note.messageRefId"

@@ -42,6 +42,7 @@
                 <button type="button" class="briefing-point" [attr.data-briefing-note-id]="point.messageRefId" (click)="show(point)">
                   <bdi class="briefing-sender">{{ point.senderName || (someoneKey | translate) }}</bdi>
                   <bdi class="briefing-text">{{ point.text }}</bdi>
+                  <fa-icon class="briefing-jump" [icon]="icons.jump" aria-hidden="true" />
                 </button>
               </li>
             }

@@ -14,6 +14,8 @@
  * - Totals are approximate: the list's total and its page, and the counts, are separate reads.
  * - When a page after the first comes back empty although the list still has notes (the last ones of that page were marked
  *   or reopened), the service asks once more for the last page that exists and shows that one.
+ * - showPageOf reads the list again under the same filter, asking the API for the page that holds one note (query "focus"),
+ *   and takes the page of the answer as the current page; a note that is not in the list leaves the current page as it is.
  *
  * Actions:
  * - An action hides its card when it is subscribed and it certainly moves the note out of the list (leavesStateTab, with the
@@ -197,6 +199,11 @@ export class NotesPageService {
     this.refresh();
   }
 
+  showPageOf(messageRefId: string): void {
+    this.hiddenIds.set(new Set<string>());
+    this.notes.load({ ...this.currentFilter(), focus: messageRefId });
+  }
+
   changePage(page: number): void {
     this.currentFilter.update((filter) => ({ ...filter, page }));
     this.hiddenIds.set(new Set<string>());
@@ -260,14 +267,20 @@ export class NotesPageService {
   private fetchNotes(filter: NoteListFilter): Observable<PagedList<NoteListItem>> {
     return this.notesApi.list(filter).pipe(
       switchMap((page) => {
+        if (filter.focus !== undefined) this.adoptPage(filter, page.page);
         const last = lastPageOf(page.totalCount, filter.pageSize);
         if (page.items.length > 0 || page.totalCount === 0 || filter.page === FIRST_PAGE || last === filter.page) return of(page);
-        const moved: NoteListFilter = { ...filter, page: last };
-        this.currentFilter.update((current) => (current === filter ? moved : current));
+        const moved: NoteListFilter = { ...filter, focus: undefined, page: last };
+        if (filter.focus === undefined) this.currentFilter.update((current) => (current === filter ? moved : current));
+        else this.adoptPage(filter, last);
         this.hiddenIds.set(new Set<string>());
         return this.notesApi.list(moved);
       }),
     );
+  }
+
+  private adoptPage(asked: NoteListFilter, page: number): void {
+    this.currentFilter.update((current) => (current.page === asked.page && sameSelection(current, asked) ? { ...current, page } : current));
   }
 
   private reloadAndAwaitCounts():Observable<LoadAnswer<NoteStateCounts>> {

@@ -16,6 +16,7 @@ public class MessageRepositoryListTests
 {
     private const int PageSizeOfTwo = 2;
     private const int SecondPage = 2;
+    private const int ThirdPage = 3;
     private const int FarPage = 50;
     private const int FirstPage = 1;
     private const int LowImportance = 2;
@@ -90,6 +91,45 @@ public class MessageRepositoryListTests
         page.PageSize.ShouldBe(PageSizeOfTwo);
         beyond.Items.ShouldBeEmpty();
         beyond.TotalCount.ShouldBe(TotalNotes);
+    }
+
+    [Test]
+    public async Task A_focused_note_is_answered_with_the_page_that_holds_it_under_the_same_filter_and_order()
+    {
+        var oldest = (await ListAsync(new NoteListFilter { Sort = NoteSort.Received })).Items.Last().MessageRefId;
+        var oldestOfWork = (await ListAsync(new NoteListFilter { Sort = NoteSort.Received, AccountId = _workId })).Items.Last().MessageRefId;
+
+        var page = await ListAsync(new NoteListFilter { Sort = NoteSort.Received, PageSize = PageSizeOfTwo, Focus = oldest });
+        var ofWork = await ListAsync(
+            new NoteListFilter { Sort = NoteSort.Received, AccountId = _workId, PageSize = PageSizeOfTwo, Focus = oldestOfWork });
+
+        page.Page.ShouldBe(ThirdPage);
+        page.Items.Select(note => note.MessageRefId).ShouldBe([oldest]);
+        ofWork.Page.ShouldBe(SecondPage);
+        ofWork.Items.Select(note => note.MessageRefId).ShouldBe([oldestOfWork]);
+    }
+
+    [Test]
+    public async Task A_focused_note_outside_the_list_answers_the_page_asked_for()
+    {
+        var privateNote = (await ListAsync(new NoteListFilter { AccountId = _privateId })).Items.First().MessageRefId;
+        var otherAccount = await ListAsync(
+            new NoteListFilter { AccountId = _workId, Page = SecondPage, PageSize = PageSizeOfTwo, Focus = privateNote });
+        var doneNote = (await ListAsync(new NoteListFilter { Sort = NoteSort.Received })).Items.First().MessageRefId;
+        await using (var context = TestDatabase.CreateContext())
+        {
+            await context.MessageNotes.Where(note => note.MessageRefId == doneNote)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(note => note.DoneUtc, Start));
+        }
+
+        var done = await ListAsync(new NoteListFilter { PageSize = PageSizeOfTwo, Focus = doneNote });
+        var unknown = await ListAsync(new NoteListFilter { PageSize = PageSizeOfTwo, Focus = Guid.NewGuid() });
+
+        otherAccount.Page.ShouldBe(SecondPage);
+        otherAccount.Items.ShouldNotBeEmpty();
+        done.Page.ShouldBe(FirstPage);
+        done.Items.Select(note => note.MessageRefId).ShouldNotContain(doneNote);
+        unknown.Page.ShouldBe(FirstPage);
     }
 
     [Test]

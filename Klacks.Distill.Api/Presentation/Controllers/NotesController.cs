@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Klacks.Distill.Api.Presentation.Controllers;
 
 /// <summary>
-/// The distilled notes. The list shows one page in a state tab (open by default), most important first unless sorted by time, with
+/// The distilled notes. The list shows one page in a state tab (open by default), or with <c>focus</c> the page that holds that note, most important first unless sorted by time, with
 /// filters for importance, kind, account, deadline, received time and a text search; the counts give the size of each tab under the
 /// same filters, up to the list time they answer with, and a digest of the Open and of the Stepped-back set. The owner sets and clears "done" (PUT/DELETE …/done) and "kept open" (PUT/DELETE …/kept-open) per note, keyed by its
 /// message reference id (DELETE …/done reopens and keeps a note read, moved or deleted in its source open; with ?undo=true it only clears

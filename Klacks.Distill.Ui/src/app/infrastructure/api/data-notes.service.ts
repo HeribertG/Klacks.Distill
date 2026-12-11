@@ -43,7 +43,8 @@ export class DataNotesService {
   private readonly http = inject(HttpClient);
 
   list(filter: NoteListFilter): Observable<PagedList<NoteListItem>> {
-    const params = new HttpParams().set('sort', filter.sort).set('page', filter.page).set('pageSize', filter.pageSize).set('state', noteStateQuery(filter));
+    let params = new HttpParams().set('sort', filter.sort).set('page', filter.page).set('pageSize', filter.pageSize).set('state', noteStateQuery(filter));
+    if (filter.focus !== undefined) params = params.set('focus', filter.focus);
     return this.http.get<PagedList<NoteListItem>>(ApiRoutes.NOTES, { params: this.withSelection(params, filter) });
   }
 

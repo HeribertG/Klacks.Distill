@@ -58,6 +58,7 @@ public class BriefingRepositoryTests
         notes[0].Topic.ShouldBe("Topic");
         notes[0].SenderName.ShouldBe("Anna");
         notes[0].AccountName.ShouldBe("Mailbox");
+        notes[0].SourceAccountId.ShouldBe(_accountId);
     }
 
     [Test]

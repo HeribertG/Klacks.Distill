@@ -53,6 +53,21 @@ public class MessageRepositoryTiePagingTests
         all.TotalCount.ShouldBe(TiedCount);
     }
 
+    [TestCase(NoteSort.Importance)]
+    [TestCase(NoteSort.Received)]
+    public async Task A_focused_note_that_ties_on_time_and_importance_is_answered_with_the_page_that_holds_it(NoteSort sort)
+    {
+        await SeedAsync(ProcessingState.Distilled);
+        var all = await ListNotesAsync(new NoteListFilter { Sort = sort, PageSize = TiedCount });
+
+        foreach (var id in all.Items.Select(item => item.MessageRefId))
+        {
+            var page = await ListNotesAsync(new NoteListFilter { Sort = sort, PageSize = PageSizeOfThree, Focus = id });
+
+            page.Items.Select(item => item.MessageRefId).ShouldContain(id);
+        }
+    }
+
     [Test]
     public async Task Bulk_messages_that_tie_on_time_page_without_overlap_or_gaps()
     {

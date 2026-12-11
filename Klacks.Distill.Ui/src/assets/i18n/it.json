@@ -1552,7 +1552,7 @@
   "notes.briefing.dismiss": "Nascondi e segna come visto",
   "notes.briefing.error.seen": "Distill non è riuscito a salvare la panoramica come vista. Riprova.",
   "notes.briefing.more": "+{{count}} altre",
-  "notes.briefing.not-found": "Questa nota non è nell'elenco attuale. Forse è già sbrigata o si trova in un'altra pagina.",
+  "notes.briefing.not-found": "Questa nota non è più aperta. Forse è già sbrigata o eliminata.",
   "notes.briefing.nothing-new": "Niente di nuovo dalla tua ultima visita.",
   "notes.briefing.open": "Panoramica",
   "notes.briefing.open-hint": "Panoramica dalla tua ultima visita",

@@ -111,6 +111,58 @@ describe('NotesPageService', () => {
     expect(service.result()?.items[0].topic).toBe('Rechnung');
   });
 
+  it('asks for the page that holds a note under the same filter and makes the answered page the current one', () => {
+    service.select(selection({ accountId: 'a-1', sort: 'Received' }));
+    onlyNotesRequest().flush(pageOf('a', 64));
+
+    service.showPageOf('ref-x');
+    const request = onlyNotesRequest();
+    expect(request.request.params.get('focus')).toBe('ref-x');
+    expect(request.request.params.get('accountId')).toBe('a-1');
+    expect(request.request.params.get('sort')).toBe('Received');
+    expect(request.request.params.get('page')).toBe('1');
+    expect(service.loading()).toBe(true);
+    request.flush(pageOf('x', 64, 2));
+
+    expect(service.loading()).toBe(false);
+    expect(service.filter().page).toBe(2);
+    expect(service.result()?.items[0].topic).toBe('x');
+
+    service.reload();
+    const next = onlyNotesRequest();
+    expect(next.request.params.get('page')).toBe('2');
+    expect(next.request.params.has('focus')).toBe(false);
+    next.flush(pageOf('x', 64, 2));
+  });
+
+  it('keeps the current page when the note is not in the list', () => {
+    service.select(selection());
+    onlyNotesRequest().flush(pageOf('a', 64));
+
+    service.showPageOf('ref-gone');
+    onlyNotesRequest().flush(pageOf('a', 64, 1));
+
+    expect(service.filter().page).toBe(1);
+    expect(service.result()?.items[0].topic).toBe('a');
+  });
+
+  it('falls back to the last page when the note is not found and the asked page has become empty', () => {
+    service.select(selection());
+    onlyNotesRequest().flush(pageOf('a', 120));
+    service.changePage(3);
+    onlyNotesRequest().flush(pageOf('c', 120, 3));
+
+    service.showPageOf('ref-gone');
+    onlyNotesRequest().flush({ items: [], totalCount: 60, page: 3, pageSize: 50 });
+    const fallback = onlyNotesRequest();
+    expect(fallback.request.params.get('page')).toBe('2');
+    expect(fallback.request.params.has('focus')).toBe(false);
+    fallback.flush(pageOf('b', 60, 2));
+
+    expect(service.filter().page).toBe(2);
+    expect(service.result()?.items[0].topic).toBe('b');
+  });
+
   it('asks nothing when the same selection comes again', () => {
     service.select(selection({ kind: 'Reply' }));
     onlyNotesRequest().flush(pageOf('a'));

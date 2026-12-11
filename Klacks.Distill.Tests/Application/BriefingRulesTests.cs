@@ -96,7 +96,7 @@ public class BriefingRulesTests
     public void Sender_names_and_topics_lose_bidirectional_controls_and_a_long_name_is_cut()
     {
         var note = new BriefingNote(
-            Guid.NewGuid(), Now, MessagePlatform.Mail, "Mailbox", new string('x', 100) + "\u202E", "Top" + "\u202E" + "ic", null, 2, null);
+            Guid.NewGuid(), Now, MessagePlatform.Mail, Guid.NewGuid(), "Mailbox", new string('x', 100) + "\u202E", "Top" + "\u202E" + "ic", null, 2, null);
 
         var point = BriefingPointOrder.Arrange([note], Today).Single();
 
@@ -105,5 +105,5 @@ public class BriefingRulesTests
     }
 
     private static BriefingNote Note(string sender, int importance, DateOnly? deadline, string? briefing, int minute) => new(
-        Guid.NewGuid(), Now.AddMinutes(-60 + minute), MessagePlatform.Mail, "Mailbox", sender, $"Topic {minute}", briefing, importance, deadline);
+        Guid.NewGuid(), Now.AddMinutes(-60 + minute), MessagePlatform.Mail, Guid.NewGuid(), "Mailbox", sender, $"Topic {minute}", briefing, importance, deadline);
 }

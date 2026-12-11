@@ -312,6 +312,7 @@ $bulk-reserve-gap: 8px;
 
 .note-card:focus,
 .note-card:focus-visible,
+.note-card-landed,
 .note-list:focus-within .note-card-active {
   outline: 3px solid var(--colorFocus);
   outline-offset: 2px;

@@ -8,7 +8,9 @@ namespace Klacks.Distill.Api.Application.Resources;
 
 /// <summary>
 /// Query of the notes list: the shared filters of <see cref="NoteSelection"/>, the state tab (<see cref="State"/>, Open by
-/// default), the order (<see cref="Sort"/> Importance: importance, then newest received) and the page.
+/// default), the order (<see cref="Sort"/> Importance: importance, then newest received) and the page. With <see cref="Focus"/>
+/// (a message reference id) the list answers the page that holds that note under the same filters, tab and order instead of
+/// <see cref="Page"/>; when the note is not in that list, the page asked for is answered.
 /// </summary>
 public sealed class NoteListFilter : NoteSelection
 {
@@ -23,4 +25,6 @@ public sealed class NoteListFilter : NoteSelection
 
     [Range(ListPaging.MinPageSize, ListPaging.MaxPageSize)]
     public int PageSize { get; set; } = ListPaging.DefaultPageSize;
+
+    public Guid? Focus { get; set; }
 }

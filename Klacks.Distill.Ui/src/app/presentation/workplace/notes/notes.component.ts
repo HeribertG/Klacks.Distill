@@ -63,6 +63,8 @@
  * open, nothing is sent and the page offers the command again from the current counts. When the list changed meanwhile, the
  * page asks again with the new number (or says the list changed when there is no new number); success and failure are
  * toasts. There is no undo of a bulk.
+ * A requested card (a point of the briefing, NoteFocusRequestDirective) that is not on the shown page makes the page read the page
+ * that holds it (NotesPageService.showPageOf); the card the owner jumped to keeps an outline until another card gets the focus.
  */
 import {
   afterNextRender,

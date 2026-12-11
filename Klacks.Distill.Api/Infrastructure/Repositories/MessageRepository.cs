@@ -103,9 +103,20 @@ public sealed class MessageRepository(DistillDbContext context) : IMessageReposi
             ? rows.OrderByDescending(row => row.Message.ReceivedUtc).ThenBy(row => row.Message.Id)
             : rows.OrderByDescending(row => row.Note.Importance).ThenByDescending(row => row.Message.ReceivedUtc).ThenBy(row => row.Message.Id);
 
+        var pageNumber = filter.Focus is { } focus
+            ? await PageHoldingAsync(ordered, focus, filter.PageSize, cancellationToken) ?? filter.Page
+            : filter.Page;
         var page = await ProjectAsync(
-            ordered.Skip((filter.Page - ListPaging.FirstPage) * filter.PageSize).Take(filter.PageSize), cancellationToken);
-        return new PagedList<NoteListItem>(page, total, filter.Page, filter.PageSize);
+            ordered.Skip((pageNumber - ListPaging.FirstPage) * filter.PageSize).Take(filter.PageSize), cancellationToken);
+        return new PagedList<NoteListItem>(page, total, pageNumber, filter.PageSize);
+    }
+
+    private static async Task<int?> PageHoldingAsync(
+        IQueryable<NoteRow> ordered, Guid messageRefId, int pageSize, CancellationToken cancellationToken)
+    {
+        var ids = await ordered.Select(row => row.Message.Id).ToListAsync(cancellationToken);
+        var index = ids.IndexOf(messageRefId);
+        return index < 0 ? null : index / pageSize + ListPaging.FirstPage;
     }
 
     public async Task<NoteListItem?> FindNoteAsync(Guid messageRefId, CancellationToken cancellationToken, DateTime? hideExpiredAtUtc = null)

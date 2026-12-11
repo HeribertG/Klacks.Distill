@@ -54,6 +54,7 @@ public sealed class BriefingRepository(DistillDbContext context, IOptions<Distil
                 row.Message.Id,
                 row.Note.CreatedUtc,
                 row.Message.Platform,
+                row.Account.Id,
                 row.Account.DisplayName,
                 row.Message.SenderName,
                 row.Note.Topic,

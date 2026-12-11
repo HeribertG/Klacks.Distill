@@ -1552,7 +1552,7 @@
   "notes.briefing.dismiss": "Ausblenden und als gesehen markieren",
   "notes.briefing.error.seen": "Distill konnte den Überblick nicht als gesehen speichern. Versuche es noch einmal.",
   "notes.briefing.more": "+{{count}} weitere",
-  "notes.briefing.not-found": "Diese Notiz steht nicht in der aktuellen Liste; vielleicht ist sie schon erledigt oder steht auf einer anderen Seite.",
+  "notes.briefing.not-found": "Diese Notiz ist nicht mehr offen; vielleicht ist sie schon erledigt oder gelöscht.",
   "notes.briefing.nothing-new": "Nichts Neues seit deinem letzten Besuch.",
   "notes.briefing.open": "Überblick",
   "notes.briefing.open-hint": "Überblick seit deinem letzten Besuch",

@@ -17,4 +17,5 @@ export interface NoteListFilter {
   readonly sort: NoteSort;
   readonly page: number;
   readonly pageSize: number;
+  readonly focus?: string;
 }

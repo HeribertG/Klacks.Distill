@@ -12,6 +12,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="MessageRefId">The id of the message reference the note belongs to; the card's key in the note list</param>
 /// <param name="CreatedUtc">When the note was written</param>
 /// <param name="Platform">Where the message came from</param>
+/// <param name="SourceAccountId">The account the note came from; the account filter of the note list</param>
 /// <param name="AccountName">The display name the owner gave the account</param>
 /// <param name="SenderName">The sender's name as stored; may be empty for a chat message</param>
 /// <param name="Topic">The note's title, the fallback of the sentence</param>
@@ -22,6 +23,7 @@ public sealed record BriefingNote(
     Guid MessageRefId,
     DateTime CreatedUtc,
     MessagePlatform Platform,
+    Guid SourceAccountId,
     string AccountName,
     string SenderName,
     string Topic,

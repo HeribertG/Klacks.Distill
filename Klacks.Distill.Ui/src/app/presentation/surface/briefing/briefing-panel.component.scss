@@ -67,6 +67,17 @@
   flex: 1 1 auto;
 }
 
+.briefing-jump {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  opacity: 0.6;
+}
+
+.briefing-jump:dir(rtl) {
+  transform: scaleX(-1);
+}
+
 .briefing-nothing,
 .briefing-more,
 .briefing-loading {

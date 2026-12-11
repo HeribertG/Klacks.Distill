@@ -1552,7 +1552,7 @@
   "notes.briefing.dismiss": "Masquer et marquer comme vu",
   "notes.briefing.error.seen": "Distill n'a pas pu enregistrer l'aperçu comme vu. Réessayez.",
   "notes.briefing.more": "+{{count}} autres",
-  "notes.briefing.not-found": "Cette note ne figure pas dans la liste actuelle. Elle est peut-être déjà traitée ou sur une autre page.",
+  "notes.briefing.not-found": "Cette note n'est plus ouverte. Elle est peut-être déjà traitée ou supprimée.",
   "notes.briefing.nothing-new": "Rien de nouveau depuis votre dernière visite.",
   "notes.briefing.open": "Aperçu",
   "notes.briefing.open-hint": "Aperçu depuis votre dernière visite",

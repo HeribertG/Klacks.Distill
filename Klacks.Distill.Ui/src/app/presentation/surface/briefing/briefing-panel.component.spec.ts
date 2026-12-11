@@ -2,7 +2,7 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { AssistantSpeechService } from '../../../application/assistant/assistant-speech.service';
@@ -13,12 +13,21 @@ import { BriefingPoint } from '../../../domain/models/briefing/briefing-point.in
 import { settle, textOf } from '../../../testing/dom.testing';
 import { englishTranslation, useEnglish } from '../../../testing/translation.testing';
 import { BriefingBannerComponent } from './briefing-banner.component';
+import { BriefingOpenCommandComponent } from './briefing-open-command.component';
 import { BriefingPanelComponent } from './briefing-panel.component';
+
+@Component({
+  imports: [BriefingOpenCommandComponent, BriefingPanelComponent],
+  template: `<app-briefing-open-command /><app-briefing-panel />`,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class NotesHeadHostComponent {}
 
 const pointOf = (overrides: Partial<BriefingPoint> = {}): BriefingPoint => ({
   messageRefId: 'm1',
   createdUtc: '2026-12-11T09:00:00Z',
   platform: 'Telegram',
+  sourceAccountId: 'acc-1',
   accountName: 'Work',
   senderName: 'Anna',
   text: 'Anna asks for the offer by Friday.',
@@ -59,7 +68,7 @@ describe('briefing banner and panel', () => {
 
   const open = async (answer: BriefingAnswer = answerOf()): Promise<void> => {
     TestBed.configureTestingModule({
-      imports: [BriefingBannerComponent, BriefingPanelComponent],
+      imports: [BriefingBannerComponent, BriefingPanelComponent, NotesHeadHostComponent],
       providers: [
         provideRouter([]),
         provideHttpClient(),
@@ -216,18 +225,72 @@ describe('briefing banner and panel', () => {
     expect(speech.readExplanation).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the notes page for a point, newest first without filters, asks for its card and steps aside without "seen"', async () => {
-    await open();
-    await openPanel();
+  it('opens the notes page for a point, newest first filtered by its account only, asks for its card and steps aside without "seen"', async () => {
+    await open(answerOf({ points: [pointOf(), pointOf({ messageRefId: 'm2', sourceAccountId: 'acc-2', urgent: false })] }));
+    await openPanel(answerOf({ points: [pointOf(), pointOf({ messageRefId: 'm2', sourceAccountId: 'acc-2', urgent: false })] }));
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
     (panelHost().querySelector('[data-briefing-note-id="m2"]') as HTMLButtonElement).click();
     await settleAll();
 
-    expect(navigate).toHaveBeenCalledWith(['/', 'notes'], { queryParams: expect.objectContaining({ sort: 'Received', state: null, importance: null }) });
+    expect(navigate).toHaveBeenCalledWith(['/', 'notes'], {
+      queryParams: expect.objectContaining({ sort: 'Received', state: null, importance: null, kind: null, q: null, account: 'acc-2' }),
+    });
     expect(TestBed.inject(NoteFocusRequestService).pending()).toBe('m2');
     expect(panelHost().querySelector('#briefing-panel')).toBeNull();
     expect(bannerHost().querySelector('#briefing-banner')).toBeNull();
     http.expectNone('/api/briefing/seen');
+  });
+
+  it('does not take the focus back to the opener when a point was clicked, so the requested card keeps it', async () => {
+    await open();
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    briefing.openPanel();
+    http.expectOne('/api/briefing').flush(answerOf());
+    await settleAll();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    (panelHost().querySelector('[data-briefing-note-id="m1"]') as HTMLButtonElement).click();
+    await settleAll();
+
+    expect(document.activeElement).not.toBe(opener);
+    opener.remove();
+  });
+
+  it('ends every point with a hidden arrow inside its one button', async () => {
+    await open();
+    await openPanel();
+
+    const points = Array.from(panelHost().querySelectorAll<HTMLButtonElement>('.briefing-point'));
+    expect(points.length).toBe(2);
+    for (const point of points) {
+      const arrow = point.lastElementChild as HTMLElement;
+      expect(arrow.classList).toContain('briefing-jump');
+      expect(arrow.getAttribute('aria-hidden')).toBe('true');
+      expect(point.querySelectorAll('button').length).toBe(0);
+    }
+  });
+
+  it('hides the open icon of the notes page while the panel is open and gives it the focus back on close', async () => {
+    await open();
+    const page = TestBed.createComponent(NotesHeadHostComponent);
+    await settle(page);
+    const pageHost = page.nativeElement as HTMLElement;
+    const icon = (): HTMLButtonElement | null => pageHost.querySelector('#briefing-open');
+    icon()?.focus();
+    icon()?.click();
+    http.expectOne('/api/briefing').flush(answerOf());
+    await settle(page);
+
+    expect(pageHost.querySelector('#briefing-panel')).not.toBeNull();
+    expect(icon()).toBeNull();
+
+    (pageHost.querySelector('#briefing-close') as HTMLButtonElement).click();
+    await settle(page);
+
+    expect(icon()).not.toBeNull();
+    expect(document.activeElement).toBe(icon());
   });
 });

@@ -4,13 +4,17 @@
  * The briefing panel at the top of the main area: the new notes since the owner's last look as short points, the urgent group
  * ("Dringend": importance 4 or 5, or due today or earlier) first, then the others ("Weitere"), in the order of the server (grouped by
  * sender). A point shows the sender (or "someone" when the name is empty) and the stored briefing sentence or, without one, the note's
- * title, always as plain text. A click on a point opens the notes page in the Open tab without filters, newest first, and asks it to
- * bring that card into focus (NoteFocusRequestService); the panel and the banner step aside without marking anything as seen. Below
+ * title, always as plain text, and ends with an arrow (mirrored in right-to-left languages) that shows the row jumps to its card;
+ * the whole row is the one button. A click on a point opens the notes page in the Open tab, newest first, with only the account
+ * filter set to the note's account (the owner removes it as any filter), and asks it to bring that card into focus
+ * (NoteFocusRequestService; the page finds the page that holds it); the panel and the banner step aside without marking anything as
+ * seen and without taking the focus back, so it stays on the card. Below
  * the points a line counts the new notes that are not shown. The icons: "Vorlesen" reads the briefing aloud through the local voice
  * (it needs a ready voice, like the speaker of an explanation, and is called in the click handler itself; while it reads it turns into
  * a stop icon), "Alle gesehen" marks the briefing as seen and closes it, and the close icon only closes it. Esc closes it too. When the
- * panel opens, the focus goes to its title; when it closes, the focus goes back to the command that opened it, or to the banner
- * command, or to the open icon of the notes page.
+ * panel opens, the focus goes to its title; when it closes, the focus goes back to the command that opened it (when that command
+ * was hidden and is shown again, as the open icon of the notes page is, to the element with its id), or to the banner command, or to
+ * the open icon of the notes page.
  * @param groups - The non-empty groups of points
  * @param more - How many new notes the panel does not show
  */
@@ -121,7 +125,8 @@ export class BriefingPanelComponent {
     this.wasOpen = false;
     afterNextRender(
       () => {
-        const target = opener?.isConnected ? opener : this.firstPresent([BRIEFING_BANNER_OPEN_ID, BRIEFING_OPEN_ID]);
+        const fallbackIds = opener?.id ? [opener.id, BRIEFING_BANNER_OPEN_ID, BRIEFING_OPEN_ID] : [BRIEFING_BANNER_OPEN_ID, BRIEFING_OPEN_ID];
+        const target = opener?.isConnected ? opener : this.firstPresent(fallbackIds);
         target?.focus();
       },
       { injector: this.injector },
@@ -157,10 +162,17 @@ export class BriefingPanelComponent {
 
   protected show(point: BriefingPoint): void {
     if (this.reading()) this.speech.stop();
+    this.opener = null;
+    this.wasOpen = false;
     this.briefing.putAside();
     void this.router
       .navigate(['/', AppPaths.NOTES], {
-        queryParams: { ...NOTE_FILTER_RESET_QUERY, [NOTE_FILTER_QUERY.state]: null, [NOTE_FILTER_QUERY.sort]: NEWEST_NOTE_SORT },
+        queryParams: {
+          ...NOTE_FILTER_RESET_QUERY,
+          [NOTE_FILTER_QUERY.account]: point.sourceAccountId,
+          [NOTE_FILTER_QUERY.state]: null,
+          [NOTE_FILTER_QUERY.sort]: NEWEST_NOTE_SORT,
+        },
       })
       .then((navigated) => {
         if (navigated !== false) this.focusRequest.request(point.messageRefId);

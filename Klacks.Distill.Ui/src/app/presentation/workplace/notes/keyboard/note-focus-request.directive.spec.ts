@@ -13,9 +13,9 @@ import { NoteFocusRequestDirective } from './note-focus-request.directive';
 @Component({
   imports: [NoteFocusRequestDirective],
   template: `
-    <div [appNoteFocusRequest]="notes()" [loading]="loading()">
+    <div [appNoteFocusRequest]="notes()" [loading]="loading()" (locate)="located.push($event)" #request="noteFocusRequest">
       @for (note of notes(); track note.messageRefId) {
-        <article tabindex="-1" [attr.data-note-id]="note.messageRefId"></article>
+        <article tabindex="-1" [attr.data-note-id]="note.messageRefId" [class.landed]="request.landedId() === note.messageRefId"></article>
       }
     </div>
   `,
@@ -24,6 +24,7 @@ import { NoteFocusRequestDirective } from './note-focus-request.directive';
 class HostComponent {
   readonly notes = signal<readonly NoteListItem[]>([]);
   readonly loading = signal(true);
+  readonly located: string[] = [];
 }
 
 describe('NoteFocusRequestDirective', () => {
@@ -51,28 +52,93 @@ describe('NoteFocusRequestDirective', () => {
     expect(requests.pending()).toBeNull();
   });
 
-  it('says so in a toast and clears the request when the loaded list does not hold the note', async () => {
-    const error = vi.spyOn(TestBed.inject(ToastService), 'showError');
-    fixture.componentInstance.notes.set([noteOf({ messageRefId: 'a' })]);
+  it('marks the card it jumped to, and the mark stays until another card gets the focus', async () => {
+    fixture.componentInstance.notes.set([noteOf({ messageRefId: 'a' }), noteOf({ messageRefId: 'b' })]);
     fixture.componentInstance.loading.set(false);
+    await settle(fixture);
+
+    requests.request('b');
+    await settle(fixture);
+    expect(card('b').classList).toContain('landed');
+
+    (document.activeElement as HTMLElement).blur();
+    await settle(fixture);
+    expect(card('b').classList).toContain('landed');
+
+    card('a').focus();
+    await settle(fixture);
+    expect(card('b').classList).not.toContain('landed');
+  });
+
+  it('asks for the page that holds a note the shown list lacks, waits for it and then focuses the card without a toast', async () => {
+    const error = vi.spyOn(TestBed.inject(ToastService), 'showError');
+    const host = fixture.componentInstance;
+    host.notes.set([noteOf({ messageRefId: 'a' })]);
+    host.loading.set(false);
     await settle(fixture);
 
     requests.request('z');
     await settle(fixture);
+    expect(host.located).toEqual(['z']);
+    expect(requests.pending()).toBe('z');
 
-    expect(error).toHaveBeenCalledTimes(1);
+    host.loading.set(true);
+    await settle(fixture);
+    host.notes.set([noteOf({ messageRefId: 'y' }), noteOf({ messageRefId: 'z' })]);
+    host.loading.set(false);
+    await settle(fixture);
+
+    expect(document.activeElement?.getAttribute('data-note-id')).toBe('z');
     expect(requests.pending()).toBeNull();
+    expect(error).not.toHaveBeenCalled();
+    expect(host.located).toEqual(['z']);
   });
 
-  it('says so too when the loaded list is empty', async () => {
+  it('says so in a toast and clears the request when the located list does not hold the note either', async () => {
     const error = vi.spyOn(TestBed.inject(ToastService), 'showError');
+    const host = fixture.componentInstance;
+    host.notes.set([noteOf({ messageRefId: 'a' })]);
+    host.loading.set(false);
+    await settle(fixture);
+
     requests.request('z');
-    fixture.componentInstance.loading.set(false);
+    await settle(fixture);
+    expect(error).not.toHaveBeenCalled();
+
+    host.loading.set(true);
+    await settle(fixture);
+    host.notes.set([noteOf({ messageRefId: 'a' })]);
+    host.loading.set(false);
     await settle(fixture);
 
     expect(error).toHaveBeenCalledTimes(1);
     expect(requests.pending()).toBeNull();
+    expect(host.located).toEqual(['z']);
   });
+
+  it('locates again when the same note is requested a second time after a toast', async () => {
+    const host = fixture.componentInstance;
+    host.notes.set([]);
+    host.loading.set(false);
+    await settle(fixture);
+    requests.request('z');
+    await settle(fixture);
+    host.notes.set([]);
+    await settle(fixture);
+    host.loading.set(true);
+    await settle(fixture);
+    host.loading.set(false);
+    await settle(fixture);
+    expect(requests.pending()).toBeNull();
+
+    requests.request('z');
+    await settle(fixture);
+
+    expect(host.located).toEqual(['z', 'z']);
+  });
+
+  const card = (id: string): HTMLElement =>
+    (fixture.nativeElement as HTMLElement).querySelector(`[data-note-id="${id}"]`) as HTMLElement;
 
   it('drops a waiting request when the list goes away, so it never fires on a later visit', async () => {
     requests.request('b');

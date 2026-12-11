@@ -6,6 +6,7 @@ export interface BriefingPoint {
   readonly messageRefId: string;
   readonly createdUtc: string;
   readonly platform: MessagePlatform;
+  readonly sourceAccountId: string;
   readonly accountName: string;
   readonly senderName: string;
   readonly text: string;
