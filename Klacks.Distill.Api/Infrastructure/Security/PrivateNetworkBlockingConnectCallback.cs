@@ -22,6 +22,7 @@ public sealed class PrivateNetworkBlockingConnectCallback
     private readonly IHostAddressResolver _resolver;
     private readonly IPrivateDestinationApprovals? _approvals;
     private readonly OperatorProxyEndpoints? _proxies;
+    private readonly ILocalAddressSource? _local;
     private readonly Func<IPAddress, int, CancellationToken, ValueTask<Socket>> _open;
 
     /// <param name="resolver">Resolves the host of the connection</param>
@@ -41,9 +42,12 @@ public sealed class PrivateNetworkBlockingConnectCallback
 
     /// <param name="resolver">Resolves the host of the connection</param>
     /// <param name="proxies">The proxy endpoints of the server's own proxy configuration</param>
-    public PrivateNetworkBlockingConnectCallback(IHostAddressResolver resolver, OperatorProxyEndpoints proxies)
+    /// <param name="local">The server's own addresses, refused too (a connection to them stays on the server); null to leave them out</param>
+    public PrivateNetworkBlockingConnectCallback(
+        IHostAddressResolver resolver, OperatorProxyEndpoints proxies, ILocalAddressSource? local = null)
         : this(resolver, null, proxies, OpenSocketAsync)
     {
+        _local = local;
     }
 
     /// <param name="resolver">Resolves the host of the connection</param>
@@ -138,7 +142,10 @@ public sealed class PrivateNetworkBlockingConnectCallback
     }
 
     private bool IsRefused(IPAddress address, int port) =>
-        PrivateNetworkHostClassifier.IsBlockedForOutboundRequest(address) && _approvals?.IsApproved(address, port) != true;
+        _approvals is null
+            ? PrivateNetworkHostClassifier.IsBlockedForOutboundRequest(address) || _local?.IsInterfaceAddress(address) == true
+            : (PrivateNetworkHostClassifier.IsBlockedForOutboundRequest(address) || _approvals.IsOwnPublicAddress(address))
+                && !_approvals.IsApproved(address, port);
 
     private static async ValueTask<Socket> OpenSocketAsync(IPAddress address, int port, CancellationToken cancellationToken)
     {

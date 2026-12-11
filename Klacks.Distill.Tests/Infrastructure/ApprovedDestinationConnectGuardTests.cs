@@ -277,6 +277,41 @@ public class ApprovedDestinationConnectGuardTests
             async () => await guard.ConnectSocketAsync(MailName, 443, CancellationToken.None));
     }
 
+    [Test]
+    public async Task A_public_address_of_the_server_itself_is_refused_until_it_is_approved_with_the_port_and_another_public_address_passes()
+    {
+        var own = IPAddress.Parse("203.0.113.40");
+        _approvals = new ApprovedPrivateDestinations(new FixedLocalAddressSource("203.0.113.40"));
+        _resolver.Names["same.server.example"] = [own];
+        _resolver.Names["api.example.org"] = [PublicAddress];
+
+        await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
+            async () => await Guard().ConnectSocketAsync("same.server.example", ImapsPort, CancellationToken.None));
+        await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
+            async () => await Guard().EnsureAllowedAsync("same.server.example", ImapsPort, true, CancellationToken.None));
+        _opened.ShouldBeEmpty();
+
+        Approve("203.0.113.40", ImapsPort);
+        (await Guard().ConnectSocketAsync("same.server.example", ImapsPort, CancellationToken.None)).Dispose();
+        (await Guard().ConnectSocketAsync("api.example.org", ImapsPort, CancellationToken.None)).Dispose();
+
+        _opened.ShouldBe([(own, ImapsPort), (PublicAddress, ImapsPort)]);
+        await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
+            async () => await Guard().ConnectSocketAsync("same.server.example", ImapsPort + 1, CancellationToken.None));
+    }
+
+    [Test]
+    public async Task A_guard_without_approvals_refuses_a_public_address_of_the_server_itself_only_when_it_was_given_the_own_addresses()
+    {
+        _resolver.Names["same.server.example"] = [IPAddress.Parse("203.0.113.40")];
+        var withOwn = new PrivateNetworkBlockingConnectCallback(_resolver, _proxies, new FixedLocalAddressSource("203.0.113.40"));
+        var without = new PrivateNetworkBlockingConnectCallback(_resolver, _proxies);
+
+        await Should.ThrowAsync<PrivateNetworkAccessBlockedException>(
+            async () => await withOwn.EnsureAllowedAsync("same.server.example", 443, false, CancellationToken.None));
+        await without.EnsureAllowedAsync("same.server.example", 443, false, CancellationToken.None);
+    }
+
     private PrivateNetworkBlockingConnectCallback Guard() => new(_resolver, _approvals, _proxies, Open);
 
     private ValueTask<Socket> Open(IPAddress address, int port, CancellationToken cancellationToken)

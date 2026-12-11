@@ -162,6 +162,36 @@ public class ApprovedPrivateDestinationsTests
     }
 
     [Test]
+    public void A_public_address_of_an_own_interface_needs_an_entry_for_that_address_with_the_port_and_no_other_public_address_does()
+    {
+        var own = IPAddress.Parse("203.0.113.40");
+        var approvals = new ApprovedPrivateDestinations(new FixedLocalAddressSource("203.0.113.40"));
+
+        approvals.IsOwnPublicAddress(own).ShouldBeTrue();
+        approvals.IsOwnPublicAddress(IPAddress.Parse("::ffff:203.0.113.40")).ShouldBeTrue();
+        approvals.IsOwnPublicAddress(IPAddress.Parse("203.0.113.41")).ShouldBeFalse();
+        approvals.IsApproved(own, ImapsPort).ShouldBeFalse();
+        approvals.ClassOf(Network("203.0.113.40")).ShouldBe(PrivateDestinationClass.ApprovableWithPort);
+        approvals.ClassOf(Network("203.0.113.41")).ShouldBe(PrivateDestinationClass.NotPrivate);
+        approvals.ClassOf(Network("203.0.113.0/24")).ShouldBe(PrivateDestinationClass.NotPrivate);
+
+        approvals.Replace([Entry("203.0.113.40"), Entry("203.0.113.40", OllamaPort)]);
+
+        approvals.IsApproved(own, OllamaPort).ShouldBeTrue();
+        approvals.IsApproved(own, ImapsPort).ShouldBeFalse();
+        approvals.IsApproved(IPAddress.Parse("203.0.113.41"), OllamaPort).ShouldBeFalse();
+    }
+
+    [Test]
+    public void An_own_private_address_is_not_an_own_public_address()
+    {
+        var approvals = Approvals();
+
+        approvals.IsOwnPublicAddress(IPAddress.Parse(OwnLanAddress)).ShouldBeFalse();
+        approvals.IsOwnPublicAddress(IPAddress.Loopback).ShouldBeFalse();
+    }
+
+    [Test]
     public void A_network_whose_first_and_last_address_belong_to_the_server_itself_cannot_be_approved()
     {
         var approvals = new ApprovedPrivateDestinations(new FixedLocalAddressSource("172.20.0.0", "172.20.0.5", "172.20.0.63"));

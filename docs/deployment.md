@@ -183,7 +183,9 @@ the pre-deploy dump for that (see "Restore").
   instance whatever is approved, see the egress rules), and approving the office network does not open the database beside Distill. Only the
   gateway address of the container network is capped this way: the host's own address in the office network is an ordinary
   address of that network, so an approved office network also reaches host services that listen there. With host
-  networking the same holds for every host in the host's private networks. Link-local addresses (169.254/16 with the cloud metadata service,
+  networking the same holds for every host in the host's private networks. The server's own public address (when it is on a
+  network interface, not mapped from outside by the cloud) is refused too until it is approved with its port: a connection to
+  it stays on the server. A mail server on the same machine therefore needs its address approved with port 993. Link-local addresses (169.254/16 with the cloud metadata service,
   fe80::/10) can never be approved. A change needs a fresh sign-in, is written to the sign-in log and reported to the owner's
   notification recipient; it applies at once.
 - Outgoing proxy for the AI calls: the AI clients follow `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` of the service's

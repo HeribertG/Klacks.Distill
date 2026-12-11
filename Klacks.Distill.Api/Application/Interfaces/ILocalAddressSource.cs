@@ -12,4 +12,10 @@ public interface ILocalAddressSource
 {
     /// <summary>True when the address belongs to the installation itself.</summary>
     bool IsOwnAddress(IPAddress address);
+
+    /// <summary>
+    /// True when the address is known to be an address of one of the own network interfaces (false while the interfaces could
+    /// not be read, and for the neighbours in a container network).
+    /// </summary>
+    bool IsInterfaceAddress(IPAddress address);
 }

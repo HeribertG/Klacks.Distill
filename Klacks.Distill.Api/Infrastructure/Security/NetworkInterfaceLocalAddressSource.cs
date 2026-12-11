@@ -31,7 +31,11 @@ public sealed class NetworkInterfaceLocalAddressSource(
 
     private volatile LocalAddressSnapshot _snapshot = Unknown;
 
-    public bool IsOwnAddress(IPAddress address)
+    public bool IsOwnAddress(IPAddress address) => IsOwn(Current(), address);
+
+    public bool IsInterfaceAddress(IPAddress address) => Current().Addresses.Contains(PrivateDestinationRule.Normalise(address));
+
+    private LocalAddressSnapshot Current()
     {
         var snapshot = _snapshot;
         var now = time.GetUtcNow();
@@ -41,7 +45,7 @@ public sealed class NetworkInterfaceLocalAddressSource(
             _snapshot = snapshot;
         }
 
-        return IsOwn(snapshot, address);
+        return snapshot;
     }
 
     /// <summary>Whether the address counts as an own one by the given snapshot.</summary>

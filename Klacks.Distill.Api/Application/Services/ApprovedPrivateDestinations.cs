@@ -15,7 +15,8 @@ namespace Klacks.Distill.Api.Application.Services;
 /// approved when the rule allows approving it at all (<see cref="PrivateDestinationRule"/>, so a service address inside an approved
 /// network stays refused) and an entry contains it for the port. An address of the server itself (loopback or one of its own
 /// network interfaces) is covered only by an entry for that single address that names the port, so approving a whole network,
-/// with or without a port, never opens the server's own services.
+/// with or without a port, never opens the server's own services. A public address of an own interface is treated the same way:
+/// a connection to it stays on the server.
 /// </summary>
 /// <param name="local">Tells which addresses belong to the server itself</param>
 public sealed class ApprovedPrivateDestinations(ILocalAddressSource local) : IPrivateDestinationApprovals
@@ -57,12 +58,13 @@ public sealed class ApprovedPrivateDestinations(ILocalAddressSource local) : IPr
     {
         address = PrivateDestinationRule.Normalise(address);
         var destinationClass = PrivateDestinationRule.Classify(address);
-        if (destinationClass is not (PrivateDestinationClass.Approvable or PrivateDestinationClass.ApprovableWithPort))
+        var ownPublic = destinationClass == PrivateDestinationClass.NotPrivate && local.IsInterfaceAddress(address);
+        if (!ownPublic && destinationClass is not (PrivateDestinationClass.Approvable or PrivateDestinationClass.ApprovableWithPort))
         {
             return false;
         }
 
-        var needsPort = destinationClass == PrivateDestinationClass.ApprovableWithPort || local.IsOwnAddress(address);
+        var needsPort = ownPublic || destinationClass == PrivateDestinationClass.ApprovableWithPort || local.IsOwnAddress(address);
         foreach (var entry in _entries)
         {
             if (entry.Network.Contains(address) && (needsPort ? Names(entry, port) : entry.Port is null || entry.Port == port))
@@ -74,18 +76,31 @@ public sealed class ApprovedPrivateDestinations(ILocalAddressSource local) : IPr
         return false;
     }
 
+    public bool IsOwnPublicAddress(IPAddress address)
+    {
+        address = PrivateDestinationRule.Normalise(address);
+        return PrivateDestinationRule.Classify(address) == PrivateDestinationClass.NotPrivate && local.IsInterfaceAddress(address);
+    }
+
     private static bool Names(ApprovedNetwork entry, int port) =>
         entry.Port == port && PrivateDestinationRule.IsSingleAddress(entry.Network);
 
     /// <summary>
-    /// The class of an entry before it is stored: the class of the rule, a single address of the server itself needs a port like
-    /// loopback, and a network whose first and last address both belong to the server itself cannot be approved (it would be
+    /// The class of an entry before it is stored: the class of the rule, a single address of the server itself (also a public
+    /// one of its own interfaces) needs a port like loopback, and a network whose first and last address both belong to the server itself cannot be approved (it would be
     /// stored and open nothing, because a network entry never covers an own address).
     /// </summary>
     /// <param name="network">The network of the entry</param>
     public PrivateDestinationClass ClassOf(IPNetwork network)
     {
         var destinationClass = PrivateDestinationRule.Classify(network);
+        if (destinationClass == PrivateDestinationClass.NotPrivate)
+        {
+            return PrivateDestinationRule.IsSingleAddress(network) && local.IsInterfaceAddress(network.BaseAddress)
+                ? PrivateDestinationClass.ApprovableWithPort
+                : destinationClass;
+        }
+
         if (destinationClass != PrivateDestinationClass.Approvable || !local.IsOwnAddress(network.BaseAddress))
         {
             return destinationClass;

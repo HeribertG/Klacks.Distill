@@ -30,6 +30,7 @@ public class PrivateDestinationHandlerTests
     private const int ImapsPort = 993;
     private const int OllamaPort = 11434;
     private const string OwnLanAddress = "192.168.1.5";
+    private const string OwnPublicAddress = "203.0.113.40";
     private const string MailName = "mail.office.example";
 
     private static readonly SignInDevice Device = new(DevicePlatform.Windows, DeviceBrowser.Edge, "203.0.113.7");
@@ -45,7 +46,7 @@ public class PrivateDestinationHandlerTests
     {
         _repository = new InMemoryApprovedPrivateDestinationRepository();
         _events = new InMemorySignInEventRepository();
-        _approvals = new ApprovedPrivateDestinations(new FixedLocalAddressSource(OwnLanAddress));
+        _approvals = new ApprovedPrivateDestinations(new FixedLocalAddressSource(OwnLanAddress, OwnPublicAddress));
         _lookup = Substitute.For<IDestinationNameLookup>();
     }
 
@@ -107,6 +108,7 @@ public class PrivateDestinationHandlerTests
     [TestCase("127.0.0.1")]
     [TestCase("::1")]
     [TestCase(OwnLanAddress)]
+    [TestCase(OwnPublicAddress)]
     public async Task An_address_of_the_server_itself_is_refused_without_a_port_and_stored_with_one(string address)
     {
         (await AddAsync(address, null, "Ollama")).Outcome.ShouldBe(PrivateDestinationWriteOutcome.PortRequired);

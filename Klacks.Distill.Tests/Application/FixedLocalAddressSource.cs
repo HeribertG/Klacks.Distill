@@ -13,4 +13,6 @@ internal sealed class FixedLocalAddressSource(params string[] addresses) : ILoca
     private readonly HashSet<IPAddress> _addresses = [.. addresses.Select(IPAddress.Parse)];
 
     public bool IsOwnAddress(IPAddress address) => _addresses.Contains(address);
+
+    public bool IsInterfaceAddress(IPAddress address) => _addresses.Contains(address);
 }

@@ -111,7 +111,10 @@ public static class LlmHttpClientSetup
     }
 
     private static PrivateNetworkBlockingConnectCallback DiscoveryGuard(IServiceProvider provider) =>
-        new(provider.GetRequiredService<IHostAddressResolver>(), provider.GetRequiredService<OperatorProxyEndpoints>());
+        new(
+            provider.GetRequiredService<IHostAddressResolver>(),
+            provider.GetRequiredService<OperatorProxyEndpoints>(),
+            IsInternet(provider) ? provider.GetRequiredService<ILocalAddressSource>() : null);
 
     private static IServiceCollection AddStoredEndpointGuard(this IServiceCollection services)
     {
