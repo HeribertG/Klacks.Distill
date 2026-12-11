@@ -27,6 +27,7 @@ import { BRIEFING_ICONS } from './briefing-icons.constants';
       <fa-icon [icon]="icons.open" aria-hidden="true" />
     </button>
   `,
+  styleUrl: './briefing-open-command.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BriefingOpenCommandComponent {

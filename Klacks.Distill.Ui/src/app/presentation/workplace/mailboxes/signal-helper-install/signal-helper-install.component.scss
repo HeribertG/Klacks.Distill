@@ -1,3 +1,5 @@
+@use "../../page";
+
 :host {
   display: inline-flex;
   flex-wrap: wrap;
@@ -12,4 +14,8 @@
 
 .install-failed {
   color: var(--alertWarningText);
+}
+
+.icon-command {
+  @include page.icon-command;
 }

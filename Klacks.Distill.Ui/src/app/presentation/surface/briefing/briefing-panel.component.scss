@@ -1,3 +1,5 @@
+@use "../../workplace/page";
+
 .briefing-panel {
   margin: 0 0 16px;
   padding: 12px 16px;
@@ -74,4 +76,8 @@
 .briefing-error {
   margin: 8px 0 0;
   color: var(--bs-danger);
+}
+
+.icon-command {
+  @include page.icon-command;
 }
