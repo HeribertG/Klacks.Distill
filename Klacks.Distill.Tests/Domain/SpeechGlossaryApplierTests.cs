@@ -22,12 +22,16 @@ public class SpeechGlossaryApplierTests
     [TestCase("öffne DIE   style", "öffne Distill")]
     [TestCase("Frag Quen und Klaxi.", "Frag Qwen und Klacksy.")]
     [TestCase("Hat Host Point geantwortet?", "Hat Hostpoint geantwortet?")]
+    [TestCase("Hallo Todi, was gibt es Neues?", "Hallo Dodi, was gibt es Neues?")]
+    [TestCase("Totti", "Dodi")]
+    [TestCase("Frag Dudi", "Frag Dodi")]
     public void Known_mishearings_become_the_name(string heard, string expected) => Apply(heard).ShouldBe(expected);
 
     [TestCase("Die Distelblüte ist lila")]
     [TestCase("Die Stylesheets sind fertig")]
     [TestCase("Ich schicke ein Telegramm")]
     [TestCase("Der Outlook für morgen")]
+    [TestCase("Die Totenstille")]
     [TestCase("")]
     public void Ordinary_words_and_parts_of_words_stay(string heard) => Apply(heard).ShouldBe(heard);
 
@@ -36,6 +40,7 @@ public class SpeechGlossaryApplierTests
     {
         Apply("the style of the page", English).ShouldBe("the style of the page");
         Apply("Distel", English).ShouldBe("Distel");
+        Apply("ha molte doti", "it").ShouldBe("ha molte doti");
     }
 
     [Test]
