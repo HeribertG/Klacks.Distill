@@ -10,7 +10,8 @@ namespace Klacks.Distill.Api.Application.Services;
 
 /// <summary>
 /// Holds the approved private destinations for the whole process, so the connect guard can ask at every connection without a
-/// database call. The list is loaded at the start; a change runs alone (<see cref="ChangeAsync"/>), takes the stored entries as it reads them, and replaces the held list with what it wrote. An address is
+/// database call. The list is loaded at the start; a change runs alone (<see cref="ChangeAsync{T}"/>),
+/// takes the stored entries as it reads them, and replaces the held list with what it wrote. An address is
 /// approved when the rule allows approving it at all (<see cref="PrivateDestinationRule"/>, so a service address inside an approved
 /// network stays refused) and an entry contains it for the port. An address of the server itself (loopback or one of its own
 /// network interfaces) is covered only by an entry for that single address that names the port, so approving a whole network,

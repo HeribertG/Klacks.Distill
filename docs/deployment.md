@@ -179,7 +179,9 @@ the pre-deploy dump for that (see "Restore").
   container Distill itself runs in. In a Docker or company-server installation it also covers the container's own network: the
   neighbouring containers (the database, the speech service, the reverse proxy) and the host as gateway are reached only through
   an entry for that single address with its port, never through a network entry. So an Ollama on the Docker host is approved as
-  the gateway address with port 11434, and approving the office network does not open the database beside Distill. With host
+  the gateway address with port 11434, and approving the office network does not open the database beside Distill. Only the
+  gateway address of the container network is capped this way: the host's own address in the office network is an ordinary
+  address of that network, so an approved office network also reaches host services that listen there. With host
   networking the same holds for every host in the host's private networks. Link-local addresses (169.254/16 with the cloud metadata service,
   fe80::/10) can never be approved. A change needs a fresh sign-in, is written to the sign-in log and reported to the owner's
   notification recipient; it applies at once.

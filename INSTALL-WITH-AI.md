@@ -197,7 +197,8 @@ server installation (internet mode) Distill connects to AI providers and mail se
 server itself or in a private network is refused until the owner approves it in the settings (section "Konten", card
 "Freigegebene private Ziele": a private address or network, an address of the server itself only with its port, for example
 127.0.0.1 and 11434 for a local Ollama; in a Docker or company-server installation the containers beside Distill and the
-Docker host count as the server itself, so an Ollama on the host is approved as the host's gateway address with port 11434).
+gateway address of the container network count as the server itself, so an Ollama on the Docker host is approved as that
+gateway address with port 11434; the host's address in the office network is an ordinary address of that network).
 The model update then says that the address is in a private network and not approved.
 The AI calls follow `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY` of the service's environment (`docs/deployment.md`); with a proxy,
 put every approved private destination into `NO_PROXY`.
