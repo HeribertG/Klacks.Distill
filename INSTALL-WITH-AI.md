@@ -201,7 +201,7 @@ gateway address of the container network count as the server itself; in a plain 
 host is therefore approved as that gateway address with port 11434, while on a company server the host stays unreachable
 from an instance whatever is approved (egress rules). The host's address in the office network is an ordinary address of
 that network).
-The model update then says that the address is in a private network and not approved.
+The model update then says that the address is in a private network or on the server itself and not approved.
 The AI calls follow `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY` of the service's environment (`docs/deployment.md`); with a proxy,
 put every approved private destination into `NO_PROXY`.
 

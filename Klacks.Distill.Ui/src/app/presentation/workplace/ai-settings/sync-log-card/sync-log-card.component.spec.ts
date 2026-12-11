@@ -265,7 +265,7 @@ describe('SyncLogCardComponent', () => {
       ['RateLimited', 'too many requests'],
       ['BadAnswer', 'unreadable answer'],
       ['Unreachable', 'not reachable'],
-      ['DestinationNotApproved', 'private address not approved'],
+      ['DestinationNotApproved', 'address not approved'],
       ['Other', 'other error'],
       ['SomethingNew', 'unknown error'],
       ['constructor', 'unknown error'],

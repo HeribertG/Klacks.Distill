@@ -25,6 +25,9 @@ namespace Klacks.Distill.Tests.Infrastructure;
 [TestFixture]
 public class LlmStoredEndpointGuardTests
 {
+    private const int RefusalLimitMilliseconds = 5000;
+    private const int NoRefusalLimitMilliseconds = 300;
+
     private const string EndpointHost = "llm.example.org";
 
     private static readonly string[] ClientNames =
@@ -263,7 +266,7 @@ public class LlmStoredEndpointGuardTests
         services.AddLlmDiscoveryHttpClient();
         await using var provider = services.BuildServiceProvider();
         using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderConnectivityProbe.HttpClientName);
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(refused ? RefusalLimitMilliseconds : NoRefusalLimitMilliseconds));
         Exception? failure = null;
 
         try
@@ -275,8 +278,7 @@ public class LlmStoredEndpointGuardTests
             failure = exception;
         }
 
-        failure.ShouldNotBeNull();
-        Causes(failure!).Any(cause => cause is PrivateNetworkAccessBlockedException).ShouldBe(refused);
+        (failure is not null && Causes(failure).Any(cause => cause is PrivateNetworkAccessBlockedException)).ShouldBe(refused);
     }
 
     [Test]

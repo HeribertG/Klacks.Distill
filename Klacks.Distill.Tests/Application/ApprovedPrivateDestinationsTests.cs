@@ -191,6 +191,10 @@ public class ApprovedPrivateDestinationsTests
 
         approvals.IsOwnPublicAddress(IPAddress.Parse("8.8.8.8")).ShouldBeFalse();
         approvals.ClassOf(Network("8.8.8.8")).ShouldBe(PrivateDestinationClass.NotPrivate);
+
+        approvals.Replace([Entry("8.8.8.8", OllamaPort)]);
+
+        approvals.IsApproved(IPAddress.Parse("8.8.8.8"), OllamaPort).ShouldBeFalse();
     }
 
     [Test]
