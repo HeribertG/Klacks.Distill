@@ -14,7 +14,7 @@ namespace Klacks.Distill.Api.Infrastructure.Security;
 /// attached to count as the server itself too: the neighbours there are the installation's own services (the database, the
 /// speech service, the reverse proxy, the host as gateway), not hosts of the owner's network. Until the interfaces could be read
 /// once, every address counts as an own one, so nothing is opened by a network entry in the meantime; when a later read fails,
-/// the last list stays.
+/// the last list stays. A failed read never ends a connection attempt: it is logged and tried again after the same time.
 /// </summary>
 /// <param name="time">The clock</param>
 /// <param name="configuration">Tells whether Distill runs in a container (<c>DOTNET_RUNNING_IN_CONTAINER</c>, set by the base image)</param>
@@ -99,7 +99,7 @@ public sealed class NetworkInterfaceLocalAddressSource(
                 .ToList();
             return SnapshotOf(interfaces, InContainer(configuration[ContainerKey]), now);
         }
-        catch (Exception exception) when (exception is NetworkInformationException or PlatformNotSupportedException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             logger.LogWarning("The network interfaces could not be read ({ExceptionType})", exception.GetType().Name);
             return null;
