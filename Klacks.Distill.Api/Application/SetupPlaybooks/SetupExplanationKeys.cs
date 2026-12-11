@@ -33,6 +33,7 @@ public static class SetupExplanationKeys
         [Of(SourceConnectionTestKind.SignInServiceUnreachable)] = Test + "sign-in-service-unreachable",
         [Of(SourceConnectionTestKind.SignInAppRejected)] = Test + "sign-in-app-rejected",
         [Of(SourceConnectionTestKind.SignInHalted)] = Test + "sign-in-halted",
+        [Of(SourceConnectionTestKind.HostNotAllowed)] = Test + "host-not-allowed",
         [Of(SourceConnectionTestKind.SlackMissingScope)] = Test + "slack-missing-scope",
         [Of(SourceConnectionTestKind.SlackRateLimited)] = Test + "slack-rate-limited",
         [Of(SourceConnectionTestKind.TelegramFloodWait)] = Test + "telegram-flood-wait",

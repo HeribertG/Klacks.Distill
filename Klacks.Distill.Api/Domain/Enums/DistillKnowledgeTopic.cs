@@ -55,4 +55,5 @@ public enum DistillKnowledgeTopic
     ReadingPasses,
     ExplainButton,
     AnnouncedChanges,
+    ApprovedPrivateDestinations,
 }

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Klacks.Distill.Api.Infrastructure.Security;
+
 namespace Klacks.Distill.Api.Infrastructure.Llm;
 
 /// <summary>
@@ -19,7 +21,7 @@ public sealed class ResponseObservingHandler : DelegatingHandler
             var response = await base.SendAsync(request, cancellationToken);
             if (observation is not null)
             {
-                (observation.StatusCode, observation.Failed, observation.Cancelled) = (response.StatusCode, false, false);
+                (observation.StatusCode, observation.Failed, observation.Cancelled, observation.Blocked) = (response.StatusCode, false, false, false);
             }
 
             return response;
@@ -27,6 +29,7 @@ public sealed class ResponseObservingHandler : DelegatingHandler
         catch (Exception exception) when (observation is not null)
         {
             (observation.StatusCode, observation.Failed, observation.Cancelled) = (null, true, exception is OperationCanceledException);
+            observation.Blocked = exception.InnerException is PrivateNetworkAccessBlockedException;
             throw;
         }
     }

@@ -9,4 +9,5 @@ public enum ModelListOutcome
     Unreachable = 2,
     ProviderError = 3,
     KeyRejected = 4,
+    DestinationNotApproved = 5,
 }

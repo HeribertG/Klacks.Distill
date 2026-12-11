@@ -111,6 +111,9 @@ builder.Services.AddSingleton<ISetupCodeGate>(provider =>
 });
 builder.Services.AddScoped<InternetModeOwnerStartup>();
 
+builder.Services.AddSingleton<ILocalAddressSource, NetworkInterfaceLocalAddressSource>();
+builder.Services.AddSingleton<ApprovedPrivateDestinations>();
+builder.Services.AddSingleton<IPrivateDestinationApprovals>(provider => provider.GetRequiredService<ApprovedPrivateDestinations>());
 builder.Services.AddLlmHttpClient();
 builder.Services.AddLlmDiscoveryHttpClient();
 builder.Services.AddLlmSyncHttpClient();
@@ -256,6 +259,7 @@ builder.Services.AddScoped<ProviderWebSearch>();
 builder.Services.AddScoped(provider => new Lazy<ProviderWebSearch>(provider.GetRequiredService<ProviderWebSearch>));
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ImapFolderConnector>();
 builder.Services.AddSingleton<ISourceReader, ImapSourceReader>();
 builder.Services.AddSingleton<ISourceConnectionTester, ImapConnectionTester>();
 builder.Services.AddSingleton<IMailExchangerLookup, DnsMailExchangerLookup>();
@@ -342,6 +346,8 @@ builder.Services.AddScoped<IPollingScheduleProvider, PollingScheduleProvider>();
 builder.Services.AddScoped<IProfilePictureRepository, ProfilePictureRepository>();
 builder.Services.AddScoped<ISpeechSettingsRepository, SpeechSettingsRepository>();
 builder.Services.AddScoped<ISpeechGlossaryRepository, SpeechGlossaryRepository>();
+builder.Services.AddScoped<IApprovedPrivateDestinationRepository, ApprovedPrivateDestinationRepository>();
+builder.Services.AddSingleton<IDestinationNameLookup, ResolverDestinationNameLookup>();
 builder.Services.AddScoped<ISenderBlockRuleRepository, SenderBlockRuleRepository>();
 builder.Services.AddScoped<ISpeechGlossaryNameSource, SpeechGlossaryNameSource>();
 builder.Services.AddScoped<ISpeechAiCorrector, SpeechAiCorrector>();
@@ -423,6 +429,8 @@ if (!EF.IsDesignTime)
     await startupScope.ServiceProvider.GetRequiredService<DistillDbContext>().Database.MigrateAsync();
     app.Services.GetRequiredService<MicrosoftSignInOverride>().Set(
         await startupScope.ServiceProvider.GetRequiredService<IMicrosoftSignInSettingRepository>().FindClientIdAsync(CancellationToken.None));
+    app.Services.GetRequiredService<ApprovedPrivateDestinations>().Replace(
+        await startupScope.ServiceProvider.GetRequiredService<IApprovedPrivateDestinationRepository>().ListAsync(CancellationToken.None));
     await startupScope.ServiceProvider.GetRequiredService<LlmProviderPresetSeeder>().SeedAsync(CancellationToken.None);
     await startupScope.ServiceProvider.GetRequiredService<InternetModeOwnerStartup>().RunAsync(CancellationToken.None);
 }

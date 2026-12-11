@@ -6,7 +6,7 @@ The company's IT runs the server with a command line tool. It creates and remove
 
 Every instance runs in the internet mode, also when the server is only reachable inside the company network: signing in always needs the second way (passkey or authenticator app), and the setup needs the setup link from the IT.
 
-AI providers: the IT can store the company's AI key in every instance and lock the AI provider settings. When they are locked, the AI settings show the providers with a note that the IT set them; nobody can add, change, delete or discover providers there. Updating the models of a provider, choosing the default model and switching models on or off still work. Each instance keeps its own daily token budget. Only the IT can lift the lock, on the server.
+AI providers: the IT can store the company's AI key in every instance and lock the AI provider settings. When they are locked, the AI settings show the providers with a note that the IT set them; nobody can add, change, delete or discover providers there. Updating the models of a provider, choosing the default model and switching models on or off still work. Each instance keeps its own daily token budget. Only the IT can lift the lock, on the server. The list of approved private destinations ("approved_private_destinations": mail servers and models in the company network) follows the same lock: while it is locked, a person sees the list and cannot change it; whether the company network is reachable at all is also decided by the IT's firewall rules.
 
 Speech input and spoken replies use one speech service on the company server that all instances share; recordings are not stored there. When the IT updates or restarts it, speech is unavailable for a moment for everybody.
 

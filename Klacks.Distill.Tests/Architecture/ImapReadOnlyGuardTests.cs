@@ -27,6 +27,7 @@ public partial class ImapReadOnlyGuardTests
     private static readonly Dictionary<string, string> AllowedAsyncMembers = new(StringComparer.Ordinal)
     {
         ["ConnectAsync"] = "opens the TLS connection",
+        ["ConnectSocketAsync"] = "Distill's connect guard: the socket to the checked address in the internet mode, before any mail command",
         ["AuthenticateAsync"] = "signs in (password or OAuth access token)",
         ["GetFolderAsync"] = "looks up the configured folder",
         ["OpenAsync"] = "opens the folder; only with FolderAccess.ReadOnly (EXAMINE), checked below",

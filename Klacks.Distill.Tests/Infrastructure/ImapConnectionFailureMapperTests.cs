@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Exceptions;
 using Klacks.Distill.Api.Infrastructure.Mail;
+using Klacks.Distill.Api.Infrastructure.Security;
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Security;
@@ -21,6 +22,7 @@ public class ImapConnectionFailureMapperTests
         yield return Case(new AuthenticationException(Text), SourceConnectionTestKind.AuthenticationFailed);
         yield return Case(new MailboxLoginRejectedException(), SourceConnectionTestKind.AuthenticationFailed);
         yield return Case(new SocketException(), SourceConnectionTestKind.ServerUnreachable);
+        yield return Case(new PrivateNetworkAccessBlockedException("mail.example.org"), SourceConnectionTestKind.HostNotAllowed);
         yield return Case(new IOException(Text), SourceConnectionTestKind.ServerUnreachable);
         yield return Case(new TimeoutException(), SourceConnectionTestKind.ServerUnreachable);
         yield return Case(new OperationCanceledException(), SourceConnectionTestKind.ServerUnreachable);

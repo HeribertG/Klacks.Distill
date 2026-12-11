@@ -1,0 +1,94 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Models;
+using Klacks.Distill.Api.Domain.Services;
+
+namespace Klacks.Distill.Api.Application.Services;
+
+/// <summary>
+/// Holds the approved private destinations for the whole process, so the connect guard can ask at every connection without a
+/// database call. The list is loaded at the start and read again after every change (the row is written first). An address is
+/// approved when the rule allows approving it at all (<see cref="PrivateDestinationRule"/>, so a service address inside an approved
+/// network stays refused) and an entry contains it for the port. An address of the server itself (loopback or one of its own
+/// network interfaces) is covered only by an entry for that single address that names the port, so approving a whole network,
+/// with or without a port, never opens the server's own services.
+/// </summary>
+/// <param name="local">Tells which addresses belong to the server itself</param>
+public sealed class ApprovedPrivateDestinations(ILocalAddressSource local) : IPrivateDestinationApprovals
+{
+    private readonly SemaphoreSlim _reload = new(1, 1);
+    private volatile ApprovedNetwork[] _entries = [];
+
+    /// <summary>
+    /// Reads the stored entries and replaces the held list, one reload at a time: two changes that end at the same moment cannot
+    /// leave the list of the earlier read behind.
+    /// </summary>
+    /// <param name="read">Reads the stored entries; called after the change was written</param>
+    /// <param name="cancellationToken">Ends the wait and the read</param>
+    public async Task ReloadAsync(
+        Func<CancellationToken, Task<IReadOnlyList<ApprovedPrivateDestination>>> read, CancellationToken cancellationToken)
+    {
+        await _reload.WaitAsync(cancellationToken);
+        try
+        {
+            Replace(await read(cancellationToken));
+        }
+        finally
+        {
+            _reload.Release();
+        }
+    }
+
+    /// <summary> Replaces the held list. </summary>
+    /// <param name="rows">The stored entries; a row whose network cannot be read is left out</param>
+    public void Replace(IEnumerable<ApprovedPrivateDestination> rows) =>
+        _entries =
+        [
+            .. rows.Select(row => PrivateDestinationRule.TryParse(row.Network, out var network)
+                    ? new ApprovedNetwork(network, row.Port)
+                    : (ApprovedNetwork?)null)
+                .OfType<ApprovedNetwork>(),
+        ];
+
+    public bool IsApproved(IPAddress address, int port)
+    {
+        address = PrivateDestinationRule.Normalise(address);
+        var destinationClass = PrivateDestinationRule.Classify(address);
+        if (destinationClass is not (PrivateDestinationClass.Approvable or PrivateDestinationClass.ApprovableWithPort))
+        {
+            return false;
+        }
+
+        var needsPort = destinationClass == PrivateDestinationClass.ApprovableWithPort || local.IsOwnAddress(address);
+        foreach (var entry in _entries)
+        {
+            if (entry.Network.Contains(address) && (needsPort ? Names(entry, port) : entry.Port is null || entry.Port == port))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool Names(ApprovedNetwork entry, int port) =>
+        entry.Port == port && PrivateDestinationRule.IsSingleAddress(entry.Network);
+
+    /// <summary>
+    /// The class of an entry before it is stored: the class of the rule, and a single address of the server itself needs a port
+    /// like loopback.
+    /// </summary>
+    /// <param name="network">The network of the entry</param>
+    public PrivateDestinationClass ClassOf(IPNetwork network)
+    {
+        var destinationClass = PrivateDestinationRule.Classify(network);
+        return destinationClass == PrivateDestinationClass.Approvable
+            && PrivateDestinationRule.IsSingleAddress(network)
+            && local.IsOwnAddress(network.BaseAddress)
+                ? PrivateDestinationClass.ApprovableWithPort
+                : destinationClass;
+    }
+}

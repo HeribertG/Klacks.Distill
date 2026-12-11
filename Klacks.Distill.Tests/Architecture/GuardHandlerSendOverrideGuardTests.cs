@@ -24,7 +24,7 @@ public class GuardHandlerSendOverrideGuardTests
     private static readonly string[] NotGuardHandlers = ["LocalSttApiKeyHandler", "ResponseObservingHandler"];
 
     private static readonly string[] ExpectedGuardHandlers =
-        ["DiscourseAuthorisationGuardHandler", "ReadOnlyRequestGuardHandler", "TelegramBotRequestGuardHandler"];
+        ["DiscourseAuthorisationGuardHandler", "PrivateDestinationGuardHandler", "ReadOnlyRequestGuardHandler", "TelegramBotRequestGuardHandler"];
 
     private static readonly BindingFlags Declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 

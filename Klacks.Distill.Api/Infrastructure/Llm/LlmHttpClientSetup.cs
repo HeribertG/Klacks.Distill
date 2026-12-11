@@ -1,23 +1,39 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using Klacks.Distill.Api.Application.Constants;
+using Klacks.Distill.Api.Application.Interfaces;
+using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Infrastructure.Security;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Klacks.Distill.Api.Infrastructure.Llm;
 
 /// <summary>
-/// Registers the named HTTP client the LLM providers talk through. Redirects are never followed: a redirect could carry the
-/// provider key header and the mail text to another host.
+/// Registers the named HTTP clients the LLM providers talk through. Redirects are never followed: a redirect could carry the
+/// provider key header and the mail text to another host. In the internet mode the three clients that call the endpoint the owner
+/// stored (model calls, model update, provider web search) refuse a connection to a private, loopback, link-local or reserved
+/// address at connect time (<see cref="PrivateNetworkBlockingConnectCallback"/>, so a stored address cannot be used to reach the
+/// server's own network), unless the owner approved that address (<see cref="IPrivateDestinationApprovals"/>). They follow the
+/// server's own proxy configuration (<see cref="IOutboundProxySource"/>): a request that goes through a proxy is checked before it is
+/// sent, as far as this server can see the destination (<see cref="PrivateDestinationGuardHandler"/>), because the proxy, not
+/// Distill, connects to it. A connection of these clients is reused for at most two minutes
+/// (<see cref="PooledConnectionMinutes"/>), so a removed approval stops requests on an open connection after that time at the
+/// latest, however long a caller keeps its client. The local mode connects as before, so a model on the own computer or in the
+/// own network (Ollama) works there. The discovery client never reaches a private address, approved or not: its destinations come
+/// from the built-in catalog and from a web search, never from the owner.
 /// </summary>
 public static class LlmHttpClientSetup
 {
+    private const int PooledConnectionMinutes = 2;
+
     public static IServiceCollection AddLlmHttpClient(this IServiceCollection services)
     {
-        services.AddHttpClient(
+        services.AddStoredEndpointGuard().AddHttpClient(
                 LlmProviderFactory.HttpClientName,
                 client => client.Timeout = TimeSpan.FromMinutes(LlmProviderFactory.HttpTimeoutMinutes))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(StoredEndpointHandler)
+            .AddHttpMessageHandler(DestinationGuardHandler);
         return services;
     }
 
@@ -27,15 +43,16 @@ public static class LlmHttpClientSetup
     /// </summary>
     public static IServiceCollection AddLlmSyncHttpClient(this IServiceCollection services)
     {
-        services.AddHttpClient(
+        services.AddStoredEndpointGuard().AddHttpClient(
                 LlmModelEndpointClient.HttpClientName,
                 client =>
                 {
                     client.Timeout = TimeSpan.FromSeconds(LlmModelEndpointClient.ListTimeoutSeconds);
                     client.MaxResponseContentBufferSize = LlmModelEndpointClient.MaxListBytes;
                 })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
-            .AddHttpMessageHandler(() => new ResponseObservingHandler());
+            .ConfigurePrimaryHttpMessageHandler(StoredEndpointHandler)
+            .AddHttpMessageHandler(() => new ResponseObservingHandler())
+            .AddHttpMessageHandler(DestinationGuardHandler);
         return services;
     }
 
@@ -45,14 +62,15 @@ public static class LlmHttpClientSetup
     /// </summary>
     public static IServiceCollection AddLlmWebSearchHttpClient(this IServiceCollection services)
     {
-        services.AddHttpClient(
+        services.AddStoredEndpointGuard().AddHttpClient(
                 ProviderWebSearchClient.HttpClientName,
                 client =>
                 {
                     client.Timeout = TimeSpan.FromSeconds(WebSearchLimits.TimeoutSeconds);
                     client.MaxResponseContentBufferSize = ProviderWebSearchClient.MaxAnswerBytes;
                 })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(StoredEndpointHandler)
+            .AddHttpMessageHandler(DestinationGuardHandler);
         return services;
     }
 
@@ -77,4 +95,43 @@ public static class LlmHttpClientSetup
             });
         return services;
     }
+
+    private static IServiceCollection AddStoredEndpointGuard(this IServiceCollection services)
+    {
+        services.AddOptions();
+        services.TryAddSingleton<IHostAddressResolver, DnsHostAddressResolver>();
+        services.TryAddSingleton<IOutboundProxySource, SystemOutboundProxySource>();
+        services.TryAddSingleton<OperatorProxyEndpoints>();
+        return services;
+    }
+
+    private static SocketsHttpHandler StoredEndpointHandler(IServiceProvider provider)
+    {
+        var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
+        if (IsInternet(provider))
+        {
+            var proxy = provider.GetRequiredService<IOutboundProxySource>().Proxy;
+            handler.UseProxy = proxy is not null;
+            handler.Proxy = proxy;
+            handler.ConnectCallback = ConnectGuard(provider).ConnectAsync;
+            handler.PooledConnectionLifetime = TimeSpan.FromMinutes(PooledConnectionMinutes);
+        }
+
+        return handler;
+    }
+
+    private static PrivateDestinationGuardHandler DestinationGuardHandler(IServiceProvider provider) =>
+        new(
+            IsInternet(provider) ? ConnectGuard(provider) : null,
+            provider.GetRequiredService<OperatorProxyEndpoints>(),
+            provider.GetRequiredService<IOutboundProxySource>().Proxy);
+
+    private static bool IsInternet(IServiceProvider provider) =>
+        provider.GetRequiredService<IOptions<DeploymentOptions>>().Value.IsInternet;
+
+    private static PrivateNetworkBlockingConnectCallback ConnectGuard(IServiceProvider provider) =>
+        new(
+            provider.GetRequiredService<IHostAddressResolver>(),
+            provider.GetRequiredService<IPrivateDestinationApprovals>(),
+            provider.GetRequiredService<OperatorProxyEndpoints>());
 }

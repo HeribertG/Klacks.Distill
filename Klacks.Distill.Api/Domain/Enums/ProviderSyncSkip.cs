@@ -11,4 +11,5 @@ public enum ProviderSyncSkip
     TestLimitReached = 4,
     ChangedDuringSync = 5,
     KeyRejected = 6,
+    DestinationNotApproved = 7,
 }

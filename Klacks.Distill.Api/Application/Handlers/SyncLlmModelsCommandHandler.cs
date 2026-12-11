@@ -388,6 +388,7 @@ public sealed class SyncLlmModelsCommandHandler(
         ModelListOutcome.NoKey => ProviderSyncSkip.NoKey,
         ModelListOutcome.Unreachable => ProviderSyncSkip.Unreachable,
         ModelListOutcome.KeyRejected => ProviderSyncSkip.KeyRejected,
+        ModelListOutcome.DestinationNotApproved => ProviderSyncSkip.DestinationNotApproved,
         _ => ProviderSyncSkip.ProviderError,
     };
 }

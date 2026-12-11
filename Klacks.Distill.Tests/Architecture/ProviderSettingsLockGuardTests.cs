@@ -10,7 +10,8 @@ namespace Klacks.Distill.Tests.Architecture;
 
 /// <summary>
 /// Every write on a provider route of the AI settings carries the IT lock; a new provider write without it would let a person change
-/// where the company's messages go although IT locked it.
+/// where the company's messages go although IT locked it. The approved private destinations decide which addresses in the company
+/// network a person's instance may reach, so their writes carry the same lock.
 /// </summary>
 [TestFixture]
 public class ProviderSettingsLockGuardTests
@@ -41,5 +42,16 @@ public class ProviderSettingsLockGuardTests
         typeof(LlmSettingsController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .Count(method => method.GetCustomAttribute<ProviderSettingsLockAttribute>() is not null)
             .ShouldBe(4);
+    }
+
+    [Test]
+    public void Every_write_of_the_approved_private_destinations_is_locked_too()
+    {
+        var writes = typeof(PrivateDestinationsController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(method => method.GetCustomAttributes<HttpMethodAttribute>().Any(route => !route.HttpMethods.Contains(ReadMethod)))
+            .ToList();
+
+        writes.Count.ShouldBe(4);
+        writes.Where(method => method.GetCustomAttribute<ProviderSettingsLockAttribute>() is null).Select(method => method.Name).ShouldBeEmpty();
     }
 }

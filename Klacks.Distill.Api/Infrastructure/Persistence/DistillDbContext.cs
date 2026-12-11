@@ -62,6 +62,8 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
 
     public DbSet<SenderBlockRule> SenderBlockRules => Set<SenderBlockRule>();
 
+    public DbSet<ApprovedPrivateDestination> ApprovedPrivateDestinations => Set<ApprovedPrivateDestination>();
+
     public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
 
     public DbSet<AssistantActionLogEntry> AssistantActionLog => Set<AssistantActionLogEntry>();
@@ -397,6 +399,12 @@ public class DistillDbContext(DbContextOptions<DistillDbContext> options) : DbCo
         {
             entity.ToTable("sender_block_rule");
             entity.Property(rule => rule.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<ApprovedPrivateDestination>(entity =>
+        {
+            entity.ToTable("approved_private_destination");
+            entity.Property(destination => destination.Id).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<OwnerNotificationSetting>(entity =>

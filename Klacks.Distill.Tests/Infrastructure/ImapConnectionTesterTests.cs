@@ -2,16 +2,22 @@
 
 using System.Net;
 using System.Net.Sockets;
+using Klacks.Distill.Api.Application.Options;
+using Klacks.Distill.Api.Application.Services;
 using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Infrastructure.Mail;
+using Klacks.Distill.Api.Infrastructure.Security;
+using Klacks.Distill.Tests.Application;
+using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace Klacks.Distill.Tests.Infrastructure;
 
 /// <summary>
-/// Only the failure paths run here, against a closed or silent port on the loopback address; no mail server is contacted.
-/// The successful connection and the login cannot be tested without a real IMAP server.
+/// Only the failure paths run here, in the local mode, against a closed or silent port on the loopback address; no mail server is
+/// contacted. The successful connection and the login cannot be tested without a real IMAP server. The internet mode has its own
+/// tests (<see cref="ImapInternetModeConnectionTests"/>).
 /// </summary>
 [TestFixture]
 public class ImapConnectionTesterTests
@@ -31,7 +37,7 @@ public class ImapConnectionTesterTests
     public async Task A_port_nobody_listens_on_is_reported_as_server_unreachable_and_leaks_nothing()
     {
         var port = FindClosedPort();
-        var tester = new ImapConnectionTester(new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
+        var tester = new ImapConnectionTester(LocalConnector(), new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
 
         var result = await tester.TestAsync(NewAccount(port), MailboxCredential.Password(Secret), CancellationToken.None);
 
@@ -48,7 +54,7 @@ public class ImapConnectionTesterTests
     public async Task An_access_token_credential_fails_the_same_way_and_the_token_is_not_logged()
     {
         var port = FindClosedPort();
-        var tester = new ImapConnectionTester(new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
+        var tester = new ImapConnectionTester(LocalConnector(), new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
 
         var result = await tester.TestAsync(NewAccount(port), MailboxCredential.AccessToken(AccessToken), CancellationToken.None);
 
@@ -65,7 +71,7 @@ public class ImapConnectionTesterTests
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var tester = new ImapConnectionTester(
-            new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromMilliseconds(SilentServerTimeoutMilliseconds));
+            LocalConnector(), new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromMilliseconds(SilentServerTimeoutMilliseconds));
 
         var result = await tester.TestAsync(NewAccount(port, useSsl: false), MailboxCredential.Password(Secret), CancellationToken.None);
 
@@ -78,10 +84,13 @@ public class ImapConnectionTesterTests
     {
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
-        var tester = new ImapConnectionTester(new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
+        var tester = new ImapConnectionTester(LocalConnector(), new CapturingLogger<ImapConnectionTester>(_logs), TimeSpan.FromSeconds(GenerousTimeoutSeconds));
 
         await Should.ThrowAsync<OperationCanceledException>(() => tester.TestAsync(NewAccount(FindClosedPort()), MailboxCredential.Password(Secret), source.Token));
     }
+
+    private static ImapFolderConnector LocalConnector() =>
+        new(Options.Create(new DeploymentOptions()), new DnsHostAddressResolver(), new ApprovedPrivateDestinations(new FixedLocalAddressSource()));
 
     private static int FindClosedPort()
     {

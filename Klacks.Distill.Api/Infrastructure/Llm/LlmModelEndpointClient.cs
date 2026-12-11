@@ -9,6 +9,7 @@ using Klacks.Distill.Api.Domain.Enums;
 using Klacks.Distill.Api.Domain.Models;
 using Klacks.Distill.Api.Domain.Services;
 using Klacks.Distill.Api.Domain.Services.Assistant.Providers;
+using Klacks.Distill.Api.Infrastructure.Security;
 
 namespace Klacks.Distill.Api.Infrastructure.Llm;
 
@@ -23,7 +24,8 @@ namespace Klacks.Distill.Api.Infrastructure.Llm;
 /// <c>has_more: true</c>, a non-empty <c>nextPageToken</c> or <c>next_page_token</c> is marked incomplete; read at most <see cref="MaxListBytes"/>; OpenAI and Anthropic shape
 /// (<c>data[].id</c> with <c>name</c> or <c>display_name</c>) and Gemini shape (<c>models[].name</c> without the "models/" prefix, with
 /// <c>displayName</c>). A key that cannot be decrypted is <see cref="ModelListOutcome.NoKey"/> and nothing is sent; no answer (refused,
-/// timed out) is Unreachable; 401 and 403 are <see cref="ModelListOutcome.KeyRejected"/> (the provider refused the key); any other
+/// timed out) is Unreachable, and a destination the connect guard refused (a private address that is not approved, internet mode) is
+/// <see cref="ModelListOutcome.DestinationNotApproved"/>; 401 and 403 are <see cref="ModelListOutcome.KeyRejected"/> (the provider refused the key); any other
 /// answer than a readable 2xx list is ProviderError.
 /// The test call: the fixed prompt "Reply with ok", no system prompt, no history, at most 5 output tokens, temperature 0, at most
 /// <see cref="TestTimeout"/> (15 s). It is classified from the status the <see cref="ResponseObservingHandler"/> saw, never from the
@@ -94,7 +96,11 @@ public sealed class LlmModelEndpointClient(
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             logger.LogWarning("The model list of provider {ProviderId} could not be read ({ExceptionType})", provider.ProviderId, exception.GetType().Name);
-            return new ProviderModelList(ModelListOutcome.Unreachable, []);
+            return new ProviderModelList(
+                exception.InnerException is PrivateNetworkAccessBlockedException
+                    ? ModelListOutcome.DestinationNotApproved
+                    : ModelListOutcome.Unreachable,
+                []);
         }
     }
 
@@ -163,8 +169,12 @@ public sealed class LlmModelEndpointClient(
     private static ModelProbeResult Estimated(ModelTestErrorKind kind, Stopwatch stopwatch) =>
         new(false, kind, Elapsed(stopwatch), LlmModelSyncLimits.EstimatedTestInputTokens, LlmModelSyncLimits.TestMaxOutputTokens);
 
-    private static ModelTestErrorKind KindWithoutAnswer(ResponseObservation observation) =>
-        observation.Failed ? ModelTestErrorKind.Unreachable : ModelTestErrorKind.Other;
+    private static ModelTestErrorKind KindWithoutAnswer(ResponseObservation observation) => observation switch
+    {
+        { Blocked: true } => ModelTestErrorKind.DestinationNotApproved,
+        { Failed: true } => ModelTestErrorKind.Unreachable,
+        _ => ModelTestErrorKind.Other,
+    };
 
     private static int Elapsed(Stopwatch stopwatch) => (int)Math.Min(int.MaxValue, stopwatch.ElapsedMilliseconds);
 

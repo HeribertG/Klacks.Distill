@@ -212,6 +212,7 @@ public class SecurityAlertDispatchTests
                 SignInEventKind.PasskeyAdded, SignInEventKind.PasskeyRemoved, SignInEventKind.LocksLifted,
                 SignInEventKind.NotificationRecipientChanged, SignInEventKind.NotificationRecipientRemoved,
                 SignInEventKind.LlmProviderEndpointChanged, SignInEventKind.PendingChangesCancelled,
+                SignInEventKind.PrivateDestinationsChanged,
             ],
             ignoreOrder: true);
     }

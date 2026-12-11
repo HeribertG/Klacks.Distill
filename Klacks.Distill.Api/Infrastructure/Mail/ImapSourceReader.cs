@@ -24,16 +24,17 @@ namespace Klacks.Distill.Api.Infrastructure.Mail;
 /// return); there a refused password login is reported as <see cref="MailboxLoginRejectedException"/> as well, so the recheck can
 /// hold the account instead of trying again.
 /// </summary>
+/// <param name="connector">Opens the mailbox connection</param>
 /// <param name="timeProvider">Clock for the first-run window</param>
 /// <param name="logger">Logs an unreadable message by account id, UID and exception type, never by content</param>
-public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSourceReader> logger) : ISourceReader
+public sealed class ImapSourceReader(ImapFolderConnector connector, TimeProvider timeProvider, ILogger<ImapSourceReader> logger) : ISourceReader
 {
     private static readonly string MessageIdHeader = HeaderId.MessageId.ToHeaderName();
 
     public async Task<SourceFetchResult> FetchNewAsync(
         SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken, MailReadStateRequest? readState = null)
     {
-        using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, credential, cancellationToken);
+        using var session = await connector.OpenReadOnlyAsync(account, credential, cancellationToken);
         var folder = session.Folder;
 
         var uidValidity = (long)folder.UidValidity;
@@ -92,12 +93,12 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
         return new SourceFetchResult(uidValidity, [], null, null, states?.Checked, states?.CheckedAnswered);
     }
 
-    private static async Task<ImapFolderSession> OpenForRecheckAsync(
+    private async Task<ImapFolderSession> OpenForRecheckAsync(
         SourceAccount account, MailboxCredential credential, CancellationToken cancellationToken)
     {
         try
         {
-            return await ImapFolderConnector.OpenReadOnlyAsync(account, credential, cancellationToken);
+            return await connector.OpenReadOnlyAsync(account, credential, cancellationToken);
         }
         catch (AuthenticationException) when (!credential.IsAccessToken)
         {
@@ -154,7 +155,7 @@ public sealed class ImapSourceReader(TimeProvider timeProvider, ILogger<ImapSour
     public async Task<StoredMessageFetch> FetchStoredAsync(
         SourceAccount account, MailboxCredential credential, long uidValidity, long uid, CancellationToken cancellationToken)
     {
-        using var session = await ImapFolderConnector.OpenReadOnlyAsync(account, credential, cancellationToken);
+        using var session = await connector.OpenReadOnlyAsync(account, credential, cancellationToken);
         var folder = session.Folder;
 
         var lookup = await ImapStoredMessageLookup.FindAsync(

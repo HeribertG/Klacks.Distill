@@ -1179,4 +1179,39 @@ public class DistillKnowledgeCatalogueTests
         text.ShouldContain("the dialog was closed while Microsoft confirmed");
         text.ShouldContain("the channel guide moves on only after that offer");
     }
+    [Test]
+    public void The_approved_private_destinations_nugget_names_the_card_the_rule_for_names_the_port_rule_and_who_may_change_the_list()
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var text = _knowledge.Read(DistillKnowledgeTopic.ApprovedPrivateDestinations);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.ApprovedPrivateDestinations).ShouldBe("approved_private_destinations");
+        foreach (var key in new[]
+                 {
+                     "settings.section.accounts", "settings.private-destinations.title", "settings.private-destinations.destination",
+                     "settings.private-destinations.port", "settings.private-destinations.note", "settings.private-destinations.check",
+                     "settings.private-destinations.approve", "profile.sign-ins.kind.private-destinations-changed",
+                 })
+        {
+            text.ShouldContain($"\"{german.RootElement.GetProperty(key).GetString()}\"", Case.Sensitive, key);
+        }
+
+        german.RootElement.GetProperty("settings.private-destinations.title").GetString().ShouldBe("Freigegebene private Ziele");
+
+        text.ShouldContain("applies only to Distill on a server");
+        text.ShouldContain("is refused unless the owner approved it");
+        text.ShouldContain("A name itself is never stored, only addresses and networks");
+        text.ShouldContain("can only be approved together with a port");
+        text.ShouldContain("never covers the server's own addresses");
+        text.ShouldContain("169.254.169.254");
+        text.ShouldContain($"at most {PrivateDestinationLimits.MaxEntries} entries");
+        text.ShouldContain("need a normal sign-in that is not older than 15 minutes");
+        text.ShouldContain("a session signed in with a recovery code cannot change the list");
+        text.ShouldContain("sent as a security message");
+        text.ShouldContain("The assistant cannot change the list");
+        text.ShouldContain("the same whether a port there is open or closed");
+        _knowledge.Read(DistillKnowledgeTopic.MailboxSetup).ShouldContain("approved_private_destinations");
+        _knowledge.Read(DistillKnowledgeTopic.AiProvidersAndModels).ShouldContain("approved_private_destinations");
+        _knowledge.Read(DistillKnowledgeTopic.Pseudonymisation).ShouldContain("approved_private_destinations");
+    }
 }

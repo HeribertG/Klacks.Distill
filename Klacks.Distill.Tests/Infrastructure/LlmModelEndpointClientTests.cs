@@ -144,6 +144,19 @@ public class LlmModelEndpointClientTests
     }
 
     [Test]
+    public async Task A_list_request_and_a_test_call_the_connect_guard_refused_name_the_missing_approval()
+    {
+        var blocked = new FuncHttpMessageHandler((_, _) =>
+            throw new HttpRequestException("refused", new PrivateNetworkAccessBlockedException("llm.test")));
+
+        var list = await ClientWith(blocked).ListModelsAsync(Provider("groq"), CancellationToken.None);
+        var test = await ClientWith(blocked).TestModelAsync(Provider("groq"), "m", CancellationToken.None);
+
+        (list.Outcome, list.Models.Count).ShouldBe((ModelListOutcome.DestinationNotApproved, 0));
+        (test.Passed, test.ErrorKind).ShouldBe((false, (ModelTestErrorKind?)ModelTestErrorKind.DestinationNotApproved));
+    }
+
+    [Test]
     public async Task A_list_request_that_gets_no_answer_is_unreachable()
     {
         var handler = new FuncHttpMessageHandler((_, _) => throw new HttpRequestException("connection refused"));

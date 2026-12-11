@@ -135,6 +135,10 @@ public partial class SecondFactorApiTests
     [TestCase("PUT", "/api/llm/providers/deepseek")]
     [TestCase("PUT", "/api/microsoft-sign-in/settings")]
     [TestCase("DELETE", "/api/microsoft-sign-in/settings")]
+    [TestCase("POST", "/api/private-destinations")]
+    [TestCase("POST", "/api/private-destinations/resolve")]
+    [TestCase("PUT", "/api/private-destinations/00000000-0000-0000-0000-000000000001")]
+    [TestCase("DELETE", "/api/private-destinations/00000000-0000-0000-0000-000000000001")]
     public async Task A_stale_session_gets_403_with_the_fresh_sign_in_mark_on_every_protected_route(string method, string path)
     {
         using var factory = NewFactory();

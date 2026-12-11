@@ -9,6 +9,8 @@ namespace Klacks.Distill.Api.Domain.Enums;
 /// <c>TotpEnabled</c> covers a first set-up and a replacement, <c>StepUp</c> the renewal of the freshness of a session, <c>StepUpLocked</c>
 /// the lock of its counter. <c>PasskeyAdded</c> and <c>PasskeyRemoved</c> record the registration and removal of a passkey (a passkey sign-in is a <c>SignIn</c> with the method <c>Passkey</c>), <c>LocksLifted</c> the lifting of every lock of the brake by the owner after a passkey step-up. <c>NotificationRecipientChanged</c> and <c>NotificationRecipientRemoved</c> record that the bot or the chat of the owner's notifications was replaced or removed (written before the change, so the alert still reaches the old recipient). <c>LlmProviderEndpointChanged</c> records an AI provider added with its own address or an address of a provider changed: the notes are sent there from then on. <c>PendingChangesCancelled</c> records that a sign-in the restriction of the recovery way does not cover (or the owner in such a session) cancelled the announced changes, removed the passkeys still in their wait and ended the restricted sessions. Stored as a small integer: append new values at the end, never renumber (the reset
 /// script writes the number of <c>SignInReset</c>).
+/// <c>PrivateDestinationsChanged</c> records that the list of approved private destinations of the internet mode was changed (an
+/// entry added, changed or removed).
 /// </summary>
 public enum SignInEventKind : short
 {
@@ -36,4 +38,5 @@ public enum SignInEventKind : short
     NotificationRecipientRemoved = 21,
     LlmProviderEndpointChanged = 22,
     PendingChangesCancelled = 23,
+    PrivateDestinationsChanged = 24,
 }

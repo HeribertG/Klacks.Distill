@@ -160,6 +160,38 @@ public class OwnerNotificationWireTests
     }
 
     [Test]
+    public async Task A_change_of_the_approved_private_destinations_gives_one_security_message_that_names_the_card()
+    {
+        var occurred = Midnight.AddHours(FirstTickHour);
+        await using (var seed = TestDatabase.CreateContext())
+        {
+            seed.SignInEvents.Add(new SignInEvent
+            {
+                Id = Guid.NewGuid(),
+                OccurredUtc = occurred,
+                Kind = SignInEventKind.PrivateDestinationsChanged,
+                Outcome = SignInEventOutcome.Succeeded,
+                Ip = "203.0.113.9",
+                DevicePlatform = DevicePlatform.Windows,
+                DeviceBrowser = DeviceBrowser.Edge,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await TickAsync(_factory.Services, _clock, occurred.AddMinutes(NextMinute));
+
+        _bot.Uris.Count.ShouldBe(1);
+        var text = JsonDocument.Parse(_bot.Bodies.Single()).RootElement.GetProperty(TextMember).GetString()!;
+        text.ShouldBe(OwnerNotificationTemplates.RenderSecurity(
+            new SecurityAlertFacts(
+                SignInEventKind.PrivateDestinationsChanged, null, DevicePlatform.Windows, DeviceBrowser.Edge, "203.0.113.9",
+                TimeOnly.FromDateTime(_clock.GetLocalTime(occurred))),
+            TextLanguage).Value);
+        text.ShouldContain("The list of approved private destinations was changed in Distill");
+        text.ShouldContain("Check the card \"Approved private destinations\" in the settings, section \"Accounts\"");
+    }
+
+    [Test]
     public async Task No_request_other_than_send_message_leaves_outside_a_pairing()
     {
         await SeedAllFourSituationsAsync(NoteMarker, NoteMarker);
