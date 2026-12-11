@@ -6,7 +6,7 @@
  * because nothing needs approval there. While the IT of the company locked the list, it shows the entries read only and a note.
  * Otherwise the owner approves in two steps, so he always sees what gets stored: he types an address, a network or a server name
  * (with an optional port and note) and takes the command "Prüfen" (or Enter in that field); the card then lists what the text leads to, each address with
- * its state, and offers the command "Freigeben" at every address that can be approved (an address of the server itself only once
+ * its state, and offers the command "<address> freigeben" at every address that can be approved (an address of the server itself only once
  * a port is entered). A port text that is not empty and no whole number from 1 to 65535 is refused at the field and sends
  * nothing, it never means every port. Approving stores the address with the port and the note of the fields, shows a toast and empties the
  * fields. Each entry of the list reads as its address with the port and the note, with icon commands to change port and note in
