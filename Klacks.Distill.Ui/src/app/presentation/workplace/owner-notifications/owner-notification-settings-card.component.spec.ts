@@ -116,10 +116,11 @@ describe('OwnerNotificationSettingsCardComponent', () => {
       expect(textOf(field('notifications-status'))).toBe('Ready.');
     });
 
-    it('warns strongly on top when no security alert can reach the owner, and only then', async () => {
+    it('shows a yellow notice on top when no security alert can reach the owner, and only then', async () => {
       await create(noBotSettings(), ownerNotificationOverviewOf({ securityAlertsReady: false }));
 
-      expect(textOf(field('notifications-alerts-missing'))).toContain('announced changes');
+      expect(textOf(field('notifications-alerts-missing'))).toContain('sign-in by somebody else');
+      expect(field('notifications-alerts-missing')?.classList.contains('alert-warning')).toBe(true);
     });
 
     it('shows no such warning while security alerts reach the owner', async () => {

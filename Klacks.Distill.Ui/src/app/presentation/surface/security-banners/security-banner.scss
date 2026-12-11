@@ -16,6 +16,22 @@
   color: var(--alertDangerText);
 }
 
+.security-banner.warning {
+  border-color: var(--alertWarningBorder);
+  background-color: var(--alertWarningBackground);
+  color: var(--alertWarningText);
+}
+
+.security-banner-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.security-banner-row .security-banner-text {
+  flex: 1;
+}
+
 .security-banner-title {
   margin: 0;
   font-size: 1.05em;

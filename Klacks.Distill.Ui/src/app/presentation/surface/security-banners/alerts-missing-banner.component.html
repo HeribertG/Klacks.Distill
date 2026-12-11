@@ -1,11 +1,25 @@
 @if (shown()) {
-  <section class="security-banner danger" id="alerts-missing-banner" role="status">
-    <p class="security-banner-text">
-      <strong>{{ 'notifications.alerts-missing.title' | translate }}</strong>
-      {{ 'notifications.alerts-missing.text' | translate }}
-      <a id="alerts-missing-banner-link" [routerLink]="settingsPath" [fragment]="notificationsFragment">{{
-        'notifications.alerts-missing.link' | translate
-      }}</a>
-    </p>
+  <section class="security-banner warning" id="alerts-missing-banner" role="status">
+    <div class="security-banner-row">
+      <p class="security-banner-text">
+        <strong>{{ 'notifications.alerts-missing.title' | translate }}</strong>
+        {{ 'notifications.alerts-missing.text' | translate }}
+        <a id="alerts-missing-banner-link" [routerLink]="settingsPath" [fragment]="notificationsFragment">{{
+          'notifications.alerts-missing.link' | translate
+        }}</a>
+      </p>
+      @if (voiceReady() || reading()) {
+        <button
+          appIconCommand
+          type="button"
+          id="alerts-missing-banner-speak"
+          [tone]="reading() ? 'attention' : 'default'"
+          [label]="(reading() ? 'common.explanation.stop' : 'notifications.alerts-missing.read') | translate"
+          (click)="reading() ? stop() : read()"
+        >
+          <fa-icon [icon]="reading() ? icons.stop : icons.read" aria-hidden="true" />
+        </button>
+      }
+    </div>
   </section>
 }
