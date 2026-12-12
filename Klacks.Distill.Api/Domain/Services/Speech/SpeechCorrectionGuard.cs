@@ -64,7 +64,7 @@ public static class SpeechCorrectionGuard
         var anchors = new List<string>();
         for (var index = 0; index < tokens.Count; index++)
         {
-            var negation = NegationClass(tokens[index]);
+            var negation = SpeechNegation.ClassOf(tokens[index]);
             if (negation is not null)
             {
                 var before = index > 0 ? tokens[index - 1] : string.Empty;
@@ -73,29 +73,6 @@ public static class SpeechCorrectionGuard
         }
 
         return anchors;
-    }
-
-    private static string? NegationClass(string token)
-    {
-        var stem = SpeechProtectedWords.NegationStems.FirstOrDefault(stem => token.StartsWith(stem, StringComparison.Ordinal));
-        if (stem is not null)
-        {
-            return stem;
-        }
-
-        if (SpeechProtectedWords.Negations.Contains(token))
-        {
-            return token;
-        }
-
-        if (SpeechProtectedWords.Apostrophes.Any(apostrophe => token.EndsWith($"n{apostrophe}t", StringComparison.Ordinal)))
-        {
-            return SpeechProtectedWords.ContractedNegationSuffix;
-        }
-
-        return SpeechProtectedWords.Apostrophes.Any(apostrophe => token.StartsWith($"n{apostrophe}", StringComparison.Ordinal))
-            ? SpeechProtectedWords.ContractedNegationPrefix
-            : null;
     }
 
     private static List<string> Numbers(List<string> tokens) =>
