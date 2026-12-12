@@ -138,19 +138,29 @@ public class SpeechCleanerTests
     }
 
     [Test]
-    public async Task A_failed_call_keeps_the_text_is_charged_and_does_not_count_as_slow()
+    public async Task A_failed_call_keeps_the_text_is_not_charged_and_does_not_count_as_slow()
     {
         _client.CompleteAsync(default!, default!, default).ReturnsForAnyArgs(SpeechCleanupCompletion.Failed);
 
         (await Create().CleanAsync(Heard, German, [], CancellationToken.None)).ShouldBeNull();
 
-        _usage.Added.Count.ShouldBe(1);
+        _usage.Added.ShouldBeEmpty();
         for (var index = 0; index < SpeechCleanupServiceLimits.SlowWindow; index++)
         {
             await Create().CleanAsync(Heard, German, [], CancellationToken.None);
         }
 
         _tally.OftenSlow.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task An_unchanged_answer_is_charged_but_gives_null_so_the_ai_correction_still_runs()
+    {
+        _client.CompleteAsync(default!, default!, default).ReturnsForAnyArgs(new SpeechCleanupCompletion(Heard, 150, 12));
+
+        (await Create().CleanAsync(Heard, German, [], CancellationToken.None)).ShouldBeNull();
+
+        _usage.Added.ShouldHaveSingleItem();
     }
 
     [Test]
@@ -189,7 +199,7 @@ public class SpeechCleanerTests
 
         await Should.ThrowAsync<OperationCanceledException>(() => Create().CleanAsync(Heard, German, [], cancelled.Token));
 
-        _usage.Added.Count.ShouldBe(1);
+        _usage.Added.ShouldBeEmpty();
         for (var index = 0; index < SpeechCleanupServiceLimits.SlowWindow; index++)
         {
             _tally.Record(false);
