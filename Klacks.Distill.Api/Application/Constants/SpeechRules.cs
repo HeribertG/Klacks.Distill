@@ -28,5 +28,7 @@ public static class SpeechRules
     public const string LanguageQueryKey = "language";
     public const string CorrectQueryKey = "correct";
 
-    public static IReadOnlyList<string> Languages { get; } = ["de", "en", "fr", "it"];
+    public const string German = "de";
+
+    public static IReadOnlyList<string> Languages { get; } = [German, "en", "fr", "it"];
 }

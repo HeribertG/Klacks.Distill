@@ -3,12 +3,13 @@
 /// <summary>
 /// The optional cleanup of a dictated German text by the local cleanup service (OpenWhispr text edit 2B on llama.cpp): fillers,
 /// repetitions and self-corrections out, punctuation in. It runs only when a cleanup address is configured and local
-/// (<see cref="SpeechServiceOptions.NormalizedCleanupUrl"/>) and the speech is German; the text goes to that local service unmasked,
+/// (<see cref="SpeechServiceOptions.NormalizedCleanupUrl"/>), the speech is German and the text is short enough for the guard
+/// (<see cref="SpeechCleanupGuard.CanJudge"/>, so a longer one is never sent); the text goes to that local service unmasked,
 /// never to a cloud. Like every other model call of Distill it counts against the daily token budget: the budget is checked before
 /// (a budget of 0 or usage that cannot be recorded skips the call) and every call that was made is charged with the tokens the service
 /// reported (an estimate when it reported none). An answer is taken only when it is not empty and passes
-/// <see cref="SpeechCleanupGuard"/> with the terms of the name list. No service, another language, the budget, a failure, the time
-/// limit of <see cref="SpeechCleanupServiceLimits.TimeLimitSeconds"/> seconds and a refusal of the guard all give null: the caller goes
+/// <see cref="SpeechCleanupGuard"/> with the terms of the name list. No service, another language, a text too long, the budget, a
+/// failure, the time limit of <see cref="SpeechCleanupServiceLimits.TimeLimitSeconds"/> seconds and a refusal of the guard all give null: the caller goes
 /// on exactly as without the cleanup. Whether a call ran into the time limit goes to <see cref="SpeechCleanupSlownessTally"/>. The log
 /// names outcomes, the rule of a refusal and counts only, never text.
 /// @param options - The configured cleanup address and model
@@ -52,6 +53,7 @@ public sealed class SpeechCleaner(
     private const string Failed = "failed";
     private const string Cleaned = "cleaned";
     private const string Unchanged = "unchanged";
+    private const string TooLong = "too long";
 
     private readonly AssistantUsageMeter _meter = new(usage, settings, breaker, clock, logger);
 
@@ -65,6 +67,11 @@ public sealed class SpeechCleaner(
         if (!string.Equals(language, SpeechCleanupServiceLimits.Language, StringComparison.Ordinal))
         {
             return Ended(OtherLanguage, null);
+        }
+
+        if (!SpeechCleanupGuard.CanJudge(text))
+        {
+            return Ended(TooLong, null);
         }
 
         var request = SpeechCleanupPrompt.Build(options.Value.CleanupModel, text, terms);

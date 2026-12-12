@@ -80,7 +80,7 @@
           id="speech-cleanup"
           name="speech-cleanup"
           [checked]="stored.cleanup"
-          [disabled]="busy() || stored.cleanupService === cleanupStates.NOT_CONFIGURED"
+          [disabled]="busy() || (stored.cleanupService === cleanupStates.NOT_CONFIGURED && !stored.cleanup)"
           [attr.aria-busy]="busy()"
           aria-describedby="speech-cleanup-hint speech-cleanup-state speech-error"
           (change)="onCleanup(cleanup)"

@@ -6,7 +6,9 @@ using Klacks.Distill.Api.Application.Interfaces;
 using Klacks.Distill.Api.Application.Options;
 using Klacks.Distill.Api.Application.Resources;
 using Klacks.Distill.Api.Application.Services;
+using Klacks.Distill.Api.Domain.Constants;
 using Klacks.Distill.Api.Domain.Enums;
+using Klacks.Distill.Api.Domain.Services.Speech;
 using Klacks.Distill.Tests.Infrastructure;
 using Klacks.Distill.Tests.Integration;
 using Microsoft.Extensions.Options;
@@ -130,8 +132,9 @@ public class SpeechCleanerTests
         var charged = _usage.Added.ShouldHaveSingleItem();
         charged.Input.ShouldBeGreaterThan(0);
         charged.Output.ShouldBeGreaterThan(0);
-        _logs.Messages.ShouldContain(message => message.Contains("R4", StringComparison.Ordinal) || message.Contains("R3", StringComparison.Ordinal)
-            || message.Contains("R1", StringComparison.Ordinal) || message.Contains("R2", StringComparison.Ordinal));
+        var expected = SpeechCleanupGuard.Judge(Heard, "Setz das Intervall auf 50 Minuten.", []);
+        expected.Accepted.ShouldBeFalse();
+        _logs.Messages.ShouldContain(message => message.Contains("rule " + expected.Rule, StringComparison.Ordinal));
     }
 
     [Test]
@@ -185,6 +188,25 @@ public class SpeechCleanerTests
         });
 
         await Should.ThrowAsync<OperationCanceledException>(() => Create().CleanAsync(Heard, German, [], cancelled.Token));
+
+        _usage.Added.Count.ShouldBe(1);
+        for (var index = 0; index < SpeechCleanupServiceLimits.SlowWindow; index++)
+        {
+            _tally.Record(false);
+        }
+
+        _tally.OftenSlow.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_text_too_long_for_the_guard_is_never_sent_or_charged()
+    {
+        var longText = string.Join(' ', Enumerable.Repeat("Notiz", SpeechCleanupLimits.MaxTokens + 1));
+
+        (await Create().CleanAsync(longText, German, [], CancellationToken.None)).ShouldBeNull();
+
+        await _client.DidNotReceiveWithAnyArgs().CompleteAsync(default!, default!, default);
+        _usage.Added.ShouldBeEmpty();
     }
 
     private SpeechCleaner Create() => new(

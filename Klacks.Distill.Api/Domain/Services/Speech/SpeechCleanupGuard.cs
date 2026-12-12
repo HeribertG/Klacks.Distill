@@ -23,6 +23,10 @@ namespace Klacks.Distill.Api.Domain.Services.Speech;
 /// </summary>
 public static class SpeechCleanupGuard
 {
+    /// <summary>Whether a recognised text is short enough to be judged at all, so a longer one is never sent to the model.</summary>
+    /// <param name="recognised">The text after the name list</param>
+    public static bool CanJudge(string recognised) => CleanupTokenizer.Tokenize(recognised).Count <= SpeechCleanupLimits.MaxTokens;
+
     /// <param name="recognised">The text after the name list</param>
     /// <param name="cleaned">The cleaned answer of the model</param>
     /// <param name="terms">The terms of the name list; only those that are one word may replace a recognised word</param>

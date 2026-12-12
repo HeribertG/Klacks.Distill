@@ -355,6 +355,22 @@ describe('SpeechSettingsCardComponent', () => {
       http.expectNone((request) => request.method === 'PUT');
     });
 
+    it('can still be switched off when it is on and the service is no longer set up', async () => {
+      await create({ ...LOCAL, cleanup: true, cleanupService: 'NotConfigured' });
+
+      expect(cleanupSwitch().disabled).toBe(false);
+      cleanupSwitch().click();
+      await settle(fixture);
+
+      const request = put();
+      expect(request.request.body).toEqual({ engine: 'LocalStt', cleanup: false });
+      await answerSave(request, NO_CONTENT);
+      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, cleanupService: 'NotConfigured' });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
+      expect(cleanupSwitch().disabled).toBe(true);
+    });
+
     it('says when the service does not answer and stays switchable', async () => {
       await create({ ...LOCAL, cleanup: true, cleanupService: 'Unreachable' });
 

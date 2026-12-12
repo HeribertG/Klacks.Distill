@@ -11,7 +11,8 @@
  * that the speech recognition on this computer is not running and that the Distill start script starts it. The switch of the AI
  * correction (the default model mends obvious mishearings after the recognition; on by default) is saved at once like the engine,
  * sharing its busy state; a refusal puts the switch back. The switch of the local smoothing of German dictation (off by default) is
- * saved the same way; it is disabled with a note while no local cleanup service is configured, says when the service does not answer
+ * saved the same way; it is disabled with a note while no local cleanup service is configured (a switch left on stays
+ * switchable off), says when the service does not answer
  * and shows a hint when recent smoothings were often too slow (the server never switches it off). The card provides the page service,
  * so the data ends with it.
  * @param busy - A save of the engine is running
@@ -89,7 +90,7 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   protected onCleanup(input: HTMLInputElement): void {
     const stored = this.page.settings();
-    if (stored === null || this.busy() || stored.cleanupService === SpeechCleanupServiceState.NOT_CONFIGURED) {
+    if (stored === null || this.busy() || (stored.cleanupService === SpeechCleanupServiceState.NOT_CONFIGURED && !stored.cleanup)) {
       input.checked = stored?.cleanup ?? input.checked;
       return;
     }

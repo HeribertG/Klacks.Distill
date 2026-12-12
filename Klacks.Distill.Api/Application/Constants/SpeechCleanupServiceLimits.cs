@@ -3,7 +3,7 @@
 namespace Klacks.Distill.Api.Application.Constants;
 
 /// <summary>
-/// How Distill talks to the local cleanup service: the one language it cleans (<see cref="Language"/>, the word lists of the guard are
+/// How Distill talks to the local cleanup service: the one language it cleans (<see cref="Language"/>, German as <see cref="SpeechRules.German"/>; the word lists of the guard are
 /// German only), the seconds a cleanup may take before the text stays as it is, the output tokens and the temperature of the call, how
 /// many terms and characters of terms the dictionary line carries, the seconds of the health check of the settings, how much of an
 /// answer is read, and the hint about slowness: of the last <see cref="SlowWindow"/> cleanups that reached the service, at least
@@ -11,7 +11,7 @@ namespace Klacks.Distill.Api.Application.Constants;
 /// </summary>
 public static class SpeechCleanupServiceLimits
 {
-    public const string Language = "de";
+    public const string Language = SpeechRules.German;
     public const int TimeLimitSeconds = 3;
     public const int MaxOutputTokens = 512;
     public const double Temperature = 0;

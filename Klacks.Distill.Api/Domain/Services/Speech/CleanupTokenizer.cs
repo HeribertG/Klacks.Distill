@@ -20,6 +20,9 @@ namespace Klacks.Distill.Api.Domain.Services.Speech;
 /// </summary>
 public static partial class CleanupTokenizer
 {
+    private const int PairLength = 2;
+    private const int DecimalLength = 3;
+    private const int DecimalLastOffset = DecimalLength - 1;
     private const string NumberPrefix = "#";
     private const string AmbiguousPrefix = "#?";
     private const string MinusSign = "-";
@@ -122,24 +125,24 @@ public static partial class CleanupTokenizer
                 var sign = token.Key == SpeechCleanupWords.Minus ? MinusSign : PlusSign;
                 var next = tokens[index + 1];
                 merged.Add(new CleanupToken(NumberPrefix + sign + next.Key[NumberPrefix.Length..], token.Text + Space + next.Text, CleanupTokenKind.Number));
-                index += 2;
+                index += PairLength;
                 continue;
             }
 
             if (token.Kind == CleanupTokenKind.Number
-                && index + 2 < tokens.Count
+                && index + DecimalLastOffset < tokens.Count
                 && tokens[index + 1].Key == SpeechCleanupWords.DecimalWord
-                && tokens[index + 2].Kind == CleanupTokenKind.Number
+                && tokens[index + DecimalLastOffset].Kind == CleanupTokenKind.Number
                 && SignedInteger().IsMatch(token.Key)
-                && PlainInteger().IsMatch(tokens[index + 2].Key))
+                && PlainInteger().IsMatch(tokens[index + DecimalLastOffset].Key))
             {
-                var after = tokens[index + 2];
+                var after = tokens[index + DecimalLastOffset];
                 var fraction = after.Text.All(char.IsDigit) ? AsciiDigits(after.Text) : after.Key[NumberPrefix.Length..];
                 merged.Add(new CleanupToken(
                     NumberPrefix + Canonical(token.Key[NumberPrefix.Length..], fraction),
                     string.Join(Space, token.Text, tokens[index + 1].Text, after.Text),
                     CleanupTokenKind.Number));
-                index += 3;
+                index += DecimalLength;
                 continue;
             }
 
@@ -151,7 +154,7 @@ public static partial class CleanupTokenizer
                 var product = BigInteger.Parse(token.Key[NumberPrefix.Length..], CultureInfo.InvariantCulture) * factor;
                 merged.Add(new CleanupToken(
                     NumberPrefix + product.ToString(CultureInfo.InvariantCulture), token.Text + Space + tokens[index + 1].Text, CleanupTokenKind.Number));
-                index += 2;
+                index += PairLength;
                 continue;
             }
 
