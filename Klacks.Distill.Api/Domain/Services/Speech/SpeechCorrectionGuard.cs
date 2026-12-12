@@ -31,7 +31,7 @@ public static class SpeechCorrectionGuard
 
         var recognisedTokens = Tokens(recognised);
         var correctedTokens = Tokens(corrected);
-        if (NegationCount(recognisedTokens) != NegationCount(correctedTokens)
+        if (!NegationAnchors(recognisedTokens).SequenceEqual(NegationAnchors(correctedTokens), StringComparer.Ordinal)
             || !Numbers(recognisedTokens).SequenceEqual(Numbers(correctedTokens), StringComparer.Ordinal))
         {
             return false;
@@ -59,23 +59,64 @@ public static class SpeechCorrectionGuard
                 <= allowedChars;
     }
 
-    private static int NegationCount(List<string> tokens) => tokens.Count(IsNegation);
+    private static List<string> NegationAnchors(List<string> tokens)
+    {
+        var anchors = new List<string>();
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var negation = NegationClass(tokens[index]);
+            if (negation is not null)
+            {
+                var before = index > 0 ? tokens[index - 1] : string.Empty;
+                anchors.Add($"{before} {negation}");
+            }
+        }
 
-    private static bool IsNegation(string token) =>
-        SpeechProtectedWords.Negations.Contains(token)
-        || SpeechProtectedWords.NegatingSuffixes.Any(suffix => token.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-        || SpeechProtectedWords.NegatingPrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        return anchors;
+    }
+
+    private static string? NegationClass(string token)
+    {
+        var stem = SpeechProtectedWords.NegationStems.FirstOrDefault(stem => token.StartsWith(stem, StringComparison.Ordinal));
+        if (stem is not null)
+        {
+            return stem;
+        }
+
+        if (SpeechProtectedWords.Negations.Contains(token))
+        {
+            return token;
+        }
+
+        if (SpeechProtectedWords.Apostrophes.Any(apostrophe => token.EndsWith($"n{apostrophe}t", StringComparison.Ordinal)))
+        {
+            return SpeechProtectedWords.ContractedNegationSuffix;
+        }
+
+        return SpeechProtectedWords.Apostrophes.Any(apostrophe => token.StartsWith($"n{apostrophe}", StringComparison.Ordinal))
+            ? SpeechProtectedWords.ContractedNegationPrefix
+            : null;
+    }
 
     private static List<string> Numbers(List<string> tokens) =>
-        tokens.Where(token => token.Any(char.IsDigit)).ToList();
+        tokens
+            .Where(token => token.Any(char.IsDigit))
+            .Select(token => (SpeechProtectedWords.NumberSigns.Contains(token[0]) ? token[..1] : string.Empty)
+                + string.Concat(token.Where(char.IsDigit)))
+            .ToList();
 
     private static List<string> Tokens(string text)
     {
         var tokens = new List<string>();
         var current = new StringBuilder();
-        foreach (var character in text)
+        for (var index = 0; index < text.Length; index++)
         {
-            if (char.IsLetterOrDigit(character) || (IsApostrophe(character) && current.Length > 0))
+            var character = text[index];
+            var partOfWord = char.IsLetterOrDigit(character)
+                || (SpeechProtectedWords.Apostrophes.Contains(character) && current.Length > 0)
+                || (SpeechProtectedWords.NumberSigns.Contains(character) && current.Length == 0
+                    && index + 1 < text.Length && char.IsDigit(text[index + 1]));
+            if (partOfWord)
             {
                 current.Append(character);
                 continue;
@@ -90,7 +131,7 @@ public static class SpeechCorrectionGuard
 
     private static void Flush(List<string> tokens, StringBuilder current)
     {
-        var token = current.ToString().TrimEnd('\'', '’');
+        var token = current.ToString().TrimEnd(SpeechProtectedWords.Apostrophes).ToLowerInvariant();
         if (token.Length > 0)
         {
             tokens.Add(token);
@@ -98,8 +139,6 @@ public static class SpeechCorrectionGuard
 
         current.Clear();
     }
-
-    private static bool IsApostrophe(char character) => character is '\'' or '’';
 
     private static string LettersAndDigits(string text) =>
         string.Concat(text.Where(char.IsLetterOrDigit)).ToUpperInvariant();
