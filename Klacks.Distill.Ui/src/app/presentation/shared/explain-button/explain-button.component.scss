@@ -1,5 +1,3 @@
-@use "../../workplace/page";
-
 :host {
   display: inline-block;
   vertical-align: middle;
@@ -11,8 +9,6 @@
 }
 
 .icon-command {
-  @include page.icon-command;
-
   width: 28px;
   height: 28px;
   margin-block: -6px;

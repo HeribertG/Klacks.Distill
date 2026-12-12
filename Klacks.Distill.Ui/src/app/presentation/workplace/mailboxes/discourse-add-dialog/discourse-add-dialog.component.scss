@@ -1,5 +1,4 @@
 @use "../../../../../assets/standard-styles/standard-modal.scss";
-@use "../../page";
 
 .step-title {
   margin: 0 0 12px;
@@ -31,10 +30,6 @@
   font-weight: 700;
   letter-spacing: 0.15em;
   user-select: all;
-}
-
-.icon-command {
-  @include page.icon-command;
 }
 
 .activation-link {

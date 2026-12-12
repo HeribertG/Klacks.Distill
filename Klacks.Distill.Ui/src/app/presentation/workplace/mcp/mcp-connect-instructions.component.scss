@@ -35,10 +35,6 @@
   color: var(--colorLabel);
 }
 
-.icon-command {
-  @include page.icon-command;
-}
-
 .copy-status {
   min-height: 1.5em;
   margin: 0 0 4px;

@@ -1,5 +1,4 @@
 @use "../../../../../assets/standard-styles/standard-modal.scss";
-@use "../../page";
 
 .step-title {
   margin: 0 0 12px;
@@ -12,10 +11,6 @@
   li {
     margin-bottom: 12px;
   }
-}
-
-.icon-command {
-  @include page.icon-command;
 }
 
 .consent-link {

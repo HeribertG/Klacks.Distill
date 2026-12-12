@@ -1,5 +1,4 @@
 @use "../../../../../assets/standard-styles/standard-card-interior.scss";
-@use "../../page";
 
 .container-header {
   margin: 0;
@@ -84,10 +83,6 @@
   display: flex;
   justify-content: center;
   margin-top: 12px;
-}
-
-.icon-command {
-  @include page.icon-command;
 }
 
 .picture-error {

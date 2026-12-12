@@ -1,5 +1,4 @@
 @use "../../../../../assets/standard-styles/standard-modal.scss";
-@use "../../page";
 
 .step-title {
   margin: 0 0 12px;
@@ -37,10 +36,6 @@
   font-size: 2rem;
   font-weight: 700;
   letter-spacing: 0.15em;
-}
-
-.icon-command {
-  @include page.icon-command;
 }
 
 .hint {

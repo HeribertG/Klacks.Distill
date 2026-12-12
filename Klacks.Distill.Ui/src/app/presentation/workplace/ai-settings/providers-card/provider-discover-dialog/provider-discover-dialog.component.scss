@@ -1,9 +1,4 @@
 @use "../../../../../../assets/standard-styles/standard-modal.scss";
-@use "../../../page";
-
-.icon-command {
-  @include page.icon-command;
-}
 
 .status:empty {
   display: none;

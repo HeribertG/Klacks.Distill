@@ -1,5 +1,4 @@
 @use "../../../../../assets/standard-styles/standard-modal.scss";
-@use "../../page";
 
 .choice {
   margin-bottom: 16px;
@@ -27,8 +26,4 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-}
-
-.icon-command {
-  @include page.icon-command;
 }

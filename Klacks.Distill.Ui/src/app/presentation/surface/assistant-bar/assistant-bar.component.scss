@@ -110,10 +110,6 @@
   box-shadow: none;
 }
 
-.icon-command {
-  @include page.icon-command;
-}
-
 .bar-bubble {
   pointer-events: auto;
   width: layout.$assistant-bubble-size;

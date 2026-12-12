@@ -85,10 +85,6 @@
   color: var(--accentColor);
 }
 
-.icon-command {
-  @include page.icon-command;
-}
-
 @media (prefers-reduced-motion: reduce) {
   :host ::ng-deep .sync-models .fa-spin {
     animation: none;

@@ -1,5 +1,3 @@
-@use "../page";
-
 :host {
   display: block;
 }
@@ -36,8 +34,4 @@
   .error-text {
     margin: 0 0 4px;
   }
-}
-
-.icon-command {
-  @include page.icon-command;
 }

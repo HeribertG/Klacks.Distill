@@ -1,0 +1,56 @@
+/// Klacks Icon Command Standard
+///
+/// Single source of truth for the look of a command that is an icon: a button with the directive appIconCommand, which sets the
+/// class icon-command and the tone classes, and holds an icon as its content. Because the rules are global, every such button
+/// looks right wherever it is used and no component stylesheet has to include them; a component may only override what is
+/// special to it (size, margin), which wins over the base rule because component styles are scoped and so more specific.
+///
+/// Tones:
+///   (default)       grey, a quiet command
+///   .tone-attention warning colours, the command is the next thing to do
+///   .tone-active    accent colour, a state is on
+///   .tone-danger    red on hover, for a real deletion
+
+.icon-command {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--colorInactive);
+  cursor: pointer;
+
+  &:hover:not(:disabled):not([aria-disabled='true']) {
+    background-color: var(--backgroundColorHover);
+    color: var(--colorHeadline);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--colorFocus);
+    outline-offset: 2px;
+  }
+
+  &:disabled,
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  &.tone-attention {
+    background-color: var(--alertWarningBackground);
+    color: var(--alertWarningText);
+  }
+
+  &.tone-active {
+    color: var(--accentColor);
+  }
+
+  &.tone-danger:hover:not(:disabled):not([aria-disabled='true']) {
+    color: var(--standartRedColor);
+  }
+}

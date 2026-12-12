@@ -1,5 +1,4 @@
 @use "../../../../../assets/standard-styles/standard-modal.scss";
-@use "../../page";
 
 .viewport {
   position: relative;
@@ -53,10 +52,6 @@ canvas {
 .zoom-slider {
   flex: 1;
   max-width: 200px;
-}
-
-.icon-command {
-  @include page.icon-command;
 }
 
 .field-error {
