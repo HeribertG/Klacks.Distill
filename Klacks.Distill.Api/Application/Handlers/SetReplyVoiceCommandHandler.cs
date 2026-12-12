@@ -30,7 +30,7 @@ public sealed class SetReplyVoiceCommandHandler(ISpeechSettingsRepository reposi
         var now = time.GetUtcNow().UtcDateTime;
         if (!await repository.UpdateReplyVoiceAsync(request.ReplyVoice, now, cancellationToken))
         {
-            await repository.SaveAsync(current.Engine, null, request.ReplyVoice, null, now, cancellationToken);
+            await repository.SaveAsync(current.Engine, null, request.ReplyVoice, null, null, now, cancellationToken);
         }
 
         return current.ReplyVoice;

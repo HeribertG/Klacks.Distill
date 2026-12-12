@@ -11,4 +11,5 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="SpokenReplies">Whether answers are read aloud</param>
 /// <param name="ReplyVoice">The voice that reads them</param>
 /// <param name="AiCorrection">Whether the recognised text of the assistant bar goes to the default model for a correction</param>
-public sealed record EffectiveSpeechSettings(SpeechEngine Engine, bool SpokenReplies, string ReplyVoice, bool AiCorrection = true);
+/// <param name="Cleanup">Whether the recognised German text of the assistant bar goes to the local cleanup service</param>
+public sealed record EffectiveSpeechSettings(SpeechEngine Engine, bool SpokenReplies, string ReplyVoice, bool AiCorrection = true, bool Cleanup = false);

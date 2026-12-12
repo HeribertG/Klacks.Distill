@@ -42,7 +42,7 @@ public class SpeechSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, true, DefaultVoice, null, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, true, DefaultVoice, null, null, First, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -61,7 +61,7 @@ public class SpeechSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, false, OtherVoice, null, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, false, OtherVoice, null, null, First, CancellationToken.None);
         }
 
         await using (var check = TestDatabase.CreateContext())
@@ -74,7 +74,7 @@ public class SpeechSettingsRepositoryTests
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, true, DefaultVoice, null, Second, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, true, DefaultVoice, null, null, Second, CancellationToken.None);
         }
 
         await using var again = TestDatabase.CreateContext();
@@ -100,12 +100,12 @@ public class SpeechSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, true, DefaultVoice, null, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, true, DefaultVoice, null, null, First, CancellationToken.None);
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, false, OtherVoice, null, Second, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, false, OtherVoice, null, null, Second, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -122,7 +122,7 @@ public class SpeechSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, null, null, null, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, null, null, null, null, First, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -138,12 +138,12 @@ public class SpeechSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, false, OtherVoice, null, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, false, OtherVoice, null, null, First, CancellationToken.None);
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, null, null, null, Second, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.None, null, null, null, null, Second, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -160,12 +160,12 @@ public class SpeechSettingsRepositoryTests
     {
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, null, null, null, First, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, null, null, null, null, First, CancellationToken.None);
         }
 
         await using (var context = TestDatabase.CreateContext())
         {
-            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, null, OtherVoice, null, Second, CancellationToken.None);
+            await new SpeechSettingsRepository(context).SaveAsync(SpeechEngine.LocalStt, null, OtherVoice, null, null, Second, CancellationToken.None);
         }
 
         await using var check = TestDatabase.CreateContext();
@@ -185,8 +185,8 @@ public class SpeechSettingsRepositoryTests
             await using var secondContext = TestDatabase.CreateContext();
 
             await Task.WhenAll(
-                new SpeechSettingsRepository(firstContext).SaveAsync(SpeechEngine.LocalStt, true, DefaultVoice, null, First, CancellationToken.None),
-                new SpeechSettingsRepository(secondContext).SaveAsync(SpeechEngine.None, true, DefaultVoice, null, Second, CancellationToken.None));
+                new SpeechSettingsRepository(firstContext).SaveAsync(SpeechEngine.LocalStt, true, DefaultVoice, null, null, First, CancellationToken.None),
+                new SpeechSettingsRepository(secondContext).SaveAsync(SpeechEngine.None, true, DefaultVoice, null, null, Second, CancellationToken.None));
 
             await using var check = TestDatabase.CreateContext();
             var rows = await check.SpeechSettings.AsNoTracking().ToListAsync();

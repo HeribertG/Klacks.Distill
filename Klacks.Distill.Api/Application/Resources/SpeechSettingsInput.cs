@@ -13,6 +13,7 @@ namespace Klacks.Distill.Api.Application.Resources;
 /// <param name="SpokenReplies">Whether answers are read aloud; null keeps the value that applies</param>
 /// <param name="ReplyVoice">The voice that reads them, one of the ten voice ids; null keeps the voice that applies</param>
 /// <param name="AiCorrection">Whether the recognised text of the assistant bar is corrected by the default model; null keeps the value that applies</param>
+/// <param name="Cleanup">Whether the recognised German text of the assistant bar is cleaned by the local cleanup service; null keeps the value that applies</param>
 public sealed class SpeechSettingsInput
 {
     [Required]
@@ -25,4 +26,6 @@ public sealed class SpeechSettingsInput
     public string? ReplyVoice { get; set; }
 
     public bool? AiCorrection { get; set; }
+
+    public bool? Cleanup { get; set; }
 }

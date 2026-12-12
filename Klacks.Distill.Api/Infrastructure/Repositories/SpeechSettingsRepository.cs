@@ -21,9 +21,10 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
         context.SpeechSettings.AsNoTracking().FirstOrDefaultAsync(setting => setting.Id == SingleRowIds.SpeechSetting, cancellationToken);
 
     public async Task SaveAsync(
-        SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, DateTime updatedUtc, CancellationToken cancellationToken)
+        SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, bool? cleanup, DateTime updatedUtc,
+        CancellationToken cancellationToken)
     {
-        if (await UpdateAsync(engine, spokenReplies, replyVoice, aiCorrection, updatedUtc, cancellationToken))
+        if (await UpdateAsync(engine, spokenReplies, replyVoice, aiCorrection, cleanup, updatedUtc, cancellationToken))
         {
             return;
         }
@@ -35,6 +36,7 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
             SpokenReplies = spokenReplies,
             ReplyVoice = replyVoice,
             AiCorrection = aiCorrection,
+            Cleanup = cleanup,
             UpdatedUtc = updatedUtc,
         });
         try
@@ -44,12 +46,13 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             entry.State = EntityState.Detached;
-            await UpdateAsync(engine, spokenReplies, replyVoice, aiCorrection, updatedUtc, cancellationToken);
+            await UpdateAsync(engine, spokenReplies, replyVoice, aiCorrection, cleanup, updatedUtc, cancellationToken);
         }
     }
 
     private async Task<bool> UpdateAsync(
-        SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, DateTime updatedUtc, CancellationToken cancellationToken) =>
+        SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, bool? cleanup, DateTime updatedUtc,
+        CancellationToken cancellationToken) =>
         await context.SpeechSettings
             .Where(setting => setting.Id == SingleRowIds.SpeechSetting)
             .ExecuteUpdateAsync(
@@ -69,6 +72,11 @@ public sealed class SpeechSettingsRepository(DistillDbContext context) : ISpeech
                     if (aiCorrection is not null)
                     {
                         setters.SetProperty(setting => setting.AiCorrection, aiCorrection);
+                    }
+
+                    if (cleanup is not null)
+                    {
+                        setters.SetProperty(setting => setting.Cleanup, cleanup);
                     }
 
                     setters.SetProperty(setting => setting.UpdatedUtc, updatedUtc);

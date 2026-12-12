@@ -32,6 +32,21 @@ public class UpdateSpeechSettingsCommandHandlerTests
     }
 
     [Test]
+    public async Task The_cleanup_switch_is_stored_only_when_named_and_is_off_by_default()
+    {
+        await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt });
+
+        _repository.Stored!.Cleanup.ShouldBeNull();
+        TestSpeechTarget.Create().Resolve(_repository.Stored).Cleanup.ShouldBeFalse();
+
+        await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, Cleanup = true });
+        await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.LocalStt, AiCorrection = false });
+
+        _repository.Stored.Cleanup.ShouldBe(true);
+        TestSpeechTarget.Create().Resolve(_repository.Stored).Cleanup.ShouldBeTrue();
+    }
+
+    [Test]
     public async Task Switching_the_engine_off_stores_none_and_the_time()
     {
         var result = await UpdateAsync(new SpeechSettingsInput { Engine = SpeechEngine.None });

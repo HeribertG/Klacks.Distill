@@ -97,7 +97,7 @@ public class NarrowSettingWriteTests
         await using (var context = TestDatabase.CreateContext())
         {
             var repository = new SpeechSettingsRepository(context);
-            await repository.SaveAsync(SpeechEngine.None, true, Voice, null, First, CancellationToken.None);
+            await repository.SaveAsync(SpeechEngine.None, true, Voice, null, null, First, CancellationToken.None);
             (await repository.UpdateSpokenRepliesAsync(false, Second, CancellationToken.None)).ShouldBeTrue();
             (await repository.UpdateReplyVoiceAsync("supertonic:F2", Second, CancellationToken.None)).ShouldBeTrue();
         }

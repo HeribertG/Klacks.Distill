@@ -20,9 +20,11 @@ public interface ISpeechSettingsRepository
     /// <param name="spokenReplies">Whether answers are read aloud; null leaves it as it is</param>
     /// <param name="replyVoice">The voice that reads them, one of <see cref="Domain.Constants.SpeechVoiceIds.All"/>; null leaves it as it is</param>
     /// <param name="aiCorrection">Whether the recognised text of the assistant bar is corrected by the default model; null leaves it as it is</param>
+    /// <param name="cleanup">Whether the recognised German text of the assistant bar is cleaned by the local cleanup service; null leaves it as it is</param>
     /// <param name="updatedUtc">Time of the change</param>
     Task SaveAsync(
-        SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, DateTime updatedUtc, CancellationToken cancellationToken);
+        SpeechEngine engine, bool? spokenReplies, string? replyVoice, bool? aiCorrection, bool? cleanup, DateTime updatedUtc,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Changes the switch for spoken replies only, when a row is stored. Returns false when there is none (nothing is written then).

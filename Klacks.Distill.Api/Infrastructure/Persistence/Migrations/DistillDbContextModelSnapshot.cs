@@ -1993,6 +1993,10 @@ namespace Klacks.Distill.Api.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("ai_correction");
 
+                    b.Property<bool?>("Cleanup")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cleanup");
+
                     b.Property<int>("Engine")
                         .HasColumnType("integer")
                         .HasColumnName("engine");

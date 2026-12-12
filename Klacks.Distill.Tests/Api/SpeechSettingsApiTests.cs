@@ -59,11 +59,26 @@ public class SpeechSettingsApiTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var settings = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        settings.EnumerateObject().Select(property => property.Name).ShouldBe(["engine", "spokenReplies", "replyVoice", "aiCorrection"], ignoreOrder: true);
+        settings.EnumerateObject().Select(property => property.Name).ShouldBe(
+            ["engine", "spokenReplies", "replyVoice", "aiCorrection", "cleanup", "cleanupService", "cleanupOftenSlow"], ignoreOrder: true);
         settings.GetProperty("engine").GetString().ShouldBe("LocalStt");
         settings.GetProperty("spokenReplies").GetBoolean().ShouldBeTrue();
         settings.GetProperty("replyVoice").GetString().ShouldBe("supertonic:F1");
         settings.GetProperty("aiCorrection").GetBoolean().ShouldBeTrue();
+        settings.GetProperty("cleanup").GetBoolean().ShouldBeFalse();
+        settings.GetProperty("cleanupService").GetString().ShouldBe("NotConfigured");
+        settings.GetProperty("cleanupOftenSlow").GetBoolean().ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task The_cleanup_switch_is_stored_and_a_request_without_it_keeps_it()
+    {
+        (await PutAsync(new { engine = "LocalStt", cleanup = true })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PutAsync(new { engine = "LocalStt", aiCorrection = false })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var settings = JsonDocument.Parse(await _client.GetStringAsync(SettingsPath)).RootElement;
+        settings.GetProperty("cleanup").GetBoolean().ShouldBeTrue();
+        settings.GetProperty("aiCorrection").GetBoolean().ShouldBeFalse();
     }
 
     [Test]

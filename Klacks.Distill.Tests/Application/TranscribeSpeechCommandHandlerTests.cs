@@ -42,7 +42,8 @@ public class TranscribeSpeechCommandHandlerTests
             .ReturnsForAnyArgs(SpeechTranscriptionResult.Transcribed(Heard));
         _models = ReadyModels.Create();
         _refiner = Substitute.For<ISpeechTranscriptRefiner>();
-        _refiner.RefineAsync(default!, default!, default, default).ReturnsForAnyArgs(call => Task.FromResult(call.ArgAt<string>(0)));
+        _refiner.RefineAsync(default!, default!, default, default, default)
+            .ReturnsForAnyArgs(call => Task.FromResult(new RefinedTranscript(call.ArgAt<string>(0), null)));
         _handler = new TranscribeSpeechCommandHandler(_repository, TestSpeechTarget.Create(), _client, _models, _refiner);
         _wav = TestWav.Pcm16Mono();
     }
@@ -61,12 +62,12 @@ public class TranscribeSpeechCommandHandlerTests
     [TestCase(true)]
     public async Task The_cleaned_text_goes_through_the_refiner_with_the_wish_of_the_caller_and_its_answer_is_cleaned_again(bool correct)
     {
-        _refiner.RefineAsync(Heard, Language, correct, Arg.Any<CancellationToken>()).Returns("Distill‮heard\nagain");
+        _refiner.RefineAsync(Heard, Language, correct, false, Arg.Any<CancellationToken>()).Returns(new RefinedTranscript("Distill‮heard\nagain", null));
 
         var result = await _handler.Handle(new TranscribeSpeechCommand(_wav, Language, correct), CancellationToken.None);
 
         result.Text.ShouldBe("Distillheard again");
-        await _refiner.Received(1).RefineAsync(Heard, Language, correct, Arg.Any<CancellationToken>());
+        await _refiner.Received(1).RefineAsync(Heard, Language, correct, false, Arg.Any<CancellationToken>());
     }
 
     [Test]
@@ -76,7 +77,47 @@ public class TranscribeSpeechCommandHandlerTests
 
         await _handler.Handle(new TranscribeSpeechCommand(_wav, Language, true), CancellationToken.None);
 
-        await _refiner.Received(1).RefineAsync(Heard, Language, false, Arg.Any<CancellationToken>());
+        await _refiner.Received(1).RefineAsync(Heard, Language, false, false, Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    public async Task The_cleanup_is_asked_only_by_the_assistant_bar_while_the_owner_switched_it_on(bool correct, bool asked)
+    {
+        _repository.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, AiCorrection = false, Cleanup = true };
+
+        await _handler.Handle(new TranscribeSpeechCommand(_wav, Language, correct), CancellationToken.None);
+
+        await _refiner.Received(1).RefineAsync(Heard, Language, false, asked, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task Without_a_stored_choice_the_cleanup_is_off()
+    {
+        await _handler.Handle(new TranscribeSpeechCommand(_wav, Language, true), CancellationToken.None);
+
+        await _refiner.Received(1).RefineAsync(Heard, Language, true, false, Arg.Any<CancellationToken>());
+    }
+
+    [Test]
+    public async Task The_text_before_the_cleanup_is_answered_cleaned_like_the_text()
+    {
+        _refiner.RefineAsync(default!, default!, default, default, default)
+            .ReturnsForAnyArgs(new RefinedTranscript("Guten Morgen.", "äh guten\u0007 morgen"));
+
+        var result = await _handler.Handle(new TranscribeSpeechCommand(_wav, Language, true), CancellationToken.None);
+
+        result.Text.ShouldBe("Guten Morgen.");
+        result.BeforeCleanup.ShouldBe("äh guten morgen");
+    }
+
+    [Test]
+    public async Task A_text_before_the_cleanup_that_is_equal_after_cleaning_is_not_answered()
+    {
+        _refiner.RefineAsync(default!, default!, default, default, default)
+            .ReturnsForAnyArgs(new RefinedTranscript("Guten Morgen", "Guten\u0007 Morgen"));
+
+        (await _handler.Handle(new TranscribeSpeechCommand(_wav, Language, true), CancellationToken.None)).BeforeCleanup.ShouldBeNull();
     }
 
     [Test]
@@ -87,7 +128,7 @@ public class TranscribeSpeechCommandHandlerTests
 
         await TranscribeAsync();
 
-        await _refiner.DidNotReceiveWithAnyArgs().RefineAsync(default!, default!, default, default);
+        await _refiner.DidNotReceiveWithAnyArgs().RefineAsync(default!, default!, default, default, default);
     }
 
     [Test]

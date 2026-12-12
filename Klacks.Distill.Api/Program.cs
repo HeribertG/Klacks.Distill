@@ -351,6 +351,7 @@ builder.Services.AddSingleton<IDestinationNameLookup, ResolverDestinationNameLoo
 builder.Services.AddScoped<ISenderBlockRuleRepository, SenderBlockRuleRepository>();
 builder.Services.AddScoped<ISpeechGlossaryNameSource, SpeechGlossaryNameSource>();
 builder.Services.AddScoped<ISpeechAiCorrector, SpeechAiCorrector>();
+builder.Services.AddScoped<ISpeechCleaner, SpeechCleaner>();
 builder.Services.AddScoped<ISpeechTranscriptRefiner, SpeechTranscriptRefiner>();
 builder.Services.AddScoped<IMcpTokenRepository, McpTokenRepository>();
 builder.Services.AddScoped<IMcpSettingsRepository, McpSettingsRepository>();
@@ -392,6 +393,9 @@ builder.Services.AddOptions<SpeechServiceOptions>()
 builder.Services.AddSingleton<LocalSpeechTarget>();
 builder.Services.AddLocalSttHttpClient();
 builder.Services.AddSingleton<ILocalSttClient, LocalSttClient>();
+builder.Services.AddLocalCleanupHttpClient();
+builder.Services.AddSingleton<ILocalCleanupClient, LocalCleanupClient>();
+builder.Services.AddSingleton<SpeechCleanupSlownessTally>();
 builder.Services.AddSingleton<ILocalTtsClient, LocalTtsClient>();
 builder.Services.AddSingleton<ILocalSpeechModelsClient, LocalSpeechModelsClient>();
 builder.Services.AddSingleton<SpeechModelInstallStatus>();

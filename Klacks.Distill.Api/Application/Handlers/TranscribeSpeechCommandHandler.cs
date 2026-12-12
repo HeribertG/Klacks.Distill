@@ -16,7 +16,9 @@ namespace Klacks.Distill.Api.Application.Handlers;
 /// speech switched off the result is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is sent; without a stored row the
 /// local engine applies. The text that comes back is cleaned like an untrusted name (<see cref="TextSanitizer.CleanName"/>: control
 /// and bidirectional characters out, one line) and cut to <see cref="SpeechRules.MaxTextLength"/>, then improved by the name list and,
-/// when the caller asks for it and the owner's switch is on, by the AI correction (<see cref="ISpeechTranscriptRefiner"/>); a failure of the service passes
+/// when the caller asks for it (the assistant bar, never the microphone test), by the local cleanup and the AI correction, each only
+/// while the owner's switch of it is on (<see cref="ISpeechTranscriptRefiner"/>); when the cleanup changed the text, the text before
+/// it is answered as well, cleaned the same way; a failure of the service passes
 /// through as its kind, explained by the state of the automatic model installation (<see cref="SpeechModelInstallStatus.Explain"/>).
 /// The audio is never stored or logged.
 /// </summary>
@@ -48,7 +50,10 @@ public sealed class TranscribeSpeechCommandHandler(
         }
 
         var cleaned = TextSanitizer.CleanName(result.Text, SpeechRules.MaxTextLength);
-        var refined = await refiner.RefineAsync(cleaned, request.Language, request.Correct && settings.AiCorrection, cancellationToken);
-        return SpeechTranscriptionResult.Transcribed(TextSanitizer.CleanName(refined, SpeechRules.MaxTextLength));
+        var refined = await refiner.RefineAsync(
+            cleaned, request.Language, request.Correct && settings.AiCorrection, request.Correct && settings.Cleanup, cancellationToken);
+        var text = TextSanitizer.CleanName(refined.Text, SpeechRules.MaxTextLength);
+        var beforeCleanup = refined.BeforeCleanup is { } before ? TextSanitizer.CleanName(before, SpeechRules.MaxTextLength) : null;
+        return SpeechTranscriptionResult.Transcribed(text, string.Equals(beforeCleanup, text, StringComparison.Ordinal) ? null : beforeCleanup);
     }
 }
