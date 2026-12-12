@@ -30,6 +30,7 @@ export type ExplainTopic =
   | 'sender-block'
   | 'private-destinations'
   | 'speech-name-list'
+  | 'speech-cleanup'
   | 'microphone'
   | 'spoken-replies'
   | 'vault'

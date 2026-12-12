@@ -56,4 +56,5 @@ public enum DistillKnowledgeTopic
     ExplainButton,
     AnnouncedChanges,
     ApprovedPrivateDestinations,
+    SpeechCleanup,
 }

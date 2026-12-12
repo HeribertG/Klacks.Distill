@@ -51,7 +51,7 @@ public class SpeechCleanupApiTests
                 services.AddHttpClient(LocalCleanupContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _cleanup);
             },
             speechServiceUrl: SpeechAddress,
-            settings: new Dictionary<string, string?> { ["Distill:Speech:CleanupUrl"] = CleanupAddress });
+            settings: new Dictionary<string, string?> { [DistillApiFactory.SpeechCleanupUrlKey] = CleanupAddress });
         _client = await _factory.CreateSignedInClientAsync();
     }
 

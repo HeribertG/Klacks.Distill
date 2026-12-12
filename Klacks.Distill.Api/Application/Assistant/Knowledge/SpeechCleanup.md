@@ -1,0 +1,11 @@
+# Smoothing of dictation ("Diktat glätten")
+
+An optional extra step for German speech in the assistant bar, switch "Diktat glätten (lokal)" in the card "Spracherkennung" (settings, section "Speech"). It is off by default and stays off until the owner switches it on. It needs a small cleanup model on the own computer or server (OpenWhispr Text Edit 2B with llama.cpp); the IT or the owner enters its address in the server configuration (Distill:Speech:CleanupUrl), never in the settings page. Only a local address is used; a public address counts as not set up, so the text goes unmasked only to a model on the own machine or in the own network, never to a cloud. Without a service the switch is greyed out with the note that no local cleanup service is set up.
+
+What it does: it removes filler words ("äh", "ähm"), stutters and repeated words, and applies spoken self-corrections ("auf 15, nee, auf 30 Minuten" becomes "auf 30 Minuten"); it also fixes punctuation and capitals. It runs after the name list (see "speech_name_list_and_correction") and gets the names of the list as its dictionary. When the smoothed text is taken, the AI correction does not run on top of it.
+
+Protected: a guard checks every answer before it is used. Numbers (in digits or words), negations ("nicht", "kein", "nie" …), names of the list, dates and the order of what was said must stay; only fillers, repetitions and the corrected part of a self-correction may go, and only a few words may change. "halb 8" written as "8:30" is refused. When the guard refuses, the service fails, does not answer within 3 seconds, the speech is not German, or the daily token budget is used up (the call counts like any model call), Distill silently does exactly what it does without the switch: the name list and, if on, the AI correction. Known limits: a leading "ja" or "also" that the model drops makes the guard refuse; a repeated "nicht nicht" may become one "nicht".
+
+After a smoothed text lands in the input field, the button "Original einsetzen" puts back the text before the smoothing, as long as the field was not changed or sent. The microphone test card never smooths.
+
+If at least half of the last 10 attempts took too long, the card shows "Glätten war zuletzt oft zu langsam, der Rohtext blieb stehen." Distill never switches the smoothing off by itself; the owner decides.

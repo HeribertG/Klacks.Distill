@@ -3,7 +3,8 @@
 /**
  * The microphone of the assistant bar. toggle starts a recording (with the microphone chosen in the microphone test card of the settings, else the
  * system default), a second toggle ends it and sends it once to the speech recognition in the page language, asking for the AI correction (the server decides whether it runs); the recognised text
- * goes out through transcripts (the bar puts it into the field, the owner sends it) and an empty text gives a hint instead.
+ * goes out through transcripts (the bar puts it into the field, the owner sends it), with the text before the local smoothing when the
+ * server smoothed it, and an empty text gives a hint instead.
  * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once
  * speech was heard; it is then sent like after the second toggle and never sent to the assistant (the text only lands in the
  * field). cancel (Esc, the end of the bar, a new page language) drops it without sending anything; starting a recording ends
@@ -21,7 +22,7 @@
  * @param level - Lit bars of the level meter
  * @param messageKey - i18n key of the last hint or failure; null when there is none
  * @param listening - The microphone listens during a spoken reply (speech interruption)
- * @param transcripts - Each recognised text
+ * @param transcripts - Each recognised text, with the text before the smoothing or null
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
@@ -38,6 +39,7 @@ import { bargeInConfirmed, nextVoiceActivity, pauseEndsRecording, VOICE_ACTIVITY
 import { encodeWav } from '../../domain/helpers/wav-encoder.helper';
 import { UiLanguage } from '../../domain/models/preferences/ui-language.type';
 import { CaptureStart } from '../../domain/models/speech/capture-start.type';
+import { RecognisedSpeech } from '../../domain/models/speech/recognised-speech.interface';
 import { SpeechStatus } from '../../domain/models/speech/speech-status.interface';
 import { TestPhase } from '../../domain/models/speech/test-phase.type';
 import { VoiceActivityState } from '../../domain/models/speech/voice-activity-state.interface';
@@ -88,7 +90,7 @@ export class AssistantMicrophoneService {
     const session = this.listenSession();
     return session !== null && this.capture.session() === session;
   });
-  readonly transcripts = new Subject<string>();
+  readonly transcripts = new Subject<RecognisedSpeech>();
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.cancel());
@@ -298,7 +300,7 @@ export class AssistantMicrophoneService {
         if (text === '') {
           this.message.set(AssistantMicrophoneKeys.NOTHING_RECOGNISED);
         } else {
-          this.transcripts.next(text);
+          this.transcripts.next({ text, beforeCleanup: answer.beforeCleanup?.trim() || null });
         }
       },
       error: (failure: unknown) => {

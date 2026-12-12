@@ -48,6 +48,7 @@ describe('AssistantMicrophoneService', () => {
   let transcription: Subject<TranscriptionResult>;
   let onLost: () => void;
   let heard: string[];
+  let originals: (string | null)[];
 
   const record = async (): Promise<void> => {
     microphone.toggle();
@@ -119,7 +120,11 @@ describe('AssistantMicrophoneService', () => {
     });
     microphone = TestBed.inject(AssistantMicrophoneService);
     heard = [];
-    microphone.transcripts.subscribe((text) => heard.push(text));
+    originals = [];
+    microphone.transcripts.subscribe((spoken) => {
+      heard.push(spoken.text);
+      originals.push(spoken.beforeCleanup);
+    });
   });
 
   afterEach(() => {
@@ -179,8 +184,23 @@ describe('AssistantMicrophoneService', () => {
     transcription.next({ text: '  Quelles notes sont ouvertes ? ' });
 
     expect(heard).toEqual(['Quelles notes sont ouvertes ?']);
+    expect(originals).toEqual([null]);
     expect(microphone.phase()).toBe('idle');
     expect(microphone.messageKey()).toBeNull();
+  });
+
+  it('hands out the text before the smoothing with the smoothed text, trimmed, and none when it is blank', async () => {
+    await record();
+    microphone.toggle();
+    transcription.next({ text: 'Zeig mir die Notizen.', beforeCleanup: ' Ähm, zeig mir die Notizen. ' });
+    transcription = new Subject<TranscriptionResult>();
+
+    await record();
+    microphone.toggle();
+    transcription.next({ text: 'Zeig mir die Notizen.', beforeCleanup: '  ' });
+
+    expect(heard).toEqual(['Zeig mir die Notizen.', 'Zeig mir die Notizen.']);
+    expect(originals).toEqual(['Ähm, zeig mir die Notizen.', null]);
   });
 
   it('ignores a click while the permission is asked or the audio is sent', async () => {

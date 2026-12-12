@@ -12,7 +12,15 @@ import { SpeechSettingsCardComponent } from './speech-settings-card.component';
 
 const SETTINGS_URL = '/api/speech/settings';
 const STATUS_URL = '/api/speech/status';
-const LOCAL: SpeechSettings = { engine: 'LocalStt', spokenReplies: true, replyVoice: 'supertonic:F1', aiCorrection: true };
+const LOCAL: SpeechSettings = {
+  engine: 'LocalStt',
+  spokenReplies: true,
+  replyVoice: 'supertonic:F1',
+  aiCorrection: true,
+  cleanup: false,
+  cleanupService: 'Ready',
+  cleanupOftenSlow: false,
+};
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const READY: SpeechStatus = { engine: 'LocalStt', ready: true, reason: null };
 
@@ -316,6 +324,82 @@ describe('SpeechSettingsCardComponent', () => {
       expect(aiSwitch().checked).toBe(true);
       expect(errorText()).toBe('That did not work. Please try again.');
       http.expectNone(SETTINGS_URL);
+    });
+  });
+
+  describe('the switch of the local smoothing', () => {
+    const cleanupSwitch = (): HTMLInputElement => field<HTMLInputElement>('speech-cleanup');
+    const cleanupState = (): string => textOf(field('speech-cleanup-state'));
+
+    it('shows the switch off by default with its label and the hint on what it protects', async () => {
+      await create();
+
+      expect(cleanupSwitch().getAttribute('role')).toBe('switch');
+      expect(cleanupSwitch().checked).toBe(false);
+      expect(cleanupSwitch().disabled).toBe(false);
+      expect(textOf(host.querySelector('label[for="speech-cleanup"]'))).toBe('Smooth dictation (local)');
+      expect(cleanupSwitch().getAttribute('aria-describedby')).toBe('speech-cleanup-hint speech-cleanup-state speech-error');
+      expect(textOf(field('speech-cleanup-hint'))).toContain('Numbers, negations and names are protected');
+      expect(cleanupState()).toBe('');
+    });
+
+    it('is disabled with a note while no local service is set up, and saves nothing', async () => {
+      await create({ ...LOCAL, cleanupService: 'NotConfigured' });
+
+      expect(cleanupSwitch().disabled).toBe(true);
+      expect(cleanupState()).toBe(
+        'No local smoothing service is set up. Its address is entered in the server configuration (Distill:Speech:CleanupUrl).',
+      );
+      cleanupSwitch().click();
+      await settle(fixture);
+      http.expectNone((request) => request.method === 'PUT');
+    });
+
+    it('says when the service does not answer and stays switchable', async () => {
+      await create({ ...LOCAL, cleanup: true, cleanupService: 'Unreachable' });
+
+      expect(cleanupSwitch().checked).toBe(true);
+      expect(cleanupSwitch().disabled).toBe(false);
+      expect(cleanupState()).toContain('is not answering right now');
+    });
+
+    it('shows the hint about slowness and keeps the switch as stored', async () => {
+      await create({ ...LOCAL, cleanup: true, cleanupOftenSlow: true });
+
+      expect(cleanupSwitch().checked).toBe(true);
+      expect(cleanupState()).toBe('Smoothing was often too slow recently, the raw text was kept.');
+    });
+
+    it('saves the switch at once with the stored engine, busy while it runs, then shows a toast', async () => {
+      await create();
+
+      cleanupSwitch().click();
+      await settle(fixture);
+
+      const request = put();
+      expect(request.request.body).toEqual({ engine: 'LocalStt', cleanup: true });
+      expect(cleanupSwitch().disabled).toBe(true);
+      expect(field<HTMLInputElement>('speech-ai-correction').disabled).toBe(true);
+
+      await answerSave(request, NO_CONTENT);
+      http.expectOne(SETTINGS_URL).flush({ ...LOCAL, cleanup: true });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
+
+      expect(cleanupSwitch().disabled).toBe(false);
+      expect(cleanupSwitch().checked).toBe(true);
+      expect(TestBed.inject(ToastService).toasts().length).toBe(1);
+    });
+
+    it('puts the switch back after a refusal and names it', async () => {
+      await create();
+
+      cleanupSwitch().click();
+      await settle(fixture);
+      await answerSave(put(), { status: 500, statusText: 'x' });
+
+      expect(cleanupSwitch().checked).toBe(false);
+      expect(errorText()).toBe('That did not work. Please try again.');
     });
   });
 

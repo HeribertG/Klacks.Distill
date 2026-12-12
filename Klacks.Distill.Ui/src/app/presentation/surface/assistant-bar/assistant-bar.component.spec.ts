@@ -13,6 +13,7 @@ import { AssistantTurnService } from '../../../application/assistant/assistant-t
 import { StartGreetingService } from '../../../application/assistant/start-greeting.service';
 import { WAIT } from '../../../application/polling/wait.token';
 import { StartGreetingAnswer } from '../../../domain/models/assistant/start-greeting-answer.interface';
+import { RecognisedSpeech } from '../../../domain/models/speech/recognised-speech.interface';
 import { TestPhase } from '../../../domain/models/speech/test-phase.type';
 import { AssistantHistoryItem } from '../../../domain/models/assistant/assistant-history-item.interface';
 import { AssistantStreamEvent } from '../../../domain/models/assistant/assistant-stream-event.type';
@@ -57,7 +58,7 @@ describe('AssistantBarComponent', () => {
     listening: ReturnType<typeof signal<boolean>>;
     level: ReturnType<typeof signal<number>>;
     messageKey: ReturnType<typeof signal<string | null>>;
-    transcripts: Subject<string>;
+    transcripts: Subject<RecognisedSpeech>;
   };
   let speech: {
     refresh: ReturnType<typeof vi.fn>;
@@ -98,7 +99,7 @@ describe('AssistantBarComponent', () => {
       listening: signal(false),
       level: signal(0),
       messageKey: signal<string | null>(null),
-      transcripts: new Subject<string>(),
+      transcripts: new Subject<RecognisedSpeech>(),
     };
     TestBed.configureTestingModule({
       imports: [AssistantBarComponent],
@@ -131,6 +132,7 @@ describe('AssistantBarComponent', () => {
   };
   const input = (): HTMLInputElement => host.querySelector('#assistant-input') as HTMLInputElement;
   const sendButton = (): HTMLButtonElement | null => host.querySelector('#assistant-send');
+  const originalButton = (): HTMLButtonElement | null => host.querySelector('#assistant-insert-original');
   const stopButton = (): HTMLButtonElement | null => host.querySelector('#assistant-stop');
   const collapseButton = (): HTMLButtonElement => host.querySelector('#assistant-bar-collapse') as HTMLButtonElement;
   const roundButton = (): HTMLButtonElement | null => host.querySelector('#assistant-bar-expand');
@@ -484,15 +486,67 @@ describe('AssistantBarComponent', () => {
       typeInto(input(), 'Open notes?');
       await settle(fixture);
 
-      mic.transcripts.next('and the budget');
+      mic.transcripts.next({ text: 'and the budget', beforeCleanup: null });
       await settle(fixture);
       expect(input().value).toBe('Open notes? and the budget');
       expect(document.activeElement).toBe(input());
 
-      mic.transcripts.next('x'.repeat(3000));
+      mic.transcripts.next({ text: 'x'.repeat(3000), beforeCleanup: null });
       await settle(fixture);
       expect(input().value).toHaveLength(2000);
       expect(open).not.toHaveBeenCalled();
+      expect(originalButton()).toBeNull();
+    });
+
+    it('offers the text before the smoothing as an icon command and puts it into the field behind what was typed', async () => {
+      await create();
+      typeInto(input(), 'Note:');
+      await settle(fixture);
+
+      mic.transcripts.next({ text: 'Zeig mir die Notizen.', beforeCleanup: 'Ähm, zeig mir die Notizen.' });
+      await settle(fixture);
+
+      expect(input().value).toBe('Note: Zeig mir die Notizen.');
+      const button = originalButton();
+      expect(button?.getAttribute('aria-label')).toBe('Insert original (text before smoothing)');
+      expect(button?.querySelector('fa-icon')).not.toBeNull();
+
+      button?.click();
+      await settle(fixture);
+
+      expect(input().value).toBe('Note: Ähm, zeig mir die Notizen.');
+      expect(originalButton()).toBeNull();
+      expect(document.activeElement).toBe(input());
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('stops offering the original once the field was changed, and offers it again when the change is undone', async () => {
+      await create();
+      mic.transcripts.next({ text: 'Zeig mir die Notizen.', beforeCleanup: 'Ähm, zeig mir die Notizen.' });
+      await settle(fixture);
+
+      typeInto(input(), 'Zeig mir die Notizen. Danke');
+      await settle(fixture);
+      expect(originalButton()).toBeNull();
+
+      typeInto(input(), 'Zeig mir die Notizen.');
+      await settle(fixture);
+      expect(originalButton()).not.toBeNull();
+    });
+
+    it('stops offering the original once the text was sent, and a later recording without smoothing offers nothing', async () => {
+      await create();
+      mic.transcripts.next({ text: 'Zeig mir die Notizen.', beforeCleanup: 'Ähm, zeig mir die Notizen.' });
+      await settle(fixture);
+
+      sendButton()?.click();
+      await settle(fixture);
+      expect(originalButton()).toBeNull();
+      turns.running.set(false);
+
+      mic.transcripts.next({ text: 'Zeig mir die Notizen.', beforeCleanup: null });
+      await settle(fixture);
+      expect(originalButton()).toBeNull();
     });
 
     it('shows the hint or failure text of the microphone and clears it when the owner types', async () => {

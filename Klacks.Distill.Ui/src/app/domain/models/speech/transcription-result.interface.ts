@@ -2,4 +2,5 @@
 
 export interface TranscriptionResult {
   readonly text: string;
+  readonly beforeCleanup?: string;
 }

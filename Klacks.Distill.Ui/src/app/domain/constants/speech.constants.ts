@@ -7,6 +7,12 @@ export const SpeechEngine = {
   LOCAL_STT: 'LocalStt',
 } as const;
 
+export const SpeechCleanupServiceState = {
+  NOT_CONFIGURED: 'NotConfigured',
+  UNREACHABLE: 'Unreachable',
+  READY: 'Ready',
+} as const;
+
 export const SpeechReason = {
   NOT_CONFIGURED: 'NotConfigured',
   UNREACHABLE: 'Unreachable',

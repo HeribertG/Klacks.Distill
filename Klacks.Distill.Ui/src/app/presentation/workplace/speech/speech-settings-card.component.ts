@@ -10,7 +10,10 @@
  * of the server: it is stored when the slider is let go, never per step. When Klacks.Stt does not answer, the state says in words
  * that the speech recognition on this computer is not running and that the Distill start script starts it. The switch of the AI
  * correction (the default model mends obvious mishearings after the recognition; on by default) is saved at once like the engine,
- * sharing its busy state; a refusal puts the switch back. The card provides the page service, so the data ends with it.
+ * sharing its busy state; a refusal puts the switch back. The switch of the local smoothing of German dictation (off by default) is
+ * saved the same way; it is disabled with a note while no local cleanup service is configured, says when the service does not answer
+ * and shows a hint when recent smoothings were often too slow (the server never switches it off). The card provides the page service,
+ * so the data ends with it.
  * @param busy - A save of the engine is running
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
  * @param pauseMs - The speech pause shown by the slider, in milliseconds
@@ -25,7 +28,7 @@ import { SpeechInputPreferencesService } from '../../../application/speech/speec
 import { SpeechSettingsPageService } from '../../../application/speech/speech-settings-page.service';
 import { SpeechPause } from '../../../domain/constants/assistant-speech.constants';
 import { COMMON_SAVED_KEY } from '../../../domain/constants/common-keys.constants';
-import { SpeechEngine } from '../../../domain/constants/speech.constants';
+import { SpeechCleanupServiceState, SpeechEngine } from '../../../domain/constants/speech.constants';
 import { clampPauseMs } from '../../../domain/helpers/speech-input-preferences.helper';
 import { speechStatusTextKey } from '../../../domain/helpers/speech-status-text.helper';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
@@ -51,6 +54,7 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected readonly icons = SPEECH_SETTINGS_ICONS;
   protected readonly engines = SpeechEngine;
   protected readonly pauseLimits = SpeechPause;
+  protected readonly cleanupStates = SpeechCleanupServiceState;
 
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
@@ -81,6 +85,15 @@ export class SpeechSettingsCardComponent implements OnInit {
       return;
     }
     this.save({ engine: stored.engine, aiCorrection: input.checked }, () => (input.checked = stored.aiCorrection));
+  }
+
+  protected onCleanup(input: HTMLInputElement): void {
+    const stored = this.page.settings();
+    if (stored === null || this.busy() || stored.cleanupService === SpeechCleanupServiceState.NOT_CONFIGURED) {
+      input.checked = stored?.cleanup ?? input.checked;
+      return;
+    }
+    this.save({ engine: stored.engine, cleanup: input.checked }, () => (input.checked = stored.cleanup));
   }
 
   protected previewPause(value: string): void {

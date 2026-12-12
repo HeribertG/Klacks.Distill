@@ -102,6 +102,17 @@
           </div>
         }
       }
+      @if (canInsertOriginal()) {
+        <button
+          appIconCommand
+          type="button"
+          id="assistant-insert-original"
+          [label]="'assistant.microphone.insert-original' | translate"
+          (click)="insertOriginal()"
+        >
+          <fa-icon [icon]="icons.original" aria-hidden="true" />
+        </button>
+      }
       @if (speech.speaking()) {
         <button
           appIconCommand

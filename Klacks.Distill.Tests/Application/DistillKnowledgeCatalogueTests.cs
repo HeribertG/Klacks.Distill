@@ -1074,6 +1074,29 @@ public class DistillKnowledgeCatalogueTests
     }
 
     [Test]
+    public void The_speech_cleanup_nugget_names_the_switch_the_button_the_hint_and_the_silent_fallback_as_the_german_ui_has_them()
+    {
+        using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));
+        var text = _knowledge.Read(DistillKnowledgeTopic.SpeechCleanup);
+
+        _knowledge.NameOf(DistillKnowledgeTopic.SpeechCleanup).ShouldBe("speech_cleanup");
+        german.RootElement.GetProperty("settings.speech.cleanup.label").GetString().ShouldBe("Diktat glätten (lokal)");
+        german.RootElement.GetProperty("assistant.microphone.insert-original").GetString()!.ShouldStartWith("Original einsetzen");
+        text.ShouldContain("\"Diktat glätten (lokal)\"");
+        text.ShouldContain("\"Original einsetzen\"");
+        text.ShouldContain("\"" + german.RootElement.GetProperty("settings.speech.cleanup.often-slow").GetString() + "\"");
+        text.ShouldContain("off by default");
+        text.ShouldContain("never in the settings page");
+        text.ShouldContain("never to a cloud");
+        text.ShouldContain("within 3 seconds");
+        text.ShouldContain("exactly what it does without the switch");
+        text.ShouldContain("never switches the smoothing off by itself");
+        text.ShouldContain("never smooths");
+        _knowledge.Read(DistillKnowledgeTopic.MicrophoneInput).ShouldContain("speech_cleanup");
+        _knowledge.Read(DistillKnowledgeTopic.SpeechNameListAndCorrection).ShouldContain("speech_cleanup");
+    }
+
+    [Test]
     public void The_sender_block_nugget_names_the_icon_the_card_the_default_of_one_address_and_that_forged_mail_always_shows()
     {
         using var german = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.UiI18nFile(German)));

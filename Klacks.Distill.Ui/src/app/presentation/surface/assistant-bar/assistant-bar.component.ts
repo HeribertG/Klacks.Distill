@@ -5,7 +5,9 @@
  * overlay) and the icon commands send (a paper plane; while a turn runs it is replaced by stop, a square) and show or hide the
  * transcript overlay, and, while an answer is read aloud, an icon that stops the voice. When the speech recognition is ready a
  * microphone icon records the question (a second click ends the recording, Esc cancels it) and puts the recognised text into the
- * field, where the owner sends it. While the microphone listens over a spoken reply (speech interruption), the icon is in its
+ * field, where the owner sends it. When the server smoothed the dictation, an icon command "Original einsetzen" puts the text
+ * before the smoothing into the field instead, offered only while the field still holds exactly what the recording put there and
+ * nothing was sent. While the microphone listens over a spoken reply (speech interruption), the icon is in its
  * active tone and its label says so. The bar can be moved: a grip icon at its start is dragged with the mouse, a finger or a pen
  * (pointer events, so the text field and the microphone never start a drag) or moved with the arrow keys; double-click or Home
  * returns it to its default place. It always stays inside the main content area (never over the rail, header, navigation or footer), is clamped again when the
@@ -28,6 +30,8 @@
  * and keeps the Tab key in the dialog, so the lifted answer is seen and scrolled with the mouse, not reached by a screen reader.
  * @param text - What the owner has typed so far
  * @param overlaySide - Whether the conversation overlay opens above the row or, near the top of the window, below it
+ * @param originalOffer - The field as the last smoothed recording left it and the field with the text before the smoothing; null
+ *   when there is nothing to offer
  * @param canCollapse - No recording and no question runs, so the bar may be folded
  */
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, OnInit, signal, untracked, viewChild } from '@angular/core';
@@ -55,6 +59,7 @@ import { AssistantBarDrag } from '../../../domain/models/assistant/assistant-bar
 import { AssistantBarOffset } from '../../../domain/models/assistant/assistant-bar-offset.interface';
 import { AssistantBarRect } from '../../../domain/models/assistant/assistant-bar-rect.interface';
 import { AssistantOverlaySide } from '../../../domain/models/assistant/assistant-overlay-side.type';
+import { OriginalTranscriptOffer } from '../../../domain/models/assistant/original-transcript-offer.interface';
 import { ExplainTopic } from '../../../domain/models/assistant/explain-topic.type';
 import { IconCommandDirective } from '../../shared/icon-command/icon-command.directive';
 import { AssistantGreetingBubbleComponent } from '../assistant-greeting/assistant-greeting-bubble.component';
@@ -96,6 +101,8 @@ export class AssistantBarComponent implements OnInit {
   protected readonly recordingSeconds = AssistantSpeech.RECORDING_SECONDS;
   protected readonly meterMax = SpeechLimits.LEVEL_BAR_COUNT;
   protected readonly text = signal('');
+  private readonly originalOffer = signal<OriginalTranscriptOffer | null>(null);
+  protected readonly canInsertOriginal = computed(() => !this.turns.running() && this.originalOffer()?.shown === this.text());
   protected readonly overlaySide = signal<AssistantOverlaySide>('above');
   protected readonly canSend = computed(() => !this.turns.running() && this.text().trim() !== '');
   protected readonly collapsed = this.collapseState.collapsed;
@@ -127,7 +134,12 @@ export class AssistantBarComponent implements OnInit {
     });
     this.explain.questions.pipe(takeUntilDestroyed()).subscribe((topic) => this.askExplanation(topic));
     this.mic.transcripts.pipe(takeUntilDestroyed()).subscribe((spoken) => {
-      this.text.update((current) => appendTranscript(current, spoken, this.maxChars));
+      const current = this.text();
+      const shown = appendTranscript(current, spoken.text, this.maxChars);
+      this.text.set(shown);
+      this.originalOffer.set(
+        spoken.beforeCleanup === null ? null : { shown, original: appendTranscript(current, spoken.beforeCleanup, this.maxChars) },
+      );
       this.field()?.nativeElement.focus();
     });
   }
@@ -254,10 +266,19 @@ export class AssistantBarComponent implements OnInit {
     this.send();
   }
 
+  protected insertOriginal(): void {
+    const offer = this.originalOffer();
+    if (offer === null || !this.canInsertOriginal()) return;
+    this.text.set(offer.original);
+    this.originalOffer.set(null);
+    this.field()?.nativeElement.focus();
+  }
+
   protected send(): void {
     if (!this.canSend()) return;
     const question = this.text();
     this.text.set('');
+    this.originalOffer.set(null);
     this.greeting.dismiss();
     this.speech.prepare();
     void this.turns.send(question);

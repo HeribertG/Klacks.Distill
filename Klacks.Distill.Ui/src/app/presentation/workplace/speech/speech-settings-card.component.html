@@ -70,6 +70,39 @@
           [text]="'settings.speech.ai-correction.hint' | translate"
         />
       </div>
+
+      <div class="form-check form-switch field">
+        <input
+          #cleanup
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="speech-cleanup"
+          name="speech-cleanup"
+          [checked]="stored.cleanup"
+          [disabled]="busy() || stored.cleanupService === cleanupStates.NOT_CONFIGURED"
+          [attr.aria-busy]="busy()"
+          aria-describedby="speech-cleanup-hint speech-cleanup-state speech-error"
+          (change)="onCleanup(cleanup)"
+        />
+        <label class="form-check-label" for="speech-cleanup">{{ 'settings.speech.cleanup.label' | translate }}</label>
+        <app-explanation
+          explanationId="speech-cleanup-hint"
+          [explainTopic]="'speech-cleanup'"
+          [title]="'settings.speech.cleanup.hint-title' | translate"
+          [text]="'settings.speech.cleanup.hint' | translate"
+        />
+        <div class="form-text" id="speech-cleanup-state" role="status" aria-live="polite">
+          @if (stored.cleanupService === cleanupStates.NOT_CONFIGURED) {
+            {{ 'settings.speech.cleanup.not-configured' | translate }}
+          } @else if (stored.cleanupService === cleanupStates.UNREACHABLE) {
+            {{ 'settings.speech.cleanup.unreachable' | translate }}
+          }
+          @if (stored.cleanupOftenSlow) {
+            {{ 'settings.speech.cleanup.often-slow' | translate }}
+          }
+        </div>
+      </div>
     }
 
     <div class="field">

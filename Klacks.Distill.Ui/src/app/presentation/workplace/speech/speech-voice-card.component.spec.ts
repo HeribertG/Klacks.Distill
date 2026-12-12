@@ -20,6 +20,9 @@ const STORED: SpeechSettings = {
   spokenReplies: true,
   replyVoice: 'supertonic:F1',
   aiCorrection: true,
+  cleanup: false,
+  cleanupService: 'NotConfigured',
+  cleanupOftenSlow: false,
 };
 const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };

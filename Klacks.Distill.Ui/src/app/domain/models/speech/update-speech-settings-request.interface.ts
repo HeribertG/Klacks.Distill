@@ -7,4 +7,5 @@ export interface UpdateSpeechSettingsRequest {
   readonly spokenReplies?: boolean;
   readonly replyVoice?: string;
   readonly aiCorrection?: boolean;
+  readonly cleanup?: boolean;
 }

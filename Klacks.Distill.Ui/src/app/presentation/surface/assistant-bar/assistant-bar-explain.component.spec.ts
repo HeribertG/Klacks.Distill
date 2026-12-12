@@ -16,6 +16,7 @@ import { WAIT } from '../../../application/polling/wait.token';
 import { ASSISTANT_BAR_COLLAPSED_MARK } from '../../../domain/constants/assistant-bar-position.constants';
 import { StorageKeys } from '../../../domain/constants/storage-keys.constants';
 import { AssistantStreamEvent } from '../../../domain/models/assistant/assistant-stream-event.type';
+import { RecognisedSpeech } from '../../../domain/models/speech/recognised-speech.interface';
 import { TestPhase } from '../../../domain/models/speech/test-phase.type';
 import { DataAssistantStreamService } from '../../../infrastructure/api/data-assistant-stream.service';
 import { settle } from '../../../testing/dom.testing';
@@ -70,7 +71,7 @@ describe('AssistantBarComponent and the explain icons', () => {
       listening: signal(false),
       level: signal(0),
       messageKey: signal<string | null>(null),
-      transcripts: new Subject<string>(),
+      transcripts: new Subject<RecognisedSpeech>(),
     };
     TestBed.configureTestingModule({
       imports: [AssistantBarComponent],

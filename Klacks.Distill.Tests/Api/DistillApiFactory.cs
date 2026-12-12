@@ -68,6 +68,8 @@ internal sealed class DistillApiFactory(
     internal const string TestSpeechServiceUrl = "http://127.0.0.1:9/";
     internal const string SpeechServiceUrlKey = "Distill:Speech:LocalSttUrl";
 
+    internal const string SpeechCleanupUrlKey = "Distill:Speech:CleanupUrl";
+
     private const string LoopbackAnyPortUrl = "http://127.0.0.1:0";
     private const string SessionPath = "/api/session";
     private const string SetupPath = "/api/session/setup";
@@ -205,6 +207,7 @@ internal sealed class DistillApiFactory(
         builder.UseSetting(UiHosting.RootPathKey, uiRootPath ?? Path.Combine(Path.GetTempPath(), $"distill-no-ui-{Guid.NewGuid():N}"));
         builder.UseSetting(HelperDataPathKey, HelperDataPath);
         builder.UseSetting(SpeechServiceUrlKey, speechServiceUrl);
+        builder.UseSetting(SpeechCleanupUrlKey, string.Empty);
         if (!helperSupervisorRuns)
         {
             builder.UseSetting(HelperSupervisorEnabledKey, bool.FalseString);
