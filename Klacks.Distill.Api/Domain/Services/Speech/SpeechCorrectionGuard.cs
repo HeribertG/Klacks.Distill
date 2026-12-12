@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
 using Klacks.Distill.Api.Domain.Constants;
 
 namespace Klacks.Distill.Api.Domain.Services.Speech;
@@ -13,7 +14,9 @@ namespace Klacks.Distill.Api.Domain.Services.Speech;
 /// A short text (at most <see cref="SpeechCorrectionLimits.ShortTextMaxWords"/> words or <see cref="SpeechCorrectionLimits.ShortTextMaxChars"/>
 /// characters) may only change letter case and punctuation, so a one-word answer or command ("ja", "stopp") is never flipped. A model
 /// that answered, added or left out a sentence, or rewrote a command into another one, is caught by these bounds; a misheard name in a
-/// longer text is a small change of characters and passes.
+/// longer text is a small change of characters and passes. Whatever the bounds allow, a correction is also refused when the count of
+/// negation words (<see cref="SpeechProtectedWords"/>) changed, or when the numbers written in digits are not exactly the same, so a
+/// dropped or added "nicht" and a 15 that became 50 never pass.
 /// </summary>
 public static class SpeechCorrectionGuard
 {
@@ -22,6 +25,14 @@ public static class SpeechCorrectionGuard
     public static bool Accept(string recognised, string corrected)
     {
         if (string.IsNullOrWhiteSpace(corrected))
+        {
+            return false;
+        }
+
+        var recognisedTokens = Tokens(recognised);
+        var correctedTokens = Tokens(corrected);
+        if (NegationCount(recognisedTokens) != NegationCount(correctedTokens)
+            || !Numbers(recognisedTokens).SequenceEqual(Numbers(correctedTokens), StringComparer.Ordinal))
         {
             return false;
         }
@@ -47,6 +58,48 @@ public static class SpeechCorrectionGuard
             && Distance(recognised.ToUpperInvariant().ToCharArray(), corrected.ToUpperInvariant().ToCharArray(), EqualityComparer<char>.Default)
                 <= allowedChars;
     }
+
+    private static int NegationCount(List<string> tokens) => tokens.Count(IsNegation);
+
+    private static bool IsNegation(string token) =>
+        SpeechProtectedWords.Negations.Contains(token)
+        || SpeechProtectedWords.NegatingSuffixes.Any(suffix => token.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        || SpeechProtectedWords.NegatingPrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+    private static List<string> Numbers(List<string> tokens) =>
+        tokens.Where(token => token.Any(char.IsDigit)).Order(StringComparer.Ordinal).ToList();
+
+    private static List<string> Tokens(string text)
+    {
+        var tokens = new List<string>();
+        var current = new StringBuilder();
+        foreach (var character in text)
+        {
+            if (char.IsLetterOrDigit(character) || (IsApostrophe(character) && current.Length > 0))
+            {
+                current.Append(character);
+                continue;
+            }
+
+            Flush(tokens, current);
+        }
+
+        Flush(tokens, current);
+        return tokens;
+    }
+
+    private static void Flush(List<string> tokens, StringBuilder current)
+    {
+        var token = current.ToString().TrimEnd('\'', '’');
+        if (token.Length > 0)
+        {
+            tokens.Add(token);
+        }
+
+        current.Clear();
+    }
+
+    private static bool IsApostrophe(char character) => character is '\'' or '’';
 
     private static string LettersAndDigits(string text) =>
         string.Concat(text.Where(char.IsLetterOrDigit)).ToUpperInvariant();
