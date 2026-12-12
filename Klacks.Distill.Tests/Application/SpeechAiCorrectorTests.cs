@@ -133,6 +133,23 @@ public class SpeechAiCorrectorTests
     }
 
     [Test]
+    public async Task With_a_cloud_model_a_masked_name_next_to_a_negation_and_a_number_is_restored_and_accepted()
+    {
+        var session = new PseudonymSession(PseudonymDictionary.Build([Person], [], []));
+        var inner = new GreetingScriptProvider((request, _) =>
+        {
+            var transcript = request.Message.Split('\n')[^1];
+            return Task.FromResult(new LLMProviderResponse { Content = transcript.Replace("Quen", "Qwen", StringComparison.Ordinal) });
+        });
+        _resolver.ResolveAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult<AssistantLlm?>(new AssistantLlm(new PseudonymizingLlmProvider(inner, session), session, ModelId)));
+
+        var corrected = await Create().CorrectAsync($"Sag {Person} nicht dass Quen um 15 Uhr läuft", German, ["Qwen"], CancellationToken.None);
+
+        corrected.ShouldBe($"Sag {Person} nicht dass Qwen um 15 Uhr läuft");
+    }
+
+    [Test]
     public async Task With_a_local_model_the_sender_and_account_names_go_along()
     {
         var provider = UseModel(GreetingScriptProvider.Says(Fixed));

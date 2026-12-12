@@ -15,7 +15,7 @@ namespace Klacks.Distill.Api.Domain.Services.Speech;
 /// characters) may only change letter case and punctuation, so a one-word answer or command ("ja", "stopp") is never flipped. A model
 /// that answered, added or left out a sentence, or rewrote a command into another one, is caught by these bounds; a misheard name in a
 /// longer text is a small change of characters and passes. Whatever the bounds allow, a correction is also refused when the count of
-/// negation words (<see cref="SpeechProtectedWords"/>) changed, or when the numbers written in digits are not exactly the same, so a
+/// negation words (<see cref="SpeechProtectedWords"/>) changed, or when the numbers written in digits are not exactly the same in the same order, so a
 /// dropped or added "nicht" and a 15 that became 50 never pass.
 /// </summary>
 public static class SpeechCorrectionGuard
@@ -67,7 +67,7 @@ public static class SpeechCorrectionGuard
         || SpeechProtectedWords.NegatingPrefixes.Any(prefix => token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
     private static List<string> Numbers(List<string> tokens) =>
-        tokens.Where(token => token.Any(char.IsDigit)).Order(StringComparer.Ordinal).ToList();
+        tokens.Where(token => token.Any(char.IsDigit)).ToList();
 
     private static List<string> Tokens(string text)
     {

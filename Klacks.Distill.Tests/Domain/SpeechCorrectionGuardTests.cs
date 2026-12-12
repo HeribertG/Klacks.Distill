@@ -63,6 +63,7 @@ public class SpeechCorrectionGuardTests
     [TestCase("Markiere die Notizen von Hostpoint bitte als erledigt.", "Markiere die Notizen von Hostpoint bitte nicht als erledigt.")]
     [TestCase("Nein, das waren neun Mails von gestern.", "Neun, das waren neun Mails von gestern.")]
     [TestCase("Please don't archive the notes from today.", "Please archive the notes from today.")]
+    [TestCase("Please don’t archive the notes from today.", "Please do archive the notes from today.")]
     [TestCase("Ne supprime pas les notes de Hostpoint.", "Supprime les notes de Hostpoint.")]
     [TestCase("Les notes n'ont pas été lues aujourd'hui.", "Les notes ont pas été lues aujourd'hui.")]
     [TestCase("Non cancellare le note di oggi per favore.", "Cancellare le note di oggi per favore.")]
@@ -73,6 +74,8 @@ public class SpeechCorrectionGuardTests
     [TestCase("Zeig mir die Notizen vom 3. Dezember.", "Zeig mir die Notizen vom Dezember.")]
     [TestCase("Zeig mir die Notizen von heute bitte.", "Zeig mir die 5 Notizen von heute bitte.")]
     [TestCase("Set the reading interval to 15 minutes.", "Set the reading interval to 51 minutes.")]
+    [TestCase("Verschiebe die Notiz von 15 auf 50 Uhr bitte.", "Verschiebe die Notiz von 50 auf 15 Uhr bitte.")]
+    [TestCase("Setze das Tageslimit von Distill auf 50000 Tokens.", "Setze das Tageslimit von Distill auf 50'000 Tokens.")]
     public void A_correction_that_changes_a_number_is_refused(string heard, string corrected) =>
         SpeechCorrectionGuard.Accept(heard, corrected).ShouldBeFalse();
 
